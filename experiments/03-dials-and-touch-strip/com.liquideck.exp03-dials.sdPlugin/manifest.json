@@ -1,0 +1,36 @@
+{
+	"$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+	"Name": "LiquiDeck exp03 dial probe",
+	"Version": "0.1.0.0",
+	"Author": "LiquiDeck lab",
+	"Actions": [
+		{
+			"Name": "Dial probe",
+			"UUID": "com.liquideck.exp03-dials.probe",
+			"Icon": "imgs/actions/probe/icon",
+			"Tooltip": "Throwaway probe: draws test patterns on the touch strip and logs every dial / touch event.",
+			"Controllers": ["Encoder"],
+			"Encoder": {
+				"Icon": "imgs/actions/probe/icon",
+				"layout": "layouts/pattern.json",
+				"TriggerDescription": {
+					"Rotate": "Adjust value (logged)",
+					"Push": "Next layout (logged)",
+					"Touch": "Logged with position",
+					"LongTouch": "Logged with hold flag"
+				}
+			},
+			"States": [{ "Image": "imgs/actions/probe/key" }]
+		}
+	],
+	"Category": "LiquiDeck lab",
+	"CategoryIcon": "imgs/plugin/category-icon",
+	"CodePath": "bin/plugin.js",
+	"Description": "Experiment 03: what can be drawn on the touch strip and what input dials and the strip deliver.",
+	"Icon": "imgs/plugin/marketplace",
+	"SDKVersion": 3,
+	"Software": { "MinimumVersion": "7.1" },
+	"OS": [{ "Platform": "mac", "MinimumVersion": "12" }],
+	"Nodejs": { "Version": "24", "Debug": "enabled" },
+	"UUID": "com.liquideck.exp03-dials"
+}

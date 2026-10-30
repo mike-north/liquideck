@@ -1,0 +1,3 @@
+# Stream Deck build output
+*.sdPlugin/bin
+*.sdPlugin/logs

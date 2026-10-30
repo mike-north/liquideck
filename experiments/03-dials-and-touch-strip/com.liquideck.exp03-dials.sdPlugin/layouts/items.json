@@ -1,0 +1,11 @@
+{
+	"$schema": "https://schemas.elgato.com/streamdeck/plugins/layout.json",
+	"id": "exp03-items",
+	"items": [
+		{ "key": "label", "type": "text", "rect": [0, 0, 200, 20], "value": "text item", "alignment": "center", "font": { "size": 14, "weight": 600 }, "color": "white" },
+		{ "key": "icon", "type": "pixmap", "rect": [0, 22, 56, 56], "value": "imgs/actions/probe/key@2x.png" },
+		{ "key": "bar", "type": "bar", "rect": [62, 24, 136, 20], "value": 50, "subtype": 0, "range": { "min": 0, "max": 100 }, "bar_bg_c": "darkGray", "bar_fill_c": "#204cfe", "bar_border_c": "white", "border_w": 2 },
+		{ "key": "gbar", "type": "gbar", "rect": [62, 50, 136, 28], "value": 50, "subtype": 4, "range": { "min": 0, "max": 100 }, "bar_bg_c": "0:#ff0000,0.5:yellow,1:#00ff00", "bar_h": 10 },
+		{ "key": "value", "type": "text", "rect": [0, 80, 200, 20], "value": "v=50", "alignment": "left", "font": { "size": 12 }, "color": "#cccccc" }
+	]
+}
