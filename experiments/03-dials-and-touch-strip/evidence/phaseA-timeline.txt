@@ -1,0 +1,247 @@
+   0.000s +    0ms  --- phase A: single page, items layout, waiting for Mike
+1344.471s +1344471ms  strip0 tap pos=[79,36] hold=false item=bar
+1353.203s + 8732ms  --- phase A done (Mike reported)
+1354.233s + 1030ms  dial0 rotate ticks=  3 pressed=false
+1354.284s +   51ms  dial0 rotate ticks=  3 pressed=false
+1354.337s +   53ms  dial0 rotate ticks=  2 pressed=false
+1354.437s +  100ms  dial0 rotate ticks= -2 pressed=false
+1354.487s +   50ms  dial0 rotate ticks= -2 pressed=false
+1354.537s +   50ms  dial0 rotate ticks= -2 pressed=false
+1354.588s +   51ms  dial0 rotate ticks= -2 pressed=false
+1354.739s +  151ms  dial0 rotate ticks=  1 pressed=false
+1354.790s +   51ms  dial0 rotate ticks=  2 pressed=false
+1354.844s +   54ms  dial0 rotate ticks=  2 pressed=false
+1354.894s +   50ms  dial0 rotate ticks=  1 pressed=false
+1355.247s +  353ms  dial1 rotate ticks=  3 pressed=false
+1355.298s +   51ms  dial1 rotate ticks=  5 pressed=false
+1355.349s +   51ms  dial1 rotate ticks=  1 pressed=false
+1355.705s +  356ms  dial2 rotate ticks=  3 pressed=false
+1355.757s +   52ms  dial2 rotate ticks=  7 pressed=false
+1356.165s +  408ms  dial3 rotate ticks=  1 pressed=false
+1356.215s +   50ms  dial3 rotate ticks=  3 pressed=false
+1356.266s +   51ms  dial3 rotate ticks= -3 pressed=false
+1356.317s +   51ms  dial3 rotate ticks= -4 pressed=false
+1356.372s +   55ms  dial3 rotate ticks= -2 pressed=false
+1356.421s +   49ms  dial3 rotate ticks= -2 pressed=false
+1356.472s +   51ms  dial3 rotate ticks= -3 pressed=false
+1356.527s +   55ms  dial3 rotate ticks= -3 pressed=false
+1356.577s +   50ms  dial3 rotate ticks= -1 pressed=false
+1356.882s +  305ms  dial4 rotate ticks= -1 pressed=false
+1356.933s +   51ms  dial4 rotate ticks= -3 pressed=false
+1356.987s +   54ms  dial4 rotate ticks= -3 pressed=false
+1357.038s +   51ms  dial4 rotate ticks= -1 pressed=false
+1357.394s +  356ms  dial5 rotate ticks=  2 pressed=false
+1357.445s +   51ms  dial5 rotate ticks=  2 pressed=false
+1357.498s +   53ms  dial5 rotate ticks=  4 pressed=false
+1357.547s +   49ms  dial5 rotate ticks=  5 pressed=false
+1357.598s +   51ms  dial5 rotate ticks=  5 pressed=false
+1357.647s +   49ms  dial5 rotate ticks=  1 pressed=false
+1359.223s + 1576ms  strip0 tap pos=[91,62] hold=false item=gbar
+1359.781s +  558ms  strip0 tap pos=[99,57] hold=true item=gbar
+1361.205s + 1424ms  strip0 tap pos=[6,51] hold=false item=icon
+1361.611s +  406ms  strip0 tap pos=[18,76] hold=false item=icon
+1363.443s + 1832ms  dial0 rotate ticks=  7 pressed=false
+1363.493s +   50ms  dial0 DOWN
+1363.543s +   50ms  dial0 rotate ticks=  2 pressed=true
+1363.594s +   51ms  dial0 rotate ticks=  2 pressed=true
+1363.643s +   49ms  dial0 UP   held=150 ms
+1364.719s + 1076ms  dial0 rotate ticks= -1 pressed=false
+1364.868s +  149ms  dial0 rotate ticks= -1 pressed=false
+1364.868s +    0ms  dial1 rotate ticks=  1 pressed=false
+1365.322s +  454ms  dial1 DOWN
+1365.526s +  204ms  dial1 UP   held=204 ms
+1365.678s +  152ms  dial1 DOWN
+1365.778s +  100ms  dial1 UP   held=100 ms
+1366.338s +  560ms  dial1 rotate ticks=  1 pressed=false
+1366.389s +   51ms  dial1 rotate ticks=  3 pressed=false
+1366.439s +   50ms  dial1 rotate ticks=  4 pressed=false
+1366.592s +  153ms  dial1 rotate ticks=  1 pressed=false
+1366.644s +   52ms  dial1 rotate ticks=  1 pressed=false
+1366.796s +  152ms  dial2 rotate ticks=  2 pressed=false
+1366.797s +    1ms  dial5 rotate ticks=  1 pressed=false
+1366.850s +   53ms  dial2 rotate ticks=  1 pressed=false
+1366.850s +    0ms  dial5 rotate ticks=  1 pressed=false
+1366.900s +   50ms  dial5 rotate ticks=  1 pressed=false
+1366.950s +   50ms  dial2 rotate ticks=  2 pressed=false
+1366.950s +    0ms  dial5 rotate ticks=  1 pressed=false
+1367.000s +   50ms  dial2 rotate ticks=  3 pressed=false
+1367.000s +    0ms  dial5 rotate ticks=  1 pressed=false
+1367.051s +   51ms  dial2 rotate ticks=  2 pressed=false
+1367.051s +    0ms  dial5 rotate ticks=  1 pressed=false
+1367.204s +  153ms  dial5 rotate ticks= -2 pressed=false
+1367.258s +   54ms  dial2 rotate ticks= -1 pressed=false
+1367.258s +    0ms  dial5 rotate ticks= -2 pressed=false
+1367.311s +   53ms  dial2 rotate ticks= -4 pressed=false
+1367.312s +    1ms  dial5 rotate ticks= -1 pressed=false
+1367.361s +   49ms  dial2 rotate ticks= -3 pressed=false
+1367.361s +    0ms  dial5 rotate ticks= -1 pressed=false
+1367.410s +   49ms  dial2 rotate ticks= -2 pressed=false
+1367.410s +    0ms  dial5 rotate ticks= -1 pressed=false
+1367.462s +   52ms  dial5 rotate ticks= -1 pressed=false
+1367.510s +   48ms  dial2 rotate ticks= -1 pressed=false
+1367.510s +    0ms  dial5 rotate ticks= -1 pressed=false
+1367.563s +   53ms  dial2 rotate ticks= -2 pressed=false
+1367.563s +    0ms  dial5 rotate ticks= -1 pressed=false
+1367.611s +   48ms  dial2 rotate ticks= -1 pressed=false
+1367.612s +    1ms  dial5 rotate ticks= -1 pressed=false
+1367.662s +   50ms  dial2 rotate ticks= -1 pressed=false
+1367.662s +    0ms  dial5 rotate ticks= -1 pressed=false
+1367.720s +   58ms  dial2 rotate ticks= -1 pressed=false
+1367.720s +    0ms  dial5 rotate ticks= -1 pressed=false
+1367.763s +   43ms  dial2 rotate ticks= -1 pressed=false
+1367.763s +    0ms  dial5 rotate ticks= -1 pressed=false
+1367.813s +   50ms  dial5 rotate ticks= -1 pressed=false
+1367.916s +  103ms  strip0 tap pos=[1,58] hold=false item=-
+1368.119s +  203ms  dial3 DOWN
+1368.272s +  153ms  dial3 UP   held=153 ms
+1368.375s +  103ms  dial4 DOWN
+1368.528s +  153ms  dial4 UP   held=153 ms
+1368.630s +  102ms  dial3 rotate ticks=  1 pressed=false
+1368.630s +    0ms  dial5 rotate ticks=  1 pressed=false
+1368.683s +   53ms  dial3 rotate ticks=  1 pressed=false
+1368.735s +   52ms  dial3 rotate ticks=  2 pressed=false
+1368.735s +    0ms  dial5 rotate ticks=  1 pressed=false
+1368.784s +   49ms  dial3 rotate ticks=  2 pressed=false
+1368.785s +    1ms  dial5 rotate ticks=  1 pressed=false
+1368.835s +   50ms  dial5 rotate ticks=  2 pressed=false
+1368.883s +   48ms  dial5 rotate ticks=  1 pressed=false
+1368.935s +   52ms  dial5 rotate ticks=  2 pressed=false
+1368.986s +   51ms  dial5 rotate ticks=  1 pressed=false
+1369.241s +  255ms  dial2 rotate ticks= -1 pressed=false
+1369.294s +   53ms  dial2 rotate ticks= -2 pressed=false
+1369.345s +   51ms  dial2 rotate ticks= -3 pressed=false
+1369.445s +  100ms  dial4 DOWN
+1369.495s +   50ms  dial5 rotate ticks=  1 pressed=false
+1369.649s +  154ms  dial4 UP   held=204 ms
+1369.699s +   50ms  dial4 DOWN
+1369.851s +  152ms  dial4 UP   held=152 ms
+1369.953s +  102ms  dial2 DOWN
+1370.158s +  205ms  dial2 UP   held=205 ms
+1370.209s +   51ms  dial5 rotate ticks=  1 pressed=false
+1370.310s +  101ms  dial5 rotate ticks=  1 pressed=false
+1370.361s +   51ms  dial5 rotate ticks=  1 pressed=false
+1370.412s +   51ms  dial2 rotate ticks=  2 pressed=false
+1370.412s +    0ms  dial5 rotate ticks=  1 pressed=false
+1370.464s +   52ms  dial2 rotate ticks=  1 pressed=false
+1370.464s +    0ms  dial5 rotate ticks=  1 pressed=false
+1370.514s +   50ms  dial2 rotate ticks=  1 pressed=false
+1370.568s +   54ms  dial2 rotate ticks=  1 pressed=false
+1370.616s +   48ms  dial2 rotate ticks=  1 pressed=false
+1370.666s +   50ms  dial2 rotate ticks=  1 pressed=false
+1371.125s +  459ms  dial4 rotate ticks= -1 pressed=false
+1371.175s +   50ms  dial4 rotate ticks= -1 pressed=false
+1371.226s +   51ms  dial4 rotate ticks= -1 pressed=false
+1371.278s +   52ms  dial4 rotate ticks= -1 pressed=false
+1371.329s +   51ms  dial4 rotate ticks= -1 pressed=false
+1371.378s +   49ms  dial4 rotate ticks= -1 pressed=false
+1371.429s +   51ms  dial4 rotate ticks= -1 pressed=false
+1371.480s +   51ms  dial4 rotate ticks= -1 pressed=false
+1371.633s +  153ms  dial3 rotate ticks=  2 pressed=false
+1371.684s +   51ms  dial3 rotate ticks=  2 pressed=false
+1371.735s +   51ms  dial3 rotate ticks=  1 pressed=false
+1371.837s +  102ms  dial3 rotate ticks= -1 pressed=false
+1371.887s +   50ms  dial3 rotate ticks= -2 pressed=false
+1371.940s +   53ms  dial3 rotate ticks= -1 pressed=false
+1372.500s +  560ms  strip4 tap pos=[106,79] hold=false item=img
+1372.703s +  203ms  strip4 tap pos=[143,90] hold=false item=img
+1372.907s +  204ms  strip5 tap pos=[108,54] hold=false item=gbar
+1373.108s +  201ms  strip3 tap pos=[46,23] hold=false item=title
+1373.312s +  204ms  strip5 tap pos=[176,92] hold=false item=value
+1373.466s +  154ms  strip5 tap pos=[174,96] hold=false item=value
+1373.670s +  204ms  strip2 tap pos=[29,48] hold=false item=icon
+1373.826s +  156ms  dial5 rotate ticks= -1 pressed=false
+1373.876s +   50ms  dial5 rotate ticks= -2 pressed=false
+1373.925s +   49ms  dial5 rotate ticks= -2 pressed=false
+1373.975s +   50ms  dial5 rotate ticks= -2 pressed=false
+1374.026s +   51ms  dial5 rotate ticks= -1 pressed=false
+1374.077s +   51ms  dial5 rotate ticks= -1 pressed=false
+1374.532s +  455ms  strip5 tap pos=[50,73] hold=false item=icon
+1374.991s +  459ms  strip5 tap pos=[56,65] hold=false item=-
+1375.245s +  254ms  strip0 tap pos=[21,83] hold=false item=icon
+1375.702s +  457ms  strip0 tap pos=[136,82] hold=false item=indicator
+1376.210s +  508ms  dial0 DOWN
+1376.363s +  153ms  dial0 UP   held=153 ms
+1377.027s +  664ms  strip0 tap pos=[61,39] hold=false item=-
+1377.229s +  202ms  strip0 tap pos=[51,55] hold=false item=shutter
+1377.485s +  256ms  dial0 DOWN
+1377.585s +  100ms  dial0 UP   held=100 ms
+1377.788s +  203ms  dial1 DOWN
+1377.893s +  105ms  dial1 UP   held=105 ms
+1378.043s +  150ms  dial3 DOWN
+1378.093s +   50ms  dial3 rotate ticks=  1 pressed=true
+1378.146s +   53ms  dial3 UP   held=103 ms
+1378.197s +   51ms  dial3 rotate ticks=  1 pressed=false
+1378.250s +   53ms  dial3 rotate ticks=  2 pressed=false
+1378.300s +   50ms  dial3 rotate ticks=  1 pressed=false
+1378.400s +  100ms  dial2 DOWN
+1378.554s +  154ms  dial2 UP   held=154 ms
+1378.655s +  101ms  dial3 DOWN
+1378.760s +  105ms  dial3 UP   held=105 ms
+1378.910s +  150ms  dial1 DOWN
+1379.011s +  101ms  dial1 UP   held=101 ms
+1379.165s +  154ms  dial4 DOWN
+1379.266s +  101ms  dial4 UP   held=101 ms
+1379.317s +   51ms  dial0 DOWN
+1379.470s +  153ms  dial0 UP   held=153 ms
+1379.623s +  153ms  dial5 DOWN
+1379.778s +  155ms  dial5 UP   held=155 ms
+
+rotation bursts (same dial, gaps < 300 ms):
+  dial0: 11 events, 22 |ticks| over 661 ms -> 16.6 ev/s, 33 ticks/s, max |ticks| per event 3
+  dial1: 3 events, 9 |ticks| over 102 ms -> 29.4 ev/s, 88 ticks/s, max |ticks| per event 5
+  dial2: 2 events, 10 |ticks| over 52 ms -> 38.5 ev/s, 192 ticks/s, max |ticks| per event 7
+  dial3: 9 events, 22 |ticks| over 412 ms -> 21.8 ev/s, 53 ticks/s, max |ticks| per event 4
+  dial4: 4 events, 8 |ticks| over 156 ms -> 25.6 ev/s, 51 ticks/s, max |ticks| per event 3
+  dial5: 6 events, 19 |ticks| over 253 ms -> 23.7 ev/s, 75 ticks/s, max |ticks| per event 5
+  dial0: 3 events, 11 |ticks| over 151 ms -> 19.9 ev/s, 73 ticks/s, max |ticks| per event 7
+  dial0: 2 events, 2 |ticks| over 149 ms -> 13.4 ev/s, 13 ticks/s, max |ticks| per event 1
+  dial1: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial1: 5 events, 10 |ticks| over 306 ms -> 16.3 ev/s, 33 ticks/s, max |ticks| per event 4
+  dial2: 1 events, 2 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 2
+  dial5: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial2: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial5: 2 events, 2 |ticks| over 50 ms -> 40.0 ev/s, 40 ticks/s, max |ticks| per event 1
+  dial2: 1 events, 2 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 2
+  dial5: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial2: 1 events, 3 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 3
+  dial5: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial2: 1 events, 2 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 2
+  dial5: 2 events, 3 |ticks| over 153 ms -> 13.1 ev/s, 20 ticks/s, max |ticks| per event 2
+  dial2: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial5: 1 events, 2 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 2
+  dial2: 1 events, 4 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 4
+  dial5: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial2: 1 events, 3 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 3
+  dial5: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial2: 1 events, 2 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 2
+  dial5: 2 events, 2 |ticks| over 52 ms -> 38.5 ev/s, 38 ticks/s, max |ticks| per event 1
+  dial2: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial5: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial2: 1 events, 2 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 2
+  dial5: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial2: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial5: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial2: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial5: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial2: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial5: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial2: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial5: 2 events, 2 |ticks| over 50 ms -> 40.0 ev/s, 40 ticks/s, max |ticks| per event 1
+  dial3: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial5: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial3: 2 events, 3 |ticks| over 52 ms -> 38.5 ev/s, 58 ticks/s, max |ticks| per event 2
+  dial5: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial3: 1 events, 2 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 2
+  dial5: 5 events, 7 |ticks| over 201 ms -> 24.9 ev/s, 35 ticks/s, max |ticks| per event 2
+  dial2: 3 events, 6 |ticks| over 104 ms -> 28.8 ev/s, 58 ticks/s, max |ticks| per event 3
+  dial5: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial5: 3 events, 3 |ticks| over 152 ms -> 19.7 ev/s, 20 ticks/s, max |ticks| per event 1
+  dial2: 1 events, 2 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 2
+  dial5: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial2: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial5: 1 events, 1 |ticks| over 0 ms -> n/a ev/s, n/a ticks/s, max |ticks| per event 1
+  dial2: 4 events, 4 |ticks| over 152 ms -> 26.3 ev/s, 26 ticks/s, max |ticks| per event 1
+  dial4: 8 events, 8 |ticks| over 355 ms -> 22.5 ev/s, 23 ticks/s, max |ticks| per event 1
+  dial3: 6 events, 9 |ticks| over 307 ms -> 19.5 ev/s, 29 ticks/s, max |ticks| per event 2
+  dial5: 6 events, 9 |ticks| over 251 ms -> 23.9 ev/s, 36 ticks/s, max |ticks| per event 2
+  dial3: 4 events, 5 |ticks| over 207 ms -> 19.3 ev/s, 24 ticks/s, max |ticks| per event 2
