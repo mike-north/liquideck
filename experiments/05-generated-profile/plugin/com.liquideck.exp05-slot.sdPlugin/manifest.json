@@ -1,0 +1,55 @@
+{
+	"Name": "LiquiDeck Slot Probe",
+	"Version": "0.1.0.0",
+	"Author": "LiquiDeck Lab",
+	"Actions": [
+		{
+			"Name": "Slot",
+			"UUID": "com.liquideck.exp05-slot.slot",
+			"Icon": "imgs/actions/slot/icon",
+			"Tooltip": "Paints its own key/dial coordinates so generated-profile placement can be checked on camera.",
+			"Controllers": [
+				"Keypad",
+				"Encoder"
+			],
+			"Encoder": {
+				"layout": "$A1",
+				"TriggerDescription": {
+					"Rotate": "nothing",
+					"Push": "nothing"
+				}
+			},
+			"States": [
+				{
+					"Image": "imgs/actions/slot/key",
+					"TitleAlignment": "middle"
+				}
+			],
+			"SupportedInMultiActions": false
+		}
+	],
+	"Category": "LiquiDeck Slot Probe",
+	"CategoryIcon": "imgs/plugin/category-icon",
+	"CodePath": "bin/plugin.js",
+	"Description": "Experiment 05 slot probe",
+	"Icon": "imgs/plugin/marketplace",
+	"SDKVersion": 3,
+	"Software": {
+		"MinimumVersion": "7.1"
+	},
+	"OS": [
+		{
+			"Platform": "mac",
+			"MinimumVersion": "12"
+		},
+		{
+			"Platform": "windows",
+			"MinimumVersion": "10"
+		}
+	],
+	"Nodejs": {
+		"Version": "24",
+		"Debug": "enabled"
+	},
+	"UUID": "com.liquideck.exp05-slot"
+}

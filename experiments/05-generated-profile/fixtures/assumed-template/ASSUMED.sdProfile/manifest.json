@@ -1,0 +1,8 @@
+{
+  "_comment": "ASSUMED structure from experiments/05-generated-profile.md; UNVERIFIED until a real export is unzipped. Replace this whole folder with the real export.",
+  "Name": "Assumed template",
+  "DeviceModel": "UNVERIFIED-XL-MODEL",
+  "DeviceUUID": "",
+  "Version": "1.0",
+  "Pages": { "Current": "11111111-2222-3333-4444-555555555555", "Pages": ["11111111-2222-3333-4444-555555555555"] }
+}
