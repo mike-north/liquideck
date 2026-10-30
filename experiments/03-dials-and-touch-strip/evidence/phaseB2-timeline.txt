@@ -1,0 +1,4 @@
+   0.000s +    0ms  --- phase B2: two pages, start on page 1, swipes
+ 479.098s +479098ms  strip2 tap pos=[108,61] hold=false item=img
+
+rotation bursts (same dial, gaps < 300 ms):
