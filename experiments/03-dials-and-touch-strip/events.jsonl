@@ -876,3 +876,9 @@
 {"t":"2026-10-30T19:21:41.864Z","mono":554518.048,"dtMs":0.041,"kind":"probe.setFeedback","payload":{"context":"4cf4283236ff3a18d85138a696238916","step":0,"keys":["img"],"bytes":1740}}
 {"t":"2026-10-30T19:21:41.864Z","mono":554518.089,"dtMs":0.041,"kind":"probe.setFeedback","payload":{"context":"b1b77c4aafc49d5df733849dec691a9b","step":0,"keys":["img"],"bytes":1740}}
 {"t":"2026-10-30T19:21:50.591Z","mono":563244.518,"dtMs":8726.429,"kind":"touchTap","payload":{"controller":"Encoder","coordinates":{"column":2,"row":0},"hold":false,"isInMultiAction":false,"item":"img","resources":{},"settings":{},"tapPos":[108,61]}}
+{"t":"2026-10-30T19:25:47.042Z","mono":799697.517,"dtMs":236452.999,"kind":"willDisappear","payload":{"controller":"Encoder","coordinates":{"column":0,"row":0},"isInMultiAction":false,"resources":{},"settings":{}}}
+{"t":"2026-10-30T19:25:47.042Z","mono":799697.627,"dtMs":0.11,"kind":"willDisappear","payload":{"controller":"Encoder","coordinates":{"column":1,"row":0},"isInMultiAction":false,"resources":{},"settings":{}}}
+{"t":"2026-10-30T19:25:47.043Z","mono":799697.697,"dtMs":0.071,"kind":"willDisappear","payload":{"controller":"Encoder","coordinates":{"column":2,"row":0},"isInMultiAction":false,"resources":{},"settings":{}}}
+{"t":"2026-10-30T19:25:47.043Z","mono":799697.769,"dtMs":0.072,"kind":"willDisappear","payload":{"controller":"Encoder","coordinates":{"column":3,"row":0},"isInMultiAction":false,"resources":{},"settings":{}}}
+{"t":"2026-10-30T19:25:47.043Z","mono":799697.82,"dtMs":0.051,"kind":"willDisappear","payload":{"controller":"Encoder","coordinates":{"column":4,"row":0},"isInMultiAction":false,"resources":{},"settings":{}}}
+{"t":"2026-10-30T19:25:47.043Z","mono":799697.872,"dtMs":0.052,"kind":"willDisappear","payload":{"controller":"Encoder","coordinates":{"column":5,"row":0},"isInMultiAction":false,"resources":{},"settings":{}}}

@@ -40,6 +40,7 @@
 All under `experiments/03-dials-and-touch-strip/`:
 - `events.jsonl` — every SDK event with full payload, `probe.marker` lines delimit phases; `com.liquideck.exp03-dials.sdPlugin/logs/*.log` — raw websocket trace.
 - `evidence/00-orientation-r0c0-obs.png`; `evidence/01-pattern-png1x-all-dials-obs.png` (full OBS frame) and `01…19-*-strip-crop.png` (strip crops, one per layout step, named by step); `13-empty-feedback-app-canvas.png` (app canvas for comparison); `20-`, `21-`, `22-` page-2 and phase start/end frames.
+- `evidence/99-deck-restored-obs.png` — deck back on Default Profile Mac after the run.
 - `patterns/` — the exact PNG/SVG sent to the strip; `evidence/phaseA-timeline.txt`, `phaseB1-timeline.txt`, `phaseB2-timeline.txt` — input timelines from `timeline.mjs`; `analyze.mjs` — counts and gap percentiles.
 - Layout files tried: `com.liquideck.exp03-dials.sdPlugin/layouts/*.json`; step table in `src/actions/dial-probe.ts`.
 

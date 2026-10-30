@@ -79,3 +79,7 @@ Source: `docs/research/elgato-hardware-and-prior-art.md` on branch
   reportedly only when the profile has two or more pages. Step 3 of the brief
   gains a variant: swipe with a single page, then add a second page and swipe
   again; note whether anything reaches the plugin or changes on the deck.
+
+## Hardware run log (2026-10-30)
+- Deck restored at 19:25Z: Profile 1 deleted from Preferences → Profiles (the list kept showing the deleted profile until the window was closed and reopened; a second "−" would have targeted Default Profile Mac, so always re-read the dialog text before confirming). Device back on "Default Profile Mac", camera-verified in `evidence/99-deck-restored-obs.png`.
+- Plugin `com.liquideck.exp03-dials` is still linked (no actions on any profile); `streamdeck unlink com.liquideck.exp03-dials` removes it.
