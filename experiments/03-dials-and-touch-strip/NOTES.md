@@ -65,3 +65,17 @@ Source: `@elgato/streamdeck@3.0.4` and `@elgato/schemas@0.6.0` typings.
 - **Tick batching.** The typings say `ticks` is "the number of ticks the dial
   was rotated", which permits |ticks| > 1 per event when spinning fast. To
   verify with the histogram in `analyze.mjs`.
+
+## From the lab manager's desk research (to verify on camera / in the log)
+
+Source: `docs/research/elgato-hardware-and-prior-art.md` on branch
+`claude/liquideck-project-management-b81c46` (commit 916ab51).
+
+- + XL touch-strip slice is 200 × 100; six slices over a 1200 × 100 strip;
+  plugins cannot draw across the whole strip. Step 0 (full-slice pattern) and
+  step 5 (oversize rect) are the checks: does the 200 × 100 pattern reach the
+  slice edges, and is a 400 × 200 rect rejected or clipped at the slice edge?
+- Swipes: the device's flick report is consumed by the app for paging,
+  reportedly only when the profile has two or more pages. Step 3 of the brief
+  gains a variant: swipe with a single page, then add a second page and swipe
+  again; note whether anything reaches the plugin or changes on the deck.
