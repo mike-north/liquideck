@@ -1,0 +1,11 @@
+{
+  "Controllers": [
+    { "Type": "Keypad", "Actions": {
+        "0,0": { "ActionID": "AAAAAAAA-0000-4000-8000-000000000001", "LinkedTitle": "", "Name": "Slot", "Plugin": { "Name": "LiquiDeck Slot Probe", "UUID": "com.liquideck.exp05-slot", "Version": "0.1.0.0" }, "Settings": {}, "State": 0, "States": [{ "Image": "", "Title": "", "ShowTitle": true, "TitleAlignment": "middle" }], "UUID": "com.liquideck.exp05-slot.slot" },
+        "1,0": { "ActionID": "AAAAAAAA-0000-4000-8000-000000000002", "LinkedTitle": "", "Name": "Website", "Settings": { "openInBrowser": true, "path": "https://example.com" }, "State": 0, "States": [{ "Image": "", "Title": "", "ShowTitle": true, "TitleAlignment": "middle" }], "UUID": "com.elgato.streamdeck.system.website" }
+    } },
+    { "Type": "Encoder", "Background": "", "Actions": {
+        "0,0": { "ActionID": "AAAAAAAA-0000-4000-8000-000000000003", "LinkedTitle": "", "Name": "Slot", "Plugin": { "Name": "LiquiDeck Slot Probe", "UUID": "com.liquideck.exp05-slot", "Version": "0.1.0.0" }, "Settings": {}, "State": 0, "States": [{ "Image": "", "Title": "" }], "UUID": "com.liquideck.exp05-slot.slot" }
+    } }
+  ]
+}

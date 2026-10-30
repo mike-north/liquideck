@@ -27,5 +27,11 @@ for (const [c, r] of DEFAULT_LAYOUT.builtin.keys) assert.equal(keys[`${c},${r}`]
 assert.equal(Object.keys(keys).length, DEFAULT_LAYOUT.slotKeys.length + DEFAULT_LAYOUT.builtin.keys.length);
 for (const d of DEFAULT_LAYOUT.slotDials) assert.equal(dials[`${d},0`]?.UUID, SLOT_ACTION_UUID, `dial ${d}`);
 assert.equal(Object.keys(dials).length, DEFAULT_LAYOUT.slotDials.length);
+const ids = [...Object.values(keys), ...Object.values(dials)].map((a: any) => a.ActionID);
+assert.equal(new Set(ids).size, ids.length, "every placement has a distinct ActionID");
+assert.ok(ids.every((id) => !/^AAAAAAAA/.test(id)), "template ActionIDs were regenerated");
+assert.ok(/\.sdProfile\/manifest\.json$/.test(files[0]!), "top-level manifest sits in a .sdProfile folder");
+assert.equal(top.Version, "2.0");
+assert.equal(top.Device.Model, "20GBX9901");
 rmSync(dir, { recursive: true, force: true });
 console.log("ok");

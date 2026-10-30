@@ -1,8 +1,7 @@
 {
-  "_comment": "ASSUMED structure from experiments/05-generated-profile.md; UNVERIFIED until a real export is unzipped. Replace this whole folder with the real export.",
+  "_comment": "ASSUMED structure: the brief plus community documentation collected in docs/research/elgato-hardware-and-prior-art.md (lab manager branch). UNVERIFIED until a real export is unzipped; replace this whole folder with the real export. Device.Model 20GBX9901 is the community's best guess for the + XL.",
+  "Device": { "Model": "20GBX9901", "UUID": "" },
   "Name": "Assumed template",
-  "DeviceModel": "UNVERIFIED-XL-MODEL",
-  "DeviceUUID": "",
-  "Version": "1.0",
-  "Pages": { "Current": "11111111-2222-3333-4444-555555555555", "Pages": ["11111111-2222-3333-4444-555555555555"] }
+  "Pages": { "Current": "11111111-2222-3333-4444-555555555555", "Pages": ["11111111-2222-3333-4444-555555555555"] },
+  "Version": "2.0"
 }

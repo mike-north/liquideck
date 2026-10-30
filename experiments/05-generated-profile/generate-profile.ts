@@ -1,9 +1,12 @@
 /**
  * Experiment 05: generate a `.streamDeckProfile` from an exported template.
  *
- * A `.streamDeckProfile` is (per the brief, UNVERIFIED UNTIL A REAL EXPORT IS UNZIPPED) a
- * zip holding a top-level `manifest.json` (profile name, device model, page list) and one
- * manifest per page that maps positions like `"0,0"` (column,row) to an action entry.
+ * A `.streamDeckProfile` is (per the brief and community documentation, UNVERIFIED UNTIL A
+ * REAL EXPORT IS UNZIPPED) a zip holding `{UUID}.sdProfile/manifest.json` (profile name,
+ * `Device.{Model,UUID}`, page list, `Version "2.0"`) and `Profiles/{pageId}/manifest.json`
+ * per page, whose `Controllers[{Type:"Keypad"|"Encoder"}].Actions` maps positions like
+ * `"0,0"` (column,row) to an action entry. Each entry carries an `ActionID` that is a fresh
+ * UUID per placement, so clones get a new one.
  *
  * Design principle: we never author action entries from scratch. The template profile is
  * exported from the Stream Deck app with one example of each action we want to place
@@ -78,6 +81,8 @@ type PositionMap = {
 };
 
 const POSITION_KEY = /^\d+,\d+$/;
+/** A directory named by a UUID: the profile folder (`<uuid>.sdProfile`) or a page folder (`<uuid>`). */
+const UUID_DIR = /^([0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})(\.sdProfile)?$/;
 
 /** All `manifest.json` files under `root`, shallowest first. The shallowest is the profile's own. */
 export function findManifests(root: string): string[] {
@@ -150,8 +155,8 @@ function collectPrototypes(maps: PositionMap[]): Map<string, Json> {
  * Replaces the template's `Name` with ours and, unless `keepIds`, gives the profile and each
  * page a fresh UUID so importing does not collide with the still-installed template. Which
  * identifiers exist, and whether folder names must match them, is UNVERIFIED; this step
- * renames any directory named `<uuid>.sdProfile` and rewrites the same uuid wherever it
- * appears as a string in any manifest.
+ * renames any directory named `<uuid>.sdProfile` (the profile) or bare `<uuid>` (a page, per
+ * community docs) and rewrites the same uuid wherever it appears as a string in any manifest.
  */
 function renameProfile(root: string, name: string, keepIds: boolean): void {
 	const manifests = findManifests(root);
@@ -166,7 +171,7 @@ function renameProfile(root: string, name: string, keepIds: boolean): void {
 			const p = join(dir, n);
 			if (!statSync(p).isDirectory()) continue;
 			walk(p);
-			if (/^[0-9A-Fa-f-]{36}\.sdProfile$/.test(n)) uuidDirs.push(p);
+			if (UUID_DIR.test(n)) uuidDirs.push(p);
 		}
 	};
 	walk(root);
@@ -174,10 +179,10 @@ function renameProfile(root: string, name: string, keepIds: boolean): void {
 	uuidDirs.sort((a, b) => b.split("/").length - a.split("/").length);
 	const renames = new Map<string, string>();
 	for (const dir of uuidDirs) {
-		const oldId = basename(dir).replace(/\.sdProfile$/, "");
+		const [, oldId, suffix] = UUID_DIR.exec(basename(dir))!;
 		const newId = randomUUID().toUpperCase();
-		renames.set(oldId, newId);
-		renameSync(dir, join(dirname(dir), `${newId}.sdProfile`));
+		renames.set(oldId!, newId);
+		renameSync(dir, join(dirname(dir), `${newId}${suffix ?? ""}`));
 	}
 	for (const file of findManifests(root)) {
 		let text = readFileSync(file, "utf8");
@@ -211,7 +216,10 @@ export function generate(opts: { template: string; out: string; name: string; la
 	const need = (ctrl: string, uuid: string): Json => {
 		const p = protos.get(`${ctrl}:${uuid}`);
 		if (!p) throw new Error(`template has no ${ctrl} example of ${uuid}; place one in the template before exporting`);
-		return clone(p);
+		const entry = clone(p);
+		// Per community docs every placement has its own ActionID; reusing one is the likeliest way to confuse the import.
+		if ("ActionID" in entry) entry.ActionID = randomUUID().toUpperCase();
+		return entry;
 	};
 
 	// Only the first page is laid out; the template is expected to have exactly one.
