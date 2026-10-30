@@ -1,0 +1,6 @@
+{ "$schema": "https://schemas.elgato.com/streamdeck/plugins/layout.json", "id": "exp03-split",
+  "items": [
+    { "key": "left", "type": "pixmap", "rect": [0, 0, 100, 100], "zOrder": 0 },
+    { "key": "right", "type": "pixmap", "rect": [100, 0, 100, 100], "zOrder": 0 },
+    { "key": "over", "type": "text", "rect": [0, 40, 200, 20], "zOrder": 5, "value": "overlay", "alignment": "center", "font": { "size": 14, "weight": 700 }, "color": "#ffffff" }
+  ] }

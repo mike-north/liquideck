@@ -14,13 +14,16 @@ import streamDeck, {
 	type DialRotateEvent,
 	type DialUpEvent,
 	type DidReceiveSettingsEvent,
-
+	type KeyDownEvent,
+	type KeyUpEvent,
 	type TouchTapEvent,
 	type WillAppearEvent,
 	type WillDisappearEvent,
 	SingletonAction,
 } from "@elgato/streamdeck";
-import { logEvent } from "../event-log.js";
+import { existsSync, readFileSync, watchFile } from "node:fs";
+import { dirname, join } from "node:path";
+import { EVENT_LOG_PATH, logEvent } from "../event-log.js";
 import { renderPattern, renderPatternSvg } from "../pattern.js";
 
 /** The dial action type as the SDK hands it to encoder handlers (default settings shape). */
@@ -33,10 +36,19 @@ type Step = {
 	feedback: (value: number) => Record<string, unknown>;
 };
 
+/** Plain white key image for the lab protocol's camera orientation check (top-left key lit). */
+const whiteKeySvg =
+	"data:image/svg+xml;base64," +
+	Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" fill="#ffffff"/></svg>').toString("base64");
+
 const pngPattern1x = renderPattern(200, 100, 10).toDataUri();
 const pngPattern2x = renderPattern(400, 200, 10).toDataUri();
 const pngPatternOversize = renderPattern(400, 200, 20).toDataUri();
 const svgPattern = renderPatternSvg(200, 100);
+const svgPatternB64 = "data:image/svg+xml;base64," + Buffer.from(svgPattern).toString("base64");
+const svgSimple = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="#c02020"/><circle cx="100" cy="50" r="40" fill="#20c020"/></svg>';
+const svgSimpleB64 = "data:image/svg+xml;base64," + Buffer.from(svgSimple).toString("base64");
+const pngHalf = renderPattern(100, 100, 10).toDataUri();
 
 /**
  * The sequence a dial press walks through. The first entry is also what is
@@ -53,10 +65,65 @@ const STEPS: readonly Step[] = [
 	},
 	{ name: "builtin-$B1 (title/icon/value/indicator)", layout: "$B1", feedback: (v) => ({ title: "$B1", value: `${v}`, indicator: v }) },
 	{ name: "oversize (rect 400x200 pixmap)", layout: "layouts/oversize.json", feedback: () => ({ img: pngPatternOversize }) },
+	// 6..: variants added after the first camera pass, to explain what steps 2 and 5 showed.
+	{ name: "svg-b64 (pattern SVG as data URI)", layout: "layouts/pattern.json", feedback: () => ({ img: svgPatternB64 }) },
+	{ name: "svg-simple (inline, rect + circle)", layout: "layouts/pattern.json", feedback: () => ({ img: svgSimple }) },
+	{ name: "svg-simple-b64", layout: "layouts/pattern.json", feedback: () => ({ img: svgSimpleB64 }) },
+	{ name: "wide (rect 400x100, 400x200 png)", layout: "layouts/wide.json", feedback: () => ({ img: pngPatternOversize }) },
+	{ name: "offset (rect x=100, 200x100 png)", layout: "layouts/offset.json", feedback: () => ({ img: pngPattern1x }) },
+	{ name: "split (two 100x100 pixmaps + text overlay)", layout: "layouts/split.json", feedback: () => ({ left: pngHalf, right: svgSimpleB64 }) },
+	{ name: "empty-feedback (pattern layout, no img)", layout: "layouts/pattern.json", feedback: () => ({}) },
+	{ name: "$B1-title-only (value/indicator unset)", layout: "$B1", feedback: () => ({ title: "only title" }) },
+	{ name: "items-partial (label only)", layout: "layouts/items.json", feedback: () => ({ label: "label only" }) },
+	// 15, 16: fixed values, to test whether item state persists across a layout switch and back.
+	{ name: "items-v20 (fixed)", layout: "layouts/items.json", feedback: () => ({ label: "v20", bar: 20, gbar: 20, value: "v=20" }) },
+	{ name: "$B1-v77 (fixed)", layout: "$B1", feedback: () => ({ title: "B1 v77", value: "77", indicator: 77 }) },
 ];
+
+/**
+ * Out-of-band control for the operator: `control.json` next to the event log,
+ * `{ "step": N }`. Polled every 500 ms; a changed step is applied to every dial
+ * so layouts can be cycled on camera without a physical dial press.
+ */
+const CONTROL_PATH = join(dirname(EVENT_LOG_PATH), "control.json");
 
 @action({ UUID: "com.liquideck.exp03-dials.probe" })
 export class DialProbe extends SingletonAction {
+	/** Last step read from control.json, so only changes are applied. */
+	private controlStep: number | undefined;
+	/** Last marker text written to the log, so each marker is logged once. */
+	private lastMarker: string | undefined;
+
+	constructor() {
+		super();
+		watchFile(CONTROL_PATH, { interval: 500 }, () => void this.applyControl());
+	}
+
+	/** Reads control.json and, when its step changed, applies it to all dials. */
+	private async applyControl(): Promise<void> {
+		if (!existsSync(CONTROL_PATH)) return;
+		let step: number;
+		try {
+			const control = JSON.parse(readFileSync(CONTROL_PATH, "utf8"));
+			// A marker is a free-text note from the operator, written into the log to delimit gesture phases.
+			if (typeof control.marker === "string" && control.marker !== this.lastMarker) {
+				this.lastMarker = control.marker;
+				logEvent("probe.marker", { marker: control.marker });
+			}
+			step = Number(control.step);
+		} catch {
+			return;
+		}
+		if (!Number.isInteger(step) || step === this.controlStep) return;
+		this.controlStep = step;
+		logEvent("probe.control", { step });
+		for (const a of this.actions) {
+			if (!a.isDial()) continue;
+			this.stepByContext.set(a.id, ((step % STEPS.length) + STEPS.length) % STEPS.length);
+			await this.applyStep(a.id, a);
+		}
+	}
+
 	/** Current layout step per action instance (context id). */
 	private readonly stepByContext = new Map<string, number>();
 	/** Current 0..100 value per action instance, moved by rotation. */
@@ -64,6 +131,11 @@ export class DialProbe extends SingletonAction {
 
 	override async onWillAppear(ev: WillAppearEvent): Promise<void> {
 		logEvent("willAppear", ev.payload);
+		if (ev.action.isKey()) {
+			// Keypad placement exists only for the orientation check: light the key solid white.
+			await ev.action.setImage(whiteKeySvg);
+			return;
+		}
 		if (!ev.action.isDial()) return;
 		this.stepByContext.set(ev.action.id, 0);
 		this.valueByContext.set(ev.action.id, 50);
@@ -99,6 +171,14 @@ export class DialProbe extends SingletonAction {
 		const id = ev.action.id;
 		this.stepByContext.set(id, ((this.stepByContext.get(id) ?? 0) + 1) % STEPS.length);
 		await this.applyStep(id, ev.action);
+	}
+
+	override onKeyDown(ev: KeyDownEvent): void {
+		logEvent("keyDown", ev.payload);
+	}
+
+	override onKeyUp(ev: KeyUpEvent): void {
+		logEvent("keyUp", ev.payload);
 	}
 
 	override onTouchTap(ev: TouchTapEvent): void {

@@ -9,7 +9,7 @@
 			"UUID": "com.liquideck.exp03-dials.probe",
 			"Icon": "imgs/actions/probe/icon",
 			"Tooltip": "Throwaway probe: draws test patterns on the touch strip and logs every dial / touch event.",
-			"Controllers": ["Encoder"],
+			"Controllers": ["Keypad", "Encoder"],
 			"Encoder": {
 				"Icon": "imgs/actions/probe/icon",
 				"layout": "layouts/pattern.json",
