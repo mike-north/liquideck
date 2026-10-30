@@ -1,0 +1,52 @@
+{
+  "capturedAt": "2026-10-30T20:11:42.831Z",
+  "execPath": "/Users/mnorth/Library/Application Support/com.elgato.StreamDeck/NodeJS/24.22.1/node",
+  "nodeVersion": "v24.22.1",
+  "argv": [
+    "/Users/mnorth/Library/Application Support/com.elgato.StreamDeck/NodeJS/24.22.1/node",
+    "/Users/mnorth/Library/Application Support/com.elgato.StreamDeck/Plugins/com.liquideck.exp04-install.sdPlugin/bin/plugin.js",
+    "-port",
+    "28196",
+    "-pluginUUID",
+    "8900df7f45d635ba11f8d2fde3bc134f",
+    "-registerEvent",
+    "registerPlugin",
+    "-info",
+    "{\"application\":{\"font\":\".AppleSystemUIFont\",\"language\":\"en\",\"platform\":\"mac\",\"platformVersion\":\"27.2.0\",\"version\":\"7.6.0.23012\"},\"colors\":{\"buttonPressedBackgroundColor\":\"#303030FF\",\"buttonPressedBorderColor\":\"#646464FF\",\"buttonPressedTextColor\":\"#969696FF\",\"disabledColor\":\"#007AFF59\",\"highlightColor\":\"#007AFFFF\",\"mouseDownColor\":\"#005CD7FF\"},\"devicePixelRatio\":2,\"devices\":[{\"id\":\"d83d232689df0412c97cd7644769d531\",\"name\":\"Stream Deck + XL\",\"size\":{\"columns\":9,\"rows\":4},\"type\":13}],\"plugin\":{\"uuid\":\"com.liquideck.exp04-install\",\"version\":\"0.1.0.0\"}}"
+  ],
+  "execArgv": [
+    "--no-global-search-paths",
+    "--enable-source-maps"
+  ],
+  "cwd": "/Users/mnorth/Library/Application Support/com.elgato.StreamDeck/Plugins/com.liquideck.exp04-install.sdPlugin",
+  "pid": 9083,
+  "ppid": 93608,
+  "platform": "darwin",
+  "arch": "arm64",
+  "uid": 501,
+  "pathEntries": [
+    "/usr/bin",
+    "/bin",
+    "/usr/sbin",
+    "/sbin"
+  ],
+  "env": {
+    "COMMAND_MODE": "unix2003",
+    "HOME": "/Users/mnorth",
+    "LOGNAME": "mnorth",
+    "OSLogRateLimit": "<redacted>",
+    "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+    "QTWEBENGINE_CHROMIUM_FLAGS": "<redacted>",
+    "QTWEBENGINE_REMOTE_DEBUGGING": "<redacted>",
+    "QT_MEDIA_BACKEND": "<redacted>",
+    "QT_WIDGETS_RHI": "<redacted>",
+    "SHELL": "/bin/zsh",
+    "SSH_AUTH_SOCK": "/var/run/com.apple.launchd.RfQ52RI6ep/Listeners",
+    "TMPDIR": "/var/folders/r4/j5y28vpj6258k4_0kn5f33s00000gn/T/",
+    "USER": "mnorth",
+    "XPC_FLAGS": "0x0",
+    "XPC_SERVICE_NAME": "0",
+    "__CFBundleIdentifier": "com.elgato.StreamDeck",
+    "__CF_USER_TEXT_ENCODING": "0x1F5:0x0:0x0"
+  }
+}
