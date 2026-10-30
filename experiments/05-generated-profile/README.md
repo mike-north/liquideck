@@ -9,12 +9,16 @@ Deliverable is `findings/05-generated-profile.md`; everything here is disposable
   Build: `cd plugin && npm run build`. Linked into the Stream Deck app with `streamdeck link`.
 - `generate-profile.ts` — takes an UNZIPPED template profile and emits a `.streamDeckProfile`
   with the slot action on a chosen pattern and one built-in action elsewhere. Clones action
-  entries by example from the template; see the module comment for the adaptation points.
-- `test-generate.ts` — smoke test against `fixtures/assumed-template` (`node test-generate.ts`).
-- `fixtures/assumed-template/` — the brief's ASSUMED structure. Unverified. To be replaced by
-  the real export (`template/`) once the hardware token is held.
+  entries by example from the template; the module comment documents the verified format.
+- `test-generate.ts` — smoke test against the real export in `template/unzipped`
+  (`node test-generate.ts`).
+- `template/` — `Profile 1.streamDeckProfile` as exported by Stream Deck 7.6.0 for the + XL,
+  plus `unzipped/` with its verbatim contents. This is the source of truth for the format.
+- `generated/exp05.streamDeckProfile` — the output that was imported and camera-verified.
+- `evidence/` — OBS frames and app screenshots, named in run order (see the findings note).
+- `fixtures/assumed-template/` — the pre-export guess at the structure, kept only for comparison.
 
-## Test plan (when holding the hardware token)
+## Test plan (as run; see `findings/05-generated-profile.md` for results)
 1. Camera orientation check: in the Stream Deck app, put one Slot on key (0,0) only; confirm the
    lit key is top-left in the iPhone Camera feed (Photo Booth / OBS).
 2. Build the template in the app on the XL: a new profile "Exp05 template" containing one Slot

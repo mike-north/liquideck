@@ -1,23 +1,31 @@
 /**
  * Experiment 05: generate a `.streamDeckProfile` from an exported template.
  *
- * A `.streamDeckProfile` is (per the brief and community documentation, UNVERIFIED UNTIL A
- * REAL EXPORT IS UNZIPPED) a zip holding `{UUID}.sdProfile/manifest.json` (profile name,
- * `Device.{Model,UUID}`, page list, `Version "2.0"`) and `Profiles/{pageId}/manifest.json`
- * per page, whose `Controllers[{Type:"Keypad"|"Encoder"}].Actions` maps positions like
- * `"0,0"` (column,row) to an action entry. Each entry carries an `ActionID` that is a fresh
- * UUID per placement, so clones get a new one.
+ * Format as VERIFIED from a real export (Stream Deck app 7.6.0.23012, Stream Deck + XL, macOS):
+ *   package.json                                  AppVersion, DeviceModel, FormatVersion 1,
+ *                                                 OSType/OSVersion, RequiredPlugins[]
+ *   Profiles/<PROFILE-UUID>.sdProfile/manifest.json
+ *       Device.{Model "20GBX9901", UUID}, Name, Version "3.0",
+ *       Pages.{Current (all-zero uuid), Default <page-uuid>, Pages[<page-uuid>...]}
+ *   Profiles/<PROFILE-UUID>.sdProfile/Profiles/<PAGE-UUID>/manifest.json   (+ empty Images/)
+ *       Controllers[{Type:"Keypad"|"Encoder", Actions:{"col,row": entry} | null}], Icon, Name
+ *   Folder names are UPPER-case UUIDs; the same ids appear lower-case inside manifests.
+ *   An action entry: ActionID (lower-case uuid, unique per placement), LinkedTitle, Name,
+ *   Plugin{Name,UUID,Version}, Resources, Settings, State, States[], UUID.
+ *   The "Default" page is a separate, empty page (both controllers `Actions: null`); the
+ *   actions live on the page listed in `Pages.Pages`.
  *
  * Design principle: we never author action entries from scratch. The template profile is
  * exported from the Stream Deck app with one example of each action we want to place
  * (our slot action on a key, our slot action on a dial, and one built-in action). The
- * generator clones those example entries verbatim and only changes WHERE they sit. That
- * way the only format knowledge hard-coded here is:
- *   1. how to find the top-level and page manifests (by walking for `manifest.json`),
+ * generator clones those example entries verbatim and only changes WHERE they sit. The only
+ * format knowledge hard-coded here is:
+ *   1. how to find the profile and page manifests (by walking for `manifest.json`),
  *   2. which object in a page manifest is the position→action map (keys shaped `\d+,\d+`),
- *   3. which field in an action entry carries its UUID (`UUID`).
- * Everything else is copied from the template, so adapting to the real format should be
- * a matter of adjusting `findPositionMaps` and the id-renaming step in `renameProfile`.
+ *   3. which field in an action entry carries its UUID (`UUID`) and per-placement id (`ActionID`),
+ *   4. which folders are named by profile/page ids (for giving the output fresh ids).
+ * `package.json` is copied untouched: its RequiredPlugins already lists every plugin the
+ * template uses, and the layout only re-places those same actions.
  *
  * Run with Node 24 (type stripping is on by default):
  *   node generate-profile.ts --template <unzipped-dir> --out <file.streamDeckProfile> \
@@ -153,10 +161,10 @@ function collectPrototypes(maps: PositionMap[]): Map<string, Json> {
 
 /**
  * Replaces the template's `Name` with ours and, unless `keepIds`, gives the profile and each
- * page a fresh UUID so importing does not collide with the still-installed template. Which
- * identifiers exist, and whether folder names must match them, is UNVERIFIED; this step
- * renames any directory named `<uuid>.sdProfile` (the profile) or bare `<uuid>` (a page, per
- * community docs) and rewrites the same uuid wherever it appears as a string in any manifest.
+ * page a fresh UUID so importing does not collide with the still-installed template. Renames
+ * every directory named `<UUID>.sdProfile` (the profile) or bare `<UUID>` (a page) and rewrites
+ * the same id wherever it appears in any manifest. Folder names are upper-case and manifest
+ * strings lower-case in real exports, so both spellings are rewritten, each in its own case.
  */
 function renameProfile(root: string, name: string, keepIds: boolean): void {
 	const manifests = findManifests(root);
@@ -186,7 +194,10 @@ function renameProfile(root: string, name: string, keepIds: boolean): void {
 	}
 	for (const file of findManifests(root)) {
 		let text = readFileSync(file, "utf8");
-		for (const [oldId, newId] of renames) text = text.split(oldId).join(newId);
+		for (const [oldId, newId] of renames) {
+			text = text.split(oldId.toUpperCase()).join(newId.toUpperCase());
+			text = text.split(oldId.toLowerCase()).join(newId.toLowerCase());
+		}
 		writeFileSync(file, text);
 	}
 	console.log(`renamed ${renames.size} profile/page id(s): ${[...renames.entries()].map(([a, b]) => `${a}→${b}`).join(", ") || "none found"}`);
@@ -217,12 +228,13 @@ export function generate(opts: { template: string; out: string; name: string; la
 		const p = protos.get(`${ctrl}:${uuid}`);
 		if (!p) throw new Error(`template has no ${ctrl} example of ${uuid}; place one in the template before exporting`);
 		const entry = clone(p);
-		// Per community docs every placement has its own ActionID; reusing one is the likeliest way to confuse the import.
-		if ("ActionID" in entry) entry.ActionID = randomUUID().toUpperCase();
+		// Every placement has its own ActionID in real exports (lower-case uuid); reusing one is the likeliest way to confuse the import.
+		if ("ActionID" in entry) entry.ActionID = randomUUID().toLowerCase();
 		return entry;
 	};
 
-	// Only the first page is laid out; the template is expected to have exactly one.
+	// Only the first page with actions is laid out; the template is expected to have exactly one
+	// (the export's separate empty "Default" page has `Actions: null` and yields no map).
 	const keyMap = maps.find((m) => (m.controller ?? "Keypad") === "Keypad");
 	const dialMap = maps.find((m) => m.controller === "Encoder");
 	if (!keyMap) throw new Error("no Keypad position map found");
