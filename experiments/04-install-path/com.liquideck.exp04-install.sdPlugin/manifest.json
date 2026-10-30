@@ -1,0 +1,52 @@
+{
+	"Name": "LiquiDeck Exp04 Install Path",
+	"Version": "0.1.0.0",
+	"Author": "LiquiDeck lab",
+	"Actions": [
+		{
+			"Name": "Exp04 Counter",
+			"UUID": "com.liquideck.exp04-install.increment",
+			"Icon": "imgs/actions/counter/icon",
+			"Tooltip": "Throwaway action for the install-path experiment. Displays a count that increments on press.",
+			"PropertyInspectorPath": "ui/increment-counter.html",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/counter/key",
+					"TitleAlignment": "middle"
+				}
+			]
+		}
+	],
+	"Category": "LiquiDeck Exp04 Install Path",
+	"CategoryIcon": "imgs/plugin/category-icon",
+	"CodePath": "bin/plugin.js",
+	"Description": "Throwaway plugin for LiquiDeck experiment 04: measures the packaged install route, bundled-profile prompts, deep links, and the plugin's runtime environment.",
+	"Icon": "imgs/plugin/marketplace",
+	"SDKVersion": 3,
+	"Software": {
+		"MinimumVersion": "7.1"
+	},
+	"OS": [
+		{
+			"Platform": "mac",
+			"MinimumVersion": "12"
+		}
+	],
+	"Nodejs": {
+		"Version": "24",
+		"Debug": "enabled"
+	},
+	"Profiles": [
+		{
+			"Name": "profiles/exp04-profile",
+			"DeviceType": 13,
+			"Readonly": false,
+			"DontAutoSwitchWhenInstalled": false,
+			"AutoInstall": true
+		}
+	],
+	"UUID": "com.liquideck.exp04-install"
+}

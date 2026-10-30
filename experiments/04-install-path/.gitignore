@@ -1,0 +1,9 @@
+# Node.js
+node_modules/
+
+# Stream Deck build output and plugin-local logs (the packaged .streamDeckPlugin is committed as evidence)
+*.sdPlugin/bin
+*.sdPlugin/logs
+
+# The packaged plugin is experiment evidence and is committed despite the root ignore of dist/
+!dist/
