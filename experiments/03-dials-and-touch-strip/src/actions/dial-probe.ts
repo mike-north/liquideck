@@ -128,6 +128,8 @@ export class DialProbe extends SingletonAction {
 	private readonly stepByContext = new Map<string, number>();
 	/** Current 0..100 value per action instance, moved by rotation. */
 	private readonly valueByContext = new Map<string, number>();
+	/** performance.now() at the last dialDown per action instance, to show hold time on release. */
+	private readonly downAt = new Map<string, number>();
 
 	override async onWillAppear(ev: WillAppearEvent): Promise<void> {
 		logEvent("willAppear", ev.payload);
@@ -150,8 +152,20 @@ export class DialProbe extends SingletonAction {
 		logEvent("didReceiveSettings", ev.payload);
 	}
 
+	/**
+	 * Shows a one-line note on the slice for the event just received, so a human
+	 * at the deck can tell that a gesture registered. Only the item layouts have
+	 * a text slot; on other layouts this is a no-op.
+	 */
+	private async flash(dial: ProbeDial, note: string): Promise<void> {
+		const step = STEPS[this.stepByContext.get(dial.id) ?? 0]!;
+		if (step.layout === "layouts/items.json") await dial.setFeedback({ label: note } as never);
+		else if (step.layout === "$B1") await dial.setFeedback({ title: note } as never);
+	}
+
 	override async onDialRotate(ev: DialRotateEvent): Promise<void> {
 		logEvent("dialRotate", ev.payload);
+		await this.flash(ev.action, `rot ${ev.payload.ticks > 0 ? "+" : ""}${ev.payload.ticks}${ev.payload.pressed ? " held" : ""}`);
 		const id = ev.action.id;
 		const v = Math.max(0, Math.min(100, (this.valueByContext.get(id) ?? 50) + ev.payload.ticks));
 		this.valueByContext.set(id, v);
@@ -164,13 +178,16 @@ export class DialProbe extends SingletonAction {
 
 	override async onDialDown(ev: DialDownEvent): Promise<void> {
 		logEvent("dialDown", ev.payload);
+		this.downAt.set(ev.action.id, performance.now());
+		await this.flash(ev.action, "DOWN");
 	}
 
 	override async onDialUp(ev: DialUpEvent): Promise<void> {
 		logEvent("dialUp", ev.payload);
 		const id = ev.action.id;
-		this.stepByContext.set(id, ((this.stepByContext.get(id) ?? 0) + 1) % STEPS.length);
-		await this.applyStep(id, ev.action);
+		const held = Math.round(performance.now() - (this.downAt.get(id) ?? performance.now()));
+		// Pressing no longer cycles layouts (that was for the solo camera pass); it reports the hold time instead.
+		await this.flash(ev.action, `UP ${held} ms`);
 	}
 
 	override onKeyDown(ev: KeyDownEvent): void {
@@ -181,8 +198,10 @@ export class DialProbe extends SingletonAction {
 		logEvent("keyUp", ev.payload);
 	}
 
-	override onTouchTap(ev: TouchTapEvent): void {
+	override async onTouchTap(ev: TouchTapEvent): Promise<void> {
 		logEvent("touchTap", ev.payload);
+		const [x, y] = ev.payload.tapPos;
+		await this.flash(ev.action, `${ev.payload.hold ? "HOLD" : "tap"} ${x},${y}`);
 	}
 
 	/** Sets the layout for a step, then sends its initial feedback, logging both. */

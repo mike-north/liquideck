@@ -1,0 +1,5 @@
+   0.000s +    0ms  --- phase B1: one page, swipes only + 3 s dial hold
+ 358.293s +358293ms  dial0 DOWN
+ 361.439s + 3146ms  dial0 UP   held=3146 ms
+
+rotation bursts (same dial, gaps < 300 ms):
