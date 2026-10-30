@@ -1,0 +1,988 @@
+{
+  "video": "run3-drain-2026-10-30 10-14-36.mov",
+  "cameraFps": 30,
+  "videoStartLocalSecond": "2026-10-30T17:14:36.000Z",
+  "grid": "328,28,1200,522,9,4",
+  "lcdTl": "342,42,88,96",
+  "lcdBr": "1410,435,110,110",
+  "strip": "360,635,1135,100,6",
+  "frameCount": 24,
+  "phases": [
+    {
+      "run": "drain-keys60-tex",
+      "scope": "keys",
+      "targetFps": 60,
+      "load": "drain-keys60-tex",
+      "seconds": 9.17,
+      "cameraFrames": 276,
+      "activeSlots": 36,
+      "decodeValidFraction": 0.999,
+      "blockContrast": {
+        "n": 36,
+        "min": 185.92,
+        "p50": 200.06,
+        "p95": 231.43,
+        "max": 232.34
+      },
+      "deliveredRatePerSlot": {
+        "n": 36,
+        "min": 20.51,
+        "p50": 21.16,
+        "p95": 22.25,
+        "max": 22.25
+      },
+      "deliveredRateKeys": {
+        "n": 36,
+        "min": 20.51,
+        "p50": 21.16,
+        "p95": 22.25,
+        "max": 22.25
+      },
+      "droppedIdsPerSlot": {
+        "n": 36,
+        "min": 23,
+        "p50": 38,
+        "p95": 48,
+        "max": 49
+      },
+      "backwardsPerSlot": {
+        "n": 36,
+        "min": 0,
+        "p50": 0,
+        "p95": 2,
+        "max": 2
+      },
+      "holdCameraFrames": {
+        "n": 6988,
+        "min": 1,
+        "p50": 1,
+        "p95": 2,
+        "max": 3
+      },
+      "expectedHoldFrames": 0.5,
+      "distinctIdsAcrossKeys": {
+        "n": 276,
+        "min": 1,
+        "p50": 2,
+        "p95": 4,
+        "max": 5
+      },
+      "pluginTickMs": {
+        "n": 592,
+        "min": 15.29,
+        "p50": 16.94,
+        "p95": 17.49,
+        "max": 18.42
+      },
+      "pluginSendResolveMs": {
+        "n": 593,
+        "min": 0.68,
+        "p50": 1.04,
+        "p95": 1.37,
+        "max": 1.67
+      },
+      "key00RelativeLatencyMs": {
+        "n": 194,
+        "min": -192.98,
+        "p50": 0,
+        "p95": 188.41,
+        "max": 207.69
+      },
+      "drainSecondsAfterStop": 13.73,
+      "perSlotValidMin": 0.989,
+      "perKeyRates": [
+        21.2,
+        21.8,
+        21.6,
+        21.6,
+        20.8,
+        20.9,
+        21.3,
+        21.8,
+        20.7,
+        20.7,
+        21.1,
+        20.8,
+        20.6,
+        20.5,
+        20.5,
+        20.6,
+        20.7,
+        21.3,
+        21.7,
+        21.2,
+        20.6,
+        21.2,
+        21.1,
+        21.6,
+        20.9,
+        20.7,
+        20.5,
+        21.4,
+        22.3,
+        22.3,
+        21.9,
+        22.1,
+        21.1,
+        21.4,
+        20.6,
+        21.2
+      ]
+    },
+    {
+      "run": "sustain-keys15-tex",
+      "scope": "keys",
+      "targetFps": 15,
+      "load": "sustain-keys15-tex",
+      "seconds": 14.13,
+      "cameraFrames": 425,
+      "activeSlots": 36,
+      "decodeValidFraction": 0.999,
+      "blockContrast": {
+        "n": 36,
+        "min": 191.54,
+        "p50": 206.78,
+        "p95": 236.02,
+        "max": 239.55
+      },
+      "deliveredRatePerSlot": {
+        "n": 36,
+        "min": 14.36,
+        "p50": 14.86,
+        "p95": 15,
+        "max": 15.07
+      },
+      "deliveredRateKeys": {
+        "n": 36,
+        "min": 14.36,
+        "p50": 14.86,
+        "p95": 15,
+        "max": 15.07
+      },
+      "droppedIdsPerSlot": {
+        "n": 36,
+        "min": 0,
+        "p50": 2,
+        "p95": 14,
+        "max": 23
+      },
+      "backwardsPerSlot": {
+        "n": 36,
+        "min": 0,
+        "p50": 0,
+        "p95": 2,
+        "max": 2
+      },
+      "holdCameraFrames": {
+        "n": 7538,
+        "min": 1,
+        "p50": 2,
+        "p95": 3,
+        "max": 4
+      },
+      "expectedHoldFrames": 2,
+      "distinctIdsAcrossKeys": {
+        "n": 425,
+        "min": 1,
+        "p50": 2,
+        "p95": 2,
+        "max": 4
+      },
+      "pluginTickMs": {
+        "n": 227,
+        "min": 65.28,
+        "p50": 66.82,
+        "p95": 67.6,
+        "max": 67.94
+      },
+      "pluginSendResolveMs": {
+        "n": 228,
+        "min": 0.84,
+        "p50": 1.24,
+        "p95": 2.04,
+        "max": 3.07
+      },
+      "key00RelativeLatencyMs": {
+        "n": 209,
+        "min": -108.97,
+        "p50": -71.09,
+        "p95": -43.45,
+        "max": 528.62
+      },
+      "drainSecondsAfterStop": 0.07,
+      "perSlotValidMin": 0.993,
+      "perKeyRates": [
+        14.8,
+        14.8,
+        14.7,
+        14.8,
+        15,
+        14.9,
+        14.9,
+        14.9,
+        14.9,
+        14.5,
+        14.6,
+        14.7,
+        14.6,
+        14.9,
+        14.9,
+        14.9,
+        14.9,
+        14.6,
+        14.8,
+        14.9,
+        15,
+        14.9,
+        14.9,
+        15.1,
+        14.9,
+        14.5,
+        14.4,
+        15,
+        14.9,
+        14.9,
+        14.9,
+        14.8,
+        14.9,
+        14.7,
+        14.8,
+        14.9
+      ]
+    },
+    {
+      "run": "sustain-keys20-tex",
+      "scope": "keys",
+      "targetFps": 20,
+      "load": "sustain-keys20-tex",
+      "seconds": 14.2,
+      "cameraFrames": 427,
+      "activeSlots": 36,
+      "decodeValidFraction": 1,
+      "blockContrast": {
+        "n": 36,
+        "min": 191.28,
+        "p50": 207.97,
+        "p95": 235.32,
+        "max": 236.9
+      },
+      "deliveredRatePerSlot": {
+        "n": 36,
+        "min": 15.99,
+        "p50": 16.41,
+        "p95": 16.62,
+        "max": 16.69
+      },
+      "deliveredRateKeys": {
+        "n": 36,
+        "min": 15.99,
+        "p50": 16.41,
+        "p95": 16.62,
+        "max": 16.69
+      },
+      "droppedIdsPerSlot": {
+        "n": 36,
+        "min": 3,
+        "p50": 8,
+        "p95": 27,
+        "max": 28
+      },
+      "backwardsPerSlot": {
+        "n": 36,
+        "min": 0,
+        "p50": 0,
+        "p95": 2,
+        "max": 2
+      },
+      "holdCameraFrames": {
+        "n": 8366,
+        "min": 1,
+        "p50": 2,
+        "p95": 3,
+        "max": 4
+      },
+      "expectedHoldFrames": 1.5,
+      "distinctIdsAcrossKeys": {
+        "n": 427,
+        "min": 1,
+        "p50": 2,
+        "p95": 3,
+        "max": 5
+      },
+      "pluginTickMs": {
+        "n": 295,
+        "min": 49.54,
+        "p50": 50.71,
+        "p95": 51.57,
+        "max": 51.97
+      },
+      "pluginSendResolveMs": {
+        "n": 296,
+        "min": 0.84,
+        "p50": 1.14,
+        "p95": 1.56,
+        "max": 2.19
+      },
+      "key00RelativeLatencyMs": {
+        "n": 234,
+        "min": -607.33,
+        "p50": -10.81,
+        "p95": 547.86,
+        "max": 764.65
+      },
+      "drainSecondsAfterStop": 2.19,
+      "perSlotValidMin": 0.998,
+      "perKeyRates": [
+        16.5,
+        16.6,
+        16.3,
+        16.4,
+        16.3,
+        16,
+        16,
+        16.1,
+        16.3,
+        16.3,
+        16.3,
+        16.5,
+        16.6,
+        16.4,
+        16.1,
+        16.1,
+        16,
+        16,
+        16.4,
+        16.5,
+        16.6,
+        16.7,
+        16.5,
+        16.3,
+        16.3,
+        16.5,
+        16.5,
+        16.4,
+        16.2,
+        16.5,
+        16.6,
+        16.5,
+        16,
+        16.6,
+        16.5,
+        16.5
+      ]
+    },
+    {
+      "run": "sustain-keys25-tex",
+      "scope": "keys",
+      "targetFps": 25,
+      "load": "sustain-keys25-tex",
+      "seconds": 14.17,
+      "cameraFrames": 426,
+      "activeSlots": 36,
+      "decodeValidFraction": 0.999,
+      "blockContrast": {
+        "n": 36,
+        "min": 234.32,
+        "p50": 241.63,
+        "p95": 247.35,
+        "max": 248.45
+      },
+      "deliveredRatePerSlot": {
+        "n": 36,
+        "min": 14.54,
+        "p50": 15.25,
+        "p95": 15.74,
+        "max": 16.02
+      },
+      "deliveredRateKeys": {
+        "n": 36,
+        "min": 14.54,
+        "p50": 15.25,
+        "p95": 15.74,
+        "max": 16.02
+      },
+      "droppedIdsPerSlot": {
+        "n": 36,
+        "min": 38,
+        "p50": 49,
+        "p95": 59,
+        "max": 73
+      },
+      "backwardsPerSlot": {
+        "n": 36,
+        "min": 0,
+        "p50": 2,
+        "p95": 7,
+        "max": 13
+      },
+      "holdCameraFrames": {
+        "n": 7803,
+        "min": 1,
+        "p50": 1,
+        "p95": 3,
+        "max": 75
+      },
+      "expectedHoldFrames": 1.2,
+      "distinctIdsAcrossKeys": {
+        "n": 426,
+        "min": 1,
+        "p50": 2,
+        "p95": 4,
+        "max": 5
+      },
+      "pluginTickMs": {
+        "n": 374,
+        "min": 39.16,
+        "p50": 40.64,
+        "p95": 41.56,
+        "max": 41.89
+      },
+      "pluginSendResolveMs": {
+        "n": 375,
+        "min": 0.73,
+        "p50": 1.04,
+        "p95": 1.43,
+        "max": 2.75
+      },
+      "key00RelativeLatencyMs": {
+        "n": 220,
+        "min": -454.08,
+        "p50": -305.26,
+        "p95": 146.28,
+        "max": 472.98
+      },
+      "drainSecondsAfterStop": 1.14,
+      "perSlotValidMin": 0.995,
+      "perKeyRates": [
+        15.5,
+        15.7,
+        15.4,
+        15.3,
+        15.1,
+        15,
+        15,
+        15.1,
+        15.7,
+        15.2,
+        15,
+        15.1,
+        15.2,
+        15.2,
+        15.2,
+        15,
+        15.5,
+        15.2,
+        15.2,
+        15.1,
+        15.2,
+        15.1,
+        15.2,
+        15.2,
+        15.1,
+        15.4,
+        15.2,
+        15.6,
+        15.6,
+        15.7,
+        15.4,
+        16,
+        14.5,
+        15.7,
+        15.7,
+        15.2
+      ]
+    },
+    {
+      "run": "flat-keys30",
+      "scope": "keys",
+      "targetFps": 30,
+      "load": "flat-keys30",
+      "seconds": 9.2,
+      "cameraFrames": 277,
+      "activeSlots": 36,
+      "decodeValidFraction": 0.999,
+      "blockContrast": {
+        "n": 36,
+        "min": 178.95,
+        "p50": 192.56,
+        "p95": 228.92,
+        "max": 229.99
+      },
+      "deliveredRatePerSlot": {
+        "n": 36,
+        "min": 20,
+        "p50": 21.09,
+        "p95": 22.07,
+        "max": 22.17
+      },
+      "deliveredRateKeys": {
+        "n": 36,
+        "min": 20,
+        "p50": 21.09,
+        "p95": 22.07,
+        "max": 22.17
+      },
+      "droppedIdsPerSlot": {
+        "n": 36,
+        "min": 33,
+        "p50": 46,
+        "p95": 57,
+        "max": 67
+      },
+      "backwardsPerSlot": {
+        "n": 36,
+        "min": 0,
+        "p50": 1,
+        "p95": 4,
+        "max": 6
+      },
+      "holdCameraFrames": {
+        "n": 6957,
+        "min": 1,
+        "p50": 1,
+        "p95": 2,
+        "max": 3
+      },
+      "expectedHoldFrames": 1,
+      "distinctIdsAcrossKeys": {
+        "n": 277,
+        "min": 1,
+        "p50": 2,
+        "p95": 4,
+        "max": 4
+      },
+      "pluginTickMs": {
+        "n": 302,
+        "min": 32.56,
+        "p50": 33.61,
+        "p95": 34.66,
+        "max": 34.79
+      },
+      "pluginSendResolveMs": {
+        "n": 303,
+        "min": 0.17,
+        "p50": 0.31,
+        "p95": 0.42,
+        "max": 0.49
+      },
+      "key00RelativeLatencyMs": {
+        "n": 204,
+        "min": -384.74,
+        "p50": 102.44,
+        "p95": 361.1,
+        "max": 395.26
+      },
+      "drainSecondsAfterStop": 1.66,
+      "perSlotValidMin": 0.993,
+      "perKeyRates": [
+        22.2,
+        22,
+        21.4,
+        21.5,
+        20.4,
+        20.5,
+        20.5,
+        21,
+        21.1,
+        21.8,
+        21.4,
+        21.3,
+        21.2,
+        21.4,
+        21.7,
+        21.3,
+        20.9,
+        20.4,
+        21.3,
+        21.2,
+        20.8,
+        20.3,
+        20.3,
+        20,
+        20.3,
+        20.3,
+        20.9,
+        22.1,
+        20.4,
+        21.4,
+        21.6,
+        20.2,
+        21,
+        20,
+        20.8,
+        21.1
+      ]
+    },
+    {
+      "run": "hwonly-keys30-tex",
+      "scope": "keys",
+      "targetFps": 30,
+      "load": "hwonly-keys30-tex",
+      "seconds": 9.17,
+      "cameraFrames": 276,
+      "activeSlots": 36,
+      "decodeValidFraction": 0.998,
+      "blockContrast": {
+        "n": 36,
+        "min": 186.05,
+        "p50": 199.31,
+        "p95": 234.2,
+        "max": 237.07
+      },
+      "deliveredRatePerSlot": {
+        "n": 36,
+        "min": 19.85,
+        "p50": 21.05,
+        "p95": 22.25,
+        "max": 22.47
+      },
+      "deliveredRateKeys": {
+        "n": 36,
+        "min": 19.85,
+        "p50": 21.05,
+        "p95": 22.25,
+        "max": 22.47
+      },
+      "droppedIdsPerSlot": {
+        "n": 36,
+        "min": 25,
+        "p50": 42,
+        "p95": 60,
+        "max": 64
+      },
+      "backwardsPerSlot": {
+        "n": 36,
+        "min": 0,
+        "p50": 0,
+        "p95": 5,
+        "max": 6
+      },
+      "holdCameraFrames": {
+        "n": 6981,
+        "min": 1,
+        "p50": 1,
+        "p95": 2,
+        "max": 3
+      },
+      "expectedHoldFrames": 1,
+      "distinctIdsAcrossKeys": {
+        "n": 276,
+        "min": 1,
+        "p50": 2,
+        "p95": 4,
+        "max": 5
+      },
+      "pluginTickMs": {
+        "n": 301,
+        "min": 32.15,
+        "p50": 33.71,
+        "p95": 34.44,
+        "max": 34.74
+      },
+      "pluginSendResolveMs": {
+        "n": 302,
+        "min": 0.7,
+        "p50": 0.92,
+        "p95": 1.33,
+        "max": 1.51
+      },
+      "key00RelativeLatencyMs": {
+        "n": 206,
+        "min": -402.77,
+        "p50": 86.15,
+        "p95": 387.55,
+        "max": 402.78
+      },
+      "drainSecondsAfterStop": 2.04,
+      "perSlotValidMin": 0.989,
+      "perKeyRates": [
+        22.5,
+        22.1,
+        21.5,
+        21.5,
+        20.7,
+        21.3,
+        21.4,
+        21.6,
+        21.8,
+        21.4,
+        21.2,
+        20.8,
+        20.8,
+        20.4,
+        19.9,
+        20.6,
+        20.9,
+        20.3,
+        21.8,
+        20.7,
+        20.9,
+        20.8,
+        21.1,
+        20.5,
+        20.6,
+        20.8,
+        21.1,
+        22.3,
+        21.4,
+        21.5,
+        22.1,
+        21.5,
+        21.5,
+        21.1,
+        20.9,
+        20.2
+      ]
+    },
+    {
+      "run": "all10-tex-fresh",
+      "scope": "all",
+      "targetFps": 10,
+      "load": "all10-tex-fresh",
+      "seconds": 9.17,
+      "cameraFrames": 276,
+      "activeSlots": 42,
+      "decodeValidFraction": 0.999,
+      "blockContrast": {
+        "n": 42,
+        "min": 213.84,
+        "p50": 237.56,
+        "p95": 251.3,
+        "max": 252.99
+      },
+      "deliveredRatePerSlot": {
+        "n": 42,
+        "min": 9.93,
+        "p50": 9.93,
+        "p95": 10.04,
+        "max": 10.15
+      },
+      "deliveredRateKeys": {
+        "n": 36,
+        "min": 9.93,
+        "p50": 9.93,
+        "p95": 10.04,
+        "max": 10.15
+      },
+      "deliveredRateStrip": {
+        "n": 6,
+        "min": 9.93,
+        "p50": 10.04,
+        "p95": 10.04,
+        "max": 10.04
+      },
+      "droppedIdsPerSlot": {
+        "n": 42,
+        "min": 0,
+        "p50": 0,
+        "p95": 8,
+        "max": 14
+      },
+      "backwardsPerSlot": {
+        "n": 42,
+        "min": 0,
+        "p50": 0,
+        "p95": 1,
+        "max": 2
+      },
+      "holdCameraFrames": {
+        "n": 3835,
+        "min": 1,
+        "p50": 3,
+        "p95": 4,
+        "max": 5
+      },
+      "expectedHoldFrames": 3,
+      "distinctIdsAcrossKeys": {
+        "n": 276,
+        "min": 1,
+        "p50": 2,
+        "p95": 2,
+        "max": 5
+      },
+      "pluginTickMs": {
+        "n": 100,
+        "min": 99.37,
+        "p50": 100.64,
+        "p95": 101.55,
+        "max": 101.76
+      },
+      "pluginSendResolveMs": {
+        "n": 101,
+        "min": 1.69,
+        "p50": 2.73,
+        "p95": 3.43,
+        "max": 4.15
+      },
+      "key00RelativeLatencyMs": {
+        "n": 91,
+        "min": -115.12,
+        "p50": -72.23,
+        "p95": -44.36,
+        "max": -39.54
+      },
+      "drainSecondsAfterStop": 0.15,
+      "perSlotValidMin": 0.993,
+      "perKeyRates": [
+        9.9,
+        9.9,
+        9.9,
+        9.9,
+        9.9,
+        9.9,
+        9.9,
+        9.9,
+        9.9,
+        9.9,
+        9.9,
+        9.9,
+        9.9,
+        9.9,
+        9.9,
+        9.9,
+        9.9,
+        9.9,
+        10,
+        10.1,
+        9.9,
+        9.9,
+        9.9,
+        9.9,
+        10,
+        9.9,
+        9.9,
+        10,
+        10,
+        10,
+        9.9,
+        9.9,
+        9.9,
+        9.9,
+        10,
+        10
+      ]
+    },
+    {
+      "run": "drain-keys60-flat",
+      "scope": "keys",
+      "targetFps": 60,
+      "load": "drain-keys60-flat",
+      "seconds": 9.13,
+      "cameraFrames": 275,
+      "activeSlots": 36,
+      "decodeValidFraction": 0.998,
+      "blockContrast": {
+        "n": 36,
+        "min": 197.68,
+        "p50": 218.44,
+        "p95": 230.61,
+        "max": 231.88
+      },
+      "deliveredRatePerSlot": {
+        "n": 36,
+        "min": 22.23,
+        "p50": 23.87,
+        "p95": 24.31,
+        "max": 24.31
+      },
+      "deliveredRateKeys": {
+        "n": 36,
+        "min": 22.23,
+        "p50": 23.87,
+        "p95": 24.31,
+        "max": 24.31
+      },
+      "droppedIdsPerSlot": {
+        "n": 36,
+        "min": 34,
+        "p50": 41,
+        "p95": 61,
+        "max": 61
+      },
+      "backwardsPerSlot": {
+        "n": 36,
+        "min": 0,
+        "p50": 0,
+        "p95": 1,
+        "max": 2
+      },
+      "holdCameraFrames": {
+        "n": 7771,
+        "min": 1,
+        "p50": 1,
+        "p95": 2,
+        "max": 3
+      },
+      "expectedHoldFrames": 0.5,
+      "distinctIdsAcrossKeys": {
+        "n": 275,
+        "min": 1,
+        "p50": 2,
+        "p95": 3,
+        "max": 5
+      },
+      "pluginTickMs": {
+        "n": 605,
+        "min": 15.05,
+        "p50": 16.84,
+        "p95": 17.47,
+        "max": 17.69
+      },
+      "pluginSendResolveMs": {
+        "n": 606,
+        "min": 0.1,
+        "p50": 0.2,
+        "p95": 0.31,
+        "max": 0.62
+      },
+      "key00RelativeLatencyMs": {
+        "n": 218,
+        "min": -200.97,
+        "p50": 8.41,
+        "p95": 181.75,
+        "max": 197.05
+      },
+      "drainSecondsAfterStop": 11.54,
+      "perSlotValidMin": 0.985,
+      "perKeyRates": [
+        23.9,
+        24,
+        24,
+        24,
+        23.2,
+        23.4,
+        23.8,
+        24.3,
+        22.9,
+        23.9,
+        24.2,
+        24.2,
+        23.4,
+        23.4,
+        23.4,
+        24,
+        23.6,
+        22.7,
+        24.1,
+        24.3,
+        23.9,
+        23.2,
+        22.3,
+        23.6,
+        24.2,
+        23.2,
+        22.2,
+        24,
+        24.3,
+        23.6,
+        24.2,
+        23.4,
+        24.2,
+        24.1,
+        23.3,
+        22.3
+      ]
+    }
+  ],
+  "latencyReferencePhase": "drain-keys60-tex"
+}

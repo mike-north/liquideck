@@ -151,3 +151,10 @@ vite.config.ts.timestamp-*
 scratch/
 *.local.*
 .DS_Store
+
+# camera recordings are evidence but far too large for git; paths are cited in findings
+*.mov
+
+# experiment plugin build output and runtime control file
+experiments/*/*.sdPlugin/bin/
+experiments/*/*.sdPlugin/control.json

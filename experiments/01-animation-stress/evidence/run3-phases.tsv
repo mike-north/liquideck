@@ -1,0 +1,18 @@
+1793380482748	drain-begin
+1793380482889	start	keys	60	drain-keys60-tex
+1793380493071	end	keys	60	drain-keys60-tex
+1793380538250	start	keys	15	sustain-keys15-tex
+1793380553429	end	keys	15	sustain-keys15-tex
+1793380573613	start	keys	20	sustain-keys20-tex
+1793380588841	end	keys	20	sustain-keys20-tex
+1793380609032	start	keys	25	sustain-keys25-tex
+1793380624228	end	keys	25	sustain-keys25-tex
+1793380644446	start	keys	30	flat-keys30
+1793380654676	end	keys	30	flat-keys30
+1793380679861	start	keys	30	hwonly-keys30-tex
+1793380690055	end	keys	30	hwonly-keys30-tex
+1793380715230	start	all	10	all10-tex-fresh
+1793380725412	end	all	10	all10-tex-fresh
+1793380750592	start	keys	60	drain-keys60-flat
+1793380760762	end	keys	60	drain-keys60-flat
+1793380790948	drain-end

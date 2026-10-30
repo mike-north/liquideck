@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "Name": "Lab 01 Animation Stress",
+  "Version": "0.1.0.0",
+  "Author": "liquideck-lab",
+  "Description": "Throwaway experiment: pushes multi-frame animations to keys and touch strip at a target fps.",
+  "UUID": "com.liquideck.lab.anim",
+  "Icon": "imgs/plugin-icon",
+  "CodePath": "bin/plugin.js",
+  "Category": "Lab 01 Animation Stress",
+  "CategoryIcon": "imgs/plugin-icon",
+  "SDKVersion": 2,
+  "Software": { "MinimumVersion": "7.1" },
+  "OS": [{ "Platform": "mac", "MinimumVersion": "12" }],
+  "Nodejs": { "Version": "24", "Debug": "enabled" },
+  "Actions": [
+    {
+      "Name": "Anim Frame",
+      "UUID": "com.liquideck.lab.anim.frame",
+      "Icon": "imgs/action-icon",
+      "Tooltip": "Animation stress slot. Driven by control.json in the plugin folder.",
+      "Controllers": ["Keypad", "Encoder"],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "Encoder": {
+        "layout": "layouts/full-pixmap.json",
+        "TriggerDescription": { "Rotate": "none", "Push": "none", "Touch": "none" }
+      },
+      "States": [{ "Image": "imgs/action-icon", "TitleAlignment": "middle", "ShowTitle": false }]
+    }
+  ]
+}
