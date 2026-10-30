@@ -1,0 +1,48 @@
+{
+	"Name": "Slot Discovery",
+	"Version": "0.1.0.0",
+	"Author": "LiquiDeck Lab",
+	"Actions": [
+		{
+			"Name": "Slot",
+			"UUID": "dev.liquideck.exp02-slot-discovery.slot",
+			"Icon": "imgs/actions/counter/icon",
+			"Tooltip": "Experiment 02: logs what the SDK reports about this slot and paints its position on itself.",
+			"Controllers": ["Keypad", "Encoder"],
+			"Encoder": {
+				"layout": "$A1",
+				"TriggerDescription": {
+					"Rotate": "logs dialRotate",
+					"Push": "logs dialDown/dialUp",
+					"Touch": "logs touchTap"
+				}
+			},
+			"States": [
+				{
+					"Image": "imgs/actions/counter/key",
+					"TitleAlignment": "middle"
+				}
+			]
+		}
+	],
+	"Category": "Slot Discovery",
+	"CategoryIcon": "imgs/plugin/category-icon",
+	"CodePath": "bin/plugin.js",
+	"Description": "Throwaway experiment 02: slot and device discovery",
+	"Icon": "imgs/plugin/marketplace",
+	"SDKVersion": 3,
+	"Software": {
+		"MinimumVersion": "7.1"
+	},
+	"OS": [
+		{
+			"Platform": "mac",
+			"MinimumVersion": "12"
+		}
+	],
+	"Nodejs": {
+		"Version": "24",
+		"Debug": "enabled"
+	},
+	"UUID": "dev.liquideck.exp02-slot-discovery"
+}
