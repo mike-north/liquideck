@@ -22,12 +22,24 @@
  * the FIFO would show it as lag, exactly as the device would.
  */
 
-import { KEY_IMAGE_MS, bindSources, createButton, createRenderScheduler, createSourcePoller, deviceFacts } from "@liquideck/core";
+import {
+  KEY_IMAGE_MS,
+  bindSources,
+  createButton,
+  createFlow,
+  createRenderScheduler,
+  createSource,
+  createSourcePoller,
+  deviceFacts,
+} from "@liquideck/core";
 import type {
   Button,
   ButtonDefinition,
   DeckLayout,
   DeviceFacts,
+  Flow,
+  FlowPlacement,
+  FlowSurface,
   FrameDescription,
   KeySlot,
   Source,
@@ -100,6 +112,15 @@ export interface Simulator {
    * @param slot - The key that was clicked.
    */
   click(slot: KeySlot): void;
+
+  /** SPIKE: turn a dial by some signed ticks; reaches the flow that owns the dial. */
+  rotate(dial: number, ticks: number): void;
+
+  /** SPIKE: press and release a dial; reaches the flow that owns the dial. */
+  pressDial(dial: number): void;
+
+  /** SPIKE: what a strip slice shows right now, or `undefined` when nothing owns it. */
+  displayedSlice(dial: number): FrameDescription | undefined;
 
   /**
    * What a key shows right now.
@@ -231,6 +252,72 @@ export function createSimulator(options: SimulatorOptions): Simulator {
     scheduler.tick(ticking);
   }
 
+  // SPIKE: flows. Each mounted flow covers some slots with its own keys; a
+  // covered slot shows the flow's key, and when the flow stops covering it
+  // the base button there (never unmounted) is shown again from its state.
+  const slices = new Map<number, FrameDescription>();
+  const overlay = new Map<string, { readonly index: number; readonly key: string }>();
+  interface MountedFlow {
+    readonly flow: Flow;
+    readonly placement: FlowPlacement;
+    covered: Set<string>;
+  }
+  const flows: MountedFlow[] = [];
+
+  function clear(key: string): void {
+    scheduler.forget(key);
+    shown.delete(key);
+  }
+
+  function applySurface(index: number, surface: FlowSurface): void {
+    const mounted = flows[index];
+    if (mounted === undefined) {
+      return;
+    }
+    const { placement } = mounted;
+    const origin = placement.region === undefined ? { row: 0, column: 0 } : { row: placement.region.rows[0], column: placement.region.columns[0] };
+    const next = new Set<string>();
+    for (const flowKey of surface.keys ?? []) {
+      const slot = { row: origin.row + flowKey.at.row, column: origin.column + flowKey.at.column };
+      assertInGrid(slot);
+      if (placement.region !== undefined) {
+        const { rows, columns } = placement.region;
+        if (slot.row > rows[1] || slot.column > columns[1]) {
+          throw new RangeError(`Flow key ${flowKey.key} at ${slotKey(slot)} lies outside the flow's region.`);
+        }
+      }
+      const key = slotKey(slot);
+      next.add(key);
+      overlay.set(key, { index, key: flowKey.key });
+      show(key, flowKey.show);
+    }
+    for (const key of mounted.covered) {
+      if (next.has(key)) {
+        continue;
+      }
+      overlay.delete(key);
+      const button = buttons.get(key);
+      if (button === undefined) {
+        clear(key);
+      } else {
+        show(key, button.render());
+      }
+    }
+    mounted.covered = next;
+    if (placement.dial !== undefined) {
+      if (surface.strip === undefined) {
+        slices.delete(placement.dial);
+      } else {
+        slices.set(placement.dial, surface.strip);
+      }
+    }
+    notify();
+  }
+
+  function flowOwning(dial: number): number {
+    return flows.findIndex((mounted) => mounted.placement.dial === dial);
+  }
+
   function place(slot: KeySlot, definition: ButtonDefinition<unknown>): void {
     assertInGrid(slot);
     const button = createButton(definition);
@@ -256,8 +343,35 @@ export function createSimulator(options: SimulatorOptions): Simulator {
     }
   }
 
-  const bound = bindSources(options.layout, options.sources);
-  const poller = createSourcePoller(bound.values());
+  // SPIKE: a supplied source may stand in for a flow's source too; keep
+  // those away from `bindSources`, which knows only the keys' sources.
+  const flowSourceNames = new Set((options.layout.flows ?? []).flatMap((placement) => (placement.source === undefined ? [] : [placement.source.name])));
+  const bound = bindSources(
+    options.layout,
+    (options.sources ?? []).filter((source) => !flowSourceNames.has(source.name)),
+  );
+  const flowSources: Source<unknown>[] = [];
+  for (const placement of options.layout.flows ?? []) {
+    const flow = createFlow(placement.flow, placement.actions);
+    const index = flows.push({ flow, placement, covered: new Set() }) - 1;
+    if (placement.source !== undefined) {
+      const definition = placement.source;
+      const source =
+        (options.sources ?? []).find((supplied) => supplied.name === definition.name) ??
+        [...bound.values()].find((live) => live.name === definition.name) ??
+        createSource(definition);
+      if (![...bound.values()].includes(source)) {
+        flowSources.push(source);
+      }
+      source.subscribe((event) => {
+        applySurface(index, flow.deliver(event));
+      });
+    }
+  }
+  for (const [index, mounted] of flows.entries()) {
+    applySurface(index, mounted.flow.surface());
+  }
+  const poller = createSourcePoller([...bound.values(), ...flowSources]);
   for (const [placement, source] of bound) {
     const key = slotKey(placement.slot);
     source.subscribe((event) => {
@@ -282,12 +396,35 @@ export function createSimulator(options: SimulatorOptions): Simulator {
     place,
     click(slot) {
       const key = slotKey(slot);
+      const covering = overlay.get(key);
+      if (covering !== undefined) {
+        const mounted = flows[covering.index];
+        if (mounted !== undefined) {
+          applySurface(covering.index, mounted.flow.deliver({ type: "tap", key: covering.key }));
+        }
+        return;
+      }
       const button = buttons.get(key);
       if (button === undefined) {
         return;
       }
       show(key, button.deliver({ type: "tap" }));
     },
+    rotate(dial, ticks) {
+      const index = flowOwning(dial);
+      const mounted = flows[index];
+      if (mounted !== undefined) {
+        applySurface(index, mounted.flow.deliver({ type: "rotate", ticks }));
+      }
+    },
+    pressDial(dial) {
+      const index = flowOwning(dial);
+      const mounted = flows[index];
+      if (mounted !== undefined) {
+        applySurface(index, mounted.flow.deliver({ type: "press" }));
+      }
+    },
+    displayedSlice: (dial) => slices.get(dial),
     displayed: (slot) => shown.get(slotKey(slot)),
     isAnimating: (slot) => scheduler.isAnimating(slotKey(slot)),
     tick() {

@@ -5,6 +5,11 @@
 ```ts
 
 // @public
+export type Act<Actions extends string> = {
+    readonly [Name in Actions]: (...args: unknown[]) => void;
+};
+
+// @public
 export function bindSources(layout: DeckLayout, supplied?: readonly Source<unknown>[], options?: SourceOptions): ReadonlyMap<KeyPlacement, Source<unknown>>;
 
 // @public
@@ -34,7 +39,18 @@ export interface ButtonDefinition<State, Data = never> {
 }
 
 // @public
+export type Children = Readonly<Record<string, Reducer<unknown, string>>>;
+
+// @public
+export type ChildStates<C extends Children> = {
+    readonly [Name in keyof C]: C[Name] extends Reducer<infer State, string> ? State : never;
+};
+
+// @public
 export function createButton<State, Data>(definition: ButtonDefinition<State, Data>): Button;
+
+// @public
+export function createFlow<State, Data, Actions extends string, C extends Children>(definition: FlowDefinition<State, Data, Actions, C>, actions?: Record<string, unknown>): Flow;
 
 // @public
 export function createRenderScheduler(options: RenderSchedulerOptions): RenderScheduler;
@@ -67,6 +83,7 @@ export interface DataShape {
 // @public
 export interface DeckLayout {
     readonly device: DeviceType;
+    readonly flows?: readonly FlowPlacement[];
     readonly keys: readonly KeyPlacement[];
 }
 
@@ -82,10 +99,23 @@ export function defineButton<State, const Shape extends DataShape = never>(defin
 export function defineEffect<Params>(effect: Effect<Params>): Effect<Params>;
 
 // @public
+export function defineFlow<State, const Shape extends DataShape = never, const Actions extends string = never, const C extends Children = Record<never, never>>(definition: FlowDefinition<State, DataOf<Shape>, Actions, C> & {
+    readonly accepts?: Shape;
+    readonly actions?: readonly Actions[];
+    readonly children?: C;
+}): FlowDefinition<State, DataOf<Shape>, Actions, C>;
+
+// @public
 export function defineLayout<const Keys extends readonly KeyPlacement[]>(layout: {
     readonly device: DeviceType;
     readonly keys: Keys & BoundKeys<Keys>;
+    readonly flows?: readonly FlowPlacement[];
 }): DeckLayout;
+
+// @public
+export function defineReducer<State, const Actions extends string = never>(reducer: Reducer<State, Actions> & {
+    readonly actions?: readonly Actions[];
+}): Reducer<State, Actions>;
 
 // @public
 export function defineSource<const Shape extends DataShape>(client: SourceClient<Shape>): SourceDefinition<DataOf<Shape>>;
@@ -115,6 +145,20 @@ export function deviceFacts(type: DeviceType): DeviceFacts;
 export type DeviceType = typeof STREAM_DECK_PLUS_XL | typeof STREAM_DECK_MOBILE;
 
 // @public
+export interface DialPressEvent {
+    // (undocumented)
+    readonly type: "press";
+}
+
+// @public
+export interface DialRotateEvent {
+    // (undocumented)
+    readonly ticks: number;
+    // (undocumented)
+    readonly type: "rotate";
+}
+
+// @public
 export interface Effect<Params> {
     frame(params: Params, timeMs: number): FrameDescription;
     readonly name: string;
@@ -131,6 +175,79 @@ export interface EffectDescription<Params = unknown> {
 export interface FailureEvent {
     readonly message: string;
     readonly type: "failure";
+}
+
+// @public
+export interface Flow {
+    // (undocumented)
+    deliver(event: FlowInput): FlowSurface;
+    readonly state: unknown;
+    // (undocumented)
+    surface(): FlowSurface;
+}
+
+// @public
+export interface FlowDefinition<State, Data = never, Actions extends string = never, C extends Children = Children> {
+    // (undocumented)
+    readonly accepts?: DataShape;
+    // (undocumented)
+    readonly actions?: readonly Actions[];
+    readonly children?: C;
+    // (undocumented)
+    readonly initialState: State;
+    // (undocumented)
+    onEvent(state: State, event: FlowEvent<Data>, act: Act<Actions>, children: ChildStates<C>): State;
+    route?(state: State, event: FlowEvent<Data>): keyof C | undefined;
+    // (undocumented)
+    surface(state: State, children: ChildStates<C>): FlowSurface;
+}
+
+// @public
+export type FlowEvent<Data = never> = FlowTapEvent | DialRotateEvent | DialPressEvent | ([Data] extends [never] ? never : DataEvent<Data>);
+
+// @public
+export type FlowInput = FlowTapEvent | DialRotateEvent | DialPressEvent | DataEvent<unknown> | {
+    readonly type: "failure";
+    readonly message: string;
+};
+
+// @public
+export interface FlowKey {
+    // (undocumented)
+    readonly at: KeySlot;
+    // (undocumented)
+    readonly key: string;
+    // (undocumented)
+    readonly show: RenderDescription;
+}
+
+// @public
+export interface FlowPlacement {
+    readonly actions?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly dial?: number;
+    // (undocumented)
+    readonly flow: FlowDefinition<any, any, string, any>;
+    // (undocumented)
+    readonly region?: KeyRegion;
+    // (undocumented)
+    readonly source?: SourceDefinition<unknown>;
+}
+
+// @public
+export interface FlowSurface {
+    // (undocumented)
+    readonly keys?: readonly FlowKey[];
+    // (undocumented)
+    readonly strip?: FrameDescription;
+}
+
+// @public
+export interface FlowTapEvent {
+    // (undocumented)
+    readonly key: string;
+    // (undocumented)
+    readonly type: "tap";
 }
 
 // @public
@@ -172,6 +289,14 @@ export interface KeyPlacement {
 }
 
 // @public
+export interface KeyRegion {
+    // (undocumented)
+    readonly columns: readonly [number, number];
+    // (undocumented)
+    readonly rows: readonly [number, number];
+}
+
+// @public
 export interface KeySlot {
     readonly column: number;
     readonly row: number;
@@ -196,6 +321,16 @@ export interface PulseParams {
     readonly color: string;
     readonly icon: IconName;
     readonly periodMs: number;
+}
+
+// @public
+export interface Reducer<State, Actions extends string = never> {
+    // (undocumented)
+    readonly actions?: readonly Actions[];
+    // (undocumented)
+    readonly initialState: State;
+    // (undocumented)
+    onEvent(state: State, event: FlowEvent, act: Act<Actions>): State;
 }
 
 // @public

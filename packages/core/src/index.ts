@@ -44,7 +44,23 @@ export type { PulseParams } from "./effects/pulse.js";
 export type { InputEvent, KeyInput, TapEvent } from "./input.js";
 export { renderKeyImage } from "./key-image.js";
 export { defineLayout } from "./layout.js";
-export type { BoundKeys, DeckLayout, KeyPlacement } from "./layout.js";
+export type { BoundKeys, DeckLayout, FlowPlacement, KeyPlacement, KeyRegion } from "./layout.js";
+export { createFlow, defineFlow, defineReducer } from "./flow.js";
+export type {
+  Act,
+  ChildStates,
+  Children,
+  DialPressEvent,
+  DialRotateEvent,
+  Flow,
+  FlowDefinition,
+  FlowEvent,
+  FlowInput,
+  FlowKey,
+  FlowSurface,
+  FlowTapEvent,
+  Reducer,
+} from "./flow.js";
 export type { FrameDescription, IconDescription, IconName, TextDescription } from "./frame.js";
 export type { EffectDescription, RenderDescription } from "./render.js";
 export { createSourcePoller } from "./polling.js";

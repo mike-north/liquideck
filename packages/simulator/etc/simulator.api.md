@@ -23,8 +23,11 @@ export interface Simulator {
     click(slot: KeySlot): void;
     readonly device: DeviceFacts;
     displayed(slot: KeySlot): FrameDescription | undefined;
+    displayedSlice(dial: number): FrameDescription | undefined;
     isAnimating(slot: KeySlot): boolean;
     place<State>(slot: KeySlot, definition: ButtonDefinition<State>): void;
+    pressDial(dial: number): void;
+    rotate(dial: number, ticks: number): void;
     settled(): Promise<void>;
     subscribe(listener: () => void): () => void;
     tick(): number | undefined;

@@ -70,8 +70,37 @@ const STYLE = `
   width: 72px;
   height: 72px;
   border-radius: 50%;
+  border: 0;
+  padding: 0;
   background: #3a3a3c;
   box-shadow: inset 0 0 0 6px #2c2c2e;
+  cursor: pointer;
+}
+.liquideck-dial:active {
+  filter: brightness(1.4);
+}
+.liquideck-dial-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.liquideck-turn {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: #2c2c2e;
+  color: #f2f2f7;
+  font: inherit;
+  cursor: pointer;
+}
+.liquideck-slice {
+  display: grid;
+  place-items: center;
+  color: #f2f2f7;
+  font: 600 22px/1 system-ui, sans-serif;
+  text-align: center;
+  white-space: pre-line;
 }
 `;
 
@@ -145,13 +174,48 @@ export function mountViewer(root: HTMLElement, simulator: Simulator): void {
     strip.append(slice);
   }
 
+  const sliceElements: HTMLElement[] = [...strip.children] as HTMLElement[];
+
+  // SPIKE: dials take input. The knob is a button (click = press), the
+  // wheel over it turns it, and the two arrows beside it turn it one tick.
   const dials = doc.createElement("div");
   dials.className = "liquideck-dials";
   for (let index = 0; index < device.dials; index += 1) {
-    const dial = doc.createElement("div");
+    const group = doc.createElement("div");
+    group.className = "liquideck-dial-group";
+    const left = doc.createElement("button");
+    left.type = "button";
+    left.className = "liquideck-turn";
+    left.textContent = "\u25C0";
+    left.setAttribute("aria-label", `Turn dial ${String(index)} left`);
+    const dial = doc.createElement("button");
+    dial.type = "button";
     dial.className = "liquideck-dial";
     dial.setAttribute("aria-label", `Dial ${String(index)}`);
-    dials.append(dial);
+    const right = doc.createElement("button");
+    right.type = "button";
+    right.className = "liquideck-turn";
+    right.textContent = "\u25B6";
+    right.setAttribute("aria-label", `Turn dial ${String(index)} right`);
+    left.addEventListener("click", () => {
+      simulator.rotate(index, -1);
+      wake();
+    });
+    right.addEventListener("click", () => {
+      simulator.rotate(index, 1);
+      wake();
+    });
+    dial.addEventListener("click", () => {
+      simulator.pressDial(index);
+      wake();
+    });
+    dial.addEventListener("wheel", (event) => {
+      event.preventDefault();
+      simulator.rotate(index, Math.sign(event.deltaY) || Math.sign(event.deltaX));
+      wake();
+    });
+    group.append(left, dial, right);
+    dials.append(group);
   }
 
   deck.append(keys, strip, dials);
@@ -166,6 +230,11 @@ export function mountViewer(root: HTMLElement, simulator: Simulator): void {
         painted.set(key, background);
         key.style.backgroundImage = background;
       }
+    }
+    // SPIKE: a slice shows a text frame as text.
+    for (const [index, slice] of sliceElements.entries()) {
+      const frame = simulator.displayedSlice(index);
+      slice.textContent = frame?.type === "text" ? frame.text : "";
     }
   }
 

@@ -20,6 +20,7 @@
 
 import type { ButtonDefinition } from "./button.js";
 import type { DeviceType } from "./device.js";
+import type { FlowDefinition } from "./flow.js";
 import type { KeySlot } from "./slot.js";
 import type { SourceDefinition } from "./source.js";
 
@@ -62,6 +63,34 @@ export interface DeckLayout {
   readonly device: DeviceType;
   /** The buttons on the keys, in no particular order. Empty keys are omitted. */
   readonly keys: readonly KeyPlacement[];
+  /** SPIKE: the flows, each with the dial and the region of keys it may use. */
+  readonly flows?: readonly FlowPlacement[];
+}
+
+/**
+ * SPIKE: a rectangle of keys a flow may borrow, inclusive on both ends.
+ *
+ * @public
+ */
+export interface KeyRegion {
+  readonly rows: readonly [number, number];
+  readonly columns: readonly [number, number];
+}
+
+/**
+ * SPIKE: one flow, the dial it owns if any, the region of keys it may draw
+ * on, the source that feeds it and the sinks bound to its action names.
+ *
+ * @public
+ */
+export interface FlowPlacement {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SPIKE: the layout erases a flow's types
+  readonly flow: FlowDefinition<any, any, string, any>;
+  readonly dial?: number;
+  readonly region?: KeyRegion;
+  readonly source?: SourceDefinition<unknown>;
+  /** The sinks for the flow's action names; for a child's actions, nested under the child's name. */
+  readonly actions?: Readonly<Record<string, unknown>>;
 }
 
 /**
@@ -120,6 +149,7 @@ export type BoundKeys<Keys extends readonly KeyPlacement[]> = {
 export function defineLayout<const Keys extends readonly KeyPlacement[]>(layout: {
   readonly device: DeviceType;
   readonly keys: Keys & BoundKeys<Keys>;
+  readonly flows?: readonly FlowPlacement[];
 }): DeckLayout {
   return layout;
 }

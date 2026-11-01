@@ -92,6 +92,9 @@ describe("pack", () => {
         { slot: { row: 0, column: 1 } },
         { slot: { row: 0, column: 2 } },
         { slot: { row: 0, column: 3 }, button: { accepts: { overdue: "integer" } }, source: { name: "task-counts" } },
+        { slot: { row: 1, column: 4 } },
+        { slot: { row: 1, column: 5 } },
+        { slot: { row: 1, column: 6 } },
       ],
     });
   });
