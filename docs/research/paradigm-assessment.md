@@ -309,6 +309,9 @@ Still open from before, unchanged: PRs 154 and 161 (run results) wait for your r
   - It may precompile an animation's frames between the request and the beat it starts on. That is
     an optimisation, not part of the authoring API.
 
+- **2026-11-02: JSX only.** The A/B came out even: JSX delivered 94.5–96.1% with an intent share of 83.0–85.4%, and objects 96.1–96.5% with 85.6–86.0%. Two ways to write the same deck is cruft, so a deck is written in JSX alone. The tree's node types stay as what JSX produces, but they aren't a second way to author.
+- **2026-11-02: Hard pivot.** The old model is deleted rather than kept beside the new one: no compatibility subpath, aliases or shims. The new model takes the root import paths (`@liquideck/core`, `@liquideck/testing`). Users see it as the next early release, not a "v2".
+
 ## Validated
 
 The validation is in `paradigm/validation.md`. Fresh builders built the whole deck four times on v2 (twice in JSX, twice in object form) and twice on today's model, and each build was graded and measured the same way.
