@@ -277,3 +277,20 @@ Still open from before, unchanged: PRs 154 and 161 (run results) wait for your r
   started (today `effect.ts:42` times each key from its own start). Exact timing is an explicit
   opt-out. The beat length is for the simplification pass to settle against the frame rate the
   deck sustains.
+- **2026-11-02: the clock has a beat and a frame tick.**
+  - Both come from one time base.
+  - **The beat** (about ⅛ s, to be tuned) is when things happen: expiries, delays, a toast starting
+    to leave, an animation's start.
+  - **The frame tick** is how motion is drawn between those moments. It runs as fast as the deck
+    sustains: about 15 fps across all keys, per experiment 01.
+- **2026-11-02: animations are SVG, drawn at the root.**
+  - What a control shows is a pure function of its props, data, UI state and the clock. Each frame,
+    the root draws it with one `now`.
+  - An animation is a component in the drawing. Nesting animations is nesting in the drawing, so
+    there is no separate timing to define.
+  - Motion is limited to what SVG expresses: rotate, translate, scale, opacity and clip.
+  - The JSX elements are a curated subset of SVG, and a frame is values put into an SVG template.
+  - So there is no canvas escape hatch. Even a game is many small positioned shapes.
+  - The framework tracks which views read the clock, and redraws only those each frame.
+  - It may precompile an animation's frames between the request and the beat it starts on. That is
+    an optimisation, not part of the authoring API.
