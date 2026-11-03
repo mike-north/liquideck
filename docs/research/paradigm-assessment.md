@@ -62,14 +62,15 @@ that join.
 The builder delivered 69 keys, 3,743 lines of `src/` and 133 passing tests. Measured by hand under
 the standard's rules ([`alternatives.md`, §4](paradigm/alternatives.md)):
 
-| | Today, measured | Model A, sketched |
-|---|---|---|
-| Intent share, the seven hard parts (with sources) | 61.2% (639 lines, 248 plumbing) | 82.7% (376 lines, 65 plumbing) |
-| Intent share, whole deck, keys, state and layout | 59.5% | — |
-| Asked behaviours in those parts not delivered as asked | 19 (18 from framework limits) | 0 |
-| Concepts used | about 27 (20 of the 22, plus 7 workaround idioms) | 15 of 16 |
+|                                                        | Today, measured                                   | Model A, sketched              |
+| ------------------------------------------------------ | ------------------------------------------------- | ------------------------------ |
+| Intent share, the seven hard parts (with sources)      | 61.2% (639 lines, 248 plumbing)                   | 82.7% (376 lines, 65 plumbing) |
+| Intent share, whole deck, keys, state and layout       | 59.5%                                             | —                              |
+| Asked behaviours in those parts not delivered as asked | 19 (18 from framework limits)                     | 0                              |
+| Concepts used                                          | about 27 (20 of the 22, plus 7 workaround idioms) | 15 of 16                       |
 
 **Where today's plumbing is.**
+
 - **Definition boilerplate, about 155 lines.** There are 37 definitions, 36 `accepts`, 35
   `initialState` and 35 data merges. A key that only shows its data still keeps the data as state.
 - **`layout.ts`, 50½ of 97 lines.** Every placement re-binds its sinks, and 25 keys are fed the
@@ -82,6 +83,7 @@ the standard's rules ([`alternatives.md`, §4](paradigm/alternatives.md)):
 
 **What was dropped rather than plumbed.** The notes expected workarounds for state shared across
 keys, such as a module acting as a store. Instead, the builder dropped the coupling:
+
 - Night mode lights its own key and changes nothing else.
 - Holding a light doesn't choose what dial 3 drives.
 - The focus key and dial 6 are two separate timers. Each turns Do Not Disturb off on its own.
@@ -91,12 +93,14 @@ The builder's own summary names the four missing pieces: "a page-switch sink, a 
 available to every key, state shared between keys, press-down and release events on a key".
 
 **Five compromises it didn't report.** The most important one:
+
 - **The page is chosen once, when the module loads.** The layout's default export is
   `startPage(new Date())`. `pack` evaluates the module once to write the profile, and the plugin
   evaluates it again when it starts. So a deck started on a Friday shows Work all weekend. The
   tests check `startPage(date)` and never the default export.
 
 The other four:
+
 - The applied Govee scene lives in a module-level map, so a scene shows as matching only if this
   plugin process applied it.
 - Every Govee action fails until the Govee source's first fetch has loaded the API key.
@@ -114,14 +118,15 @@ share (decision 4).
 The three alternatives agree on most of the deck. They differ only in how state and time are
 written.
 
-| | Today | A: stores and views | B: statecharts | C: entities and rules |
-|---|---|---|---|---|
-| Concepts | about 27 in practice | 16 | 19 | 15, plus about 15 kind operations |
-| Intent share, hard parts | 61% | 83% | 80% | 84% |
-| Limits left of X1–X15 | 13 | one dial drawing over all six touch-strip slices | as A | as A |
-| Power a deck loses | — | none | none; a plain value becomes a one-state chart | none while its escape hatch exists, which makes it two models again |
+|                          | Today                | A: stores and views                              | B: statecharts                                | C: entities and rules                                               |
+| ------------------------ | -------------------- | ------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------- |
+| Concepts                 | about 27 in practice | 16                                               | 19                                            | 15, plus about 15 kind operations                                   |
+| Intent share, hard parts | 61%                  | 83%                                              | 80%                                           | 84%                                                                 |
+| Limits left of X1–X15    | 13                   | one dial drawing over all six touch-strip slices | as A                                          | as A                                                                |
+| Power a deck loses       | —                    | none                                             | none; a plain value becomes a one-state chart | none while its escape hatch exists, which makes it two models again |
 
 **Model A, stores and views, in a paragraph:**
+
 - A deck is pages of keys and six dials.
 - A key is a view. What it shows is a function of what it reads: sources' data, stores' state and
   the clock.
@@ -143,7 +148,10 @@ export const nightMode = defineButton({
   onInput: (state, event) => {
     if (event.type === "data") {
       const now = event.data.now;
-      return { now, until: state.until && now < state.until ? state.until : undefined };
+      return {
+        now,
+        until: state.until && now < state.until ? state.until : undefined,
+      };
     }
     if (state.until) return { ...state, until: undefined };
     return state.now ? { ...state, until: nextMorning(state.now) } : state;
@@ -155,13 +163,17 @@ export const nightMode = defineButton({
 export const night = defineStore({
   name: "night",
   initial: off,
-  on: { toggle: (state, _none, { now }) => (state.on ? off : { on: true, until: nextMorning(now) }) },
+  on: {
+    toggle: (state, _none, { now }) =>
+      state.on ? off : { on: true, until: nextMorning(now) },
+  },
   wake: (state) => state.until,
   woke: () => off,
 });
 ```
 
 **The cascade.**
+
 - **Today** it is a 125-line flow:
   - the past-due ring is its home key, and each tap on it steps through all three lists;
   - task keys are routed by string name in a `switch`;
@@ -173,6 +185,7 @@ export const night = defineStore({
 The whole sketch is in [`paradigm/model-a-sketch.md`](paradigm/model-a-sketch.md).
 
 **Why not B or C.**
+
 - **B** makes states explicit, which helps only the cascade. Everywhere else it costs: three more
   concepts and charts with one state for plain values.
 - **C** scores about the same as A only because of two built-in kinds. Taken as helpers built on
@@ -205,6 +218,7 @@ Nine tickets, each landing green on its own, with the old forms beside the new u
    deck, the fixtures, the scenarios and run-03.
 
 **What carries over:**
+
 - sources, secrets, freshness, the poller and their tests;
 - `serving`, and the headless deck as the eval's truth;
 - the profile zip;
@@ -294,3 +308,17 @@ Still open from before, unchanged: PRs 154 and 161 (run results) wait for your r
   - The framework tracks which views read the clock, and redraws only those each frame.
   - It may precompile an animation's frames between the request and the beat it starts on. That is
     an optimisation, not part of the authoring API.
+
+## Validated
+
+The validation is in `paradigm/validation.md`. Fresh builders built the whole deck four times on v2 (twice in JSX, twice in object form) and twice on today's model, and each build was graded and measured the same way.
+
+- **Delivered:**
+  - 94.5–96.5% of the ask on v2;
+  - 83.9–86.7% on today's model.
+- **Intent share:**
+  - 83.0–86.0% on v2;
+  - 53.0–58.5% on today's model.
+- **Size:** about half the presentation code on v2.
+
+This answers "Whether a fresh agent keeps stores small" above: no v2 builder reached for a global store, and the one build on today's model that delivered most did it through one. The reading test is near its ceiling on both models. Everything ran headless, so pages on the hardware are still open. The architecture review in `paradigm/architecture-review.md` lists what the runtime needs before a device.
