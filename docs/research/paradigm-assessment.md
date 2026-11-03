@@ -247,3 +247,13 @@ Tickets 1–3 don't depend on the model and help whichever we choose.
    arc, not the model, so it can run beside this work. I recommend keeping it behind tickets 1–3.
 
 Still open from before, unchanged: PRs 154 and 161 (run results) wait for your read.
+
+## Decided
+
+- **2026-11-02: JSX is decided in this phase, not after it.** Frames, the vocabulary of ticket 1
+  that a view in ticket 4 returns, are where JSX would sit. So the form is settled before those
+  tickets land, not afterwards (`BRIEF.md:45` had parked JSX as a fast follow). The validation run
+  is an A/B test on the same model: frames as plain objects in one arm and JSX in the other. Both
+  are scored on intent share, the reading test, the delivered count and a visual check of layout.
+  JSX describes only what a key or strip shows, with no state, hooks or React dependency. The API
+  simplification pass settles the element set and how the deck style applies to a tree.
