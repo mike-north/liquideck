@@ -257,3 +257,23 @@ Still open from before, unchanged: PRs 154 and 161 (run results) wait for your r
   are scored on intent share, the reading test, the delivered count and a visual check of layout.
   JSX describes only what a key or strip shows, with no state, hooks or React dependency. The API
   simplification pass settles the element set and how the deck style applies to a tree.
+- **2026-11-02: the vocabulary is data, UI state and the clock.**
+  - **Data** is what the world says. It comes from a source, can be stale, and comes back after a
+    replug, refetched rather than held.
+  - **UI state** is anything else the deck must remember. Losing all of it on an unplug and replug
+    is acceptable. It belongs to an owner: the deck, a container or a key factory. It lives as long
+    as its owner is on the deck, and lasts until changed, expires, or is cleared by data.
+  - **The clock** is the deck's one source of time. Every view reads it, and tests move it.
+  - **The rule:** anything that changes the world and must later be undone lives in the world as
+    data. UI state never owes the world anything. Under this rule the focus timer is data: its end
+    time is written by an action and read back by a source.
+  - **Pending writes are not UI state.** An action declares what it expects the data to become,
+    and the framework shows that until the next report or a failure.
+  - **"Store" is not used**, because it implies business data.
+- **2026-11-02: one clock, quantized by default.** The deck exposes a single clock, and every timer
+  derives from it: a delay that resolves after a given time, an expiry, the start of an
+  animation, a toast's dismissal. By default each snaps to the clock's beat, so things started close
+  together are visibly in step. Animations take their phase from the clock, not from when a key
+  started (today `effect.ts:42` times each key from its own start). Exact timing is an explicit
+  opt-out. The beat length is for the simplification pass to settle against the frame rate the
+  deck sustains.
