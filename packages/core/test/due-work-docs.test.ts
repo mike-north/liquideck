@@ -114,18 +114,31 @@ describe("due work, in the doc comments (design §4, §8)", () => {
     expect(due).toContain(PERFORMED_ALREADY);
   });
 
-  it("says missed periods are caught up in an exclusive group too, and when an advance's catch-up reaches the surface", () => {
-    expect(doc("KeptSourceSpec", "due")).toMatch(/That holds in an exclusive group too, which keeps to one run at a time/);
-    expect(doc("KeptSourceSpec", "due")).toMatch(/a long run holds back the catch-up behind it/);
-    expect(doc("MountedDeck", "advanceTo")).toMatch(/once this call returns, each missed period in turn; in an exclusive group, each period's run starts only once the run before it has ended .* the deck calls `changed` when it is/);
+  it("states period ordering and its cost once, and links the other timing docs to it", () => {
+    const due = doc("KeptSourceSpec", "due");
+    expect(due).toContain("A long run holds back this work's next period");
+    expect(due).toContain("late or on time, whatever their action groups");
+    expect(due).toContain("the earlier period's change stays kept");
+    expect(due).toContain("Only the runs wait");
+    expect(due).toContain("A press of the group still supersedes every run");
+    expect(due).toContain("steps from what is kept");
+    expect(doc("MountedDeck", "advanceTo")).toContain("KeptSourceSpec.due");
+    expect(doc("MountedDeck", "advanceTo")).not.toContain("in an exclusive group");
     expect(doc("MountOptions", "changed")).toMatch(/a kept source's due work was performed on its own/);
   });
 
-  it("distinguishes a catch-up from on-time supersession and says only the runs wait", () => {
-    const due = doc("KeptSourceSpec", "due");
-    expect(due).toContain("Only the run waits");
-    expect(due).toContain("An on-time period supersedes the previous period's run");
-    expect(due).toContain("A press of the group still supersedes every run of the burst");
+  it("says only press changes make waiting work stale, and that dropped work is logged", () => {
+    const perform = doc("DueWork", "perform");
+    expect(perform).toContain("Only a press's write, or the take-back of a press's change");
+    expect(perform).toContain("Due work's writes and take-backs never do");
+    expect(perform).toContain("a press changed what was due");
+    expect(perform).not.toContain("A run that does not start logs nothing");
+    expect(doc("MountOptions", "log")).toContain("a press changed what was due");
+  });
+
+  it("says perform keeps its receiver", () => {
+    expect(doc("DueWork", "perform")).toContain("The deck calls it on the object `due` returned");
+    expect(doc("DueWork", "perform")).toContain("read its own fields through `this`");
   });
 
   it("states that later writes can lose failed or superseded earlier periods, even across restart", () => {

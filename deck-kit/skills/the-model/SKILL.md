@@ -489,9 +489,9 @@ first?_
 - **Work that moves itself on catches up.** Work whose change moves it to a
   moment that has also passed is performed again at once, late. A
   recurring kept source stopped for an hour performs each period it missed,
-  in turn, each logged late. In an exclusive group they still run one at a
-  time, each once the one before it has ended, so a long run holds back the
-  rest. To skip missed periods instead, work out the next moment from `now`
+  in turn, each logged late. The doc comment on `KeptSourceSpec.due` gives the
+  period-ordering rule and its cost, including when runs have follow-ons.
+  To skip missed periods instead, work out the next moment from `now`
   in `perform`, not from the moment that was due.
 - **A failure is tried again at the next start.** If the end's run fails,
   its change is taken back and the end is still due, but the deck does not

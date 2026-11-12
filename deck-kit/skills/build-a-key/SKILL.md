@@ -645,7 +645,7 @@ From [`test/focus.test.ts`](../../examples/test/focus.test.ts):
 ```ts
   test("keeps the end time of a timer that was running before a restart", async () => {
     const endsAt = new Date("2026-11-02T11:00");
-    const restarted = await startDeck(deck, { at: MORNING, data: [serving(focus, { endsAt, pausedLeftMs: undefined })] });
+    const restarted = await startDeck(deck, { at: MORNING, data: [serving(focus, { endsAt, pausedLeftMs: undefined, ended: undefined })] });
 
     expect(restarted.key(0, 3).texts).toContain("20:00");
     expect(restarted.dial(6).texts).toEqual(["focus 20:00"]);

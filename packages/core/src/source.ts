@@ -353,21 +353,25 @@ export interface KeptSourceSpec<Shape extends DataShape> {
    * resolves at its own moment. Work that moves itself on to a moment that
    * has also passed is performed again at once, late, so a recurring kept
    * source that was stopped for an hour performs each period it missed, in
-   * turn, each logged late. That holds in an exclusive group too, which
-   * keeps to one run at a time: within that catch-up, a period's run starts
-   * once the earlier period's run in its group has ended, so a long run
-   * holds back the catch-up behind it. Only the run waits; each period's
-   * `perform`, messages and page changes happen at once, and its late line
-   * comes when its first run starts. An on-time period supersedes the
-   * previous period's run in its exclusive group, as a press does. Runs
-   * outside an exclusive group do not wait for another group's runs.
-   * A press of the group still supersedes every run of the burst, as does
-   * another kept source's due work in that group. Each superseded period
-   * is logged as not performed (see {@link DueWork.perform}). Taking back
-   * their changes leaves the data where the last period found it, unless
-   * the press itself changes it: the work is then due at a moment the deck
-   * has performed, and is performed again only when the deck next starts.
-   * A deck
+   * turn, each logged late.
+   *
+   * Periods of this kept source's work run in order, late or on time,
+   * whatever their action groups. A later period's runs wait for every run
+   * of the earlier period to end, including its results and follow-ons;
+   * the earlier period's change stays kept. A long run holds back this
+   * work's next period. Only the runs wait: each period's `perform`,
+   * messages and page changes happen at once, and its late line comes when
+   * its first run starts. An action whose expected change steps from what
+   * is kept therefore builds on the earlier period's change; it does not
+   * take that change back before stepping to the next moment.
+   *
+   * A press of the group still supersedes every run of the work in that
+   * group, as does another kept source's due work in that group. Each
+   * superseded period is logged as not performed (see
+   * {@link DueWork.perform}). Taking back their changes leaves the data
+   * where the last period found it, unless the press itself changes it:
+   * the work is then due at a moment the deck has performed, and is
+   * performed again only when the deck next starts. A deck
    * that wants to skip missed periods works out the next moment from `now`,
    * the beat it is performed on, rather than from the moment that was due.
    *
@@ -449,9 +453,13 @@ export interface DueWork {
    * none:
    * `<kept source>: what was due at <ISO moment> was performed late, at <ISO moment>`.
    *
+   * The deck calls it on the object `due` returned, so due work made from
+   * a class can read its own fields through `this`.
+   *
    * The effects go through the same checks, in the same order, as a
-   * press's, and its messages and page changes are performed at once. Each
-   * run among them starts once every change the work made to kept data has
+   * press's, and its messages and page changes are performed at once.
+   * Period ordering is given by {@link KeptSourceSpec.due}. Each run among
+   * them starts once every change the work made to kept data has
    * been kept, and the kept source has been saved as it then stands, so
    * only the build of the deck that holds the kept data runs them, whether
    * the work ends through an action's expected change or through a run's
@@ -476,26 +484,29 @@ export interface DueWork {
    * shape or targets kept data that could not be read is logged as a
    * press's is, `<action> was not performed: <kept source>: <why>` or
    * `<action> was not performed: <kept source> could not be read: <why>`.
+   * It is also logged in the due-work not-performed form, with
+   * `<kept source>: <why>` or `<kept source> could not be read: <why>` as
+   * the reason, so the dropped period is accounted for as well as its action.
    * In each of these cases the deck does not perform that moment again
    * until it next starts, unless the work first stops being due at it and
    * the clock moves on, after which the moment is new work.
    *
-   * In a catch-up burst, each period's expected change is kept before the
-   * earlier period's run ends. A later write prevents that earlier change
+   * Several periods' expected changes may be kept before all of their
+   * runs end (see {@link KeptSourceSpec.due}). A later write prevents an earlier change
    * from being taken back: a failed or superseded earlier period is lost,
    * not tried again even when the deck next starts. If a press supersedes
    * the whole burst, only the last period's change can be taken back, so
    * that last period is due again at the next start; earlier periods are
    * lost.
    *
-   * A run of the work that waits behind an earlier press or period starts
-   * only if, once that wait ends, nothing but the work itself, including
-   * later periods of the same catch-up, has changed
-   * the kept source since the work was performed, or the kept source still
-   * has this work due at this moment. This rule identifies work only by its
+   * Only a press's write, or the take-back of a press's change, can make
+   * a waiting run stale. Due work's writes and take-backs never do, whether
+   * they belong to this kept source or another. Re-saving unchanged data
+   * does not change what is due. This rule identifies work only by its
    * moment: a press that replaces it with different work due at the same
    * moment still lets the old run start. Whether it starts is decided for each
-   * run, as it is about to start. A run that does not start logs nothing.
+   * run, as it is about to start. A run made stale is logged in the
+   * not-performed form with `a press changed what was due` as the reason.
    * If none of the work's runs reached the world, the deck forgets the
    * moment, so it performs the work again, messages and page changes
    * included, if the data makes it due at that moment once more. If an

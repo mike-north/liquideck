@@ -218,51 +218,38 @@ describe("catching up a recurring kept source (§4 late work)", () => {
   }
   const periods = ["18:10", "18:20", "18:30"].map((moment) => new Date(`2026-11-02T${moment}`));
 
-  it("performs every period an advance passed, each late, before the advance resolves", async () => {
-    const { ticking, tickingDeck } = recurring(false);
-    const live = await startDeck(tickingDeck, { at: "2026-11-02T17:55", data: [serving(ticking, { at: new Date("2026-11-02T18:00") })] });
-    await live.advance(30 * 60_000);
-    expect(live.fired.map(({ payload }) => payload)).toEqual(periods);
-  });
+  for (const exclusive of [true, false]) {
+    for (const entry of ["restart", "advance"] as const) {
+      it(`exposes only the first period's run, then each successor as the preceding run settles (${entry}, exclusive=${String(exclusive)})`, async () => {
+        const { ticking, tickingDeck } = recurring(exclusive);
+        const live = await startDeck(tickingDeck, { at: entry === "restart" ? "2026-11-02T18:25" : "2026-11-02T17:55", data: [serving(ticking, { at: new Date("2026-11-02T18:00") })] });
+        if (entry === "advance") await live.advance(30 * 60_000);
+        const expectedLines = ["18:00", "18:10", "18:20"].map((moment) => `ticking: what was due at ${iso(`2026-11-02T${moment}`)} was performed late, at ${iso("2026-11-02T18:25")}`);
+        for (let period = 0; period < 3; period += 1) {
+          expect(live.fired.map(({ payload }) => payload)).toEqual(periods.slice(0, period + 1));
+          expect(live.logged).toEqual(expectedLines.slice(0, period + 1));
+          const kept = (await live.read(ticking)).value;
+          expect(kept).toEqual({ at: periods[2] });
+          if (kept === undefined) throw new Error("ticking has not loaded");
+          await live.serve(ticking, kept);
+        }
+        expect(live.logged).toEqual(expectedLines);
+      });
+    }
 
-  it("performs every period the deck missed, each late", async () => {
-    const { ticking, tickingDeck } = recurring(false);
-    const live = await startDeck(tickingDeck, { at: "2026-11-02T18:25", data: [serving(ticking, { at: new Date("2026-11-02T18:00") })] });
-    expect(live.fired.map(({ payload }) => payload)).toEqual(periods);
-    expect(live.logged).toEqual(["18:00", "18:10", "18:20"].map((moment) => `ticking: what was due at ${iso(`2026-11-02T${moment}`)} was performed late, at ${iso("2026-11-02T18:25")}`));
-  });
-
-  it("performs the missed periods of an exclusive group one run at a time: each fires once the test settles the one before by serving the kept source", async () => {
-    const { ticking, tickingDeck } = recurring(true);
-    const live = await startDeck(tickingDeck, { at: "2026-11-02T18:25", data: [serving(ticking, { at: new Date("2026-11-02T18:00") })] });
-    expect(live.fired.map(({ payload }) => payload)).toEqual(periods.slice(0, 1));
-    // Each period's change is kept as its run starts, so what is kept is already the last period's.
-    const kept = { at: new Date("2026-11-02T18:30") };
-    expect((await live.read(ticking)).value).toEqual(kept);
-    await live.serve(ticking, kept);
-    expect(live.fired.map(({ payload }) => payload)).toEqual(periods.slice(0, 2));
-    await live.serve(ticking, kept);
-    expect(live.fired.map(({ payload }) => payload)).toEqual(periods);
-    expect(live.logged).toEqual(["18:00", "18:10", "18:20"].map((moment) => `ticking: what was due at ${iso(`2026-11-02T${moment}`)} was performed late, at ${iso("2026-11-02T18:25")}`));
-  });
-
-  it("resolves an exclusive advance with the first run fired, then fires later periods as their predecessors settle", async () => {
-    const { ticking, tickingDeck } = recurring(true);
-    const live = await startDeck(tickingDeck, { at: "2026-11-02T17:55", data: [serving(ticking, { at: new Date("2026-11-02T18:00") })] });
-    await live.advance(30 * 60_000);
-    expect(live.fired.map(({ payload }) => payload)).toEqual(periods.slice(0, 1));
-    expect(live.logged).toEqual([`ticking: what was due at ${iso("2026-11-02T18:00")} was performed late, at ${iso("2026-11-02T18:25")}`]);
-    const kept = (await live.read(ticking)).value;
-    expect(kept).toEqual({ at: periods[2] });
-    if (kept === undefined) throw new Error("ticking has not loaded");
-    await live.serve(ticking, kept);
-    expect(live.fired.map(({ payload }) => payload)).toEqual(periods.slice(0, 2));
-    await live.failRun({ actionName: "tick" }, "tick failed");
-    expect(live.fired.map(({ payload }) => payload)).toEqual(periods);
-    expect(live.logged).toEqual([
-      ...["18:00", "18:10"].map((moment) => `ticking: what was due at ${iso(`2026-11-02T${moment}`)} was performed late, at ${iso("2026-11-02T18:25")}`),
-      "tick failed: tick failed",
-      `ticking: what was due at ${iso("2026-11-02T18:20")} was performed late, at ${iso("2026-11-02T18:25")}`,
-    ]);
-  });
+    it(`fires the next period after a failed run, keeping later periods' changes (exclusive=${String(exclusive)})`, async () => {
+      const { ticking, tickingDeck } = recurring(exclusive);
+      const live = await startDeck(tickingDeck, { at: "2026-11-02T17:55", data: [serving(ticking, { at: new Date("2026-11-02T18:00") })] });
+      await live.advance(30 * 60_000);
+      expect(live.fired.map(({ payload }) => payload)).toEqual(periods.slice(0, 1));
+      await live.failRun({ actionName: "tick" }, "tick failed");
+      expect(live.fired.map(({ payload }) => payload)).toEqual(periods.slice(0, 2));
+      expect((await live.read(ticking)).value).toEqual({ at: periods[2] });
+      expect(live.logged).toEqual([
+        `ticking: what was due at ${iso("2026-11-02T18:00")} was performed late, at ${iso("2026-11-02T18:25")}`,
+        "tick failed: tick failed",
+        `ticking: what was due at ${iso("2026-11-02T18:10")} was performed late, at ${iso("2026-11-02T18:25")}`,
+      ]);
+    });
+  }
 });
