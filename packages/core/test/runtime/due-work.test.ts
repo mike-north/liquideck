@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { action, defineActions, defineKeptSource, exact, key, mountDeck, page, showPage, defineDeck, STREAM_DECK_PLUS_XL, at, type DueWork, type KeptSource, type View, type World } from "../../src/index.js";
+import { action, defineActions, defineKeptSource, exact, key, mountDeck, page, showPage, state, defineDeck, STREAM_DECK_PLUS_XL, at, type DueWork, type KeptSource, type View, type World } from "../../src/index.js";
 import { flush, label, oneKey, onePage, recordingWorld, tap, type RecordingWorld } from "./helpers.js";
 
 /** Times in UTC, so no expected value depends on the machine's time zone. */
@@ -332,8 +332,8 @@ describe("failures (§4)", () => {
     await flush();
     running.advanceTo(END);
     await flush();
-    // Its run might still end the work by writing, so nothing is said while it is open.
-    expect(lines).toEqual([]);
+    // Checked as its run is handed to the world (§4: "the deck can check this at once").
+    expect(lines).toEqual(["sticky: what was due at 2026-11-02T18:05:00.000Z is still due after it was performed; it is performed again when the deck next starts"]);
     recording.runs[0]?.work();
     await flush();
     running.advanceTo(plus(END, minutes(60)));
@@ -532,10 +532,12 @@ describe("one moment, performed once (§4 failures)", () => {
     await flush();
     expect(performs).toBe(2);
     expect(running.nextDue()).toBeUndefined();
+    // 18:00's run reaches the world after 18:10's work has moved the data
+    // back to 18:00, so 18:00 is said to be still due before 18:10's run follows it.
     expect(lines).toEqual([
       "bouncing: what was due at 2026-11-02T18:00:00.000Z was performed late, at 2026-11-02T18:30:00.000Z",
-      "bouncing: what was due at 2026-11-02T18:10:00.000Z was performed late, at 2026-11-02T18:30:00.000Z",
       "bouncing: what was due at 2026-11-02T18:00:00.000Z is still due after it was performed; it is performed again when the deck next starts",
+      "bouncing: what was due at 2026-11-02T18:10:00.000Z was performed late, at 2026-11-02T18:30:00.000Z",
     ]);
   });
 
@@ -617,6 +619,7 @@ describe("due work that waits behind a press (§4 when the deck performs it)", (
     await flush();
     await loadNote();
     expect(recording.runs.map(({ request }) => request.action)).toEqual(["touchBoth", "endFocus"]);
+    expect(performedWith).toEqual([AFTER_END]);
     for (const run of recording.runs) run.work();
     await flush();
     expect(running.read(focus).value).toEqual({ endsAt: END, ended: true });
@@ -624,7 +627,7 @@ describe("due work that waits behind a press (§4 when the deck performs it)", (
   });
 });
 
-describe("work that ends through a run's write (§4)", () => {
+describe("work that ends only through a run's write (§4: the deck checks the expected change at once)", () => {
   const { clearByWrite } = defineActions({
     clearByWrite: action(async (_: undefined, { write }) => { await write(byWrite, () => ({ at: undefined })); }),
   });
@@ -635,7 +638,7 @@ describe("work that ends through a run's write (§4)", () => {
     due: ({ at: moment }): DueWork | undefined => (moment === undefined ? undefined : { at: moment, perform: () => clearByWrite() }),
   });
 
-  it("is not said to be still due once its run has written it to an end", async () => {
+  it("is said to be still due, since the check comes as its run is handed to the world, though the write does end it", async () => {
     const recording = recordingWorld();
     recording.stored.set("byWrite", { at: END.toISOString() });
     const lines: string[] = [];
@@ -646,7 +649,11 @@ describe("work that ends through a run's write (§4)", () => {
     run?.work();
     await flush();
     expect(running.read(byWrite).value).toEqual({});
-    expect(lines).toEqual(["byWrite: what was due at 2026-11-02T18:05:00.000Z was performed late, at 2026-11-02T18:30:00.000Z"]);
+    expect(running.nextDue()).toBeUndefined();
+    expect(lines).toEqual([
+      "byWrite: what was due at 2026-11-02T18:05:00.000Z was performed late, at 2026-11-02T18:30:00.000Z",
+      "byWrite: what was due at 2026-11-02T18:05:00.000Z is still due after it was performed; it is performed again when the deck next starts",
+    ]);
   });
 
   it("is not performed by a deck that cannot keep its kept data, as an old build during a push cannot", async () => {
@@ -708,5 +715,391 @@ describe("DueWork (§8)", () => {
   it("is the shape due returns", () => {
     const work: DueWork = { at: END, perform: () => undefined };
     expect(work.perform(END)).toBeUndefined();
+  });
+});
+
+/** Mount a deck reading `sources`, on a world that kept `stored`, with `note` loading only when the test says. */
+function mountHoldingNote(moment: Date, sources: readonly KeptSource<unknown>[], stored: Readonly<Record<string, unknown>>) {
+  const recording = recordingWorld();
+  for (const [name, data] of Object.entries(stored)) recording.stored.set(name, data);
+  let loadNote: (() => void) | undefined;
+  const world: World = {
+    ...recording.world,
+    load: (source) => (source.name === "note" ? new Promise((resolve) => { loadNote = () => { resolve(undefined); }; }) : recording.world.load(source)),
+  };
+  const lines: string[] = [];
+  const running = mountDeck(readingDeck(...sources, note), { at: moment, world, log: (line) => { lines.push(line); } });
+  return { running, recording, lines, loadNote: async () => { loadNote?.(); await flush(); } };
+}
+
+const T18 = new Date("2026-11-02T18:00:00.000Z");
+
+describe("catching up missed periods in an exclusive group (§4 late work)", () => {
+  const { tickAlone, touchAlone } = defineActions(
+    { exclusive: true },
+    {
+      tickAlone: action<Date>(() => undefined, { expect: (next) => alone.patch(() => ({ at: next })) }),
+      touchAlone: action(() => undefined, { expect: () => alone.patch((data) => data) }),
+    },
+  );
+  /** A recurring kept source every 10 minutes from 18:00, whose work is in an exclusive group. */
+  const alone = defineKeptSource({
+    name: "alone",
+    shape: { at: "date" },
+    initial: { at: T18 },
+    due: ({ at: moment }): DueWork => ({ at: moment, perform: () => tickAlone(plus(moment, minutes(10))) }),
+  });
+
+  it("performs every missed period, in order: a later period's run waits behind the earlier one's save instead of superseding it", async () => {
+    const recording = recordingWorld();
+    recording.stored.set("alone", { at: T18.toISOString() });
+    const lines: string[] = [];
+    const running = mountDeck(readingDeck(alone), { at: plus(T18, minutes(25)), world: recording.world, log: (line) => { lines.push(line); } });
+    await flush();
+    expect(recording.runs.map(({ request }) => request.payload)).toEqual([plus(T18, minutes(10)), plus(T18, minutes(20)), plus(T18, minutes(30))]);
+    expect(recording.runs.map(({ request }) => request.context.signal.aborted)).toEqual([false, false, false]);
+    expect(lines).toEqual([
+      "alone: what was due at 2026-11-02T18:00:00.000Z was performed late, at 2026-11-02T18:25:00.000Z",
+      "alone: what was due at 2026-11-02T18:10:00.000Z was performed late, at 2026-11-02T18:25:00.000Z",
+      "alone: what was due at 2026-11-02T18:20:00.000Z was performed late, at 2026-11-02T18:25:00.000Z",
+    ]);
+    expect(running.nextDue()).toEqual(plus(T18, minutes(30)));
+  });
+
+  it("hands each period's run to the world in turn, even when an earlier period's save is the slower", async () => {
+    const { noteIt } = defineActions({ noteIt: action(() => undefined, { expect: () => note.patch(() => ({ text: "first period" })) }) });
+    const { tickSlow } = defineActions({ exclusive: true }, { tickSlow: action<Date>(() => undefined, { expect: (next) => slowly.patch(() => ({ at: next })) }) });
+    const slowly = defineKeptSource({
+      name: "slowly",
+      shape: { at: "date" },
+      initial: { at: T18 },
+      // Only the first period also changes `note`, whose saves wait for the test.
+      due: ({ at: moment }): DueWork => ({ at: moment, perform: () => (moment.getTime() === T18.getTime() ? [noteIt(), tickSlow(plus(moment, minutes(10)))] : tickSlow(plus(moment, minutes(10)))) }),
+    });
+    const recording = recordingWorld();
+    recording.stored.set("slowly", { at: T18.toISOString() });
+    let letNoteThrough: (() => void) | undefined;
+    const world: World = {
+      ...recording.world,
+      keep: (source, data) => (source.name === "note" ? new Promise<void>((resolve) => { letNoteThrough = () => { void recording.world.keep(source, data).then(resolve); }; }) : recording.world.keep(source, data)),
+    };
+    mountDeck(readingDeck(slowly, note), { at: plus(T18, minutes(15)), world, log: () => undefined });
+    await flush();
+    expect(recording.runs).toEqual([]);
+    letNoteThrough?.();
+    await flush();
+    expect(recording.runs.map(({ request }) => [request.action, request.payload])).toEqual([
+      ["noteIt", undefined],
+      ["tickSlow", plus(T18, minutes(10))],
+      ["tickSlow", plus(T18, minutes(20))],
+    ]);
+  });
+
+  it("still lets a press of the group supersede every run of the burst", async () => {
+    const recording = recordingWorld();
+    recording.stored.set("alone", { at: T18.toISOString() });
+    const running = mountDeck(readingDeck(alone), { at: plus(T18, minutes(25)), world: recording.world, log: () => undefined });
+    await flush();
+    running.perform(touchAlone());
+    await flush();
+    expect(recording.runs.map(({ request }) => [request.action, request.context.signal.aborted])).toEqual([
+      ["tickAlone", true],
+      ["tickAlone", true],
+      ["tickAlone", true],
+      ["touchAlone", false],
+    ]);
+  });
+});
+
+describe("whether work that waits behind a press is still due, decided for each run (§4)", () => {
+  const { chimeTwo } = defineActions({ chimeTwo: action(() => undefined) });
+  const { endTwo, startTwoWithNote } = defineActions(
+    { exclusive: true },
+    {
+      endTwo: action(() => undefined, { expect: () => two.patch((timer) => ({ ...timer, ended: true })) }),
+      startTwoWithNote: action<Date>(() => undefined, { expect: (endsAt) => [two.patch(() => ({ endsAt, ended: undefined })), note.patch(() => ({ text: "started" }))] }),
+    },
+  );
+  /** A focus timer whose end chimes first and then ends it, so the chime starts at once and the end waits behind a press. */
+  const two = defineKeptSource({
+    name: "two",
+    shape: { "endsAt?": "date", "ended?": "boolean" },
+    initial: { endsAt: undefined, ended: undefined },
+    due: ({ endsAt, ended }): DueWork | undefined => (endsAt === undefined || ended === true ? undefined : { at: endsAt, perform: () => [chimeTwo(), endTwo()] }),
+  });
+
+  it("does not let a run that starts at once decide for one that waits: the new start pressed ahead survives", async () => {
+    const { running, recording, lines, loadNote } = mountHoldingNote(AFTER_END, [two], { two: RUNNING_UNTIL_END });
+    const newEnd = plus(AFTER_END, minutes(25));
+    running.perform(startTwoWithNote(newEnd));
+    await flush();
+    expect(recording.runs.map(({ request }) => request.action)).toEqual(["chimeTwo"]);
+    await loadNote();
+    expect(recording.runs.map(({ request }) => request.action)).toEqual(["chimeTwo", "startTwoWithNote"]);
+    expect(running.read(two).value).toEqual({ endsAt: newEnd });
+    expect(running.nextDue()).toEqual(newEnd);
+    // The chime reached the world, so the work was performed, late; its end was not, and says nothing.
+    expect(lines).toEqual(["two: what was due at 2026-11-02T18:05:00.000Z was performed late, at 2026-11-02T18:30:00.000Z"]);
+  });
+});
+
+describe("a run of the work that waits after the work's own earlier run ended it (§4)", () => {
+  const { endThree, endThreeByWrite } = defineActions({
+    endThree: action(() => undefined, { expect: () => three.patch(() => ({ at: undefined })) }),
+    endThreeByWrite: action(async (_: undefined, { write }) => { await write(three, () => ({ at: undefined })); }),
+  });
+  const { noteThree } = defineActions({ noteThree: action(() => undefined, { expect: () => note.patch(() => ({ text: "three" })) }) });
+  /** Work whose first run ends it, by its expected change or by a write, and whose second waits for `note` to load. */
+  function threeWith(ending: "expected change" | "write") {
+    return defineKeptSource({
+      name: "three",
+      shape: { "at?": "date" },
+      initial: { at: undefined },
+      due: ({ at: moment }): DueWork | undefined => (moment === undefined ? undefined : { at: moment, perform: () => [ending === "write" ? endThreeByWrite() : endThree(), noteThree()] }),
+    });
+  }
+  let three = threeWith("expected change");
+
+  it("starts: the work's own expected change does not count as a press changing what is due", async () => {
+    three = threeWith("expected change");
+    const { recording, loadNote } = mountHoldingNote(AFTER_END, [three], { three: { at: END.toISOString() } });
+    await flush();
+    expect(recording.runs.map(({ request }) => request.action)).toEqual(["endThree"]);
+    await loadNote();
+    expect(recording.runs.map(({ request }) => request.action)).toEqual(["endThree", "noteThree"]);
+  });
+
+  it("starts: the work's own run's write does not count as a press changing what is due", async () => {
+    three = threeWith("write");
+    const { running, recording, loadNote } = mountHoldingNote(AFTER_END, [three], { three: { at: END.toISOString() } });
+    await flush();
+    const run = recording.runs[0];
+    await run?.request.run(undefined, { ...run.request.context, secrets: {} });
+    expect(running.read(three).value).toEqual({});
+    await loadNote();
+    expect(recording.runs.map(({ request }) => request.action)).toEqual(["endThreeByWrite", "noteThree"]);
+  });
+});
+
+describe("work that went stale behind a press, then became due again (§4 failures)", () => {
+  it("is performed, late, when the press ahead fails and takes its change back: the moment was forgotten, since it was never performed", async () => {
+    performedWith.length = 0;
+    const { running, recording, lines, loadNote } = mountHoldingNote(AFTER_END, [focus], { focus: RUNNING_UNTIL_END });
+    running.perform(startWithNote(plus(AFTER_END, minutes(25))));
+    await flush();
+    await loadNote();
+    expect(recording.runs.map(({ request }) => request.action)).toEqual(["startWithNote"]);
+    recording.runs[0]?.fail("the start failed");
+    await flush();
+    expect(recording.runs.map(({ request }) => [request.action, request.payload])).toEqual([
+      ["startWithNote", plus(AFTER_END, minutes(25))],
+      ["endFocus", { late: true }],
+    ]);
+    expect(lines).toEqual(["startWithNote failed: the start failed", "focus: what was due at 2026-11-02T18:05:00.000Z was performed late, at 2026-11-02T18:30:00.000Z"]);
+    recording.runs[1]?.work();
+    await flush();
+    expect(running.read(focus).value).toEqual({ endsAt: END, ended: true });
+  });
+});
+
+describe("what the deck says of due work (§4 failures, §8 log lines)", () => {
+  const STILL_DUE = (name: string) => `${name}: what was due at 2026-11-02T18:05:00.000Z is still due after it was performed; it is performed again when the deck next starts`;
+  const LATE = (name: string) => `${name}: what was due at 2026-11-02T18:05:00.000Z was performed late, at 2026-11-02T18:30:00.000Z`;
+
+  it("checks whether the work is still due as its runs are handed to the world, whether or not the runs have settled", async () => {
+    const sticky = defineKeptSource({ name: "sticky", shape: { at: "date" }, initial: { at: END }, due: ({ at: moment }): DueWork => ({ at: moment, perform: () => leaveDue() }) });
+    const recording = recordingWorld();
+    const lines: string[] = [];
+    mountDeck(readingDeck(sticky), { at: AFTER_END, world: recording.world, log: (line) => { lines.push(line); } });
+    await flush();
+    expect(recording.runs.map(({ request }) => request.action)).toEqual(["leaveDue"]);
+    expect(lines).toEqual([LATE("sticky"), STILL_DUE("sticky")]);
+  });
+
+  it("logs work that starts no run at once: late, then still due when nothing changed the data", async () => {
+    const quiet = defineKeptSource({ name: "quiet", shape: { at: "date" }, initial: { at: END }, due: ({ at: moment }): DueWork => ({ at: moment, perform: () => undefined }) });
+    const recording = recordingWorld();
+    const lines: string[] = [];
+    mountDeck(readingDeck(quiet), { at: AFTER_END, world: recording.world, log: (line) => { lines.push(line); } });
+    await flush();
+    expect(recording.runs).toEqual([]);
+    expect(lines).toEqual([LATE("quiet"), STILL_DUE("quiet")]);
+  });
+
+  it("logs work that leaves itself due while its run waits behind a press, once the run starts", async () => {
+    const { touchSticky, leaveSticky } = defineActions(
+      { exclusive: true },
+      {
+        touchSticky: action(() => undefined, { expect: () => [held.patch((data) => data), note.patch(() => ({ text: "touched" }))] }),
+        leaveSticky: action(() => undefined),
+      },
+    );
+    const held = defineKeptSource({ name: "held", shape: { at: "date" }, initial: { at: END }, due: ({ at: moment }): DueWork => ({ at: moment, perform: () => leaveSticky() }) });
+    const { running, recording, lines, loadNote } = mountHoldingNote(AFTER_END, [held], { held: { at: END.toISOString() } });
+    running.perform(touchSticky());
+    await flush();
+    expect(lines).toEqual([]);
+    await loadNote();
+    expect(recording.runs.map(({ request }) => request.action)).toEqual(["touchSticky", "leaveSticky"]);
+    expect(lines).toEqual([LATE("held"), STILL_DUE("held")]);
+  });
+
+  it("says nothing more of work whose run a press supersedes in the world, and does not perform it again", async () => {
+    const { running, recording, lines } = await mountWith(AFTER_END, RUNNING_UNTIL_END);
+    expect(recording.runs.map(({ request }) => request.action)).toEqual(["endFocus"]);
+    // A start of the same timer, in endFocus's group: it supersedes the end
+    // in the world, takes its change back, and leaves the end due again.
+    running.perform(startFocus(END));
+    await flush();
+    expect(recording.runs[0]?.request.context.signal.aborted).toBe(true);
+    for (const run of recording.runs) run.work();
+    await flush();
+    running.advanceTo(plus(AFTER_END, minutes(60)));
+    await flush();
+    expect(recording.runs.map(({ request }) => request.action)).toEqual(["endFocus", "startFocus"]);
+    expect(lines).toEqual([LATE("focus")]);
+  });
+
+  it("performs none of the work's runs, and says nothing, once the deck stops while they wait for their saves", async () => {
+    performedWith.length = 0;
+    const recording = recordingWorld();
+    recording.stored.set("focus", RUNNING_UNTIL_END);
+    const slow = slowSaves(recording);
+    const lines: string[] = [];
+    const running = mountDeck(focusDeck(), { at: AFTER_END, world: slow.world, log: (line) => { lines.push(line); } });
+    await flush();
+    expect(performedWith).toEqual([AFTER_END]);
+    running.stop();
+    await slow.letThrough();
+    expect(recording.runs).toEqual([]);
+    expect(lines).toEqual([]);
+  });
+
+  it("does not log the late line when perform's effects threw, though a run ahead of the throw was performed", async () => {
+    const boom = state({ initial: 0, on: { go: (): number => { throw new Error("handler exploded"); } } });
+    const throwing = defineKeptSource({ name: "throwing", shape: { at: "date" }, initial: { at: END }, due: ({ at: moment }): DueWork => ({ at: moment, perform: () => [leaveDue(), boom.go()] }) });
+    const recording = recordingWorld();
+    const lines: string[] = [];
+    mountDeck(readingDeck(throwing), { at: AFTER_END, world: recording.world, log: (line) => { lines.push(line); } });
+    await flush();
+    expect(recording.runs.map(({ request }) => request.action)).toEqual(["leaveDue"]);
+    expect(lines).toEqual(["throwing: what was due at 2026-11-02T18:05:00.000Z was not performed: handler exploded"]);
+  });
+
+  describe("runs kept from the world while they wait for their saves", () => {
+    const { first, pressFirst } = defineActions({ exclusive: true }, { first: action(() => undefined), pressFirst: action(() => undefined) });
+    const { second, pressSecond } = defineActions({ exclusive: true }, { second: action(() => undefined), pressSecond: action(() => undefined) });
+    const pair = defineKeptSource({ name: "pair", shape: { at: "date" }, initial: { at: END }, due: ({ at: moment }): DueWork => ({ at: moment, perform: () => [first(), second()] }) });
+
+    function mountPair() {
+      const recording = recordingWorld();
+      recording.stored.set("pair", { at: END.toISOString() });
+      const slow = slowSaves(recording);
+      const lines: string[] = [];
+      const running = mountDeck(readingDeck(pair), { at: AFTER_END, world: slow.world, log: (line) => { lines.push(line); } });
+      return { running, recording, slow, lines };
+    }
+
+    it("gives the reason of the first run kept back, in the order the work started them", async () => {
+      const { running, slow, lines } = mountPair();
+      await flush();
+      running.perform(pressSecond());
+      running.perform(pressFirst());
+      await slow.letThrough();
+      expect(lines).toEqual(["pair: what was due at 2026-11-02T18:05:00.000Z was not performed: first was superseded by another run of its group."]);
+    });
+
+    it("says a run was kept back even when another run of the work reached the world", async () => {
+      const { running, recording, slow, lines } = mountPair();
+      await flush();
+      running.perform(pressSecond());
+      await slow.letThrough();
+      expect(recording.runs.map(({ request }) => [request.action, request.context.signal.aborted])).toEqual([
+        ["pressSecond", false],
+        ["first", false],
+      ]);
+      expect(lines).toEqual([LATE("pair"), "pair: what was due at 2026-11-02T18:05:00.000Z was not performed: second was superseded by another run of its group."]);
+    });
+  });
+});
+
+describe("a walk that ends inside the moment's beat (§4 a jump of the clock)", () => {
+  it("performs the work on time, given its own moment, and logs nothing", async () => {
+    const { running, recording, lines } = await mountWith(BEFORE_END, RUNNING_UNTIL_END);
+    running.advanceTo(plus(END, 50));
+    await flush();
+    expect(recording.runs.map(({ request }) => request.payload)).toEqual([{ late: false }]);
+    expect(performedWith).toEqual([END]);
+    expect(lines).toEqual([]);
+  });
+});
+
+describe("what due gives that is not due work, each reason (§8 log lines)", () => {
+  async function linesFor(name: string, given: unknown): Promise<string[]> {
+    const odd = defineKeptSource({ name, shape: { n: "integer" }, initial: { n: 0 }, due: () => given as DueWork });
+    const lines: string[] = [];
+    const recording = recordingWorld();
+    const running = mountDeck(readingDeck(odd), { at: AFTER_END, world: recording.world, log: (line) => { lines.push(line); } });
+    await flush();
+    expect(running.nextDue()).toBeUndefined();
+    expect(recording.runs).toEqual([]);
+    return lines;
+  }
+
+  it("names null", async () => {
+    expect(await linesFor("nullish", null)).toEqual(["nullish: what is due could not be worked out: it gave null, not due work or undefined"]);
+  });
+
+  it("names the type of a primitive", async () => {
+    expect(await linesFor("five", 5)).toEqual(["five: what is due could not be worked out: it gave number, not due work or undefined"]);
+  });
+
+  it("names a perform that is not a function", async () => {
+    expect(await linesFor("noPerform", { at: END, perform: 5 })).toEqual(["noPerform: what is due could not be worked out: its perform is not a function"]);
+  });
+});
+
+describe("which moments the deck remembers (§4 failures)", () => {
+  it("says so when work falls due again at a moment it already performed and ended, before the clock moves", async () => {
+    const { running, recording, lines } = await mountWith(AFTER_END, RUNNING_UNTIL_END);
+    recording.runs[0]?.work();
+    await flush();
+    running.perform(startFocus(END));
+    await flush();
+    expect(recording.runs.map(({ request }) => request.action)).toEqual(["endFocus", "startFocus"]);
+    expect(lines).toEqual([
+      "focus: what was due at 2026-11-02T18:05:00.000Z was performed late, at 2026-11-02T18:30:00.000Z",
+      "focus: what is due at 2026-11-02T18:05:00.000Z was performed already; it is performed again when the deck next starts",
+    ]);
+    running.advanceTo(plus(AFTER_END, minutes(60)));
+    await flush();
+    expect(recording.runs.map(({ request }) => request.action)).toEqual(["endFocus", "startFocus"]);
+    expect(lines).toHaveLength(2);
+  });
+
+  it("forgets a moment once the clock has moved and the work is no longer due at it, so new work due at that moment is performed", async () => {
+    const { running, recording } = await mountWith(AFTER_END, RUNNING_UNTIL_END);
+    recording.runs[0]?.work();
+    await flush();
+    running.advanceTo(plus(AFTER_END, minutes(1)));
+    await flush();
+    running.perform(startFocus(END));
+    await flush();
+    expect(recording.runs.map(({ request }) => [request.action, request.payload])).toEqual([
+      ["endFocus", { late: true }],
+      ["startFocus", END],
+      ["endFocus", { late: true }],
+    ]);
+  });
+
+  it("keeps a moment whose run is still in the world when the clock moves, so a failure there is not tried again until the next start", async () => {
+    const { running, recording, actions } = await mountWith(AFTER_END, RUNNING_UNTIL_END);
+    running.advanceTo(plus(AFTER_END, minutes(1)));
+    await flush();
+    recording.runs[0]?.fail("the Shortcut failed");
+    await flush();
+    running.advanceTo(plus(AFTER_END, minutes(60)));
+    await flush();
+    expect(actions()).toEqual(["endFocus"]);
   });
 });
