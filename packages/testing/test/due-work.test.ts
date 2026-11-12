@@ -159,3 +159,69 @@ describe("a kept source no control reads", () => {
     expect(live.fired).toEqual([]);
   });
 });
+
+describe("a deck whose end leaves the timer due, a mistake its own restart test catches (§4 failures)", () => {
+  /** The §4 focus timer with its end's expected change given here: none, or one that changes nothing. */
+  function mistakenDeck(expect: "none" | "unchanged") {
+    const mistaken = defineKeptSource({
+      name: "focus",
+      shape: { "endsAt?": "date", "ended?": "boolean" },
+      initial: { endsAt: undefined, ended: undefined },
+      due: ({ endsAt, ended }): DueWork | undefined => (endsAt === undefined || ended === true ? undefined : { at: endsAt, perform: () => endIt() }),
+    });
+    const { endIt } = defineActions(
+      { exclusive: true },
+      { endIt: expect === "none" ? action(() => undefined) : action(() => undefined, { expect: () => mistaken.patch((timer) => timer) }) },
+    );
+    const mistakenKey = key({ read: (view) => view.data(mistaken).value, show: () => label("focus") });
+    return { deck: defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [at(3, 5, mistakenKey)])] }), mistaken };
+  }
+
+  const stillDue = `focus: what was due at ${iso("2026-11-02T18:05")} is still due after it was performed; it is performed again when the deck next starts`;
+  const late = `focus: what was due at ${iso("2026-11-02T18:05")} was performed late, at ${iso("2026-11-02T18:30")}`;
+
+  it("logs that the end is still due when the end's action has no expected change", async () => {
+    const { deck: broken, mistaken } = mistakenDeck("none");
+    const live = await startDeck(broken, { at: "2026-11-02T18:30", data: [serving(mistaken, { endsAt: END, ended: undefined })] });
+    expect(live.fired).toEqual([{ action: "endIt" }]);
+    expect(live.logged).toEqual([late, stillDue]);
+  });
+
+  it("logs that the end is still due when the end's expected change leaves the data as it was", async () => {
+    const { deck: broken, mistaken } = mistakenDeck("unchanged");
+    const live = await startDeck(broken, { at: "2026-11-02T18:30", data: [serving(mistaken, { endsAt: END, ended: undefined })] });
+    expect(live.logged).toEqual([late, stillDue]);
+  });
+});
+
+describe("advancing to within the moment's beat (§4 a jump of the clock)", () => {
+  it("performs the end on time when the advance ends inside the beat of the end", async () => {
+    const live = await startDeck(deck, { at: "2026-11-02T17:50", data: runningUntilEnd });
+    await live.advance(15 * 60_000 + 50);
+    expect(live.fired).toEqual([{ action: "endFocus", payload: { late: false } }]);
+    expect(live.logged).toEqual([]);
+  });
+});
+
+describe("catching up a recurring kept source (§4 late work)", () => {
+  const ticking = defineKeptSource({
+    name: "ticking",
+    shape: { at: "date" },
+    initial: { at: new Date("2026-11-02T18:00") },
+    due: ({ at: moment }): DueWork => ({ at: moment, perform: () => tick(new Date(moment.getTime() + 10 * 60_000)) }),
+  });
+  const { tick } = defineActions({ exclusive: true }, { tick: action<Date>(() => undefined, { expect: (next) => ticking.patch(() => ({ at: next })) }) });
+  const tickingDeck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [at(0, 0, key({ read: (view) => view.data(ticking).value, show: () => label("tick") }))])] });
+
+  it("performs every period an advance passed, each late, before the advance resolves", async () => {
+    const live = await startDeck(tickingDeck, { at: "2026-11-02T17:55", data: [serving(ticking, { at: new Date("2026-11-02T18:00") })] });
+    await live.advance(30 * 60_000);
+    expect(live.fired.map(({ payload }) => payload)).toEqual([new Date("2026-11-02T18:10"), new Date("2026-11-02T18:20"), new Date("2026-11-02T18:30")]);
+  });
+
+  it("performs every period the deck missed, each late, in an exclusive group too", async () => {
+    const live = await startDeck(tickingDeck, { at: "2026-11-02T18:25", data: [serving(ticking, { at: new Date("2026-11-02T18:00") })] });
+    expect(live.fired.map(({ payload }) => payload)).toEqual([new Date("2026-11-02T18:10"), new Date("2026-11-02T18:20"), new Date("2026-11-02T18:30")]);
+    expect(live.logged).toEqual(["18:00", "18:10", "18:20"].map((moment) => `ticking: what was due at ${iso(`2026-11-02T${moment}`)} was performed late, at ${iso("2026-11-02T18:25")}`));
+  });
+});

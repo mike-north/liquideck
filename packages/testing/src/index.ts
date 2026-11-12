@@ -215,7 +215,10 @@ export interface TestDeck {
    * `{ exact: true }`), and a fetch or a reconnection at its exact moment.
    * Work a kept source has due ({@link @liquideck/core#KeptSourceSpec.due})
    * that the advance passes is performed at its end: on time when the
-   * advance ends in its moment's beat, otherwise late and logged.
+   * advance ends in its moment's beat, otherwise late and logged. Work it
+   * then moves on to a moment the advance also passed is performed too,
+   * late, before the promise resolves (see
+   * {@link @liquideck/core#KeptSourceSpec.due}).
    *
    * @param ms - How far to move the deck clock, in milliseconds; 0 or less
    * leaves it where it is.
