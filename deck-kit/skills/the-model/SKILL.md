@@ -441,7 +441,7 @@ export const { startFocus, pauseFocus, resetFocus, endFocus } = defineActions(
     resetFocus: action(() => undefined, {
       expect: () => expectRecord({ endsAt: undefined, pausedLeftMs: undefined, ended: undefined }),
     }),
-    /** The end, which the deck performs because `focus` has it due: it sets `ended`, so it is due no more, and chimes unless it came late. */
+    /** The end, which the deck performs because `focus` has it due: it sets `ended`, so it is due no more, and chimes unless it is more than LATE_MS past the end. */
     endFocus: action(({ late }: { readonly late: boolean }) => (late ? undefined : chime()), {
       expect: () => focus.patch((timer) => ({ ...timer, ended: true })),
     }),
@@ -485,22 +485,40 @@ first?_
   Mac wakes from sleep, it performs the work at once and logs
   `focus: what was due at … was performed late, at …`. `perform` is given
   the clock, so the deck leaves out what is wrong to do late: here the end
-  still counts, but plays nothing.
-- **Work that moves itself on catches up.** Work whose change moves it to a
-  moment that has also passed is performed again at once, late. A
-  recurring kept source stopped for an hour performs each period it missed,
-  in turn, each logged late. The doc comment on `KeptSourceSpec.due` gives the
-  period-ordering rule and its cost, including when runs have follow-ons.
-  To skip missed periods instead, work out the next moment from `now`
+  still counts, but plays nothing when it is more than `LATE_MS` (one
+  minute) past the end. An end logged late by less than a minute still chimes.
+- **Work that moves itself on catches up.** A kept source has one piece of
+  due work open at a time. The deck asks what is due again after its runs,
+  their results and follow-ons settle, fail or are superseded. Only then
+  can the next period change data, send messages or change pages; a long
+  run delays all of that next period. A recurring source stopped for an
+  hour catches up in this loop, each missed period performed late and
+  logged. To skip missed periods, work out the next moment from `now`
   in `perform`, not from the moment that was due.
-- **A failure is tried again at the next start.** If the end's run fails,
-  its change is taken back and the end is still due, but the deck does not
-  try it again until it next starts.
+- **Successful work is never performed twice for one moment.** A stop
+  before completion can lose the one open period, but no later periods
+  were prepared. A failed attempt may have reached the world before it
+  failed, so make the effects safe to repeat and keep anything that must
+  not repeat outside the work or behind `late`.
+- **A failure is tried again only if its change can be taken back.** With
+  no later write to the kept source, the end stays due and is tried at
+  the next start only. A later write preserves the change, so that failed
+  moment is not retried; the deck logs it as not performed with the source
+  and moment. `KeptSourceSpec.due` describes this ownership boundary.
 - **A control must read the kept source.** When it starts, the deck finds
   due work only on a kept source a control reads, on any page, so the
   control that shows the timer reads it. Nothing else reports the mistake; a deck's own restart test does,
   because it fires nothing. That test starts the deck with the kept data
-  past its moment, which is what the deck finds after a restart.
+  past its moment, which is what the deck finds after a restart. Assert
+  `fired` before reading the kept source: `live.read` itself discovers the
+  source and its due work, and would hide a missing reading control.
+
+From [`test/focus.test.ts`](../../examples/test/focus.test.ts):
+
+```ts
+const END = new Date("2026-11-02T11:05");
+const runningUntilEnd = [serving(omnifocus, LISTS), serving(focus, { endsAt: END, pausedLeftMs: undefined, ended: undefined })];
+```
 
 From [`test/focus.test.ts`](../../examples/test/focus.test.ts):
 
@@ -518,14 +536,14 @@ The clock has one time base and two rates:
 
 - **The beat**, `BEAT_MS`, 125 ms, is when things happen. These all snap to
   it: `view.now`, a message's `now`, an expiry, an action's `after(ms)`, an
-  event's arrival and an animation's start. Things started close together
+  event's arrival, `DueWork.at` and an animation's start. Things started close together
   are visibly in step.
 - **The frame tick**, `FRAME_MS`, 15 frames a second, is how motion is drawn
   between beats. Only controls whose picture holds a moving `animate` node
   are drawn on it. A picture is sent to the device only when it changed.
 
-Exact timing is the explicit opt-out: `exact(moment)` for an expiry or an
-animation's start, `after(ms, { exact: true })` in an action. `after` exists
+Exact timing is the explicit opt-out: `exact(moment)` for an expiry,
+`DueWork.at` or an animation's start, `after(ms, { exact: true })` in an action. `after` exists
 only in actions, and ends with the run. UI state has no timer and no
 scheduled message.
 

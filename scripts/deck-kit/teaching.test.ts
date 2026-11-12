@@ -273,3 +273,32 @@ it("teaches the generic account's pending, first-failure and recovery pictures w
   const source = await readFile(new URL("../../deck-kit/examples/test/account.test.tsx", import.meta.url), "utf8");
   expect(markdown).toContain(source.slice(source.indexOf('it("distinguishes waiting')).trim());
 });
+
+/** Startup assertions must prove discovery through controls before a test can discover data itself. */
+describe("teaching an owed end through a restart", () => {
+  it("hands due work from curator to designer, who owns the reading control and whole-deck restart test", async () => {
+    const curator = await prose("deck-kit/agents/curator.md");
+    const designer = await prose("deck-kit/agents/designer.md");
+    expect(curator).toContain("which kept source has due work and needs a reading control");
+    expect(designer).toContain("Write the whole-deck restart test");
+    expect(designer).toContain("assert `fired` before reading the kept source");
+    expect(curator).not.toMatch(/exactly[- ]once/);
+    expect(curator).toContain("safe to repeat");
+  });
+
+  it("teaches the due-work boundary of advance and the first-period value to serve", async () => {
+    const text = await prose("deck-kit/skills/build-a-key/SKILL.md");
+    expect(text).toContain("due work is performed at the end of the advance");
+    expect(text).toContain("Later periods have changed nothing yet");
+    expect(text).toContain("assert `fired` before reading the kept source");
+  });
+
+  it("quotes the restart fixture constants beside its test in both skills", async () => {
+    const source = await readFile(new URL("../../deck-kit/examples/test/focus.test.ts", import.meta.url), "utf8");
+    const constants = source.slice(source.indexOf('const END ='), source.indexOf('describe("the focus timer\'s end"')).trim();
+    for (const skill of ["the-model", "build-a-key"]) {
+      const markdown = await readFile(new URL(`../../deck-kit/skills/${skill}/SKILL.md`, import.meta.url), "utf8");
+      expect(markdown).toContain(constants);
+    }
+  });
+});

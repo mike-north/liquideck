@@ -5,7 +5,8 @@
  * a passed moment is performed again at once, that a kept source's due work
  * is found at the start only when a control reads that kept source (and
  * that a deck's own restart test shows the mistake), that a failure is
- * tried again at the next start, that only the build holding the kept data
+ * tried again at the next start only if its change can be taken back,
+ * that only the build holding the kept data
  * performs it, when the deck checks that the work ended and why it must end
  * through an expected change, which moments it remembers, and each line the
  * deck logs about it. Comments are read as
@@ -56,8 +57,8 @@ describe("due work, in the doc comments (design §4, §8)", () => {
     expect(doc("MountedDeck", "advanceTo")).toMatch(/performed at the end: on time, .* when `moment` falls in that moment's beat; otherwise late/);
   });
 
-  it("says work that moves itself on to a passed moment is performed again at once, and how to skip missed periods", () => {
-    expect(doc("KeptSourceSpec", "due")).toMatch(/moves itself on to a moment that has also passed is performed again at once, late/);
+  it("says catch-up waits for the open work to end, and how to skip missed periods", () => {
+    expect(doc("KeptSourceSpec", "due")).toMatch(/asks again only after the open work ends/);
     expect(doc("KeptSourceSpec", "due")).toMatch(/skip missed periods works out the next moment from `now`/);
   });
 
@@ -68,11 +69,14 @@ describe("due work, in the doc comments (design §4, §8)", () => {
     expect(due).toMatch(/restart test shows the mistake/);
   });
 
-  it("says a moment is performed once while the deck runs, and a failure is tried again at the next start, never on a cadence", () => {
+  it("says a moment is performed once while the deck runs, and a failure is tried at the next start unless a later source write preserves its change", () => {
     const due = doc("KeptSourceSpec", "due");
     expect(due).toMatch(/performed at most once while the deck runs/);
     expect(due).toMatch(/again only when the deck next starts, never on a cadence/);
     expect(due).toContain(STILL_DUE);
+    expect(due).toContain("unless a later write to that kept source prevents the take-back");
+    expect(due).toContain("not performed");
+    expect(due).toContain("separate kept source");
   });
 
   it("says only the build that holds the kept data runs the work, during a push too", () => {
@@ -103,14 +107,14 @@ describe("due work, in the doc comments (design §4, §8)", () => {
 
   it("says each run that waits behind a press is checked on its own, and what the user sees when a later one is not started", () => {
     const perform = doc("DueWork", "perform");
-    expect(perform).toMatch(/decided for each run, as it is about to start/);
+    expect(perform).toMatch(/decided for each waiting or open run/);
     expect(perform).toMatch(/If an earlier run of the work already reached the world, what it did stands/);
     expect(perform).toMatch(/forgets the moment, so it performs the work again, messages and page changes included/);
   });
 
-  it("says when the deck forgets a moment it performed, and logs work found due at one it still remembers", () => {
+  it("says completed moments are retained throughout a mounted deck and logs work restored at one", () => {
     const due = doc("KeptSourceSpec", "due");
-    expect(due).toMatch(/Once the clock moves on, the deck forgets a moment the work is no longer due at/);
+    expect(due).toMatch(/remembers every attempted moment until it stops/);
     expect(due).toContain(PERFORMED_ALREADY);
   });
 
@@ -118,8 +122,8 @@ describe("due work, in the doc comments (design §4, §8)", () => {
     const due = doc("KeptSourceSpec", "due");
     expect(due).toContain("A long run holds back this work's next period");
     expect(due).toContain("late or on time, whatever their action groups");
-    expect(due).toContain("the earlier period's change stays kept");
-    expect(due).toContain("Only the runs wait");
+    expect(due).toContain("Nothing of a later period is performed early");
+    expect(due).toContain("its changes, messages and page changes wait too");
     expect(due).toContain("A press of the group still supersedes every run");
     expect(due).toContain("steps from what is kept");
     expect(doc("MountedDeck", "advanceTo")).toContain("KeptSourceSpec.due");
@@ -129,7 +133,9 @@ describe("due work, in the doc comments (design §4, §8)", () => {
 
   it("says only press changes make waiting work stale, and that dropped work is logged", () => {
     const perform = doc("DueWork", "perform");
-    expect(perform).toContain("Only a press's write, or the take-back of a press's change");
+    expect(perform).toContain("Only a press that arrived before the run");
+    expect(perform).toContain("changes the due moment to another moment or none");
+    expect(perform).toContain("A later press, an unchanged moment and a press made before a follow-on existed never make that run stale");
     expect(perform).toContain("Due work's writes and take-backs never do");
     expect(perform).toContain("a press changed what was due");
     expect(perform).not.toContain("A run that does not start logs nothing");
@@ -141,10 +147,11 @@ describe("due work, in the doc comments (design §4, §8)", () => {
     expect(doc("DueWork", "perform")).toContain("read its own fields through `this`");
   });
 
-  it("states that later writes can lose failed or superseded earlier periods, even across restart", () => {
+  it("states the one-period stop loss and makes failed effects safe to repeat", () => {
     const perform = doc("DueWork", "perform");
-    expect(perform).toContain("a failed or superseded earlier period is lost");
-    expect(perform).toContain("not tried again even when the deck next starts");
+    expect(perform).toContain("Stopping before it is done can lose the one open period");
+    expect(perform).toContain("Make its effects safe to repeat");
+    expect(perform).toContain("a failed run is tried again at the next start");
   });
 
   it("states that the stale check identifies work only by its moment", () => {
@@ -152,11 +159,10 @@ describe("due work, in the doc comments (design §4, §8)", () => {
     expect(doc("DueWork", "perform")).toContain("different work due at the same moment");
   });
 
-  it("covers supersession in the world and the exception for a forgotten moment", () => {
+  it("covers supersession in the world and the bound on successful work", () => {
     const perform = doc("DueWork", "perform");
     expect(perform).toContain("superseded after it reached the world");
-    expect(perform).toContain("unless the work first stops being due at it and the clock moves on");
-    expect(perform).toContain("neither a push nor a restart has the work performed twice");
+    expect(perform).toContain("Successful work is not performed twice for one moment");
     expect(doc("MountOptions", "log")).toContain("unless the log already accounts for it");
   });
 

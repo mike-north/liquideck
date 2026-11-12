@@ -333,15 +333,19 @@ export interface KeptSourceSpec<Shape extends DataShape> {
    * What a run's `write` or a follow-on effect changes comes after that
    * check, so work that ends only that way is logged the same way (see
    * {@link DueWork.perform}). A moment is performed at most once while the
-   * deck runs and the work stays due at it, even when the work moves back
-   * to a moment it already performed: work still due afterwards, because
-   * its run failed and its change was taken back or because nothing changed
-   * the data, is performed again only when the deck next starts, never on a
-   * cadence. Once the clock moves on, the deck forgets a moment the work is
-   * no longer due at and whose runs have all settled, so work that the
-   * data makes due at that moment later is new work, and is performed. Work
-   * found due at a moment the deck still remembers, when the log does not
-   * already say why, is logged once:
+   * deck runs. It remembers every attempted moment until it stops, even
+   * when the clock moves and the data later restores that moment. Work
+   * still owed after a failed run is performed again only when the deck
+   * next starts, never on a cadence. The failed run's change is taken back
+   * unless a later write to that kept source prevents the take-back. A
+   * take-back is saved before the run counts as settled. With a later
+   * write, the change stands and the failed moment is not retried; the
+   * deck logs it as not performed, naming the source and moment, with
+   * `<kept source> was written after <action>'s change; its change was not taken back.`
+   * as the reason. Keep the fields used by `due` in a separate kept source
+   * when a failed end must remain owed despite other writes. Work
+   * found due at an attempted moment, when the log does not already say
+   * why, is logged once:
    * `<kept source>: what is due at <ISO moment> was performed already; it is performed again when the deck next starts`.
    *
    * Work the deck finds already past is late: it is performed at once,
@@ -350,26 +354,24 @@ export interface KeptSourceSpec<Shape extends DataShape> {
    * jump of the clock, as when the Mac wakes from sleep, is the same: work
    * that falls due while the clock is moved is performed at the end of the
    * move, late by the length of the jump, even though an `after` on the way
-   * resolves at its own moment. Work that moves itself on to a moment that
-   * has also passed is performed again at once, late, so a recurring kept
-   * source that was stopped for an hour performs each period it missed, in
-   * turn, each logged late.
+   * resolves at its own moment. The deck asks again only after the open
+   * work ends; if its change moved it on to a moment that has also passed,
+   * that work is performed then, late. A recurring kept source that was
+   * stopped for an hour catches up in this loop, each period logged late.
    *
-   * Periods of this kept source's work run in order, late or on time,
-   * whatever their action groups. A later period's runs wait for every run
-   * of the earlier period to end, including its results and follow-ons;
-   * the earlier period's change stays kept. A long run holds back this
-   * work's next period. Only the runs wait: each period's `perform`,
-   * messages and page changes happen at once, and its late line comes when
-   * its first run starts. An action whose expected change steps from what
-   * is kept therefore builds on the earlier period's change; it does not
-   * take that change back before stepping to the next moment.
+   * One piece of this kept source's work is open at a time. Its periods
+   * run in order, late or on time, whatever their action groups. It ends
+   * once its runs settle, fail or are superseded, including runs from
+   * their results and follow-ons. Nothing of a later period is performed
+   * early: its changes, messages and page changes wait too. A long run
+   * holds back this work's next period. An action that steps from what is
+   * kept builds on the earlier period's completed change.
    *
    * A press of the group still supersedes every run of the work in that
    * group, as does another kept source's due work in that group. Each
    * superseded period is logged as not performed (see
    * {@link DueWork.perform}). Taking back their changes leaves the data
-   * where the last period found it, unless the press itself changes it:
+   * where the open period found it, unless the press itself changes it:
    * the work is then due at a moment the deck has performed, and is
    * performed again only when the deck next starts. A deck
    * that wants to skip missed periods works out the next moment from `now`,
@@ -383,7 +385,8 @@ export interface KeptSourceSpec<Shape extends DataShape> {
    * restart test shows the mistake: started with the kept data past its
    * moment, the deck fires nothing, even though a test that presses and
    * then advances passes. So the control that shows the timer reads the
-   * kept source.
+   * kept source. Assert the fired actions before reading the source in
+   * that test: a test read itself discovers the source and its due work.
    *
    * If `due` throws or gives an invalid moment, or anything else that is
    * not due work or `undefined`, the deck logs
@@ -462,8 +465,8 @@ export interface DueWork {
    * them starts once every change the work made to kept data has
    * been kept, and the kept source has been saved as it then stands, so
    * only the build of the deck that holds the kept data runs them, whether
-   * the work ends through an action's expected change or through a run's
-   * `write`. If a save fails, as it does for an old build after a push has
+   * the work follows the required expected-change ending or mistakenly ends
+   * through a run's `write`. If a save fails, as it does for an old build after a push has
    * handed the kept data to its successor, none of the runs starts and
    * their changes are taken back; the deck logs
    * `<kept source>: what was due at <ISO moment> was not performed: <kept source> could not be kept: <why>`,
@@ -488,25 +491,20 @@ export interface DueWork {
    * `<kept source>: <why>` or `<kept source> could not be read: <why>` as
    * the reason, so the dropped period is accounted for as well as its action.
    * In each of these cases the deck does not perform that moment again
-   * until it next starts, unless the work first stops being due at it and
-   * the clock moves on, after which the moment is new work.
+   * until it next starts. Period ordering is given by
+   * {@link KeptSourceSpec.due}; no later period has changed the data while
+   * this one is still open.
    *
-   * Several periods' expected changes may be kept before all of their
-   * runs end (see {@link KeptSourceSpec.due}). A later write prevents an earlier change
-   * from being taken back: a failed or superseded earlier period is lost,
-   * not tried again even when the deck next starts. If a press supersedes
-   * the whole burst, only the last period's change can be taken back, so
-   * that last period is due again at the next start; earlier periods are
-   * lost.
-   *
-   * Only a press's write, or the take-back of a press's change, can make
-   * a waiting run stale. Due work's writes and take-backs never do, whether
-   * they belong to this kept source or another. Re-saving unchanged data
-   * does not change what is due. This rule identifies work only by its
-   * moment: a press that replaces it with different work due at the same
-   * moment still lets the old run start. Whether it starts is decided for each
-   * run, as it is about to start. A run made stale is logged in the
-   * not-performed form with `a press changed what was due` as the reason.
+   * Only a press that arrived before the run can make it stale, when its
+   * write or take-back changes the due moment to another moment or none.
+   * Due work's writes and take-backs never do, whether they belong to this
+   * kept source or another. A later press, an unchanged moment and a press
+   * made before a follow-on existed never make that run stale. This rule
+   * identifies work only by its moment: a press that replaces it with
+   * different work due at the same moment still lets the old run start.
+   * Staleness is decided for each waiting or open run. A stale run is
+   * logged in the not-performed form with `a press changed what was due`
+   * as the reason.
    * If none of the work's runs reached the world, the deck forgets the
    * moment, so it performs the work again, messages and page changes
    * included, if the data makes it due at that moment once more. If an
@@ -516,10 +514,16 @@ export interface DueWork {
    * performed.
    *
    * End the work through the expected change of an action this returns.
-   * That change is kept before the action's run starts, so neither a push
-   * nor a restart has the work performed twice for one moment; a failed
-   * or superseded run whose change is taken back leaves the work due for
-   * the deck's next start. Work that ends only through a
+   * That change is kept before the action's run starts. Successful work is
+   * not performed twice for one moment. Stopping before it is done can
+   * lose the one open period; later periods have not been performed or
+   * changed the data. Make its effects safe to repeat: a failed run is
+   * tried again at the next start when its change can be taken back, so a
+   * chime that played before the failure may play twice. A later source
+   * write preserves the change and prevents that retry; the failure is
+   * logged as not performed with the source, moment and reason (see
+   * {@link KeptSourceSpec.due}). Keep effects that must not repeat outside the
+   * work or behind the action's `late` check. Work that ends only through a
    * run's `write`, or through a follow-on effect's expected change, is
    * logged as still due when its runs are handed to the world (see
    * {@link KeptSourceSpec.due}), and a push can have it performed twice:

@@ -235,7 +235,7 @@ focus example moved onto one, with tests for what a test deck can show of it
 fails). A run may read and write a kept source through its context (`read`,
 `write`); the test deck keeps kept data in memory and `live.read(source)` shows
 it. In the preview, kept data lasts for the page; the plugin keeps it across
-restarts and hands it over at a push. Owed work after a restart is not taught.
+restarts and hands it over at a push. This version does not yet teach owed work after a restart; the 2026-11-12 entry below adds it.
 
 A follow-on is admitted on its own after what the run resolves to; a refusal of
 either never drops the other, and the deck logs a refused follow-on as
@@ -245,3 +245,40 @@ that has a run return the step waiting on it.
 Grading rules, observations and their criteria, seal permissions, the ask,
 reader material, questions, denominators and historical results are unchanged;
 no run accompanies this change, and no frozen study is executed or rescored.
+
+
+## 2026-11-12: due work in kept data
+
+The instrument now teaches an end that must outlive the plugin as `due`
+on a kept source. The work ends only through its action's expected change,
+not a run's write or a follow-on. `due` is pure, and its return type is
+annotated `DueWork | undefined` to resolve the source/action inference cycle
+(TS7022). A run's `after` ends with the run.
+
+The focus example moves the end from `startFocus`'s `after` to `endFocus`,
+whose expected change sets `ended`. Startup with an owed end performs it
+late and logs it; `perform(now)` omits the chime only when more than one
+minute late. Failed work has its change taken back and is tried at the next
+start only when its kept source has no later write. A later write preserves
+the change, prevents retry of that failed moment, and is reported as not
+performed with the source and moment. The curator is taught to keep the
+fields that determine due work in their own kept source when that loss is
+unacceptable. Successful work is never performed twice for one moment, but
+a stop before completion can lose the open period and a failed attempt may
+repeat effects. The curator is taught to make them safe to repeat.
+
+One piece of due work is open per kept source. Recurring work catches up
+period by period: the next period's changes, messages and page changes wait
+until the open work and its continuations end. `advance` performs due work
+at its endpoint; tests settle the open runs to expose the next period.
+
+The curator hands the designer the due work and its need for a reading
+control. The designer places that control and owns the whole-deck restart
+test, asserting `fired` before reading the source because a test read would
+itself discover the work. Both authoring skills quote that test with its
+fixture constants. The example's failure label names the end rather than
+its separate chime run.
+
+No study is executed or rescored with this teaching change. The ask, reader
+material, questions, grading rules, denominators and historical results are
+unchanged.

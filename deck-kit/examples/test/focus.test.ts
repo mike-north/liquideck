@@ -128,6 +128,14 @@ describe("the focus timer's end", () => {
     expect(live.logged).toEqual([`focus: what was due at ${END.toISOString()} was performed late, at ${new Date("2026-11-02T11:30").toISOString()}`]);
   });
 
+  for (const moment of ["2026-11-02T11:05:30", "2026-11-02T11:06:00"]) {
+    test(`keeps the chime when restarting late by at most a minute (${moment})`, async () => {
+      const live = await startDeck(deck, { at: moment, data: runningUntilEnd });
+      expect(live.fired).toEqual([{ action: "endFocus", payload: { late: false } }]);
+      expect(live.logged).toEqual([`focus: what was due at ${END.toISOString()} was performed late, at ${new Date(moment).toISOString()}`]);
+    });
+  }
+
   test("is not performed for a timer paused before its end", async ({ live }) => {
     await live.key(0, 3).tap();
     await live.key(0, 3).tap();
@@ -137,7 +145,7 @@ describe("the focus timer's end", () => {
 
   test("stays owed when the end fails, until the deck starts again", async () => {
     const live = await startDeck(deck, { at: "2026-11-02T11:30", data: runningUntilEnd });
-    await live.failRun(endFocus, "afplay failed");
+    await live.failRun(endFocus, "the end could not finish");
     await live.advance(60 * 60_000);
     expect(live.fired).toHaveLength(1);
     expect((await live.read(focus)).value).toEqual({ endsAt: END });

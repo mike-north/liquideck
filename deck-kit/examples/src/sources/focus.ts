@@ -76,7 +76,7 @@ export const { startFocus, pauseFocus, resetFocus, endFocus } = defineActions(
     resetFocus: action(() => undefined, {
       expect: () => expectRecord({ endsAt: undefined, pausedLeftMs: undefined, ended: undefined }),
     }),
-    /** The end, which the deck performs because `focus` has it due: it sets `ended`, so it is due no more, and chimes unless it came late. */
+    /** The end, which the deck performs because `focus` has it due: it sets `ended`, so it is due no more, and chimes unless it is more than LATE_MS past the end. */
     endFocus: action(({ late }: { readonly late: boolean }) => (late ? undefined : chime()), {
       expect: () => focus.patch((timer) => ({ ...timer, ended: true })),
     }),

@@ -486,9 +486,21 @@ export const test = base.extend<{ live: TestDeck }>({
 - **The clock.** `live.advance(ms)` moves it, and
   `live.advanceToNextFetch(source)` moves it to that source's next fetch.
   What falls due happens on the way: expiries and `after`s on the beat,
-  fetches and reconnections at their exact moments.
+  fetches and reconnections at their exact moments. A kept source's due
+  work is performed at the end of the advance: on time only inside its
+  moment's beat, otherwise late and logged. If no work was open for that
+  source, its first period's effects happen before `advance` resolves.
+  Later periods have changed nothing yet. Settle the open runs with
+  `workRun`, or `serve` the source the first period's expected value, to
+  let the deck ask what is due next. `failRun` takes that change back only
+  if no later write has reached the kept source, leaving the work owed
+  until the next start. A later write preserves the change: the failed
+  moment is not retried and is logged as not performed with its source
+  and moment.
 - **A kept source.** Start the deck as if data had been kept before it started
-  with `serving(source, data)`, as after a plugin restart, and read what the
+  with `serving(source, data)`, as after a plugin restart. For due work,
+  assert `fired` before reading the kept source: `live.read` discovers it
+  too, and would hide a control that forgot to read it. Then read what the
   keys show. `live.read(source)` sees what is kept. `live.fail(source, message)`
   makes a save fail: the deck holds the value, marked stale, because a restart
   would lose it. `live.replug()` leaves kept data as the deck holds it. The
@@ -504,6 +516,28 @@ export const test = base.extend<{ live: TestDeck }>({
   `live.workRun(action)` works the oldest open run, which is how a run that
   expects no change works in a test. A run that works has its follow-on
   performed, and the follow-on's actions join `fired` after it.
+
+A whole-deck restart test starts from the owed data without a press. The
+constants and test below are the focus timer's: its end was due at 11:05,
+and startup at 11:30 owes the end but omits the chime. Assert the action
+before any read; the designer owns this test once the control is placed.
+
+From [`test/focus.test.ts`](../../examples/test/focus.test.ts):
+
+```ts
+const END = new Date("2026-11-02T11:05");
+const runningUntilEnd = [serving(omnifocus, LISTS), serving(focus, { endsAt: END, pausedLeftMs: undefined, ended: undefined })];
+```
+
+From [`test/focus.test.ts`](../../examples/test/focus.test.ts):
+
+```ts
+  test("is performed late, without the chime, when the deck starts again after the end", async () => {
+    const live = await startDeck(deck, { at: "2026-11-02T11:30", data: runningUntilEnd });
+    expect(live.fired).toEqual([{ action: "endFocus", payload: { late: true } }]);
+    expect(live.logged).toEqual([`focus: what was due at ${END.toISOString()} was performed late, at ${new Date("2026-11-02T11:30").toISOString()}`]);
+  });
+```
 
 From [`test/sources.test.ts`](../../examples/test/sources.test.ts):
 

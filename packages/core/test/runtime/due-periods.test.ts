@@ -41,13 +41,13 @@ describe("one work's periods", () => {
         if (timing === "on time") {
           for (const minute of [0, 10, 20]) { running.advanceTo(at(minute)); await flush(); }
         }
-        const expectedLines = timing === "late" ? [0, 10, 20].map((minute) => late("work", minute, 25)) : [];
+        const expectedLines = timing === "late" ? [0, 10, 20].map((minute) => late("work", minute, 25)) : [late("work", 10, 20)];
         for (let period = 0; period < 3; period += 1) {
           expect(recording.runs.map(({ request }) => request.payload)).toEqual([0, 10, 20].slice(0, period + 1).map(at));
           expect(recording.runs.map(({ request }) => request.context.signal.aborted)).toEqual(Array.from({ length: period + 1 }, () => false));
-          expect(lines).toEqual(expectedLines.slice(0, period + 1));
-          expect(running.read(work).value).toEqual({ at: at(30) });
-          expect(running.nextDue()).toEqual(at(30));
+          expect(lines).toEqual(timing === "late" ? expectedLines.slice(0, period + 1) : period === 0 ? [] : expectedLines);
+          expect(running.read(work).value).toEqual({ at: at((period + 1) * 10) });
+          expect(running.nextDue()).toBeUndefined();
           recording.runs[period]?.work();
           await flush();
         }
@@ -59,7 +59,7 @@ describe("one work's periods", () => {
         await flush();
         expect(recording.runs.map(({ request }) => request.payload)).toEqual([0, 10, 20, 30].map(at));
         expect(running.read(work).value).toEqual({ at: at(40) });
-        expect(running.nextDue()).toEqual(at(40));
+        expect(running.nextDue()).toBeUndefined();
         expect(lines).toEqual(expectedLines);
       });
     }
@@ -75,13 +75,13 @@ describe("one work's periods", () => {
       running.advanceTo(at(minute));
       await flush();
       const periods = minute === 30 ? [0, 10, 20, 30] : [0, 10, 20, 30, 40];
-      const expectedLines = periods.map((period) => period < 30 ? late("work", period, 25) : late("work", period, minute)).filter((_, index) => minute !== 30 || index < 3);
+      const expectedLines = periods.filter((period) => period !== minute).map((period) => late("work", period, period === 0 ? 25 : minute));
       for (let index = 0; index < periods.length; index += 1) {
         expect(recording.runs.map(({ request }) => request.payload)).toEqual(periods.slice(0, index + 1).map(at));
         expect(recording.runs.map(({ request }) => request.context.signal.aborted)).toEqual(Array.from({ length: index + 1 }, () => false));
         expect(lines).toEqual(expectedLines.slice(0, index + 1));
-        expect(running.read(work).value).toEqual({ at: at(minute === 30 ? 40 : 50) });
-        expect(running.nextDue()).toEqual(at(minute === 30 ? 40 : 50));
+        expect(running.read(work).value).toEqual({ at: at((index + 1) * 10) });
+        expect(running.nextDue()).toBeUndefined();
         recording.runs[index]?.work();
         await flush();
       }
@@ -131,7 +131,7 @@ describe("writes while a period waits", () => {
         await flush();
       }
       expect(recording.runs.map(({ request }) => request.context.signal.aborted)).toEqual(Array.from({ length: periods.length * 2 }, () => false));
-      expect(lines).toEqual(periods.filter((minute) => minute !== clock).map((minute) => late("recurring", minute, minute < 30 ? 25 : clock)));
+      expect(lines).toEqual(periods.filter((minute) => minute !== clock).map((minute) => late("recurring", minute, minute === 0 ? 25 : clock)));
       expect(running.read(recurring).value).toEqual({ at: at(clock === 30 ? 40 : 50), extra: 0 });
       expect(running.read(note).value).toEqual({ text: at(periods.at(-1) ?? 0).toISOString() });
       expect(running.nextDue()).toEqual(at(clock === 30 ? 40 : 50));
@@ -188,12 +188,20 @@ describe("writes while a period waits", () => {
       current[index * 2 + 1]?.work();
       await flush();
     }
+    const annotation = recording.runs.find(({ request }) => request.action === "annotate");
+    expect(annotation).toBeDefined();
+    annotation?.work();
+    await flush();
+    expect(recording.runs.map(({ request }) => request.context.signal.aborted)).toEqual([false, false, false, false, false, false, false]);
+    expect(running.read(note).value).toEqual({ text: at(20).toISOString() });
+    expect(running.read(other).value).toEqual({ ended: true });
+    expect(running.openRuns).toBe(0);
     expect(lines).toEqual([late("recurring", 0, 25), late("other", 0, 25), late("recurring", 10, 25), late("recurring", 20, 25)]);
     expect(running.read(recurring).value).toEqual({ at: at(30), extra: 1 });
     expect(running.nextDue()).toEqual(at(30));
   });
 
-  it("a due change being taken back does not stale the next period waiting for a kept source", async () => {
+  it("a failed period stays owed without preparing a successor while another source loads", async () => {
     const note = defineKeptSource({ name: "note", shape: { "text?": "string" }, initial: { text: undefined } });
     const work = defineKeptSource({ name: "work", shape: { at: "date" }, initial: { at: START }, due: ({ at: moment }): DueWork => ({ at: moment, perform: () => moment.getTime() === START.getTime() ? first() : later(moment) }) });
     const { first, later } = defineActions({
@@ -207,13 +215,11 @@ describe("writes while a period waits", () => {
     await flush();
     expect(running.read(work).value).toEqual({ at: START });
     await serveNote();
-    expect(recording.runs.map(({ request }) => [request.action, request.payload])).toEqual([["first", undefined], ["later", at(10)]]);
-    recording.runs[1]?.work();
-    await flush();
-    expect(recording.runs.map(({ request }) => [request.action, request.payload])).toEqual([["first", undefined], ["later", at(10)], ["later", at(20)]]);
-    expect(running.read(work).value).toEqual({ at: at(30) });
-    expect(running.nextDue()).toEqual(at(30));
-    expect(lines).toEqual([late("work", 0, 25), "first failed: first failed", late("work", 10, 25), late("work", 20, 25)]);
+    expect(recording.runs.map(({ request }) => [request.action, request.payload])).toEqual([["first", undefined]]);
+    expect(running.read(work).value).toEqual({ at: START });
+    expect(running.nextDue()).toBeUndefined();
+    expect(running.openRuns).toBe(0);
+    expect(lines).toEqual([late("work", 0, 25), "first failed: first failed"]);
   });
 });
 
@@ -230,8 +236,8 @@ describe("a due run's follow-on", () => {
     await flush();
     expect(recording.runs.map(({ request }) => [request.action, request.payload])).toEqual([["tick", START], ["record", START]]);
     expect(lines).toEqual([late("work", 0, 15)]);
-    expect(running.read(work).value).toEqual({ at: at(20), noted: 1 });
-    expect(running.nextDue()).toEqual(at(20));
+    expect(running.read(work).value).toEqual({ at: at(10), noted: 1 });
+    expect(running.nextDue()).toBeUndefined();
     recording.runs[1]?.work();
     await flush();
     expect(recording.runs.map(({ request }) => [request.action, request.payload])).toEqual([["tick", START], ["record", START], ["tick", at(10)]]);
@@ -248,7 +254,7 @@ describe("a due run's follow-on", () => {
 });
 
 describe("a throw while leaving a due gate", () => {
-  it("settles the run whose late log threw, drains later periods, and forgets the settled moment when the clock moves", async () => {
+  it("settles and takes back the run whose late log threw, leaving its period owed until the next start", async () => {
     const { work } = recurrence(true);
     const recording = recordingWorld();
     const lines: string[] = [];
@@ -258,28 +264,20 @@ describe("a throw while leaving a due gate", () => {
       lines.push(line);
     } });
     await flush();
-    expect(recording.runs.map(({ request }) => request.payload)).toEqual([at(10)]);
-    expect(running.openRuns).toBe(2);
-    recording.runs[0]?.work();
-    await flush();
-    recording.runs[1]?.work();
-    await flush();
-    expect(recording.runs.map(({ request }) => request.payload)).toEqual([at(10), at(20)]);
-    expect(lines).toEqual([notPerformed("work", 0, "log failed"), late("work", 10, 25), late("work", 20, 25)]);
+    expect(recording.runs).toEqual([]);
     expect(running.openRuns).toBe(0);
-    expect(running.read(work).value).toEqual({ at: at(30) });
-    expect(running.nextDue()).toEqual(at(30));
+    expect(lines).toEqual([notPerformed("work", 0, "log failed")]);
+    expect(running.read(work).value).toEqual({ at: START });
+    expect(running.nextDue()).toBeUndefined();
     running.advanceTo(at(26));
-    const { rewind } = defineActions({ rewind: action(() => undefined, { expect: () => work.patch(() => ({ at: START })) }) });
-    running.perform(rewind());
     await flush();
-    expect(recording.runs.map(({ request }) => [request.action, request.payload])).toEqual([["step", at(10)], ["step", at(20)], ["rewind", undefined], ["step", START]]);
-    expect(lines).toEqual([notPerformed("work", 0, "log failed"), late("work", 10, 25), late("work", 20, 25), late("work", 0, 26)]);
+    expect(recording.runs).toEqual([]);
+    expect(lines).toEqual([notPerformed("work", 0, "log failed")]);
   });
 });
 
 describe("drops caused by a press", () => {
-  it("takes back a stale gated run's write to another kept source and logs the dropped period", async () => {
+  it("keeps the open period and its note when a later press moves the next due moment", async () => {
     const note = defineKeptSource({ name: "note", shape: { at: "date" }, initial: { at: at(-10) } });
     const work = defineKeptSource({ name: "work", shape: { at: "date" }, initial: { at: START }, due: ({ at: moment }): DueWork => ({ at: moment, perform: () => [tick(moment), record(moment)] }) });
     const { tick, record, reset } = defineActions({
@@ -291,7 +289,7 @@ describe("drops caused by a press", () => {
     const lines: string[] = [];
     const running = mountDeck(reading(work, note), { at: at(15), world: recording.world, log: (line) => lines.push(line) });
     await flush();
-    expect(running.read(note).value).toEqual({ at: at(10) });
+    expect(running.read(note).value).toEqual({ at: START });
     running.perform(reset());
     await flush();
     recording.runs[0]?.work();
@@ -299,12 +297,12 @@ describe("drops caused by a press", () => {
     await flush();
     expect(recording.runs.map(({ request }) => [request.action, request.payload])).toEqual([["tick", START], ["record", START], ["reset", undefined]]);
     expect(running.read(note).value).toEqual({ at: START });
-    expect(lines).toEqual([late("work", 0, 15), notPerformed("work", 10, "a press changed what was due")]);
+    expect(lines).toEqual([late("work", 0, 15)]);
     expect(running.read(work).value).toEqual({ at: at(60) });
     expect(running.nextDue()).toEqual(at(60));
   });
 
-  it("restarts only the last period after a press supersedes the waiting periods, and logs the supersession once", async () => {
+  it("restarts the open period after a press supersedes it, and logs the supersession once", async () => {
     const { work, touch } = recurrence(true);
     const recording = recordingWorld();
     const lines: string[] = [];
@@ -312,21 +310,21 @@ describe("drops caused by a press", () => {
     await flush();
     running.perform(touch());
     await flush();
-    const superseded = [0, 10, 20].map((minute) => notPerformed("work", minute, "step was superseded by another run of its group."));
+    const superseded = [0].map((minute) => notPerformed("work", minute, "step was superseded by another run of its group."));
     expect(lines).toEqual([late("work", 0, 25), ...superseded]);
     recording.runs[0]?.fail("the superseded run failed later");
     recording.runs[1]?.work();
     await flush();
     expect(lines).toEqual([late("work", 0, 25), ...superseded]);
-    expect(running.read(work).value).toEqual({ at: at(20) });
+    expect(running.read(work).value).toEqual({ at: START });
     running.stop();
     const restartedLines: string[] = [];
     const restarted = mountDeck(reading(work), { at: at(25), world: recording.world, log: (line) => restartedLines.push(line) });
     await flush();
-    expect(recording.runs.map(({ request }) => [request.action, request.payload])).toEqual([["step", START], ["touch", undefined], ["step", at(20)]]);
-    expect(restartedLines).toEqual([late("work", 20, 25)]);
-    expect(restarted.read(work).value).toEqual({ at: at(30) });
-    expect(restarted.nextDue()).toEqual(at(30));
+    expect(recording.runs.map(({ request }) => [request.action, request.payload])).toEqual([["step", START], ["touch", undefined], ["step", START]]);
+    expect(restartedLines).toEqual([late("work", 0, 25)]);
+    expect(restarted.read(work).value).toEqual({ at: at(10) });
+    expect(restarted.nextDue()).toBeUndefined();
   });
 
   it("does not silently replace a waiting reminder when a press keeps different work due at the same moment", async () => {

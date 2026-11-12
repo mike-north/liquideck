@@ -79,7 +79,9 @@ Never guess a claim you could not check: say it is unverified. A user who hears 
 - **Failure.** An action's run rejects when it fails, and catches nothing to hide the failure.
 - **Debugging.** What a run writes to the console reaches the deck's log beside its failures: the plugin's log on the device, the browser's console in the simulator. Never write a secret's value.
 - **Groups.** Secrets the actions need are declared once on their group, `defineActions({ secrets: ["goveeApiKey"] }, { … })`. Actions that supersede each other (start, pause, reset) are one `exclusive` group. A wait is `after(ms)` from the run's context, on the deck's clock, and it ends with the run. One action chains another by returning it.
-- **An end that must happen even if the plugin stops first** is not a wait in a run: a restart, a push or a crash ends every run. The moment is kept data, and the kept source says what it has due with `due`, whose work's expected change makes it due no more; the start does not wait for it. End the work only through that expected change, never only through a run's `write` or a follow-on: it is the one form performed exactly once across a restart and a push, and the deck's "still due" line is how the deck's own tests find the mistake. `perform(now)` decides what is wrong to do late. A control must read that kept source, or the deck never finds the work; the restart test (the deck started with the kept data past the moment fires the end) shows it. `the-model` has the focus timer's end.
+- **An end that must survive a stop** is `due` on a kept source. Keep the moment and end the work through its action's expected change, so startup can find what is still owed; the start does not wait. `the-model` shows the focus timer, late work, failure and the one open period. Hand the designer the due work and its need for a reading control.
+- **A failed end keeps newer writes.** Its change is taken back and the work is tried at the next start only when nothing has written the kept source since that change. Otherwise the change stays, the failed moment is not retried, and the deck logs it as not performed with its source and moment. Keep the data that decides what is due in a separate kept source if losing the retry is unacceptable.
+- **Make due work safe to repeat.** Successful work is never performed twice for one moment; a stop before completion can lose it. A failure whose change can be taken back is tried at the next start. Turning Do Not Disturb off twice is fine; a second chime is the cost. Keep anything that must not repeat outside the work or behind `late`.
 
 ## Secrets
 
@@ -91,6 +93,7 @@ A secret the runtime needs, such as an API key, is declared by name in the sourc
 - The permission prompt, in the user's words.
 - The source's file, which is the contract the designer builds from and which you settle before the designer starts: its data shape and, when the design gives a reason for one, its exported cadence; each action with its payload and what it expects; and the test that drives the source's logic.
 - What is kept as data that a reader might have expected as UI state, and why, and each kept source with the reason no app holds its data.
+- For the designer: which kept source has due work and needs a reading control, its due moment and expected ending, and what is omitted late. The designer owns that control and the whole-deck restart test; your source tests establish the data and actions first.
 - What the route cannot do.
 - Every place the source or its actions differ from the ask, read back from your own notes before you hand back, each with its reason.
 - Any test case you removed, and why.

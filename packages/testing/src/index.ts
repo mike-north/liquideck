@@ -227,15 +227,18 @@ export interface TestDeck {
    * Work a kept source has due ({@link @liquideck/core#KeptSourceSpec.due})
    * that the advance passes is performed at its end: on time when the
    * advance ends in its moment's beat, otherwise late and logged. Work it
-   * then moves on to a moment the advance also passed is performed too,
-   * late. Period ordering is given by
-   * {@link @liquideck/core#KeptSourceSpec.due}. For each kept source with no
-   * earlier period still running, the runs of the first period the advance
-   * passed are in `fired` before the promise resolves. A period waiting on
-   * an earlier one remains unfired. To see later periods fire, settle the
-   * runs ahead of them by serving the kept source what `read` shows is
-   * kept (the last period's change, kept already), or with `workRun` or
-   * `failRun`. This applies to every action group.
+   * then moves on to a moment the advance also passed is performed after
+   * the open work ends, late. Period ordering is given by
+   * {@link @liquideck/core#KeptSourceSpec.due}. For a source with no open
+   * work, only its first period's effects happen before this promise
+   * resolves: its expected change is kept and its runs appear in `fired`.
+   * No later period has changed data, sent messages or changed the page.
+   * Settle the open runs with `workRun`, or by serving the source its
+   * expected value, to let the deck ask what is due next. `failRun` takes
+   * the change back unless that kept source was written later, leaving the
+   * work owed until the next start. A later write preserves the change;
+   * the failed moment is not retried and is logged as not performed with
+   * its source and moment. This applies to every action group.
    *
    * @param ms - How far to move the deck clock, in milliseconds; 0 or less
    * leaves it where it is.
