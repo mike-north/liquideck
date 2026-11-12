@@ -217,9 +217,12 @@ export interface TestDeck {
    * that the advance passes is performed at its end: on time when the
    * advance ends in its moment's beat, otherwise late and logged. Work it
    * then moves on to a moment the advance also passed is performed too,
-   * late, before the promise resolves; in an exclusive group, each such
-   * period waits for the run before it to end, which a test does by serving
-   * the kept source (see {@link @liquideck/core#KeptSourceSpec.due}).
+   * late, each period in turn, and its runs are in `fired` before the
+   * promise resolves. In an exclusive group only the first such period's
+   * run is; each later one fires once the test settles the run before it,
+   * by serving the kept source what `read` shows is kept (the last period's
+   * change, kept already) or by failing the run with `failRun` (see
+   * {@link @liquideck/core#KeptSourceSpec.due}).
    *
    * @param ms - How far to move the deck clock, in milliseconds; 0 or less
    * leaves it where it is.

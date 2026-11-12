@@ -117,8 +117,34 @@ describe("due work, in the doc comments (design §4, §8)", () => {
   it("says missed periods are caught up in an exclusive group too, and when an advance's catch-up reaches the surface", () => {
     expect(doc("KeptSourceSpec", "due")).toMatch(/That holds in an exclusive group too, which keeps to one run at a time/);
     expect(doc("KeptSourceSpec", "due")).toMatch(/a long run holds back the catch-up behind it/);
-    expect(doc("MountedDeck", "advanceTo")).toMatch(/once this call returns, each missed period in turn, in an exclusive group once the run before it has ended .* the deck calls `changed` when it is/);
+    expect(doc("MountedDeck", "advanceTo")).toMatch(/once this call returns, each missed period in turn; in an exclusive group, each period's run starts only once the run before it has ended .* the deck calls `changed` when it is/);
     expect(doc("MountOptions", "changed")).toMatch(/a kept source's due work was performed on its own/);
+  });
+
+  it("distinguishes a catch-up from on-time supersession and says only the runs wait", () => {
+    const due = doc("KeptSourceSpec", "due");
+    expect(due).toContain("Only the run waits");
+    expect(due).toContain("An on-time period supersedes the previous period's run");
+    expect(due).toContain("A press of the group still supersedes every run of the burst");
+  });
+
+  it("states that later writes can lose failed or superseded earlier periods, even across restart", () => {
+    const perform = doc("DueWork", "perform");
+    expect(perform).toContain("a failed or superseded earlier period is lost");
+    expect(perform).toContain("not tried again even when the deck next starts");
+  });
+
+  it("states that the stale check identifies work only by its moment", () => {
+    expect(doc("DueWork", "perform")).toContain("This rule identifies work only by its moment");
+    expect(doc("DueWork", "perform")).toContain("different work due at the same moment");
+  });
+
+  it("covers supersession in the world and the exception for a forgotten moment", () => {
+    const perform = doc("DueWork", "perform");
+    expect(perform).toContain("superseded after it reached the world");
+    expect(perform).toContain("unless the work first stops being due at it and the clock moves on");
+    expect(perform).toContain("neither a push nor a restart has the work performed twice");
+    expect(doc("MountOptions", "log")).toContain("unless the log already accounts for it");
   });
 
   it("says to write `due`'s return type, and names the error without it", () => {

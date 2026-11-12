@@ -712,6 +712,21 @@ describe("what the deck must read (§4)", () => {
 });
 
 describe("DueWork (§8)", () => {
+  it("calls a class-based perform with the original work as its receiver", async () => {
+    const { ring } = defineActions({ ring: action<string>(() => undefined) });
+    /** A reminder owns the text its method must pass to the action. */
+    class Reminder implements DueWork {
+      readonly at = END;
+      readonly text = "call A";
+      perform() { return ring(this.text); }
+    }
+    const reminder = defineKeptSource({ name: "reminder", shape: { n: "integer" }, initial: { n: 0 }, due: () => new Reminder() });
+    const recording = recordingWorld();
+    mountDeck(readingDeck(reminder), { at: AFTER_END, world: recording.world, log: () => undefined });
+    await flush();
+    expect(recording.runs.map(({ request }) => request.payload)).toEqual(["call A"]);
+  });
+
   it("is the shape due returns", () => {
     const work: DueWork = { at: END, perform: () => undefined };
     expect(work.perform(END)).toBeUndefined();
@@ -781,20 +796,183 @@ describe("catching up missed periods (§4 late work)", () => {
   });
 
   it("starts the next period's run when the earlier one fails, too", async () => {
-    const { recording, inWorld } = await mountAlone();
+    const { running, recording, lines, inWorld } = await mountAlone();
     recording.runs[0]?.fail("the tick failed");
+    await flush();
+    expect(inWorld()).toEqual([plus(T18, minutes(10)), plus(T18, minutes(20))]);
+    expect(running.read(alone).value).toEqual({ at: plus(T18, minutes(30)) });
+    expect(running.nextDue()).toEqual(plus(T18, minutes(30)));
+    expect(lines).toEqual([
+      "alone: what was due at 2026-11-02T18:00:00.000Z was performed late, at 2026-11-02T18:25:00.000Z",
+      "tickAlone failed: the tick failed",
+      "alone: what was due at 2026-11-02T18:10:00.000Z was performed late, at 2026-11-02T18:25:00.000Z",
+    ]);
+    running.advanceTo(plus(T18, minutes(26)));
     await flush();
     expect(inWorld()).toEqual([plus(T18, minutes(10)), plus(T18, minutes(20))]);
   });
 
   it("still lets a press of the group supersede the whole burst: the run in the world is aborted, and the later periods' runs never reach it", async () => {
-    const { running, recording } = await mountAlone();
+    const { running, recording, lines } = await mountAlone();
     running.perform(touchAlone());
     await flush();
     expect(recording.runs.map(({ request }) => [request.action, request.context.signal.aborted])).toEqual([
       ["tickAlone", true],
       ["touchAlone", false],
     ]);
+    expect(lines).toEqual([
+      "alone: what was due at 2026-11-02T18:00:00.000Z was performed late, at 2026-11-02T18:25:00.000Z",
+      ...["18:00", "18:10", "18:20"].map((moment) => `alone: what was due at 2026-11-02T${moment}:00.000Z was not performed: tickAlone was superseded by another run of its group.`),
+    ]);
+    expect(running.read(alone).value).toEqual({ at: plus(T18, minutes(20)) });
+    expect(running.nextDue()).toBeUndefined();
+    recording.runs[0]?.fail("superseded");
+    recording.runs[1]?.work();
+    await flush();
+    running.advanceTo(plus(T18, minutes(60)));
+    await flush();
+    expect(recording.runs).toHaveLength(2);
+    expect(running.read(alone).value).toEqual({ at: plus(T18, minutes(20)) });
+    expect(running.nextDue()).toBeUndefined();
+  });
+
+  it("does not drop late record runs when later periods changed the same work before another kept source loads", async () => {
+    const { tick, record } = defineActions({
+      tick: action<Date>(() => undefined, { expect: (at) => recurring.patch(() => ({ at })) }),
+      record: action<Date>(() => undefined, { expect: (at) => note.patch(() => ({ text: at.toISOString() })) }),
+    });
+    const recurring = defineKeptSource({
+      name: "recurring", shape: { at: "date" }, initial: { at: T18 },
+      due: ({ at }): DueWork => ({ at, perform: () => [tick(plus(at, minutes(10))), record(at)] }),
+    });
+    const { recording, loadNote, lines } = mountHoldingNote(plus(T18, minutes(25)), [recurring], {});
+    await flush();
+    await loadNote();
+    expect(recording.runs.filter(({ request }) => request.action === "record").map(({ request }) => request.payload)).toEqual([T18, plus(T18, minutes(10)), plus(T18, minutes(20))]);
+    expect(lines).toHaveLength(3);
+  });
+
+  it("supersedes the previous on-time period in an exclusive group", async () => {
+    const recording = recordingWorld();
+    const lines: string[] = [];
+    const running = mountDeck(readingDeck(alone), { at: plus(T18, -minutes(5)), world: recording.world, log: (line) => { lines.push(line); } });
+    await flush();
+    running.advanceTo(T18);
+    await flush();
+    running.advanceTo(plus(T18, minutes(10)));
+    await flush();
+    expect(recording.runs.map(({ request }) => [request.payload, request.context.signal.aborted])).toEqual([[plus(T18, minutes(10)), true], [plus(T18, minutes(20)), false]]);
+    expect(lines).toEqual(["alone: what was due at 2026-11-02T18:00:00.000Z was not performed: tickAlone was superseded by another run of its group."]);
+  });
+
+  it("does not hold a non-exclusive run behind another group's catch-up wait", async () => {
+    const { ping } = defineActions({ ping: action<Date>(() => undefined) });
+    const { tick } = defineActions({ exclusive: true }, { tick: action<Date>(() => undefined, { expect: (at) => mixed.patch(() => ({ at })) }) });
+    const mixed = defineKeptSource({ name: "mixed", shape: { at: "date" }, initial: { at: T18 }, due: ({ at }): DueWork => ({ at, perform: () => [ping(at), tick(plus(at, minutes(10)))] }) });
+    const recording = recordingWorld();
+    mountDeck(readingDeck(mixed), { at: plus(T18, minutes(25)), world: recording.world, log: () => undefined });
+    await flush();
+    expect(recording.runs.filter(({ request }) => request.action === "ping").map(({ request }) => request.payload)).toEqual([T18, plus(T18, minutes(10)), plus(T18, minutes(20))]);
+    expect(recording.runs.filter(({ request }) => request.action === "tick")).toHaveLength(1);
+  });
+
+  for (const outcome of ["work", "fail"] as const) {
+    it(`drains waiting runs without work or logging after stop, when the world reports ${outcome}`, async () => {
+      const { running, recording, lines } = await mountAlone();
+      expect(running.openRuns).toBe(3);
+      running.stop();
+      const before = [...lines];
+      if (outcome === "work") recording.runs[0]?.work();
+      else recording.runs[0]?.fail("stopped");
+      await flush();
+      expect(running.openRuns).toBe(0);
+      expect(recording.runs).toHaveLength(1);
+      expect(lines).toEqual(before);
+    });
+  }
+
+  it("rechecks waiting periods when a press in another group resets the work", async () => {
+    const { reset } = defineActions({ reset: action(() => undefined, { expect: () => alone.patch(() => ({ at: plus(T18, minutes(60)) })) }) });
+    const { running, recording, lines } = await mountAlone();
+    running.perform(reset());
+    await flush();
+    recording.runs[0]?.work();
+    await flush();
+    expect(recording.runs.map(({ request }) => request.action)).toEqual(["tickAlone", "reset"]);
+    expect(running.read(alone).value).toEqual({ at: plus(T18, minutes(60)) });
+    expect(running.nextDue()).toEqual(plus(T18, minutes(60)));
+    expect(lines).toHaveLength(1);
+    expect(running.openRuns).toBe(1);
+  });
+
+  it("reports a synchronous world failure at the gate and lets the next period run", async () => {
+    const recording = recordingWorld();
+    const lines: string[] = [];
+    let first = true;
+    const world: World = { ...recording.world, perform: (request) => {
+      if (first) { first = false; throw new Error("world refused"); }
+      return recording.world.perform(request);
+    } };
+    const running = mountDeck(readingDeck(alone), { at: plus(T18, minutes(25)), world, log: (line) => { lines.push(line); } });
+    await flush();
+    expect(lines).toContain("tickAlone failed: world refused");
+    expect(recording.runs.map(({ request }) => request.payload)).toEqual([plus(T18, minutes(20))]);
+    expect(running.openRuns).toBe(2);
+  });
+
+  it("logs a throwing surface callback at a gate instead of swallowing it", async () => {
+    const recording = recordingWorld();
+    const lines: string[] = [];
+    let threw = false;
+    mountDeck(readingDeck(alone), { at: plus(T18, minutes(25)), world: recording.world, log: (line) => { lines.push(line); }, changed: () => {
+      if (recording.runs.length === 1 && !threw) { threw = true; throw new Error("surface failed"); }
+    } });
+    await flush();
+    expect(lines).toContain("alone: what was due at 2026-11-02T18:00:00.000Z was not performed: surface failed");
+    recording.runs[0]?.work();
+    await flush();
+    expect(recording.runs).toHaveLength(2);
+  });
+
+  for (const cause of ["restart", "advance"] as const) {
+    it(`notifies the surface as each exclusive period reaches the world after ${cause}`, async () => {
+      const recording = recordingWorld();
+      const seen: number[] = [];
+      const running = mountDeck(readingDeck(alone), { at: plus(T18, cause === "restart" ? minutes(25) : -minutes(5)), world: recording.world, log: () => undefined, changed: () => { seen.push(recording.runs.length); } });
+      await flush();
+      if (cause === "advance") { running.advanceTo(plus(T18, minutes(25))); await flush(); }
+      expect(seen).toContain(1);
+      seen.length = 0;
+      recording.runs[0]?.work();
+      await flush();
+      expect(seen).toContain(2);
+      seen.length = 0;
+      recording.runs[1]?.work();
+      await flush();
+      expect(seen).toContain(3);
+    });
+  }
+
+  it("lets another kept source's due work supersede the group's burst", async () => {
+    const other = defineKeptSource({ name: "other", shape: { at: "date" }, initial: { at: plus(T18, minutes(25) + 30_000) }, due: ({ at }): DueWork => ({ at, perform: () => touchAlone() }) });
+    const recording = recordingWorld();
+    const lines: string[] = [];
+    const running = mountDeck(readingDeck(alone, other), { at: plus(T18, minutes(25)), world: recording.world, log: (line) => { lines.push(line); } });
+    await flush();
+    running.advanceTo(plus(T18, minutes(26)));
+    await flush();
+    expect(recording.runs.map(({ request }) => [request.action, request.context.signal.aborted])).toEqual([["tickAlone", true], ["touchAlone", false]]);
+    expect(lines.filter((line) => line.includes("not performed"))).toHaveLength(3);
+  });
+
+  it("lets the second action in one performance supersede the first in its exclusive group", async () => {
+    const pair = defineKeptSource({ name: "pair", shape: { at: "date" }, initial: { at: T18 }, due: ({ at }): DueWork => ({ at, perform: () => [touchAlone(), touchAlone()] }) });
+    const recording = recordingWorld();
+    const lines: string[] = [];
+    mountDeck(readingDeck(alone, pair), { at: plus(T18, minutes(25)), world: recording.world, log: (line) => { lines.push(line); } });
+    await flush();
+    expect(recording.runs.filter(({ request }) => request.action === "touchAlone")).toHaveLength(1);
+    expect(lines).toContain("pair: what was due at 2026-11-02T18:00:00.000Z was not performed: touchAlone was superseded by another run of its group.");
   });
 
   it("hands each period's run to the world in turn in a group that is not exclusive, where they overlap, even when an earlier period's save is the slower", async () => {
@@ -857,6 +1035,14 @@ describe("whether work that waits behind a press is still due, decided for each 
     expect(running.nextDue()).toEqual(newEnd);
     // The chime reached the world, so the work was performed, late; its end was not, and says nothing.
     expect(lines).toEqual(["two: what was due at 2026-11-02T18:05:00.000Z was performed late, at 2026-11-02T18:30:00.000Z"]);
+    recording.runs[1]?.fail("the start failed");
+    await flush();
+    expect(recording.runs.map(({ request }) => request.action)).toEqual(["chimeTwo", "startTwoWithNote"]);
+    expect(running.read(two).value).toEqual({ endsAt: END });
+    expect(lines).toEqual([
+      "two: what was due at 2026-11-02T18:05:00.000Z was performed late, at 2026-11-02T18:30:00.000Z",
+      "startTwoWithNote failed: the start failed",
+    ]);
   });
 });
 
@@ -961,7 +1147,7 @@ describe("what the deck says of due work (§4 failures, §8 log lines)", () => {
     expect(lines).toEqual([LATE("held"), STILL_DUE("held")]);
   });
 
-  it("says nothing more of work whose run a press supersedes in the world, and does not perform it again", async () => {
+  it("logs work whose run a press supersedes in the world, and does not perform it again", async () => {
     const { running, recording, lines } = await mountWith(AFTER_END, RUNNING_UNTIL_END);
     expect(recording.runs.map(({ request }) => request.action)).toEqual(["endFocus"]);
     // A start of the same timer, in endFocus's group: it supersedes the end
@@ -974,7 +1160,7 @@ describe("what the deck says of due work (§4 failures, §8 log lines)", () => {
     running.advanceTo(plus(AFTER_END, minutes(60)));
     await flush();
     expect(recording.runs.map(({ request }) => request.action)).toEqual(["endFocus", "startFocus"]);
-    expect(lines).toEqual([LATE("focus")]);
+    expect(lines).toEqual([LATE("focus"), "focus: what was due at 2026-11-02T18:05:00.000Z was not performed: endFocus was superseded by another run of its group."]);
   });
 
   it("performs none of the work's runs, and says nothing, once the deck stops while they wait for their saves", async () => {

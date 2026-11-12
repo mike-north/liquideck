@@ -354,9 +354,20 @@ export interface KeptSourceSpec<Shape extends DataShape> {
    * has also passed is performed again at once, late, so a recurring kept
    * source that was stopped for an hour performs each period it missed, in
    * turn, each logged late. That holds in an exclusive group too, which
-   * keeps to one run at a time: a period's run does not supersede the run
-   * of the period before it, and starts once that run has ended, so a long
-   * run holds back the catch-up behind it. A deck
+   * keeps to one run at a time: within that catch-up, a period's run starts
+   * once the earlier period's run in its group has ended, so a long run
+   * holds back the catch-up behind it. Only the run waits; each period's
+   * `perform`, messages and page changes happen at once, and its late line
+   * comes when its first run starts. An on-time period supersedes the
+   * previous period's run in its exclusive group, as a press does. Runs
+   * outside an exclusive group do not wait for another group's runs.
+   * A press of the group still supersedes every run of the burst, as does
+   * another kept source's due work in that group. Each superseded period
+   * is logged as not performed (see {@link DueWork.perform}). Taking back
+   * their changes leaves the data where the last period found it, unless
+   * the press itself changes it: the work is then due at a moment the deck
+   * has performed, and is performed again only when the deck next starts.
+   * A deck
    * that wants to skip missed periods works out the next moment from `now`,
    * the beat it is performed on, rather than from the moment that was due.
    *
@@ -449,11 +460,15 @@ export interface DueWork {
    * their changes are taken back; the deck logs
    * `<kept source>: what was due at <ISO moment> was not performed: <kept source> could not be kept: <why>`,
    * after `<kept source>: could not be kept: <why>` unless the log already
-   * says so. A press that supersedes one of the work's runs before it
-   * starts is logged in the same form, with
+   * says so. Another run of its group that supersedes one of the work's
+   * runs before it starts is logged in the same form, with
    * `<action> was superseded by another run of its group.` as the reason.
    * Either line is logged even when another run of the work reached the
-   * world, and names the reason of the first run kept back. If `perform`
+   * world, and names the reason of the first run kept back. A run of the
+   * work superseded after it reached the world has its change taken back
+   * as a press's run does, and is logged in the same not-performed form
+   * with that supersession reason. The work is then due at a moment the
+   * deck has performed, unless another change moved it on. If `perform`
    * throws, or the deck refuses its effects as it refuses a press's, the
    * deck logs
    * `<kept source>: what was due at <ISO moment> was not performed: <why>`;
@@ -462,12 +477,24 @@ export interface DueWork {
    * press's is, `<action> was not performed: <kept source>: <why>` or
    * `<action> was not performed: <kept source> could not be read: <why>`.
    * In each of these cases the deck does not perform that moment again
-   * while the work stays due at it, until it next starts.
+   * until it next starts, unless the work first stops being due at it and
+   * the clock moves on, after which the moment is new work.
    *
-   * A run of the work that waits behind an earlier press starts only if,
-   * once that press is performed, nothing but the work itself has changed
+   * In a catch-up burst, each period's expected change is kept before the
+   * earlier period's run ends. A later write prevents that earlier change
+   * from being taken back: a failed or superseded earlier period is lost,
+   * not tried again even when the deck next starts. If a press supersedes
+   * the whole burst, only the last period's change can be taken back, so
+   * that last period is due again at the next start; earlier periods are
+   * lost.
+   *
+   * A run of the work that waits behind an earlier press or period starts
+   * only if, once that wait ends, nothing but the work itself, including
+   * later periods of the same catch-up, has changed
    * the kept source since the work was performed, or the kept source still
-   * has this work due at this moment. Whether it starts is decided for each
+   * has this work due at this moment. This rule identifies work only by its
+   * moment: a press that replaces it with different work due at the same
+   * moment still lets the old run start. Whether it starts is decided for each
    * run, as it is about to start. A run that does not start logs nothing.
    * If none of the work's runs reached the world, the deck forgets the
    * moment, so it performs the work again, messages and page changes
@@ -478,8 +505,10 @@ export interface DueWork {
    * performed.
    *
    * End the work through the expected change of an action this returns.
-   * That change is kept before the action's run starts, so the work is
-   * never performed twice for one moment. Work that ends only through a
+   * That change is kept before the action's run starts, so neither a push
+   * nor a restart has the work performed twice for one moment; a failed
+   * or superseded run whose change is taken back leaves the work due for
+   * the deck's next start. Work that ends only through a
    * run's `write`, or through a follow-on effect's expected change, is
    * logged as still due when its runs are handed to the world (see
    * {@link KeptSourceSpec.due}), and a push can have it performed twice:

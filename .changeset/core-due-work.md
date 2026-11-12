@@ -17,10 +17,17 @@ past it, is performed at once, late, and logged as
 `perform(now)` is given the clock, so a deck decides what is wrong to do late.
 Work that moves itself on to a moment that has also passed is performed again
 at once, late, so a recurring kept source catches up each period it missed,
-in an exclusive group too, which still runs one at a time: a period's run
-starts once the run before it has ended instead of superseding it, so a long
-run holds back the catch-up behind it. A deck that wants to skip missed
-periods works out the next moment from `now`.
+in an exclusive group too, which still runs one at a time. Within a catch-up,
+a period's run starts once the earlier period's run in its group has ended,
+so a long run holds back the catch-up behind it. Only the run waits: each
+period's messages and page changes happen at once. On-time periods supersede
+the previous period's run as usual; runs outside an exclusive group are not
+held behind that group's waiting runs. A press, or another kept source's due
+work in the group, supersedes every run of the burst. Each superseded period
+is logged as not performed, and the data goes back to where the last period
+found it unless the press changes it. Work left due at that remembered moment
+is performed again only when the deck next starts. A deck that wants to skip
+missed periods works out the next moment from `now`.
 
 The work must end through the expected change of an action `perform` returns.
 The deck checks this as the work's runs start, and logs work its effects
@@ -34,7 +41,11 @@ new build performs the work again.
 A moment is performed at most once while the deck runs and the work stays
 due at it, even when the work moves back to a moment it already performed.
 Work still due after it is performed, because its run failed and its change
-was taken back, is tried again when the deck next starts. Once the clock moves
+was taken back, is tried again when the deck next starts. In a catch-up,
+later writes prevent earlier periods' changes from being taken back: failed
+or superseded earlier periods are lost, even across a restart. Only the last
+period's change can be taken back when the whole burst is superseded.
+Once the clock moves
 on, the deck forgets moments the work is no longer due at, so it remembers no
 more than the moments in play, and new work due at a forgotten moment is
 performed. Work found due at a moment still remembered is logged once, when
@@ -45,11 +56,15 @@ Due work's runs start only once its changes to kept data, and the kept source
 itself, are kept. A deck that cannot keep its kept data, including an old
 build during a push, starts none of them, and logs
 `<kept source>: what was due at <moment> was not performed: <why>`. The same
-line says when a press supersedes a run of the work before it starts, even if
-another of its runs went ahead. Each run of the work that waits behind an
-earlier press starts only if, once the press is performed, the kept source
-still has that work due at that moment, or only the work itself has changed
-it, so a new start pressed first is never undone by the end it replaced.
+line says when another run of its group supersedes a run of the work, before
+or after it reaches the world, even if another of its runs went ahead. Each
+waiting run is checked again as it is about to reach the world: only the
+work itself, including later periods of the same catch-up, may have changed
+its kept source, or work must still be due at its moment. Re-saving equal
+data does not change what is due. This rule identifies work only by its
+moment: replacing it with different work due at the same moment still lets
+the old run start. `perform` retains the work object as its receiver, so
+class-based work can read its own data.
 
 A `due` that throws, or gives anything other than due work or `undefined`
 (such as `null`, a moment that is not a `Date`, an invalid `Date`, or a
