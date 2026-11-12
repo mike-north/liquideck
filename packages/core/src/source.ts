@@ -322,14 +322,18 @@ export interface KeptSourceSpec<Shape extends DataShape> {
    * is due. Pure: the deck calls it whenever the data changes (when it is
    * loaded, at each write and at each take-back), so what is due survives
    * whatever the data survives, a plugin restart, a push and a reinstall
-   * included. Nothing else is kept.
+   * included. Nothing else is kept. During a push, only the build that
+   * holds the kept data performs its due work (see {@link DueWork.perform}).
    *
    * What it performs must change the kept data, usually by an action's
    * expected change, so that the work is no longer due. A moment is
-   * performed at most once while the deck runs: work still due afterwards,
+   * performed at most once while the deck runs, even when the work moves
+   * back to a moment it already performed: work still due afterwards,
    * because its run failed and its change was taken back or because nothing
    * changed the data, is performed again only when the deck next starts,
-   * never on a cadence. Work whose effects leave it due is logged once.
+   * never on a cadence. Work whose effects leave it due is logged once,
+   * when every run it started has worked:
+   * `<kept source>: what was due at <ISO moment> is still due after it was performed; it is performed again when the deck next starts`.
    *
    * Work the deck finds already past is late: it is performed at once,
    * given the clock, and logged (see {@link DueWork.perform}). That is what
@@ -337,23 +341,34 @@ export interface KeptSourceSpec<Shape extends DataShape> {
    * jump of the clock, as when the Mac wakes from sleep, is the same: work
    * that falls due while the clock is moved is performed at the end of the
    * move, late by the length of the jump, even though an `after` on the way
-   * resolves at its own moment.
+   * resolves at its own moment. Work that moves itself on to a moment that
+   * has also passed is performed again at once, late, so a recurring kept
+   * source that was stopped for an hour performs each period it missed, in
+   * turn. A deck that wants to skip missed periods works out the next
+   * moment from `now`, which `perform` is given.
    *
-   * The deck finds a kept source's due work only when a control reads that
-   * kept source, as it draws every control of every page when it starts.
-   * Due work on a kept source that no control reads is never found after a
-   * restart, and nothing reports it. A deck's own restart test shows the
-   * mistake: started with the kept data past its moment, it fires nothing.
-   * So the control that shows the timer reads the kept source.
+   * When it starts, the deck finds a kept source's due work only if a
+   * control reads that kept source, because it draws every control of every
+   * page then. A kept source that no control reads is found only once a
+   * press, a run or a fetch first uses it, so work it had due across a
+   * restart is never performed, and nothing reports it. A deck's own
+   * restart test shows the mistake: started with the kept data past its
+   * moment, the deck fires nothing, even though a test that presses and
+   * then advances passes. So the control that shows the timer reads the
+   * kept source.
    *
-   * If `due` throws, the deck logs
+   * If `due` throws or gives an invalid moment, or anything else that is
+   * not due work or `undefined`, the deck logs
    * `<kept source>: what is due could not be worked out: <why>` and treats
-   * nothing as due until the data changes again.
+   * nothing as due until the data changes again; the load, write or
+   * take-back that asked goes on as usual.
    *
-   * Write its return type, `DueWork | undefined`, as the example does, when
-   * its work is an action whose expected change writes this same kept
-   * source: TypeScript cannot infer the kept source and the action from each
-   * other otherwise.
+   * Write its return type, `DueWork | undefined`, as the example does. Its
+   * work changes this kept source, so the actions it performs, or the
+   * actions defined with them, refer back to it, and TypeScript cannot
+   * infer the kept source and the actions from each other. Without the
+   * annotation, the compiler reports that the kept source implicitly has
+   * type `any` (TS7022).
    *
    * @example
    * ```ts
@@ -395,23 +410,40 @@ export interface KeptSourceSpec<Shape extends DataShape> {
  * @public
  */
 export interface DueWork {
-  /** When it is due, snapped to the beat unless made with `exact`. */
+  /**
+   * When it is due, snapped to the beat at or after it unless made with
+   * {@link exact}. An invalid `Date` makes nothing due, and the deck logs
+   * `<kept source>: what is due could not be worked out: its moment is an invalid Date`.
+   */
   readonly at: Date;
   /**
    * What the deck performs when it is due, as a press returns it. The deck
    * performs it on time while it runs, and at once when it finds the
    * moment already past: when it starts, after a push, or when the clock
    * jumped past it, as after the Mac slept. Such late work is performed,
-   * once, and logged as
+   * once, and logged as its first run starts:
    * `<kept source>: what was due at <ISO moment> was performed late, at <ISO moment>`.
    *
    * The effects go through the same checks, in the same order, as a
-   * press's. Each run among them starts once every change the work made to
-   * kept data has been kept, so a deck that could not keep that the work
-   * was done does not perform it: the change is taken back, and the work
-   * stays due until the deck next starts. If `perform` throws, or the deck
-   * refuses its effects, the deck logs
-   * `<kept source>: what was due at <ISO moment> was not performed: <why>`.
+   * press's, and its messages and page changes are performed at once. Each
+   * run among them starts once every change the work made to kept data has
+   * been kept, and the kept source has been saved as it then stands, so
+   * only the build of the deck that holds the kept data runs them, whether
+   * the work ends through an action's expected change or through a run's
+   * `write`. If a save fails, as it does for an old build after a push has
+   * handed the kept data to its successor, none of the runs starts, their
+   * changes are taken back, and the work stays due until the deck next
+   * starts; the deck logs `<kept source>: could not be kept: <why>`, then
+   * `<kept source>: what was due at <ISO moment> was not performed: <kept source> could not be kept: <why>`.
+   * A press that supersedes one of the work's runs before it starts is
+   * logged the same way, with the supersession as the reason. A run of the
+   * work that waits behind an earlier press starts only if, once that press
+   * is performed, the kept source still has this work due at this moment;
+   * otherwise the work is not performed, and nothing is logged. If
+   * `perform` throws, or the deck refuses its effects as it refuses a
+   * press's, the deck logs
+   * `<kept source>: what was due at <ISO moment> was not performed: <why>`,
+   * and the work stays due until the deck next starts.
    *
    * @param now - The deck clock as the deck performs it: `at` when on
    * time, the beat the clock is in when late, so the deck can leave out
