@@ -17,9 +17,10 @@ past it, is performed at once, late, and logged as
 `perform(now)` is given the clock, so a deck decides what is wrong to do late.
 Work that moves itself on to a moment that has also passed is performed again
 at once, late, so a recurring kept source catches up each period it missed,
-in an exclusive group too: a period's run waits for the run before it to be
-saved instead of superseding it. A deck that wants to skip missed periods
-works out the next moment from `now`.
+in an exclusive group too, which still runs one at a time: a period's run
+starts once the run before it has ended instead of superseding it, so a long
+run holds back the catch-up behind it. A deck that wants to skip missed
+periods works out the next moment from `now`.
 
 The work must end through the expected change of an action `perform` returns.
 The deck checks this as the work's runs start, and logs work its effects

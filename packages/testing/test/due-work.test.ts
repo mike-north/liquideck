@@ -204,24 +204,44 @@ describe("advancing to within the moment's beat (§4 a jump of the clock)", () =
 });
 
 describe("catching up a recurring kept source (§4 late work)", () => {
-  const ticking = defineKeptSource({
-    name: "ticking",
-    shape: { at: "date" },
-    initial: { at: new Date("2026-11-02T18:00") },
-    due: ({ at: moment }): DueWork => ({ at: moment, perform: () => tick(new Date(moment.getTime() + 10 * 60_000)) }),
-  });
-  const { tick } = defineActions({ exclusive: true }, { tick: action<Date>(() => undefined, { expect: (next) => ticking.patch(() => ({ at: next })) }) });
-  const tickingDeck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [at(0, 0, key({ read: (view) => view.data(ticking).value, show: () => label("tick") }))])] });
+  /** A kept source due every 10 minutes from 18:00, whose work's action is in a group `exclusive` or not. */
+  function recurring(exclusive: boolean) {
+    const ticking = defineKeptSource({
+      name: "ticking",
+      shape: { at: "date" },
+      initial: { at: new Date("2026-11-02T18:00") },
+      due: ({ at: moment }): DueWork => ({ at: moment, perform: () => tick(new Date(moment.getTime() + 10 * 60_000)) }),
+    });
+    const { tick } = defineActions({ exclusive }, { tick: action<Date>(() => undefined, { expect: (next) => ticking.patch(() => ({ at: next })) }) });
+    const tickingDeck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [at(0, 0, key({ read: (view) => view.data(ticking).value, show: () => label("tick") }))])] });
+    return { ticking, tickingDeck };
+  }
+  const periods = ["18:10", "18:20", "18:30"].map((moment) => new Date(`2026-11-02T${moment}`));
 
   it("performs every period an advance passed, each late, before the advance resolves", async () => {
+    const { ticking, tickingDeck } = recurring(false);
     const live = await startDeck(tickingDeck, { at: "2026-11-02T17:55", data: [serving(ticking, { at: new Date("2026-11-02T18:00") })] });
     await live.advance(30 * 60_000);
-    expect(live.fired.map(({ payload }) => payload)).toEqual([new Date("2026-11-02T18:10"), new Date("2026-11-02T18:20"), new Date("2026-11-02T18:30")]);
+    expect(live.fired.map(({ payload }) => payload)).toEqual(periods);
   });
 
-  it("performs every period the deck missed, each late, in an exclusive group too", async () => {
+  it("performs every period the deck missed, each late", async () => {
+    const { ticking, tickingDeck } = recurring(false);
     const live = await startDeck(tickingDeck, { at: "2026-11-02T18:25", data: [serving(ticking, { at: new Date("2026-11-02T18:00") })] });
-    expect(live.fired.map(({ payload }) => payload)).toEqual([new Date("2026-11-02T18:10"), new Date("2026-11-02T18:20"), new Date("2026-11-02T18:30")]);
+    expect(live.fired.map(({ payload }) => payload)).toEqual(periods);
     expect(live.logged).toEqual(["18:00", "18:10", "18:20"].map((moment) => `ticking: what was due at ${iso(`2026-11-02T${moment}`)} was performed late, at ${iso("2026-11-02T18:25")}`));
+  });
+
+  it("performs the missed periods of an exclusive group one run at a time: each fires once the test settles the one before by serving the kept source", async () => {
+    const { ticking, tickingDeck } = recurring(true);
+    const live = await startDeck(tickingDeck, { at: "2026-11-02T18:25", data: [serving(ticking, { at: new Date("2026-11-02T18:00") })] });
+    expect(live.fired.map(({ payload }) => payload)).toEqual(periods.slice(0, 1));
+    // Each period's change is kept as its run starts, so what is kept is already the last period's.
+    const kept = { at: new Date("2026-11-02T18:30") };
+    expect((await live.read(ticking)).value).toEqual(kept);
+    await live.serve(ticking, kept);
+    expect(live.fired.map(({ payload }) => payload)).toEqual(periods.slice(0, 2));
+    await live.serve(ticking, kept);
+    expect(live.fired.map(({ payload }) => payload)).toEqual(periods);
   });
 });

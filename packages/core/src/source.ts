@@ -353,9 +353,10 @@ export interface KeptSourceSpec<Shape extends DataShape> {
    * resolves at its own moment. Work that moves itself on to a moment that
    * has also passed is performed again at once, late, so a recurring kept
    * source that was stopped for an hour performs each period it missed, in
-   * turn, each logged late. That holds in an exclusive group too: a
-   * period's run does not supersede the run of the period before it while
-   * that one waits for its save, and reaches the world after it. A deck
+   * turn, each logged late. That holds in an exclusive group too, which
+   * keeps to one run at a time: a period's run does not supersede the run
+   * of the period before it, and starts once that run has ended, so a long
+   * run holds back the catch-up behind it. A deck
    * that wants to skip missed periods works out the next moment from `now`,
    * the beat it is performed on, rather than from the moment that was due.
    *

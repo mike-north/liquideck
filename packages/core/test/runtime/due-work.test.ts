@@ -734,7 +734,7 @@ function mountHoldingNote(moment: Date, sources: readonly KeptSource<unknown>[],
 
 const T18 = new Date("2026-11-02T18:00:00.000Z");
 
-describe("catching up missed periods in an exclusive group (§4 late work)", () => {
+describe("catching up missed periods (§4 late work)", () => {
   const { tickAlone, touchAlone } = defineActions(
     { exclusive: true },
     {
@@ -750,13 +750,27 @@ describe("catching up missed periods in an exclusive group (§4 late work)", () 
     due: ({ at: moment }): DueWork => ({ at: moment, perform: () => tickAlone(plus(moment, minutes(10))) }),
   });
 
-  it("performs every missed period, in order: a later period's run waits behind the earlier one's save instead of superseding it", async () => {
+  /** Mount a deck reading `alone` at 18:25, three periods after 18:00. */
+  async function mountAlone() {
     const recording = recordingWorld();
     recording.stored.set("alone", { at: T18.toISOString() });
     const lines: string[] = [];
     const running = mountDeck(readingDeck(alone), { at: plus(T18, minutes(25)), world: recording.world, log: (line) => { lines.push(line); } });
     await flush();
-    expect(recording.runs.map(({ request }) => request.payload)).toEqual([plus(T18, minutes(10)), plus(T18, minutes(20)), plus(T18, minutes(30))]);
+    return { running, recording, lines, inWorld: () => recording.runs.map(({ request }) => request.payload) };
+  }
+
+  it("performs every missed period of an exclusive group in order, one run at a time: a later period's run starts once the earlier one has settled", async () => {
+    const { running, recording, lines, inWorld } = await mountAlone();
+    expect(inWorld()).toEqual([plus(T18, minutes(10))]);
+    recording.runs[0]?.work();
+    await flush();
+    expect(inWorld()).toEqual([plus(T18, minutes(10)), plus(T18, minutes(20))]);
+    recording.runs[1]?.work();
+    await flush();
+    expect(inWorld()).toEqual([plus(T18, minutes(10)), plus(T18, minutes(20)), plus(T18, minutes(30))]);
+    recording.runs[2]?.work();
+    await flush();
     expect(recording.runs.map(({ request }) => request.context.signal.aborted)).toEqual([false, false, false]);
     expect(lines).toEqual([
       "alone: what was due at 2026-11-02T18:00:00.000Z was performed late, at 2026-11-02T18:25:00.000Z",
@@ -766,9 +780,26 @@ describe("catching up missed periods in an exclusive group (§4 late work)", () 
     expect(running.nextDue()).toEqual(plus(T18, minutes(30)));
   });
 
-  it("hands each period's run to the world in turn, even when an earlier period's save is the slower", async () => {
+  it("starts the next period's run when the earlier one fails, too", async () => {
+    const { recording, inWorld } = await mountAlone();
+    recording.runs[0]?.fail("the tick failed");
+    await flush();
+    expect(inWorld()).toEqual([plus(T18, minutes(10)), plus(T18, minutes(20))]);
+  });
+
+  it("still lets a press of the group supersede the whole burst: the run in the world is aborted, and the later periods' runs never reach it", async () => {
+    const { running, recording } = await mountAlone();
+    running.perform(touchAlone());
+    await flush();
+    expect(recording.runs.map(({ request }) => [request.action, request.context.signal.aborted])).toEqual([
+      ["tickAlone", true],
+      ["touchAlone", false],
+    ]);
+  });
+
+  it("hands each period's run to the world in turn in a group that is not exclusive, where they overlap, even when an earlier period's save is the slower", async () => {
     const { noteIt } = defineActions({ noteIt: action(() => undefined, { expect: () => note.patch(() => ({ text: "first period" })) }) });
-    const { tickSlow } = defineActions({ exclusive: true }, { tickSlow: action<Date>(() => undefined, { expect: (next) => slowly.patch(() => ({ at: next })) }) });
+    const { tickSlow } = defineActions({ tickSlow: action<Date>(() => undefined, { expect: (next) => slowly.patch(() => ({ at: next })) }) });
     const slowly = defineKeptSource({
       name: "slowly",
       shape: { at: "date" },
@@ -788,25 +819,11 @@ describe("catching up missed periods in an exclusive group (§4 late work)", () 
     expect(recording.runs).toEqual([]);
     letNoteThrough?.();
     await flush();
+    // Neither tick has settled, and both are in the world: runs outside an exclusive group overlap.
     expect(recording.runs.map(({ request }) => [request.action, request.payload])).toEqual([
       ["noteIt", undefined],
       ["tickSlow", plus(T18, minutes(10))],
       ["tickSlow", plus(T18, minutes(20))],
-    ]);
-  });
-
-  it("still lets a press of the group supersede every run of the burst", async () => {
-    const recording = recordingWorld();
-    recording.stored.set("alone", { at: T18.toISOString() });
-    const running = mountDeck(readingDeck(alone), { at: plus(T18, minutes(25)), world: recording.world, log: () => undefined });
-    await flush();
-    running.perform(touchAlone());
-    await flush();
-    expect(recording.runs.map(({ request }) => [request.action, request.context.signal.aborted])).toEqual([
-      ["tickAlone", true],
-      ["tickAlone", true],
-      ["tickAlone", true],
-      ["touchAlone", false],
     ]);
   });
 });

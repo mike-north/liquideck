@@ -426,7 +426,8 @@ export interface MountedDeck {
    * given its own moment, when `moment` falls in that moment's beat;
    * otherwise late, given the beat `moment` falls in, and logged. Work that
    * then moves itself on to a moment `moment` also passed is performed
-   * again, late, once this call returns, each missed period in turn (see
+   * again, late, once this call returns, each missed period in turn, in an
+   * exclusive group once the run before it has ended (see
    * {@link KeptSourceSpec.due}); the deck calls `changed` when it is. A
    * moment not after the clock leaves it where it is.
    *
@@ -594,7 +595,8 @@ interface KeptHold {
   /**
    * Settles once the last runs of its due work handed to the save gate have
    * left it, so the runs of a later performance of the same work leave the
-   * gate after them: each missed period's runs reach the world in turn.
+   * gate after them: each missed period's runs reach the world in turn, and
+   * in an exclusive group only once the earlier period's run has ended.
    */
   gateOpened: Promise<void>;
 }
@@ -665,6 +667,12 @@ interface GatedRun {
   readonly run: Run;
   readonly payload: unknown;
   readonly hasPayload: boolean;
+  /**
+   * The runs of earlier performances of the same kept source's due work in
+   * its exclusive group: it reaches the world only once each has ended, so
+   * a catch-up burst keeps the group to one run at a time.
+   */
+  readonly after: readonly Run[];
 }
 
 /** A press's change to a kept source that may still be taken back: one per kept source the press changed, however many changes it made to it. */
@@ -733,6 +741,9 @@ interface Run {
   readonly due: DuePerformance | undefined;
   /** Whether it is part of due work and still waits at the work's save gate, so it has not reached the world. */
   gated: boolean;
+  /** Settles once it is no longer open: it worked, failed, or was superseded or kept from the world. */
+  readonly ended: Promise<void>;
+  readonly end: () => void;
 }
 
 /** One expected change laid over a source's data. */
@@ -1780,8 +1791,11 @@ class Running {
       return;
     }
     const { hasPayload, payload } = doPayload(effect);
-    const sameWorkAtGate = (run: Run) => gate !== undefined && run.gated && run.due?.state === gate.state;
-    const superseded = target.group.exclusive ? [...this.held].filter((run) => run.target.group === target.group && run.status === "open" && !sameWorkAtGate(run)) : [];
+    const groupOpen = target.group.exclusive ? [...this.held].filter((run) => run.target.group === target.group && run.status === "open") : [];
+    // An earlier period of the same kept source's due work is not
+    // superseded: this run waits for it to end, one run at a time.
+    const earlier = gate === undefined ? [] : groupOpen.filter((run) => run.due !== undefined && run.due !== gate && run.due.state === gate.state);
+    const superseded = groupOpen.filter((run) => !earlier.includes(run));
     // Each change applies to what is kept once the runs this press
     // supersedes are taken back, and is checked before anything is
     // superseded or written: a press refused here leaves everything as it was.
@@ -1801,7 +1815,8 @@ class Running {
     }
     for (const each of superseded) this.supersede(each);
     if (target.group.exclusive) this.dropHeldWrites(target.group, arrivedAt);
-    const run: Run = { target, action: target.name, status: "open", settled: false, overlays: [], takeBacks: [], finishedAt: undefined, controller: new AbortController(), due: gate, gated: gate !== undefined };
+    const { promise: ended, resolve: end } = Promise.withResolvers<undefined>();
+    const run: Run = { target, action: target.name, status: "open", settled: false, overlays: [], takeBacks: [], finishedAt: undefined, controller: new AbortController(), due: gate, gated: gate !== undefined, ended, end: () => { end(undefined); } };
     for (const [state, next] of values) {
       const hold = state.kept;
       if (hold === undefined) continue;
@@ -1827,12 +1842,13 @@ class Running {
       this.perform(run, payload, hasPayload);
       return;
     }
-    if (gate.performing) gate.runs.push({ run, payload, hasPayload });
-    else this.openGate(gate, [{ run, payload, hasPayload }]);
+    if (gate.performing) gate.runs.push({ run, payload, hasPayload, after: earlier });
+    else this.openGate(gate, [{ run, payload, hasPayload, after: earlier }]);
   }
 
   private supersede(run: Run): void {
     run.status = "superseded";
+    run.end();
     run.controller.abort(new Error(`${run.action} was superseded by another run of its group.`));
     this.takeBack(run);
     this.dropOverlays(run);
@@ -1840,6 +1856,7 @@ class Running {
 
   private finishRun(run: Run): void {
     run.status = "worked";
+    run.end();
     run.finishedAt = this.nextInOrder();
     this.endTakeBacks(run);
     this.release(run);
@@ -1847,6 +1864,7 @@ class Running {
 
   private failRunWith(run: Run, message: string): void {
     run.status = "failed";
+    run.end();
     this.log(`${run.action} failed: ${message}`);
     this.takeBack(run);
     this.dropOverlays(run);
@@ -2302,32 +2320,45 @@ class Running {
     }
     const saves = [...performance.saves];
     const ahead = hold.gateOpened;
-    const opened = Promise.all([ahead, Promise.all(saves.map((save) => save.settled))]).then(([, failures]) => {
+    const kept = Promise.all([ahead, Promise.all(saves.map((save) => save.settled))]).then(([, failures]) => {
       const failed = failures.findIndex((failure) => failure !== undefined);
-      const unkept = failed === -1 ? undefined : `${saves[failed]?.state.source.name ?? ""} could not be kept: ${failures[failed] ?? ""}`;
-      for (const { run, payload, hasPayload } of runs) {
-        run.gated = false;
-        if (this.stopped || run.status !== "open") {
-          // Stopped or superseded while it waited: it never reached the world.
-          run.settled = true;
-          this.release(run);
-          const reason: unknown = run.controller.signal.reason;
-          this.dueRunEnded(performance, { withheld: reason instanceof Error ? reason.message : String(reason) });
-        } else if (unkept === undefined) {
-          this.announceDue(performance);
-          this.perform(run, payload, hasPayload);
-          this.dueRunEnded(performance, "reached");
-        } else {
-          run.status = "failed";
-          run.settled = true;
-          this.takeBack(run);
-          this.dropOverlays(run);
-          this.dueRunEnded(performance, { withheld: unkept });
-        }
-      }
-      if (!this.stopped) this.changed();
+      return failed === -1 ? undefined : `${saves[failed]?.state.source.name ?? ""} could not be kept: ${failures[failed] ?? ""}`;
     });
-    hold.gateOpened = opened.then(() => undefined, () => undefined);
+    const left = runs.map((gated) =>
+      Promise.all([kept, ...gated.after.map((earlier) => earlier.ended)]).then(([unkept]) => {
+        this.leaveGate(performance, gated, unkept);
+        if (!this.stopped) this.changed();
+      }),
+    );
+    hold.gateOpened = Promise.all(left).then(() => undefined, () => undefined);
+  }
+
+  /**
+   * A run of due work leaves its gate: handed to the world, or, when the
+   * deck stopped, the run was superseded while it waited, or a save failed
+   * (`unkept`), kept from it.
+   */
+  private leaveGate(performance: DuePerformance, { run, payload, hasPayload }: GatedRun, unkept: string | undefined): void {
+    run.gated = false;
+    if (this.stopped || run.status !== "open") {
+      // Stopped or superseded while it waited: it never reached the world.
+      run.settled = true;
+      run.end();
+      this.release(run);
+      const reason: unknown = run.controller.signal.reason;
+      this.dueRunEnded(performance, { withheld: reason instanceof Error ? reason.message : String(reason) });
+    } else if (unkept === undefined) {
+      this.announceDue(performance);
+      this.perform(run, payload, hasPayload);
+      this.dueRunEnded(performance, "reached");
+    } else {
+      run.status = "failed";
+      run.settled = true;
+      run.end();
+      this.takeBack(run);
+      this.dropOverlays(run);
+      this.dueRunEnded(performance, { withheld: unkept });
+    }
   }
 
   /** Log that due work was performed late, once, as it is first performed; not when it was logged as not performed. */

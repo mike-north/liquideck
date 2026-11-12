@@ -115,8 +115,9 @@ describe("due work, in the doc comments (design §4, §8)", () => {
   });
 
   it("says missed periods are caught up in an exclusive group too, and when an advance's catch-up reaches the surface", () => {
-    expect(doc("KeptSourceSpec", "due")).toMatch(/That holds in an exclusive group too/);
-    expect(doc("MountedDeck", "advanceTo")).toMatch(/once this call returns, each missed period in turn .* the deck calls `changed` when it is/);
+    expect(doc("KeptSourceSpec", "due")).toMatch(/That holds in an exclusive group too, which keeps to one run at a time/);
+    expect(doc("KeptSourceSpec", "due")).toMatch(/a long run holds back the catch-up behind it/);
+    expect(doc("MountedDeck", "advanceTo")).toMatch(/once this call returns, each missed period in turn, in an exclusive group once the run before it has ended .* the deck calls `changed` when it is/);
     expect(doc("MountOptions", "changed")).toMatch(/a kept source's due work was performed on its own/);
   });
 
