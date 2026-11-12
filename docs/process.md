@@ -332,6 +332,37 @@ Pick `patch` or `minor`. Never `major`: every package stays in 0.x until Mike
 deliberately cuts 1.0, and the `no-1.0` workflow fails any pull request whose
 changesets declare a `major` release.
 
+## Teaching and design review
+
+Before a pull request merges, any change under `deck-kit/` needs a teaching
+review, and a new or changed `docs/research/` document that proposes an API or
+concept needs a design review. A pull request that does both needs both:
+
+```bash
+/teaching-design-review <n>
+```
+
+The [teaching and design review instructions](../.claude/skills/teaching-design-review/SKILL.md)
+select by path, then read research documents for proposal intent. They gather
+committed diffs and leave findings and separate verdicts in one pending review
+for Mike; `--dry-run` saves Markdown without posting. Teaching is checked against
+the framework at that head, while a design is checked for evidence, alternatives,
+fit with data, UI state and the clock, power and lifecycle. These are separate
+from the API review above: a proposal does not approve its future public API.
+
+All applicable API, teaching and design findings use one shared work area,
+`scratch/pr-review/pr-<n>/work`, initialized once per head. Their findings are
+merged and posted once through the [shared posting procedure](review-posting.md).
+A later head can replace the pipeline-marked earlier pending review. The normal
+poster verifies the review and every inline comment; exit 6 stops posting,
+saves the findings and informs the supervisor. No skill clears another reviewer's same-head findings. Code review is
+unchanged.
+
+Before every post, compare raw and merged counts and their finding-id sets.
+If counts differ or a raw id is missing, include the full raw list in the body
+so separate concerns on one line survive the plugin's merge. A clean verdict never
+approves or merges; after a push, repeat each applicable review.
+
 ## Merging: the supervisor sign-off
 
 Branch protection on `main` requires two status checks on a pull request's
@@ -339,8 +370,40 @@ head commit: `ci` and `supervisor-sign-off`. CI reports on its own. The
 sign-off is a commit status that only the orchestrating agent sets, so nothing
 merges before it has signed off.
 
-To sign off pull request `<n>`, the supervisor first runs the API review
-(above) if the pull request changed any `etc/*.api.md` report, and then runs:
+Run `/api-review <n>` for changed `etc/*.api.md` reports and
+`/teaching-design-review <n>` for deck-kit changes and research proposals as
+specified above. Run the specialist skills sequentially: API capture first when
+required, then teaching/design capture. Both use the same work area and one final posting step, as
+[the shared procedure](review-posting.md) specifies. Each review keeps its own
+scope and verdict. Code review and its existing requirements are unchanged.
+
+Before posting, read the head and pending reviews:
+
+```bash
+gh pr view <n> --repo mike-north/liquideck --json headRefOid,reviews
+```
+
+Inspect pending review bodies for the pipeline marker, then use the normal
+poster. Its ownership check requires the marker in the review and every inline
+comment. An unmarked body or comment causes exit 6: preserve the complete
+findings as a file and inform the supervisor without another post.
+
+Before each live post, compare the pending review's body with the saved body
+of the last successful post, normalizing only line endings and the one trailing
+output newline. Any difference stops the post: keep the findings as files and
+tell the supervisor. Save the posted body per head after every successful post,
+as the shared procedure describes.
+
+An edit inside a pipeline inline comment that keeps the marker is not detected.
+To keep a draft from being replaced, change its summary in any way, or add a
+comment.
+
+Sign off only when **every applicable reviewer's verdict is clean at the current
+head and CI is green**. Check each raw verdict, not only the merged summary;
+deduplication must not hide a request for changes. Missing or stale verdicts
+prevent sign-off. A review may remain pending at merge: Mike submits drafts when
+he reads them, independently of this gate. Draft submission and posting success
+are not extra merge gates. Once these review and CI conditions hold, run:
 
 ```bash
 gh workflow run supervisor-sign-off --repo mike-north/liquideck -f pr=<n>

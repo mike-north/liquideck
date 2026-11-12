@@ -1,14 +1,18 @@
 # Text that fits a key, and a marquee
 
+**2026-11-12:** The width rule shipped, and the proposed `fitLine` shipped as
+`cutLine` (it only cuts; fitting also wraps and sizes). The marquee has not
+shipped. The design below is retained as proposed.
+
 **Proposal, 2026-11-12; design only.** [The source-plumbing research](source-plumbing.md#proposed-new-public-api-and-concepts)
 (proposed concept 3) found that whole-deck run 032 wrote its own text
 fitting and its own scrolling, about 37 lines, on a fixed glyph-width ratio
 it chose itself. Three decisions stood between that finding and a ticket:
 the width rule, whether fitting is a prop of the existing parts or a new
 part, and the marquee's timing. This document answers them so an
-implementation ticket can follow. Nothing here is accepted. The proposed
-API is collected in [its own section](#7-proposed-public-api) for review
-before any ticket.
+implementation ticket can follow. The dated note above records what has
+shipped; the marquee remains a proposal. The proposed API is collected in
+[its own section](#7-proposed-public-api).
 
 The short answer:
 

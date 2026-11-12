@@ -3,16 +3,17 @@
  * part's colour is its paint and text is white unless given a colour; a
  * glow above 0 is a halo (a circle filled with the `halo` radial gradient
  * at the glow's opacity) and a glow of 0 draws none; text is fitted to
- * the key and centred on its line by a baseline 0.35 × the font size below
+ * the key by the widths of Helvetica Bold's glyphs and centred on its line by a baseline 0.35 × the font size below
  * the line's centre; motion starts on the beat; and a part leaves off what
  * was not given.
  *
+ * @see https://github.com/foliojs/pdfkit/blob/master/lib/font/data/Helvetica-Bold.afm (AFM `WX`, the advance width)
  * @see https://www.w3.org/TR/SVG2/text.html#TextAnchoringProperties
  */
 import { describe, expect, it } from "vitest";
 
 import { exact } from "../../src/clock.js";
-import { Animate, Breathe, Icon, Lines, Ring, Words, type Child, type Node } from "../../src/draw/index.js";
+import { Animate, Breathe, Icon, Lines, Ring, Words, cutLine, type Child, type Node } from "../../src/draw/index.js";
 import { BASELINE_OFFSET } from "../../src/draw/parts.js";
 import { textsOf } from "../../src/draw/texts.js";
 
@@ -73,6 +74,22 @@ describe("Ring", () => {
 });
 
 describe("Words", () => {
+  it("wraps a label at spaces before marking the omitted lines, unlike a cut single line", () => {
+    // At size 10 a 120.96 px label holds 12096 units; space is 278 and … 1000.
+    // Polish = 667 + 611 + 278 + 278 + 556 + 611 = 3001;
+    // copper = 556 + 611 + 611 + 611 + 556 + 389 = 3334;
+    // lamps = 278 + 556 + 889 + 611 + 556 = 2890;
+    // tonight = 333 + 611 + 611 + 278 + 611 + 611 + 333 = 3388.
+    // The first line is "Polish copper lamps": 3001 + 278 + 3334 + 278 + 2890 = 9781.
+    // Adding " tonight" makes 13447, so the label wraps it away, keeping 9781 + 1000 = 10781.
+    // A single line also keeps " to": 9781 + 278 + 333 + 611 + 1000 = 12003 ≤ 12096;
+    // the next n (611) would make 12614, so it stops before it.
+    const words = Words({ text: "Title", label: "Polish copper lamps tonight" });
+    expect(textsOf(words)).toEqual(["Title", "Polish copper lamps…"]);
+    expect(texts(words).at(-1)).toMatchObject({ fontSize: 10 });
+    expect(cutLine("Polish copper lamps tonight", { width: 120.96, fontSize: 10 })).toBe("Polish copper lamps to…");
+  });
+
   it("is white unless given a colour, and in its colour when given one", () => {
     expect(texts(Words({ text: "Tasks" }))).toEqual([expect.objectContaining({ fill: "#ffffff" })]);
     expect(texts(Words({ text: "Ghostty", color: "#5e5ce6" }))).toEqual([expect.objectContaining({ fill: "#5e5ce6" })]);
@@ -108,13 +125,18 @@ describe("Words", () => {
       return textsOf(tree);
     };
 
-    // At the smallest size (12) a line holds 16 glyphs, so the text wraps as
-    // "This task title" / "is far too long" / "to fit on a" / "single key at" …
-    // and is cut after `maxLines` lines, the last one ending in `…`.
+    // At the smallest size (12) a line is 120.96 px = 10080 thousandths. In
+    // Helvetica Bold's widths the words are This 2056, task 2001, title 1778,
+    // is 834, far 1278, too 1555, long 2111, to 944, fit 944, on 1222, a 556,
+    // single 2890, key 1668, at 889, any 1723, size 1890, and a space is 278:
+    // "This task title is far" = 9059, "too long to fit on a" = 8722 and
+    // "single key at any" = 8004 (adding "size" would make 10172). The text is cut
+    // after `maxLines` lines, the last one ending in `…` (9059 + 1000 = 10059 still
+    // fits a line; 8722 + 1000 and 8004 + 1000 do).
     it.each([
-      [1, ["This task title…"]],
-      [2, ["This task title", "is far too long…"]],
-      [3, ["This task title", "is far too long", "to fit on a…"]],
+      [1, ["This task title is far…"]],
+      [2, ["This task title is far", "too long to fit on a…"]],
+      [3, ["This task title is far", "too long to fit on a", "single key at any…"]],
     ] as const)("cuts text that needs more than %i lines to exactly those lines, the last ending in …", (maxLines, expected) => {
       expect(linesOf(Words({ text: LONG, maxLines }))).toEqual(expected);
     });
@@ -127,10 +149,12 @@ describe("Words", () => {
       expect(linesOf(Words({ text: LONG }))).toEqual(linesOf(Words({ text: LONG, maxLines: 3 })));
     });
 
-    // Two lines hold this only at 12, where a line has 16 glyphs; at 13 a line
-    // has 15 and the words need three. Cutting it would put a `…` on text that fits.
+    // Each "reminders" is 4835 (r 389, e 556, m 889, i 278, n 611, d 611, e 556,
+    // r 389, s 556). Two of them and a space are 9948: a line holds that at 12
+    // (10080) but not at 13 (9304), where the three words need three lines.
+    // Cutting it would put a `…` on text that fits.
     it("shrinks text to the smallest size before cutting it, and does not cut text that fits there", () => {
-      expect(linesOf(Words({ text: "Pay the electric bill today", maxLines: 2 }))).toEqual(["Pay the electric", "bill today"]);
+      expect(linesOf(Words({ text: "reminders reminders reminders", maxLines: 2 }))).toEqual(["reminders reminders", "reminders"]);
     });
 
     // A trailing newline starts no further line, so under one line "Foo" is whole.
@@ -263,5 +287,49 @@ describe("text placement is independent of dominant-baseline (#163)", () => {
     for (const tree of trees) {
       for (const node of nodes(tree)) expect("dominantBaseline" in node).toBe(false);
     }
+  });
+});
+
+describe("line breaks follow the Helvetica Bold width rule", () => {
+  // Widths in thousandths of the font size, from the published metrics:
+  // W 944, M 833, digits 556, colon 333, S 667, T 611, A 722, N 722, D 722,
+  // U 722, P 667, O 778, space 278 (see glyph-widths.test.ts).
+  // A key's line is 144 × 0.84 = 120.96 px; a slice's is 200 × 0.88 = 176 px.
+
+  /** The `text` element's font size and the lines it is drawn on. */
+  const drawn = (tree: Node): { readonly fontSize: number | undefined; readonly lines: readonly string[] } => {
+    const [line] = texts(tree);
+    const spans = nodes(tree).filter((node) => node.type === "tspan");
+    const lines = spans.length > 0 ? spans.map((span) => (span.children ?? []).filter((child): child is string => typeof child === "string").join("")) : textsOf(tree);
+    return { fontSize: line?.type === "text" ? line.fontSize : undefined, lines };
+  };
+
+  it("Words: breaks at the first size where its longest word fits", () => {
+    // application = 5279: 5279 × 22 = 116.1 px fits 120.96, × 23 = 121.4 px does not.
+    expect(drawn(Words({ text: "Renew passport application" }))).toEqual({ fontSize: 22, lines: ["Renew", "passport", "application"] });
+  });
+
+  it("Ring: sizes its text to the ring's inner width", () => {
+    // Inner width (2 × 43.2 − 9.36) × 0.8 = 61.632 px. 25:00 = 556 × 4 + 333 = 2557: × 24 = 61.4 fits, × 25 = 63.9 does not.
+    expect(drawn(Ring({ color: "#30d158", text: "25:00", glow: 1 })).fontSize).toBe(24);
+  });
+
+  it("labels: shrink a label to the key's width", () => {
+    // STANDUP NOW = 667 + 611 + 722 + 722 + 722 + 722 + 667 + 278 + 722 + 778 + 944 = 7555:
+    // × 16 = 120.88 px fits 120.96, × 17 = 128.4 px does not.
+    const [label] = texts(Icon({ name: "bulb", color: "#ffe4ce", glow: 1, label: "STANDUP NOW" }));
+    expect(label?.type === "text" ? label.fontSize : undefined).toBe(16);
+  });
+
+  it("Lines: sizes the slice's lines to the widest, at most the size its height allows", () => {
+    // WMWMWM = 5331: × 33 = 175.9 px fits 176, × 34 = 181.3 px does not.
+    expect(drawn(Lines({ lines: ["WMWMWM"] })).fontSize).toBe(33);
+  });
+
+  it("Lines: cuts a line still too wide at the smallest size, 12", () => {
+    // 176 px at 12 is 14666 units. Two copies of "a very long strip line indeed" (13227) and a space are 26732.
+    // The first copy and … are 14227 ≤ 14666; adding the space and the next a (13227 + 278 + 556 = 14061, + 1000) is not.
+    const twice = "a very long strip line indeed a very long strip line indeed";
+    expect(drawn(Lines({ lines: [twice] }))).toEqual({ fontSize: 12, lines: ["a very long strip line indeed…"] });
   });
 });

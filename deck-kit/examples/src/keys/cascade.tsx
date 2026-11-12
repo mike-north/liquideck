@@ -28,7 +28,7 @@ const word = (text: string, color: Color) => <Words text={text} color={color} gl
 const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "short" });
 const MONTH_DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 
-/** When a task is due, in a label's 11 characters, against the deck's clock: today, tomorrow, a weekday this week, else the date. */
+/** When a task is due, in a label's width, against the deck's clock: today, tomorrow, a weekday this week, else the date. */
 const dueLabel = (due: Date | undefined, now: Date): string => {
   if (due === undefined) return "no date";
   if (within(due, days(now))) return "today";

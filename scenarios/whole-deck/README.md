@@ -157,23 +157,24 @@ test deck (`read`, `perform`) instead of pressing a key that happens to carry
 it.
 
 The subject's deck-kit also teaches, as how its designer and curator work, the
-process points where run 032 was partial. A test's expected values come from
-the design or the ask: a value neither gives is asked, and a failing test is
-settled from the design, never from the code's output. The closing list carries
-every difference from the ask that the project's notes record. A package or
-tool's license is recorded the first time it is proposed, in a plan, a note, a
-source or a setup step, not only at the handoff. Each Marketplace listing's
-images are opened, and a setup step is not written for what the ask says the
-user already has. Roles add tests in their own files and leave the other's
-whole, so a source's coverage only grows, and the curator serves each source
-on the test deck through a first failure before any value and the first success
-after it. deck-kit's vocabulary check now also refuses "scenario", "persona"
-and "measurement". `draw-a-key` says a design's palette sets the colour of
-every text the design does not colour itself, and the examples' greys are
-marked as their own design's choice; `build-a-key` says a list of effects
+process points where run 032 was partial. A test's expected values come from the
+design or the ask: a value neither gives is asked, and a failing test is settled
+from the design, never from the code's output. The closing list carries every
+difference from the ask that the project's notes record, including what the
+framework drew that the design never named, such as a title cut to fit. A
+package or tool's license is recorded the first time it is proposed, in a plan,
+a note, a source or a setup step, not only at the handoff. Each Marketplace
+listing's images are opened, and a setup step is not written for what the ask
+says the user already has. Roles add tests in their own files and leave the
+other's whole, so a source's coverage only grows, and the curator serves each
+source on the test deck through a first failure before any value and the first
+success after it. deck-kit's vocabulary check now also refuses "scenario",
+"persona" and "measurement". `draw-a-key` says a design's palette sets the
+colour of every text the design does not colour itself, and the examples' greys
+are marked as their own design's choice; `build-a-key` says a list of effects
 starts each and does not wait, and that a step which must wait is the run's
-follow-on. Two checks in deck-kit's structural check keep both (run 032's
-G18-01 and G06-20).
+follow-on. Two checks in deck-kit's structural check keep both (run 032's G18-01
+and G06-20).
 
 The integrations guide also gains entries for Music, System Events and Govee,
 recording the routes run 032's deck needed and the gaps found in the `macts`
@@ -185,7 +186,16 @@ given what the control read when it went down, not a fresh read at release,
 so a key whose `down` changes its own data decides at release from what it
 showed. deck-kit's `build-a-key` teaches `down` and `up` beside `tap` and
 `hold`, with a push-to-talk mic as its example. This is the framework cause
-of run 032's G05-03 and G06-11.
+of run 032's G05-03 and G06-11. A release also belongs to the control that
+went down: if a `down` showed another page, or another control now sits there,
+the release does nothing, and `build-a-key` says so. A key whose own `down`
+throws still gets its release.
+
+A refused press or `perform` now changes nothing: no effect runs and no
+expected change stays. A run whose result is refused is logged as
+`the run of <action>: …`, and a set refused before it starts is dropped
+whole. A press after `stop` throws, and a press that shows a page the deck
+lacks is refused before any of its effects.
 
 The subject's deck-kit also trims test and source plumbing found in run 032.
 The starter and the examples start each test in the deck's default world from
@@ -217,14 +227,18 @@ performs once that action's run has worked and drops when the run fails, is
 superseded or never starts. The test deck gains `workRun(action)`, so a run
 that expects no change can work in a test. deck-kit's `the-model` and
 `build-a-key` teach the follow-on as the one way for a step to wait on a run,
-and no longer teach a run that returns a message passed in its payload; the
-example cascade's Open closes the row once the task has opened (run 032's
-G06-20).
+and `the-model` now says what a run resolves to is performed once the run has
+worked; the example cascade's Open closes the row once the task has opened
+(run 032's G06-20).
 
 The curator's guidance and the integrations guide also say that a deck's `PATH`
 now holds the system directories followed by `/opt/homebrew/bin`,
 `/usr/local/bin`, `~/.local/bin` and `~/.cargo/bin`, so a tool there is run by
-name and one installed elsewhere by absolute path.
+name and one installed elsewhere by absolute path. A deck that sets `env`
+spreads `process.env` into it, and with no usable `HOME` the `~/…` directories
+drop out. `tell-the-user` and deck-kit's README also give the recovery for a
+refused push that needs a new profile: uninstall LiquiDeck under Preferences →
+Plugins, then install the new build fresh.
 
 deck-kit's curator, `the-model` and `build-a-key` now teach kept sources: world
 data no app holds, such as a focus timer's end time, is a `defineKeptSource`
@@ -234,8 +248,12 @@ focus example moved onto one, with tests for what a test deck can show of it
 (a restart as the deck sees it, a replug, a start taken back, a save that
 fails). A run may read and write a kept source through its context (`read`,
 `write`); the test deck keeps kept data in memory and `live.read(source)` shows
-it. In the preview, kept data lasts for the page; the plugin keeps it across
-restarts and hands it over at a push. This version does not yet teach owed work after a restart; the 2026-11-12 entry below adds it.
+it. In the preview, kept data lasts for the page; the plugin keeps it, per
+profile, across restarts, pushes and reinstalls. A kept source reads
+`undefined` briefly while its data loads, and a polled source's fetch may
+`read` one. On the test deck, `serving` stands for data kept before a restart
+and `fail` makes a save fail. deck-kit says a run does not survive a restart,
+and teaches no way to finish owed work; the 2026-11-12 due-work entry below adds it.
 
 A follow-on is admitted on its own after what the run resolves to; a refusal of
 either never drops the other, and the deck logs a refused follow-on as
@@ -246,8 +264,62 @@ Grading rules, observations and their criteria, seal permissions, the ask,
 reader material, questions, denominators and historical results are unchanged;
 no run accompanies this change, and no frozen study is executed or rescored.
 
+### Instrument change: 2026-11-12 — fit text by glyph width
 
-## 2026-11-12: due work in kept data
+Core now fits `Words`, `Lines`, `Ring` and labels by Helvetica Bold glyph
+advances, so sizes and cut points differ from run 033's framework.
+deck-kit's `draw-a-key` replaces character capacities with text boxes and
+font-size ranges in pixels for labels, `Words`, `Ring` and `Lines`. It gives
+common advances and links to the source AFM widths, while naming core's fixed
+measured set and explaining that other glyphs count one font size even if the
+AFM lists them. Beside that set, the skill explains the spacing-mark limit
+shared by `Words`, `Ring`, labels and `cutLine`: drawn width the measure
+ignores can overflow their boxes. The table gives each box's line limit and
+spacing of 1.2 font sizes between baselines. `Words` defaults to three lines, lowered
+by `maxLines` or the available height; a `Ring` label takes a second line
+only when asked with `\n`. Most capitals, `m` and `w` are wide while `I`,
+`i` and `l` are narrow. `Words` and labels shrink, wrap at
+spaces and keep the allowed lines; when more lines are needed at the
+smallest size, glyphs are removed from the end of the last kept line to
+leave room for `…`. That cut may remove several words. At the label's
+120.96 px width and size 10, `"Polish copper lamps tonight"` shows
+`"Polish copper lamps…"`; `cutLine` instead keeps
+`"Polish copper lamps to…"` at that width and size.
+
+Beside custom components, the skill teaches importing `cutLine` from
+`@liquideck/core` for text a deck draws itself. `cutLine(text, { width,
+fontSize })` cuts between glyphs without wrapping or shrinking, keeps
+text that fits less trailing whitespace, and
+tells decks to draw it bold at the same font size used for cutting. It names
+`Helvetica, Arial, sans-serif` for every text, so a deck sets no font family,
+and Arial Bold as the fallback with the same advances. The custom-text
+paragraph points back to the shared spacing-mark limit. It says never to
+cut at a character count and names the dimensions that `cutLine` refuses
+with `RangeError`. The example cuts `"Polish copper lamps tonight"`
+to `"Polish cop…"` at width 100 and font size 16. The meter and toast now
+cut their text to the width left by their margins, with tested cuts and
+verbatim drawing excerpts. The meter text and toast message change from
+regular to bold; the toast title was already bold. The skill's description
+adds cutting text to a width as a trigger, and the date bullet keeps only
+date guidance.
+
+The cascade title test also changes its input from
+`"Prepare the quarterly planning review"` to
+`"Prepare the quarterly planning review for the board"`, and its expected
+title from `"Prepare the quarterly…"`, ending at a word, to
+`"Prepare the quarterly planning review fo…"`, ending mid-word on the
+second line. Its comments explain the two-line expectations by glyph
+advances, and the cascade's due-label comment describes a label's width
+instead of an 11-character allowance.
+
+This change is later than whole-deck run 033's commit, `d401f4a`, and does
+not apply to that run.
+
+Grading rules, observations and their criteria, seal permissions, the ask,
+reader material, questions, denominators and historical results are unchanged;
+no run accompanies this change, and no frozen study is executed or rescored.
+
+### Instrument change: 2026-11-12 — due work in kept data
 
 The instrument now teaches an end that must outlive the plugin as `due`
 on a kept source. The work ends only through its action's expected change,

@@ -53,13 +53,15 @@ touching a report. It loses on each of the three counts that mattered:
   supervisor already uses for the sign-off. The repository today has no
   secrets at all, and this keeps it that way.
 - **Standing infrastructure.** A workflow is a runner, a secret to rotate, an
-  action version to track, and private-repository minutes. The session is
-  three files in the repository and one script.
+  action version to track, and private-repository minutes. The local review uses repository instructions and scripts without another
+  hosted runner.
 - **How Mike reads it.** A workflow can only post as the Actions bot, as a
   comment or a submitted review. A pending review created by a bot token is
-  visible to nobody but the bot. The session posts a **pending** review from
-  Mike's own account, inline on the report lines, so it appears in his review
-  panel as a drafted review he adopts, edits or discards with one click. That
+  visible to nobody but the bot. API findings join one **pending** pipeline review from
+  Mike's own account, inline on report lines where possible and alongside the
+  applicable teaching/design findings. It appears in his review panel as a
+  drafted review he adopts, edits or discards; submission is independent of the
+  merge gate. That
   matches how he has approved API changes so far: by reading the "Public API
   added" section and the report diff himself.
 
@@ -110,15 +112,41 @@ needs to see before he approves.
 
 ## What it posts
 
-In record mode the findings go through the `code-review` plugin's review
-pipeline (`record-finding.mjs`, `merge-findings.mjs`, `post-review.mjs`),
-which posts one pending review on the pull request: an inline thread on each
-report line a finding anchors to, and a body with the verdict and summary.
-The poster refuses to touch a pending review it did not create, and refuses
-to post when the pull request's head has moved since the material was read.
-When the plugin is not installed, or with `--dry-run`, the reviewer's Markdown
-is saved to `scratch/api-review/pr-<n>/review.md` and shown instead; it is
-never posted by another route.
+In record mode the API reviewer records into `scratch/pr-review/pr-<n>/work`,
+the same area used by applicable teaching and design reviews. The
+[shared posting procedure](review-posting.md) initializes it once per head;
+a later skill reuses the area rather than clearing another reviewer's findings.
+The API review's scope, criteria and verdict are unchanged. Code review is
+unchanged too.
+
+Once every applicable specialist has recorded a verdict, their findings go
+through the `code-review` plugin's merger and poster **once**, leaving one
+pending review. Before every post, compare the raw count across reviewer SARIF
+files with the merged count, and compare their finding-id sets too. If counts
+differ or an id is absent, include the complete raw list in the body so different
+findings on the same line are not lost.
+
+Run the specialist skills sequentially. Read pending reviews before posting,
+then use the normal poster. It permits replacement when the review body and
+every inline comment carry its marker. Otherwise exit 6 stops the post: keep
+the findings as a file and inform the supervisor.
+
+Before each live post, compare the pending review's body with the saved body
+of the last successful post, normalizing only line endings and the one trailing
+output newline. Any difference stops the post: keep the findings as files and
+tell the supervisor. Save the posted body per head after every successful post,
+as the shared procedure describes.
+
+An edit inside a pipeline inline comment that keeps the marker is not detected.
+To keep a draft from being replaced, change its summary in any way, or add a
+comment.
+
+The merge gate is every applicable reviewer's clean verdict at the current head
+and green CI. The combined review may still be pending at merge. Mike submits
+it when he reads it; submission is not a prerequisite for sign-off.
+
+When the plugin is absent or `--dry-run` is given, the API reviewer's Markdown
+stays at `scratch/api-review/pr-<n>/review.md`. Nothing is posted by another route.
 
 ## What it never does
 

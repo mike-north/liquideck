@@ -43,8 +43,7 @@ it("retains the shell's licence notice inside the installable plugin", async () 
   }
 });
 
-// Core does not yet bundle the AFM glyph table; enable when that table lands.
-it.skip("retains the AFM copyright and licence paragraph in the live build", async () => {
+it("retains the AFM copyright and licence paragraph in the live build", async () => {
   const outDir = await mkdtemp(join(tmpdir(), "licence-afm-"));
   try {
     const built = await buildDeck({ deckModule, outDir, profileName: "Notice" });

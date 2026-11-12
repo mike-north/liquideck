@@ -1,6 +1,6 @@
 ---
 name: draw-a-key
-description: This skill should be used when writing what a LiquiDeck key, dial slice or strip layer draws, on `@liquideck/core`. Typical triggers are a key's look, a look that changes with a status, a picture the framework's parts do not draw, motion such as a breathing ring or a sliding toast, a date or time in a label, and the deck's look by time of day or mode. It gives the drawing tree, the parts, how to write a date on a key, declared animation, lookup tables for looks, and the deck style by role.
+description: This skill should be used when writing what a LiquiDeck key, dial slice or strip layer draws, on `@liquideck/core`. Typical triggers are a key's look, a look that changes with a status, a picture the framework's parts do not draw, cutting text to a width, motion such as a breathing ring or a sliding toast, a date or time in a label, and the deck's look by time of day or mode. It gives the drawing tree, the parts, how to write a date on a key, declared animation, lookup tables for looks, and the deck style by role.
 ---
 
 # Draw a key
@@ -46,6 +46,63 @@ deck style relies on:
 - `Lines`: a strip slice's lines of text, with an optional tint and bar.
 - `Animate` and `Breathe`: motion (below).
 
+Plan text in device pixels. The measure is Helvetica Bold's glyph advances:
+add the advances in thousandths of the font size, then multiply by the font
+size and divide by 1000 for a line's width. Some common advances are:
+
+| Glyphs                                      | Advance units                   |
+| ------------------------------------------- | ------------------------------- |
+| `I`, `i`, `j`, `l`, space                   | 278                             |
+| `0`–`9`, `a`, `c`, `e`, `s`                 | 556                             |
+| `b`, `d`, `g`, `h`, `n`, `o`, `p`, `q`, `u` | 611                             |
+| `m`, `w`, `M`, `W`                          | 889, 778, 833, 944 respectively |
+| `…`                                         | 1000                            |
+
+The [Helvetica Bold AFM widths](https://github.com/foliojs/pdfkit/blob/master/lib/font/data/Helvetica-Bold.afm)
+are the source of the advances (`WX`) for core's fixed set: printable ASCII,
+Latin-1 letters and symbols (including non-breaking space), `Œ`, `œ`, and
+`…`, `—`, `–`, `‘`, `’`, `“`, `”`, `•`, `€`. Forms with non-enclosing
+combining marks use their measured base's advance; `ď`, `ľ` and `ť` instead
+have their own advances.
+Any glyph outside that set counts 1000 units, one full font size, even if
+the AFM lists an advance for it. This includes emoji, `◉`, `✋` and arrows.
+A glyph is one user-perceived character, so an emoji made of several code
+points still counts once. Most capitals, `m` and `w` are wide, and `I`,
+`i` and `l` narrow, so a character count cannot predict fit.
+
+Spacing combining marks after a measured character add no width to the
+measure but can take space when drawn. This affects `Words`, `Ring`, labels
+and `cutLine`: text accepted by the measure can still overflow its box.
+
+| Text                                            | Width (px) | Height (px)                     | Line limit                        |
+| ----------------------------------------------- | ---------- | ------------------------------- | --------------------------------- |
+| `Icon` or `Words` label                         | 120.96     | 17                              | 1                                 |
+| `Ring` label                                    | 120.96     | 17; 37.4 for two lines          | 1; up to 2 after `\n`             |
+| `Words` without a label                         | 120.96     | 120.96                          | `maxLines`, within the height     |
+| `Words` with a label                            | 120.96     | 95.04                           | `maxLines`, within the height     |
+| Inside a `Ring` with no label or one label line | 61.632     | 61.632                          | 1                                 |
+| Inside a `Ring` with two label lines            | 52.416     | 52.416                          | 1                                 |
+| Each line of `Lines`                            | 176        | 80 for the block; 64 with a bar | One per nonempty entry in `lines` |
+
+Multiline text's baselines are 1.2 font sizes apart. `Words` takes
+`maxLines` of 1, 2 or 3, with 3 as the default; the box's height at the
+chosen size can allow fewer. A `Ring` label asks for a second line with
+`\n`; whitespace after its last word, including a trailing `\n`, adds no line.
+
+A label's font size runs from 17 down to 10 px. `Words` uses 32 down to
+12 px normally, 56 down to 14 for `size="large"`, and 20 down to 10 for
+`size="small"`. `Ring` caps its inner text at 46.08 px (the largest chosen
+integer size is 46) and shrinks to 10. These parts wrap at spaces. If text
+still needs more lines at the smallest size, they keep only the allowed
+lines. The last kept line loses glyphs from its end until it fits beside
+`…`; that removed suffix can span words. A word wider than a line is
+itself cut with `…`.
+
+`Lines` shares one size across its lines and cuts each without wrapping.
+It caps the size at 40 px for one line, or 30 for several, reduced further
+by the block's height. Width can shrink the text to 12 before it is cut;
+when many lines lower the height's cap below 12, that lower size is used.
+
 A row of tasks shows each title on two lines at most, with its due date
 beneath:
 
@@ -65,7 +122,28 @@ picture's colour: the deck style's `recolor` repaints every paint but
 black, and a test reads the picture's main colour as its first paint that
 is not black, so a tinted or grey background would be both. Draw it dimmed
 with an `opacity` on a group around it, so a test reads it as dimmed. A
-test asserts its look through its projection (`build-a-key`, step 6):
+test asserts its look through its projection (`build-a-key`, step 6).
+
+For text you draw yourself, import `cutLine` from `@liquideck/core` and use
+`cutLine(text, { width, fontSize })` with the width left by the margins and
+the `fontSize` of the `<text>` drawing it.
+It neither wraps nor shrinks: it cuts between glyphs, mid-word if needed,
+and returns text that fits as written, less trailing whitespace. Core draws
+every `<text>` in `Helvetica, Arial, sans-serif`, so a deck sets no font
+family. Draw with `fontWeight="bold"` at that same size to match the Helvetica
+Bold advances; Arial Bold, the fallback, has the same advances glyph for
+glyph. Another size may overflow or cut short. The spacing-mark limit above
+also applies to `cutLine`. Never cut at a character count, because the glyphs
+have different widths. For example,
+`cutLine("Polish copper lamps tonight", { width: 100, fontSize: 16 })`
+is `"Polish cop…"`. A negative or non-finite width, or a zero, negative or
+non-finite font size, throws `RangeError`.
+
+At width 120.96 and font size 10, a label showing
+`"Polish copper lamps tonight"` wraps away `"tonight"` and draws
+`"Polish copper lamps…"`. `cutLine` at that width and size instead keeps
+`"Polish copper lamps to…"`, since it has no word wrap. The meter below
+leaves 12 px at each side of its 200 px slice:
 
 From [`src/keys/meter.tsx`](../../examples/src/keys/meter.tsx):
 
@@ -75,8 +153,8 @@ export function Meter({ share, color, text, lit }: { readonly share: number; rea
     <g opacity={lit ? 1 : DIM}>
       <path d={arc(1)} stroke={color} opacity={TRACK} strokeWidth={10} strokeLinecap="round" fill="none" />
       {share > 0 && <path d={arc(Math.min(share, 1))} stroke={color} strokeWidth={10} strokeLinecap="round" fill="none" />}
-      <text x={100} y={96} textAnchor="middle" fontSize={18} fill="#ffffff">
-        {text}
+      <text x={100} y={96} textAnchor="middle" fontSize={18} fontWeight="bold" fill="#ffffff">
+        {cutLine(text, { width: 200 - 2 * 12, fontSize: 18 })}
       </text>
     </g>
   );
@@ -197,13 +275,10 @@ in a test, so a reader of the code can say what the key shows:
   words once (`"en-US"` for a deck labelled in English) and use it for
   every date.
 - **Short enough to fit.** A label is one line (a `Ring`'s takes a second
-  only after a `\n`): it holds 11 characters at its full size, shrinks to
-  fit up to 20, and is then cut with `…`. `Words` text at its normal size
-  holds 6 characters a line before it shrinks. Prefer the
-  word a person would say: `today`, `tomorrow`, a weekday (`Thu`) within
-  the week, else the month and day (`Nov 9`). Add the time (`5 PM`) only
-  when the design asks for it, the year only when it is not this year, and
-  never seconds.
+  only after a `\n`), in the text box above. Prefer the word a person would
+  say: `today`, `tomorrow`, a weekday (`Thu`) within the week, else the month
+  and day (`Nov 9`). Add the time (`5 PM`) only when the design asks for it,
+  the year only when it is not this year, and never seconds.
 
 From [`src/keys/cascade.tsx`](../../examples/src/keys/cascade.tsx):
 
@@ -212,7 +287,7 @@ From [`src/keys/cascade.tsx`](../../examples/src/keys/cascade.tsx):
 const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "short" });
 const MONTH_DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 
-/** When a task is due, in a label's 11 characters, against the deck's clock: today, tomorrow, a weekday this week, else the date. */
+/** When a task is due, in a label's width, against the deck's clock: today, tomorrow, a weekday this week, else the date. */
 const dueLabel = (due: Date | undefined, now: Date): string => {
   if (due === undefined) return "no date";
   if (within(due, days(now))) return "today";
@@ -259,10 +334,10 @@ export const toast = stripLayer({
       <Animate translate={[[0, 0], [0, 100]]} start={leaves} duration={SLIDE_MS} easing="in">
         <rect width={1200} height={100} fill={background} />
         <text x={24} y={42} fontSize={30} fontWeight="bold" fill="#ffffff">
-          {latest.title}
+          {cutLine(latest.title, { width: 1200 - 2 * 24, fontSize: 30 })}
         </text>
-        <text x={24} y={80} fontSize={24} fill="#ffffff">
-          {latest.message}
+        <text x={24} y={80} fontSize={24} fontWeight="bold" fill="#ffffff">
+          {cutLine(latest.message, { width: 1200 - 2 * 24, fontSize: 24 })}
         </text>
       </Animate>
     );

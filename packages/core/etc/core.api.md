@@ -138,6 +138,12 @@ export interface ControlImage {
 }
 
 // @public
+export function cutLine(text: string, box: {
+    readonly width: number;
+    readonly fontSize: number;
+}): string;
+
+// @public
 export type DataOf<Shape extends DataShape> = {
     readonly [Field in keyof Shape as Field extends `${infer Name}?` ? Name : Field]: FieldValue<Shape[Field]> | (Field extends `${string}?` ? undefined : never);
 };
