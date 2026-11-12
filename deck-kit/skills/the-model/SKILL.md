@@ -486,32 +486,43 @@ first?_
   `focus: what was due at … was performed late, at …`. `perform` is given
   the clock, so the deck leaves out what is wrong to do late: here the end
   still counts, but plays nothing when it is more than `LATE_MS` (one
-  minute) past the end. An end logged late by less than a minute still chimes.
+  minute) past the end. An end late by a minute or less still chimes.
+  Here `late` is the end action's payload, worked out by `perform(now)`.
+  It omits what is wrong to do late; it does not confirm whether an action
+  reached the world or succeeded.
 - **Work that moves itself on catches up.** A kept source has one piece of
   due work open at a time. The deck asks what is due again after its runs,
   their results and follow-ons settle, fail or are superseded. Only then
   can the next period change data, send messages or change pages; a long
-  run delays all of that next period. A recurring source stopped for an
+  run delays all of that next period. Due work waits for an open run in
+  its exclusive group, rather than superseding that run, including work
+  from another source. Moving a waiting source's due moment replaces its
+  waiting description. A recurring source stopped for an
   hour catches up in this loop, each missed period performed late and
   logged. To skip missed periods, work out the next moment from `now`
   in `perform`, not from the moment that was due.
-- **Successful work is never performed twice for one moment.** A stop
-  before completion can lose the one open period, but no later periods
-  were prepared. A failed attempt may have reached the world before it
-  failed, so make the effects safe to repeat and keep anything that must
-  not repeat outside the work or behind `late`.
-- **A failure is tried again only if its change can be taken back.** With
-  no later write to the kept source, the end stays due and is tried at
-  the next start only. A later write preserves the change, so that failed
-  moment is not retried; the deck logs it as not performed with the source
-  and moment. `KeptSourceSpec.due` describes this ownership boundary.
-- **A control must read the kept source.** When it starts, the deck finds
-  due work only on a kept source a control reads, on any page, so the
-  control that shows the timer reads it. Nothing else reports the mistake; a deck's own restart test does,
-  because it fires nothing. That test starts the deck with the kept data
-  past its moment, which is what the deck finds after a restart. Assert
-  `fired` before reading the kept source: `live.read` itself discovers the
-  source and its due work, and would hide a missing reading control.
+- **A failed end is reported, not retried while the deck runs.** The deck
+  logs one `not performed` line naming the source, moment and failed run.
+  Its change follows ordinary failed-action rollback. A failed end is
+  tried again at the next start because its change was taken back; the
+  data says it is due, so that start performs it late and logs it late.
+  A run's own kept write remains kept under the ordinary rule. If that
+  write ended the work, it is no longer due and is not redone. A failed
+  run may already have affected the world before failing: turning Do Not
+  Disturb off twice is fine, and a second chime is the cost. Make those
+  effects safe to repeat; `late` omits what is wrong late, not what might
+  already have happened in an earlier attempt.
+- **A moment is not performed twice while this deck runs.** A stop before
+  completion can lose the one open period, but no later periods were
+  prepared. Nothing about the work is kept beyond its source's data.
+- **A placed control must read the kept source.** Startup reads keys placed
+  on every page, dials and the strip layer. A kept source whose due work
+  must survive a restart is read by a placed key, a dial or the strip,
+  not only inside a container's content. Container content is read only
+  while open on the page showing. The designer's whole-deck restart test
+  starts with kept data past its moment and asserts `fired` before reading
+  the source: `live.read` itself discovers it and would hide a missing
+  placed reader.
 
 From [`test/focus.test.ts`](../../examples/test/focus.test.ts):
 

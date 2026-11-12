@@ -169,7 +169,7 @@ describe("writes while a period waits", () => {
     expect(recording.runs.map(({ request }) => [request.action, request.payload])).toEqual([0, 10, 20].flatMap((minute) => [["tick", at(minute + 10)], ["record", at(minute)]]));
     expect(running.read(recurring).value).toEqual({ at: at(20), extra: 0 });
     expect(running.read(note).value).toEqual({ text: at(20).toISOString() });
-    expect(lines).toEqual([[0, 10, 20].map((minute) => late("recurring", minute, 25)), "tick failed: last tick failed"].flat());
+    expect(lines).toEqual([[0, 10, 20].map((minute) => late("recurring", minute, 25)), "tick failed: last tick failed", notPerformed("recurring", 20, "tick failed: last tick failed")].flat());
     expect(running.nextDue()).toBeUndefined();
     expect(running.openRuns).toBe(0);
   });
@@ -219,7 +219,7 @@ describe("writes while a period waits", () => {
     expect(running.read(work).value).toEqual({ at: START });
     expect(running.nextDue()).toBeUndefined();
     expect(running.openRuns).toBe(0);
-    expect(lines).toEqual([late("work", 0, 25), "first failed: first failed"]);
+    expect(lines).toEqual([late("work", 0, 25), "first failed: first failed", notPerformed("work", 0, "first failed: first failed")]);
   });
 });
 

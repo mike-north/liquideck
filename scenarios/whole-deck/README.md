@@ -330,26 +330,37 @@ annotated `DueWork | undefined` to resolve the source/action inference cycle
 The focus example moves the end from `startFocus`'s `after` to `endFocus`,
 whose expected change sets `ended`. Startup with an owed end performs it
 late and logs it; `perform(now)` omits the chime only when more than one
-minute late. Failed work has its change taken back and is tried at the next
-start only when its kept source has no later write. A later write preserves
-the change, prevents retry of that failed moment, and is reported as not
-performed with the source and moment. The curator is taught to keep the
-fields that determine due work in their own kept source when that loss is
-unacceptable. Successful work is never performed twice for one moment, but
-a stop before completion can lose the open period and a failed attempt may
-repeat effects. The curator is taught to make them safe to repeat.
+minute late. A failed end is logged once as not performed, naming its
+source, moment and failed run. Its change follows ordinary failed-action
+rollback. It is not retried while the deck runs; a failed end is tried
+again at the next start because its change was taken back, performed late
+and logged late. A run's own kept write remains kept, so work it ended is
+no longer due and is not redone. The failure rule is explained once in
+the-model; curator links to it and keeps the advice to separate the fields
+that determine due work. Build-a-key teaches only `failRun`'s recorded-run
+and log behavior. A failed run may already have affected the world. A moment
+is not performed twice within one running deck; this is not a guarantee
+against repeating a failed attempt after a restart. A stop before
+completion can lose the open period, but has no later periods prepared.
 
 One piece of due work is open per kept source. Recurring work catches up
 period by period: the next period's changes, messages and page changes wait
-until the open work and its continuations end. `advance` performs due work
+until the open work and its continuations end. Work in an exclusive group
+waits for an open run rather than superseding it, including work from
+another kept source. Staleness compares a press's complete change, not an
+intermediate take-back. `advance` performs due work
 at its endpoint; tests settle the open runs to expose the next period.
 
 The curator hands the designer the due work and its need for a reading
-control. The designer places that control and owns the whole-deck restart
+control: a placed key, dial or strip, rather than only container content.
+The curator's source-level test deliberately discovers the due work with
+`live.read` and covers the chime's one-minute threshold. The designer
+places the control and owns the whole-deck restart
 test, asserting `fired` before reading the source because a test read would
 itself discover the work. Both authoring skills quote that test with its
-fixture constants. The example's failure label names the end rather than
-its separate chime run.
+fixture constants. The start test uses
+`failRun(startFocus, "the timer could not start")`; the end's label,
+"the end could not finish", belongs to the new due-end test.
 
 No study is executed or rescored with this teaching change. The ask, reader
 material, questions, grading rules, denominators and historical results are

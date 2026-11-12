@@ -6,34 +6,30 @@
  *
  * Due work follows these rules:
  *
- * 1. Due work ends through its action's expected change. A kept source's
- *    pure `due(data)` describes the owed moment and effects. The expected
- *    change must move that moment on or remove it; a run's write or a
- *    follow-on cannot supply that ending. The still-due line finds that
- *    mistake.
- * 2. A kept source has one piece of due work open at a time. No later
- *    piece's perform, change, message or page change happens while it is
- *    open, including while its results or follow-ons run. Settlement,
- *    failure or being superseded ends it; the deck then works out what is
- *    due again. Catch-up repeats this step, and a long run delays the next
- *    piece of that source's work.
- * 3. Only an earlier press that changes the due moment invalidates a run.
- *    Compare what was due before and after that press: another moment or
- *    no work makes the waiting or open run stale. A later press and a
- *    press that leaves the moment unchanged do not. A follow-on starts
- *    from current data and inherits no earlier press's stale decision.
- *    The not-performed reason names a changed due moment only in that case.
- * 4. Failed due work is taken back unless its source was written later.
- *    A take-back is saved before the run settles, leaving the work owed
- *    for the next start only. A later write preserves the change instead:
- *    the failed moment is not retried, and a not-performed line names the
- *    source, moment and reason. Keep the data that determines due work in
- *    a separate kept source when losing that retry is unacceptable.
- * 5. Successful work is not repeated at its moment. An expected ending
- *    survives a restart as kept data does. Stopping before the work is
- *    done can lose that one open piece, but cannot lose prepared later
- *    pieces because there are none. An attempt whose change can be taken
- *    back is tried at the next start, so its effects must be safe to repeat.
+ * 1. One piece is open per kept source. Its expected ending moves the
+ *    moment on or removes it; a run's write or follow-on is too late for
+ *    that check. Later changes, messages and pages wait for the open
+ *    piece's runs and continuations to end. Due work never supersedes a
+ *    run: it waits for its exclusive group. One waiting description per
+ *    source is replaced when the data gives a different moment.
+ * 2. Work is performed on time, or late and logged when found past.
+ *    A clock jump performs due work at the end of the move. The clock
+ *    given to perform lets an action omit what is wrong to do late.
+ * 3. Runs start only after the work's changes and its kept source have
+ *    been saved. Only the build holding the data may run them during a
+ *    push. Save failures and work left due are reported with their source
+ *    and moment.
+ * 4. Within one running deck a moment is never performed twice. A failed
+ *    end is logged once as not performed and follows ordinary action
+ *    rollback. It is not retried while the deck runs; a failed end is
+ *    tried again at the next start because its change was taken back.
+ *    A run's own kept write remains kept, so an end it kept is no longer
+ *    due. Failed work may already have affected the world.
+ * 5. Only an earlier press whose whole change moves the due moment makes
+ *    a waiting or open run stale. Compare before and after all of its
+ *    take-backs and replacement writes, never an intermediate value.
+ *    A later press, an unchanged moment and a press made before a
+ *    follow-on existed do not make that run stale. Due writes never do.
  *
  * Expected changes of polled data remain overlays until a later fetch;
  * kept changes are saved in order and taken back only while still owned
@@ -118,11 +114,14 @@ export interface MountOptions {
    *   unless the log already accounts for it (the work was logged as not
    *   performed or still due at that moment, or one of its runs failed):
    *   `<kept source>: what is due at <ISO moment> was performed already; it is performed again when the deck next starts`;
+   *   waiting for an exclusive group:
+   *   `<kept source>: what was due at <ISO moment> is waiting for an open run of its exclusive group`;
    *   not performed: `<kept source>: what was due at <ISO moment> was not performed: <why>`,
    *   where `<why>` is what `perform` threw, the refusal as thrown when the
    *   deck refuses its effects as it refuses a press's, what one of its
    *   effects threw as it was performed (a message's handler),
-   *   `<kept source> could not be kept: <why>` when a change it made to
+   *   `<action> failed: <why>` when a due run failed, including after its own
+   *   kept write; `<kept source> could not be kept: <why>` when a change it made to
    *   kept data could not be saved, `a press changed what was due` when a
    *   earlier press changed its due moment, for a waiting or open run; what the log
    *   callback threw before a run reached the world, or
@@ -599,6 +598,8 @@ interface KeptHold {
    * failed attempts are retried only by a new mounted deck.
    */
   readonly performed: Map<number, boolean>;
+  /** A due description whose effects await an exclusive group, replaced when its moment changes. */
+  waitingDue: { readonly performance: DuePerformance; readonly admitted: readonly AdmittedEffect[] } | undefined;
   /** The only piece of this source's work that may still start or finish runs. */
   active: DuePerformance | undefined;
 }
@@ -636,6 +637,10 @@ interface DuePerformance {
   waiting: number;
   /** How many of those have not yet settled, in the world or before reaching it. */
   open: number;
+  /** Whether this piece's failed outcome has been reported; several failed runs still describe one piece. */
+  failureReported: boolean;
+  /** Whether this piece's wait for an exclusive group has been reported. */
+  waited: boolean;
   /** Whether the late line was said, or not needed: said at the first run handed to the world. */
   announced: boolean;
   /** Whether any of its runs was handed to the world. */
@@ -1056,6 +1061,10 @@ class Running {
   private readonly held = new Set<Run>();
   /** Presses waiting to start, in input order. */
   private readonly waitingPresses: WaitingPress[] = [];
+  /** Each press admission's first and final source values, compared after all its writes and take-backs have applied. */
+  private readonly pressChanges = new Map<number, Map<SourceState, { readonly before: unknown; after: unknown }>>();
+  /** Nested take-backs belong to the surrounding press's complete admission. */
+  private pressChangeDepth = 0;
   /** Writes held behind a waiting press of their run's exclusive group, in the order they were made. */
   private readonly heldWrites: HeldWrite[] = [];
   private readonly timers = new Set<Timer>();
@@ -1455,7 +1464,7 @@ class Running {
         backoffMs: 1_000,
         kept:
           internals.kind === "kept"
-            ? { internals, status: "loading", readFailure: undefined, saveFailure: undefined, writes: 0, waiting: [], takeBacks: new Set(), pressesWaiting: 0, saving: false, queued: undefined, due: undefined, performed: new Map(), active: undefined }
+            ? { internals, status: "loading", readFailure: undefined, saveFailure: undefined, writes: 0, waiting: [], takeBacks: new Set(), pressesWaiting: 0, saving: false, queued: undefined, due: undefined, performed: new Map(), waitingDue: undefined, active: undefined }
             : undefined,
       };
       state = created;
@@ -1721,7 +1730,9 @@ class Running {
       gate.open += 1;
       gate.pending += 1;
     }
-    if (kept.length === 0 && this.waitingPresses.length === 0 && this.heldWrites.length === 0) {
+    const groupWait = gate !== undefined && this.groupBusy(target.group);
+    if (groupWait) this.announceDueWait(gate);
+    if (kept.length === 0 && this.waitingPresses.length === 0 && this.heldWrites.length === 0 && !groupWait) {
       this.startLoadedRun(arrivedAt, target, effect, expected, gate, checkDue);
       return;
     }
@@ -1779,7 +1790,9 @@ class Running {
       if (!this.waitingPresses.includes(press)) continue;
       const follows = (press.target.group.exclusive && blockedGroups.has(press.target.group)) || press.kept.some((state) => blockedKept.has(state));
       const loading = press.kept.some((state) => state.kept?.status === "loading");
-      if (follows || loading) {
+      const groupWait = press.gate !== undefined && this.groupBusy(press.target.group);
+      if (groupWait) this.announceDueWait(press.gate);
+      if (follows || loading || groupWait) {
         blockedGroups.add(press.target.group);
         for (const state of press.kept) blockedKept.add(state);
         continue;
@@ -1853,7 +1866,7 @@ class Running {
       return;
     }
     const { hasPayload, payload } = doPayload(effect);
-    const superseded = target.group.exclusive ? [...this.held].filter((run) => run.target.group === target.group && run.status === "open") : [];
+    const superseded = gate === undefined && target.group.exclusive ? [...this.held].filter((run) => run.target.group === target.group && run.status === "open") : [];
     // Each change applies to what is kept once the runs this press
     // supersedes are taken back, and is checked before anything is
     // superseded or written: a press refused here leaves everything as it was.
@@ -1873,8 +1886,6 @@ class Running {
       }
       values.set(state, next.value);
     }
-    for (const each of superseded) this.supersede(each, gate, arrivedAt);
-    if (target.group.exclusive) this.dropHeldWrites(target.group, arrivedAt);
     let endedOnce = false;
     const endRun = () => {
       if (endedOnce) return;
@@ -1882,16 +1893,20 @@ class Running {
       this.endDueRun(gate);
     };
     const run: Run = { arrivedAt, checkDue, target, action: target.name, status: "open", settled: false, overlays: [], followOn: doFollowOn(effect), takeBacks: [], finishedAt: undefined, controller: new AbortController(), due: gate, gated: gate !== undefined, end: endRun };
-    for (const [state, next] of values) {
-      const hold = state.kept;
-      if (hold === undefined) continue;
-      const before = state.value;
-      const settled = this.keepValue(state, next, gate, gate === undefined ? arrivedAt : undefined);
-      gate?.saves.push({ state, settled });
-      const takeBack: TakeBack = { state, before, writesAt: hold.writes };
-      run.takeBacks.push(takeBack);
-      hold.takeBacks.add(takeBack);
-    }
+    this.withPressChanges(() => {
+      for (const each of superseded) this.supersede(each, gate, arrivedAt);
+      if (gate === undefined && target.group.exclusive) this.dropHeldWrites(target.group, arrivedAt);
+      for (const [state, next] of values) {
+        const hold = state.kept;
+        if (hold === undefined) continue;
+        const before = state.value;
+        const settled = this.keepValue(state, next, gate, gate === undefined ? arrivedAt : undefined);
+        gate?.saves.push({ state, settled });
+        const takeBack: TakeBack = { state, before, writesAt: hold.writes };
+        run.takeBacks.push(takeBack);
+        hold.takeBacks.add(takeBack);
+      }
+    });
     for (const { source, change } of expected) {
       if (sourceInternals(source).kind === "kept") continue;
       const overlay: Overlay = { run, source, change };
@@ -1939,8 +1954,8 @@ class Running {
 
   /**
    * Report a failure and finish saving any take-back before settlement.
-   * Source ownership is whole-value: a later write preserves the failed
-   * change too, so due work needs a source-and-moment report of that loss.
+   * Due work reports its source and moment once regardless of which
+   * changes ordinary rollback can still take back, including an own write.
    */
   private async failRunWith(run: Run, message: string): Promise<void> {
     run.status = "failed";
@@ -1948,8 +1963,9 @@ class Running {
     try {
       this.log(`${run.action} failed: ${message}`);
       const due = run.due;
-      if (due !== undefined && run.takeBacks.some(({ state, writesAt }) => state === due.state && state.kept?.writes !== writesAt)) {
-        this.log(`${due.state.source.name}: what was due at ${new Date(due.at).toISOString()} was not performed: ${due.state.source.name} was written after ${run.action}'s change; its change was not taken back.`);
+      if (due !== undefined && !due.failureReported) {
+        due.failureReported = true;
+        this.log(`${due.state.source.name}: what was due at ${new Date(due.at).toISOString()} was not performed: ${run.action} failed: ${message}`);
       }
     } finally {
       const kept = this.takeBack(run, run.due);
@@ -2118,7 +2134,7 @@ class Running {
         return;
       }
       for (const takeBack of run.takeBacks.filter((each) => each.state === state)) this.endTakeBack(run, takeBack);
-      void this.keepValue(state, next.value, run.due, run.due === undefined ? run.arrivedAt : undefined).then(() => { resolve(); });
+      void this.withPressChanges(() => this.keepValue(state, next.value, run.due, run.due === undefined ? run.arrivedAt : undefined)).then(() => { resolve(); });
       if (!this.stopped) this.changed();
     };
     const early = ended(false);
@@ -2144,9 +2160,46 @@ class Running {
     state.value = value;
     if (state.kept !== undefined) state.kept.writes += 1;
     this.bumpSource(state);
-    if (due === undefined && pressAt !== undefined) this.changedDueByPress(state, before, value, pressAt);
+    if (due === undefined && pressAt !== undefined) this.recordPressChange(state, before, value, pressAt);
     this.reckonDue(state);
     return this.save(state);
+  }
+
+  /**
+   * Collect a press's net change without judging a take-back that its own
+   * replacement write immediately restores. Snapshot its final value too:
+   * a later due write is a different change, not part of this press.
+   */
+  private recordPressChange(state: SourceState, before: unknown, after: unknown, pressAt: number): void {
+    let changes = this.pressChanges.get(pressAt);
+    if (changes === undefined) {
+      changes = new Map();
+      this.pressChanges.set(pressAt, changes);
+    }
+    const first = changes.get(state);
+    if (first === undefined) changes.set(state, { before, after });
+    else first.after = after;
+  }
+
+  /** Compare complete admissions before another waiting action can apply its expected ending. */
+  private withPressChanges<Result>(change: () => Result): Result {
+    this.pressChangeDepth += 1;
+    try {
+      return change();
+    } finally {
+      this.pressChangeDepth -= 1;
+      if (this.pressChangeDepth === 0) {
+        const settled = [...this.pressChanges];
+        this.pressChanges.clear();
+        let displaced = false;
+        for (const [pressAt, changes] of settled) {
+          for (const [state, values] of changes) {
+            if (this.changedDueByPress(state, values.before, values.after, pressAt)) displaced = true;
+          }
+        }
+        if (displaced) this.performDueSoon();
+      }
+    }
   }
 
   /**
@@ -2154,13 +2207,13 @@ class Running {
    * behind it. Compare due moments rather than source fields. No history
    * is retained for a future continuation to inherit.
    */
-  private changedDueByPress(state: SourceState, before: unknown, after: unknown, pressAt: number): void {
+  private changedDueByPress(state: SourceState, before: unknown, after: unknown, pressAt: number): boolean {
     const performance = state.kept?.active;
-    if (performance === undefined) return;
+    if (performance === undefined) return false;
     const waiting = this.waitingPresses.filter((press) => press.gate === performance && press.checkDue && press.arrivedAt > pressAt);
     const runs = [...this.held].filter((run) => run.due === performance && run.checkDue && run.arrivedAt > pressAt && run.status === "open");
-    if (waiting.length === 0 && runs.length === 0) return;
-    if (this.workDue(state, before)?.at === this.workDue(state, after)?.at) return;
+    if (waiting.length === 0 && runs.length === 0) return false;
+    if (this.workDue(state, before)?.at === this.workDue(state, after)?.at) return false;
     for (const press of waiting) {
       this.waitingPresses.splice(this.waitingPresses.indexOf(press), 1);
       for (const changed of press.kept) {
@@ -2183,6 +2236,7 @@ class Running {
         run.end();
       }
     }
+    return true;
   }
 
   /**
@@ -2245,7 +2299,7 @@ class Running {
   private takeBack(run: Run, causedByDue: DuePerformance | undefined, pressAt = run.arrivedAt): Promise<void> {
     const writes = this.takeBackWrites([run]);
     for (const takeBack of [...run.takeBacks]) this.endTakeBack(run, takeBack);
-    return Promise.all(writes.map(({ state, value }) => this.keepValue(state, value, causedByDue, causedByDue === undefined ? pressAt : undefined))).then(() => undefined);
+    return this.withPressChanges(() => Promise.all(writes.map(({ state, value }) => this.keepValue(state, value, causedByDue, causedByDue === undefined ? pressAt : undefined)))).then(() => undefined);
   }
 
   /**
@@ -2293,6 +2347,7 @@ class Running {
     const hold = state.kept;
     if (hold === undefined || hold.active !== undefined) return;
     hold.due = this.workDue(state, state.value);
+    if (hold.waitingDue?.performance.at !== hold.due?.at) hold.waitingDue = undefined;
     if (hold.due !== undefined && hold.due.at <= this.clock) this.performDueSoon();
   }
 
@@ -2314,6 +2369,8 @@ class Running {
     this.dueQueued = true;
     queueMicrotask(() => {
       this.dueQueued = false;
+      if (this.stopped) return;
+      this.startWaitingPresses();
       if (this.performDue()) this.changed();
     });
   }
@@ -2329,7 +2386,10 @@ class Running {
   private performDue(): boolean {
     if (this.stopped) return false;
     let performed = false;
-    for (const state of [...this.sourceStates.values()]) {
+    // An existing wait takes its turn before a source starts catching up
+    // another period, so a busy recurring source cannot reclaim the group.
+    const sources = [...this.sourceStates.values()].sort((one, two) => Number(two.kept?.waitingDue !== undefined) - Number(one.kept?.waitingDue !== undefined));
+    for (const state of sources) {
       const hold = state.kept;
       const due = hold?.due;
       if (hold === undefined || hold.active !== undefined || due === undefined || due.at > this.clock) continue;
@@ -2345,6 +2405,18 @@ class Running {
     return performed;
   }
 
+  /** A due action waits for an unsettled execution; a press retains its ordinary supersession behavior. */
+  private groupBusy(group: GroupInternals): boolean {
+    return group.exclusive && [...this.held].some((run) => run.target.group === group && !run.settled && run.status !== "superseded");
+  }
+
+  /** Account for a group's wait once for the current piece, without calling it a dropped performance. */
+  private announceDueWait(performance: DuePerformance | undefined): void {
+    if (performance === undefined || performance.waited) return;
+    performance.waited = true;
+    this.log(`${performance.state.source.name}: what was due at ${new Date(performance.at).toISOString()} is waiting for an open run of its exclusive group`);
+  }
+
   /**
    * Perform one kept source's due work, on time or late, as a press's
    * effects are performed, except that its runs start only once its changes
@@ -2355,7 +2427,8 @@ class Running {
     const { at, work } = due;
     const late = this.beat() > beatAtOrBefore(at);
     const now = late ? this.now() : new Date(at);
-    const performance: DuePerformance = {
+    const previous = hold.waitingDue;
+    const performance: DuePerformance = previous?.performance ?? {
       state,
       at,
       lateAt: late ? now : undefined,
@@ -2367,6 +2440,8 @@ class Running {
       started: 0,
       waiting: 0,
       open: 0,
+      failureReported: false,
+      waited: false,
       announced: false,
       reached: false,
       stale: false,
@@ -2375,22 +2450,33 @@ class Running {
       decided: false,
       explained: false,
     };
-    hold.active = performance;
-    hold.performed.set(at, false);
     const notPerformed = (error: unknown) => {
       performance.dropped = true;
       this.log(`${state.source.name}: what was due at ${new Date(at).toISOString()} was not performed: ${error instanceof Error ? error.message : String(error)}`);
     };
     let admitted: readonly AdmittedEffect[];
     try {
-      admitted = this.admit(effectsOf(work.perform(now)), `what ${state.source.name} had due`);
+      admitted = previous?.admitted ?? this.admit(effectsOf(work.perform(now)), `what ${state.source.name} had due`);
     } catch (error) {
+      hold.active = performance;
+      hold.performed.set(at, false);
       notPerformed(error);
       performance.performing = false;
       performance.initializing = false;
       this.dueDone(performance);
       return;
     }
+    if (admitted.some(({ effect }) => {
+      const target = doTarget(effect);
+      return target.kind === "action" && this.groupBusy(target.group);
+    })) {
+      hold.waitingDue = { performance, admitted };
+      this.announceDueWait(performance);
+      return;
+    }
+    hold.waitingDue = undefined;
+    hold.active = performance;
+    hold.performed.set(at, false);
     this.duePerformance = performance;
     try {
       this.performAdmitted(admitted);
@@ -2505,6 +2591,7 @@ class Running {
       run.end();
       this.release(run);
       this.dueRunEnded(performance, ending);
+      if (!this.stopped) this.performDueSoon();
     }
   }
 
@@ -2682,6 +2769,7 @@ class Running {
           }
           this.dueRunEnded(performance, { kind: "worked" });
         }
+        this.performDueSoon();
         this.changed();
       },
       async (error: unknown) => {
@@ -2692,7 +2780,10 @@ class Running {
           run.end();
           this.release(run);
           this.dueRunEnded(run.due, { kind: "unclean" });
-          if (!this.stopped) this.changed();
+          if (!this.stopped) {
+            this.performDueSoon();
+            this.changed();
+          }
         }
       },
     ).catch(() => undefined);

@@ -492,11 +492,8 @@ export const test = base.extend<{ live: TestDeck }>({
   source, its first period's effects happen before `advance` resolves.
   Later periods have changed nothing yet. Settle the open runs with
   `workRun`, or `serve` the source the first period's expected value, to
-  let the deck ask what is due next. `failRun` takes that change back only
-  if no later write has reached the kept source, leaving the work owed
-  until the next start. A later write preserves the change: the failed
-  moment is not retried and is logged as not performed with its source
-  and moment.
+  let the deck ask what is due next. `failRun` fails the recorded run
+  instead of settling it as worked.
 - **A kept source.** Start the deck as if data had been kept before it started
   with `serving(source, data)`, as after a plugin restart. For due work,
   assert `fired` before reading the kept source: `live.read` discovers it
@@ -511,7 +508,9 @@ export const test = base.extend<{ live: TestDeck }>({
 - **Actions.** Every action is recorded in `live.fired` and none runs, so
   nothing real is touched. A recorded run stays open, with its expected
   change laid over the data. `live.failRun(action, message)` fails the
-  oldest open run, and its change drops. The next `serve` of the source
+  oldest open run and applies ordinary failure rollback to its expected
+  changes. For due work it also adds the source-and-moment failure line
+  to `live.logged`; the action body still does not run. The next `serve` of the source
   settles it as worked, and the change comes off at the deck's next fetch.
   `live.workRun(action)` works the oldest open run, which is how a run that
   expects no change works in a test. A run that works has its follow-on

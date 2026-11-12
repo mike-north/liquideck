@@ -282,6 +282,10 @@ describe("teaching an owed end through a restart", () => {
     expect(curator).toContain("which kept source has due work and needs a reading control");
     expect(designer).toContain("Write the whole-deck restart test");
     expect(designer).toContain("assert `fired` before reading the kept source");
+    expect(designer).toMatch(/placed key, a dial or the strip/);
+    expect(designer).toMatch(/not only inside a container's content/);
+    expect(curator).toContain("test the source's `due` logic");
+    expect(curator).toContain("`live.read(source)`");
     expect(curator).not.toMatch(/exactly[- ]once/);
     expect(curator).toContain("safe to repeat");
   });
@@ -301,4 +305,18 @@ describe("teaching an owed end through a restart", () => {
       expect(markdown).toContain(constants);
     }
   });
+});
+
+/** Failure belongs to the model; each role teaches only its own action on that contract. */
+it("keeps failure explanation in the model and links the curator to it", async () => {
+  const model = await prose("deck-kit/skills/the-model/SKILL.md");
+  const curator = await prose("deck-kit/agents/curator.md");
+  const building = await prose("deck-kit/skills/build-a-key/SKILL.md");
+  expect(model).toContain("not retried while the deck runs");
+  expect(model).toContain("tried again at the next start because its change was taken back");
+  expect(model).toContain("own kept write remains kept");
+  expect(curator).toContain("../skills/the-model/SKILL.md");
+  expect(curator).not.toContain("A failed end keeps newer writes");
+  expect(building).not.toContain("if no later write has reached");
+  expect(building).toContain("`live.logged`");
 });

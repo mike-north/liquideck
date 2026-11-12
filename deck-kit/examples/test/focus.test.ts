@@ -117,6 +117,7 @@ const runningUntilEnd = [serving(omnifocus, LISTS), serving(focus, { endsAt: END
 describe("the focus timer's end", () => {
   test("is performed on time when the deck has been running", async ({ live }) => {
     await live.key(0, 3).tap();
+    await live.workRun(startFocus);
     await live.advance(25 * 60_000);
     expect(live.fired.at(-1)).toEqual({ action: "endFocus", payload: { late: false } });
     expect(live.logged).toEqual([]);
@@ -143,11 +144,19 @@ describe("the focus timer's end", () => {
     expect(live.fired.map(({ action }) => action)).toEqual(["startFocus", "pauseFocus"]);
   });
 
-  test("stays owed when the end fails, until the deck starts again", async () => {
+  test("reports a failed end and records it again only when the deck starts with the owed data", async () => {
     const live = await startDeck(deck, { at: "2026-11-02T11:30", data: runningUntilEnd });
     await live.failRun(endFocus, "the end could not finish");
     await live.advance(60 * 60_000);
-    expect(live.fired).toHaveLength(1);
+    expect(live.fired).toEqual([{ action: "endFocus", payload: { late: true } }]);
     expect((await live.read(focus)).value).toEqual({ endsAt: END });
+    expect(live.logged).toEqual([
+      `focus: what was due at ${END.toISOString()} was performed late, at ${new Date("2026-11-02T11:30").toISOString()}`,
+      "endFocus failed: the end could not finish",
+      `focus: what was due at ${END.toISOString()} was not performed: endFocus failed: the end could not finish`,
+    ]);
+    const restarted = await startDeck(deck, { at: "2026-11-02T12:30", data: runningUntilEnd });
+    expect(restarted.fired).toEqual([{ action: "endFocus", payload: { late: true } }]);
+    expect(restarted.logged).toEqual([`focus: what was due at ${END.toISOString()} was performed late, at ${new Date("2026-11-02T12:30").toISOString()}`]);
   });
 });

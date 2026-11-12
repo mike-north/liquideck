@@ -10,7 +10,7 @@
  *   performs due work, so a candidate build performs nothing until it is
  *   committed, a refused candidate never does, and a predecessor that has
  *   let go of the kept data does not.
- * - §4 "Failures": a moment is performed at most once while the deck runs;
+ * - §4 "Failures": a moment is not performed twice while the deck runs;
  *   work still due after a failed run is performed again at the next start.
  * - §5, the plugin layer: restart with file-backed kept data whose end has
  *   passed, the end is performed once, and not again after a second
@@ -302,16 +302,22 @@ it("tries failed due work again at the next start only", async () => {
   await writeFile(p.files.failing, "");
   const first = await install(p);
   await until(() => { expect(first.logs).toContain("[warn] endFocus failed: the Shortcut failed"); });
+  const failed = "[warn] focus: what was due at 2020-01-01T00:00:00.000Z was not performed: endFocus failed: the Shortcut failed";
+  await until(() => { expect(first.logs.filter((line) => line === failed)).toEqual([failed]); });
   await until(async () => { expect(await ends(p)).toEqual(["first"]); });
   // Taken back, so still owed; but not tried again while the deck runs, even once it would work.
   await shows(first.app, "first running");
   await rm(p.files.failing);
   await pause(1_500);
   expect(await ends(p)).toEqual(["first"]);
+  expect(first.logs.filter((line) => line === failed)).toEqual([failed]);
   await first.shell.stop();
   const second = await start(p, first.stageDir, first.deck);
   await shows(second.app, "first ended");
   await until(async () => { expect(await ends(p)).toEqual(["first", "first"]); });
+  const late = "[warn] focus: what was due at 2020-01-01T00:00:00.000Z was performed late, at ";
+  await until(() => { expect(second.logs.filter((line) => line.startsWith(late))).toHaveLength(1); });
+  expect(second.logs.filter((line) => line === failed)).toEqual([]);
   await second.shell.stop();
   const third = await start(p, first.stageDir, first.deck);
   await shows(third.app, "first ended");

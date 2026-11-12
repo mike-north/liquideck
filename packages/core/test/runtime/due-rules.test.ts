@@ -199,7 +199,7 @@ describe("Only an earlier press that changes the due moment invalidates a run.",
     await flush();
     expect(running.openRuns).toBe(0);
     expect(running.nextDue()).toEqual(at(60));
-    expect(lines).toEqual([late("other", 0, 25), late("work", 30, 35), dropped("work", 30, "a press changed what was due"), dropped("other", 0, "bringForward was superseded by another run of its group.")]);
+    expect(lines).toEqual([late("other", 0, 25), late("work", 30, 35), dropped("other", 0, "bringForward was superseded by another run of its group."), dropped("work", 30, "a press changed what was due")]);
   });
 
   for (const order of ["before", "after"] as const) {
@@ -287,7 +287,7 @@ describe("Only an earlier press that changes the due moment invalidates a run.",
   });
 });
 
-describe("Failed due work is taken back unless its source was written later.", () => {
+describe("Failed due ends follow ordinary action rollback.", () => {
   it("holds the run open until the take-back is saved, then performs the failed end at the next start", async () => {
     const work = defineKeptSource({ name: "ending", shape: { ended: "boolean" }, initial: { ended: false }, due: ({ ended }): DueWork | undefined => ended ? undefined : { at: ZERO, perform: () => end() } });
     const { end } = defineActions({ end: action(() => undefined, { expect: () => work.patch(() => ({ ended: true })) }) });
@@ -319,7 +319,7 @@ describe("Failed due work is taken back unless its source was written later.", (
     await flush();
     expect(recording.runs.map(({ request }) => request.action)).toEqual(["end", "end"]);
     expect(second.read(work).value).toEqual({ ended: true });
-    expect(lines).toEqual([late("ending", 0, 25), "end failed: end refused"]);
+    expect(lines).toEqual([late("ending", 0, 25), "end failed: end refused", dropped("ending", 0, "end failed: end refused")]);
     expect(nextLines).toEqual([late("ending", 0, 60)]);
   });
 });

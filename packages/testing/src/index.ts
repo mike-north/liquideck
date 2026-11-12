@@ -234,11 +234,12 @@ export interface TestDeck {
    * resolves: its expected change is kept and its runs appear in `fired`.
    * No later period has changed data, sent messages or changed the page.
    * Settle the open runs with `workRun`, or by serving the source its
-   * expected value, to let the deck ask what is due next. `failRun` takes
-   * the change back unless that kept source was written later, leaving the
-   * work owed until the next start. A later write preserves the change;
-   * the failed moment is not retried and is logged as not performed with
-   * its source and moment. This applies to every action group.
+   * expected value, to let the deck ask what is due next. `failRun` uses
+   * ordinary action rollback and logs a due failure as not performed.
+   * It is not retried while the deck runs; a failed end is tried again
+   * at the next start because its change was taken back. A run's own kept
+   * write remains kept, so work it ended is not due again. This applies
+   * to every action group.
    *
    * @param ms - How far to move the deck clock, in milliseconds; 0 or less
    * leaves it where it is.
@@ -435,6 +436,12 @@ export interface TestDeck {
    * follow-on its `Do` was given (`whenWorked`) is dropped unperformed,
    * and the deck logs `<action> failed: <message>`. A run the deck aborted
    * (superseded in an exclusive group) is not open, so it is passed over.
+   * A due failure also records one line naming its source and moment:
+   * `<kept source>: what was due at <ISO moment> was not performed: <action> failed: <message>`.
+   * It is not retried while the deck runs; a failed end is tried again
+   * at the next start because its change was taken back, performed late
+   * and logged late. A run's own kept write remains kept under the ordinary
+   * rule, so work it ended is no longer due and is not redone.
    *
    * @param action - The action, as `defineActions` made it: any action of
    * the deck, whatever its payload.

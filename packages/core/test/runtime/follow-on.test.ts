@@ -105,7 +105,7 @@ describe("a run's follow-on", () => {
       expect(recording.runs.map(({ request }) => [request.action, request.payload])).toEqual(outcome === "worked"
         ? [["endReminder", undefined], ["launch", "result"], ["launch", "follow-on"]]
         : [["endReminder", undefined]]);
-      expect(logged).toEqual(outcome === "worked" ? [] : ["endReminder failed: could not end"]);
+      expect(logged).toEqual(outcome === "worked" ? [] : ["endReminder failed: could not end", `reminder: what was due at ${MONDAY.toISOString()} was not performed: endReminder failed: could not end`]);
     });
   }
 

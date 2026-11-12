@@ -82,7 +82,7 @@ describe("Only an earlier press that changes the due moment invalidates a run.",
   });
 });
 
-describe("Failed due work is taken back unless its source was written later.", () => {
+describe("Failed due ends follow ordinary action rollback.", () => {
   it("records the failed end again only when the deck starts with the owed data", async () => {
     const { work, end, deck } = ending();
     const live = await startDeck(deck, { at: "2026-11-02T18:25", data: [] });
@@ -91,10 +91,28 @@ describe("Failed due work is taken back unless its source was written later.", (
     await live.advance(60 * 60_000);
     expect(live.fired).toEqual([{ action: "end" }]);
     expect((await live.read(work)).value).toEqual({ ended: false, extra: 0 });
-    expect(live.logged).toEqual([late(0, 25), "end failed: end refused"]);
+    expect(live.logged).toEqual([late(0, 25), "end failed: end refused", `work: what was due at ${ZERO.toISOString()} was not performed: end failed: end refused`]);
     const restarted = await startDeck(deck, { at: "2026-11-02T19:25", data: [serving(work, { ended: false, extra: 0 })] });
     expect(restarted.fired).toEqual([{ action: "end" }]);
     expect((await restarted.read(work)).value).toEqual({ ended: true, extra: 0 });
+  });
+});
+describe("ordinary source writes during a due run", () => {
+  it("reports the failure even when an ordinary recorded write leaves no work due", async () => {
+    const { work, end, deck } = ending();
+    const { annotate } = defineActions({ annotate: action(() => undefined, { expect: () => work.patch((data) => ({ ...data, extra: 7 })) }) });
+    const live = await startDeck(deck, { at: "2026-11-02T18:25", data: [] });
+    await live.perform(annotate());
+    await live.workRun(annotate);
+    await live.failRun(end, "end refused");
+    await live.advance(60 * 60_000);
+    expect(live.fired).toEqual([{ action: "end" }, { action: "annotate" }]);
+    expect((await live.read(work)).value).toEqual({ ended: true, extra: 7 });
+    expect(live.logged).toEqual([late(0, 25), "end failed: end refused", `work: what was due at ${ZERO.toISOString()} was not performed: end failed: end refused`]);
+    const restarted = await startDeck(deck, { at: "2026-11-02T19:25", data: [serving(work, { ended: true, extra: 7 })] });
+    expect(restarted.fired).toEqual([]);
+    expect((await restarted.read(work)).value).toEqual({ ended: true, extra: 7 });
+    expect(restarted.logged).toEqual([]);
   });
 });
 

@@ -36,143 +36,117 @@ function doc(name: string, member?: string): string {
   return ts.displayPartsToString(symbol.getDocumentationComment(checker)).replaceAll(/\s+/g, " ");
 }
 
-/** The log line forms a deck's author reads in the docs: a contract, so each is pinned as written. */
+/** The author-facing log forms belong to the numbered rules, not a second timing specification. */
+const WAIT = "`<kept source>: what was due at <ISO moment> is waiting for an open run of its exclusive group`";
 const LATE = "`<kept source>: what was due at <ISO moment> was performed late, at <ISO moment>`";
 const STILL_DUE = "`<kept source>: what was due at <ISO moment> is still due after it was performed; it is performed again when the deck next starts`";
 const NOT_PERFORMED = "`<kept source>: what was due at <ISO moment> was not performed: <why>`";
+const FAILED = "`<kept source>: what was due at <ISO moment> was not performed: <action> failed: <why>`";
 const NOT_WORKED_OUT = "`<kept source>: what is due could not be worked out: <why>`";
 const PERFORMED_ALREADY = "`<kept source>: what is due at <ISO moment> was performed already; it is performed again when the deck next starts`";
 
-// Each fact is pinned by the few words that carry it, so a doc comment may
-// be reworded without failing here, as long as it still says the fact.
-describe("due work, in the doc comments (design §4, §8)", () => {
-  it("says late work is performed late, once, and logged", () => {
-    expect(doc("KeptSourceSpec", "due")).toMatch(/already past is late: it is performed at once/);
-    expect(doc("DueWork", "perform")).toMatch(/late work is performed, once, and logged/);
-    expect(doc("DueWork", "perform")).toContain(LATE);
+describe("the due-work rules in the public contract", () => {
+  it("opens with the five rules and keeps their order", () => {
+    const due = doc("KeptSourceSpec", "due");
+    expect(due).toMatch(/^1\. One piece of work/);
+    const starts = ["1. One piece", "2. Work is performed", "3. Runs start", "4. Within one running deck", "5. Only a press"];
+    for (let index = 1; index < starts.length; index += 1) expect(due.indexOf(starts[index] ?? "")).toBeGreaterThan(due.indexOf(starts[index - 1] ?? ""));
+    expect(due).not.toContain("DueWork.perform");
   });
 
-  it("says a jump of the clock performs passed work at the end of the move, and how lateness is told there", () => {
-    expect(doc("KeptSourceSpec", "due")).toMatch(/performed at the end of the move, late/);
+  it("states one open piece and group waiting without supersession or early successor effects", () => {
+    const due = doc("KeptSourceSpec", "due");
+    expect(due).toContain("Due work never supersedes a run");
+    expect(due).toContain("one waiting description");
+    expect(due).toContain("later moment replaces");
+    expect(due).toContain("changes, messages and page changes wait too");
+    expect(due).toContain(WAIT);
+  });
+
+  it("states late work and clock-jump timing with the late log form", () => {
+    const due = doc("KeptSourceSpec", "due");
+    expect(due).toContain("performed at the end of the move");
+    expect(due).toContain(LATE);
     expect(doc("MountedDeck", "advanceTo")).toMatch(/performed at the end: on time, .* when `moment` falls in that moment's beat; otherwise late/);
+    expect(due).toContain("from `perform`'s `now`, passed in its action's payload, rather than from the moment that was due");
   });
 
-  it("says catch-up waits for the open work to end, and how to skip missed periods", () => {
-    expect(doc("KeptSourceSpec", "due")).toMatch(/asks again only after the open work ends/);
-    expect(doc("KeptSourceSpec", "due")).toMatch(/skip missed periods works out the next moment from `now`/);
-  });
-
-  it("says due work is found at the start only if a control reads the kept source, and that the deck's restart test shows the mistake", () => {
+  it("states saved changes, expected ending and the failed-save and still-due reports", () => {
     const due = doc("KeptSourceSpec", "due");
-    expect(due).toMatch(/only if a control reads that kept source/);
-    expect(due).toMatch(/found only once a press, a run or a fetch first uses it/);
-    expect(due).toMatch(/restart test shows the mistake/);
-  });
-
-  it("says a moment is performed once while the deck runs, and a failure is tried at the next start unless a later source write preserves its change", () => {
-    const due = doc("KeptSourceSpec", "due");
-    expect(due).toMatch(/performed at most once while the deck runs/);
-    expect(due).toMatch(/again only when the deck next starts, never on a cadence/);
+    expect(due).toContain("Runs start only after their expected changes");
+    expect(due).toContain("only the build holding that data");
+    expect(due).toContain("End the work through an action's expected change");
+    expect(due).toContain("a run's write or a follow-on");
+    expect(due).toContain("could not be kept: <why>");
     expect(due).toContain(STILL_DUE);
-    expect(due).toContain("unless a later write to that kept source prevents the take-back");
-    expect(due).toContain("not performed");
-    expect(due).toContain("separate kept source");
   });
 
-  it("says only the build that holds the kept data runs the work, during a push too", () => {
-    expect(doc("KeptSourceSpec", "due")).toMatch(/During a push, only the build that holds the kept data performs/);
-    expect(doc("DueWork", "perform")).toMatch(/starts once every change the work made to kept data has been kept/);
-    expect(doc("DueWork", "perform")).toMatch(/through a run's `write`/);
-  });
-
-  it("names every way the work is logged as not performed or not worked out", () => {
-    expect(doc("DueWork", "perform")).toContain(NOT_PERFORMED);
-    expect(doc("DueWork", "perform")).toMatch(/was not performed: <kept source> could not be kept: <why>/);
-    expect(doc("KeptSourceSpec", "due")).toContain(NOT_WORKED_OUT);
-    expect(doc("DueWork", "at")).toMatch(/An invalid `Date` makes nothing due/);
-    const log = doc("MountOptions", "log");
-    for (const form of [LATE, STILL_DUE, PERFORMED_ALREADY, NOT_PERFORMED, NOT_WORKED_OUT]) expect(log).toContain(form);
-    for (const why of ["`<action> was superseded by another run of its group.`", "`its perform is not a function`", "`it gave <null or the type it gave>, not due work or undefined`"]) expect(log).toContain(why);
-    expect(doc("DueWork", "perform")).toMatch(/with `<action> was superseded by another run of its group.` as the reason/);
-    expect(doc("DueWork", "perform")).toMatch(/logged as a press's is, `<action> was not performed: <kept source>: <why>`/);
-  });
-
-  it("says when the deck checks that the work ended, that it must end through an expected change, and what a push does to work that ends through a run's write", () => {
-    expect(doc("KeptSourceSpec", "due")).toMatch(/checks this as the work's runs are handed to the world, or at once when it starts none/);
-    const perform = doc("DueWork", "perform");
-    expect(perform).toMatch(/End the work through the expected change of an action this returns/);
-    expect(perform).toMatch(/a push can have it performed twice/);
-    expect(perform).toMatch(/The user then sees the work twice/);
-  });
-
-  it("says each run that waits behind a press is checked on its own, and what the user sees when a later one is not started", () => {
-    const perform = doc("DueWork", "perform");
-    expect(perform).toMatch(/decided for each waiting or open run/);
-    expect(perform).toMatch(/If an earlier run of the work already reached the world, what it did stands/);
-    expect(perform).toMatch(/forgets the moment, so it performs the work again, messages and page changes included/);
-  });
-
-  it("says completed moments are retained throughout a mounted deck and logs work restored at one", () => {
+  it("states ordinary failure, its single report and next-start retry without another attempt while running", () => {
     const due = doc("KeptSourceSpec", "due");
-    expect(due).toMatch(/remembers every attempted moment until it stops/);
+    expect(due).toContain("never performed twice for one moment");
+    expect(due).toContain("not retried while the deck runs");
+    expect(due).toContain("tried again at the next start because its change was taken back");
+    expect(due).toContain("own kept write stays kept");
+    expect(due).toContain(FAILED);
     expect(due).toContain(PERFORMED_ALREADY);
+    expect(due).not.toContain("was written after");
+    expect(due).not.toContain("at most once");
   });
 
-  it("states period ordering and its cost once, and links the other timing docs to it", () => {
+  it("judges the earlier press's whole change and names only real changed moments as stale", () => {
     const due = doc("KeptSourceSpec", "due");
-    expect(due).toContain("A long run holds back this work's next period");
-    expect(due).toContain("late or on time, whatever their action groups");
-    expect(due).toContain("Nothing of a later period is performed early");
-    expect(due).toContain("its changes, messages and page changes wait too");
-    expect(due).toContain("A press of the group still supersedes every run");
-    expect(due).toContain("steps from what is kept");
-    expect(doc("MountedDeck", "advanceTo")).toContain("KeptSourceSpec.due");
-    expect(doc("MountedDeck", "advanceTo")).not.toContain("in an exclusive group");
-    expect(doc("MountOptions", "changed")).toMatch(/a kept source's due work was performed on its own/);
+    expect(due).toContain("before the run");
+    expect(due).toContain("whole change");
+    expect(due).toContain("intermediate write or take-back");
+    expect(due).toContain("A later press, an unchanged moment and a press made before a follow-on existed never make that run stale");
+    expect(due).toContain("different work due at the same moment");
+    expect(due).toContain("a press changed what was due");
   });
 
-  it("says only press changes make waiting work stale, and that dropped work is logged", () => {
+  it("narrows startup discovery to placed controls and leaves read-driven source tests distinct", () => {
+    const due = doc("KeptSourceSpec", "due");
+    expect(due).toContain("placed keys on every page, the dials and the strip layer");
+    expect(due).toContain("Container content is read only while open on the page showing");
+    expect(due).toContain("assert the fired actions before reading");
+    expect(due).toContain("test read itself discovers");
+  });
+
+  it("documents pure data-derived work, invalid descriptions and the circular-inference annotation", () => {
+    const due = doc("KeptSourceSpec", "due");
+    expect(due).toContain("Nothing about the work is kept beyond the data; it is worked out again each time");
+    expect(due).toContain("Pure");
+    expect(due).toContain(NOT_WORKED_OUT);
+    expect(due).toContain("DueWork | undefined");
+    expect(due).toContain("TS7022");
+    expect(doc("DueWork", "at")).toContain("An invalid `Date` makes nothing due");
+  });
+
+  it("keeps perform short and points to the rules once", () => {
     const perform = doc("DueWork", "perform");
-    expect(perform).toContain("Only a press that arrived before the run");
-    expect(perform).toContain("changes the due moment to another moment or none");
-    expect(perform).toContain("A later press, an unchanged moment and a press made before a follow-on existed never make that run stale");
-    expect(perform).toContain("Due work's writes and take-backs never do");
-    expect(perform).toContain("a press changed what was due");
-    expect(perform).not.toContain("A run that does not start logs nothing");
-    expect(doc("MountOptions", "log")).toContain("a press changed what was due");
+    expect(perform).toContain("as a press returns it");
+    expect(perform).toContain(LATE);
+    expect(perform).toContain("End the work through an action's expected change");
+    expect(perform).toContain("not retried while the deck runs");
+    expect(perform).toContain("tried again at the next start because its change was taken back");
+    expect(perform).toContain("may already have affected the world");
+    expect(perform.match(/KeptSourceSpec\.due/g)).toHaveLength(1);
+    for (const old of ["Period ordering", "saves retain", "read its own fields through `this`", "at most once"]) expect(perform).not.toContain(old);
   });
 
-  it("says perform keeps its receiver", () => {
-    expect(doc("DueWork", "perform")).toContain("The deck calls it on the object `due` returned");
-    expect(doc("DueWork", "perform")).toContain("read its own fields through `this`");
+  it("has a complete recurring source example whose action receives perform's clock", () => {
+    let symbol = exported.get("DueWork");
+    if (symbol !== undefined && (symbol.flags & ts.SymbolFlags.Alias) !== 0) symbol = checker.getAliasedSymbol(symbol);
+    const text = ts.displayPartsToString(symbol?.getJsDocTags(checker).find((tag) => tag.name === "example")?.text);
+    expect(text).toContain("defineKeptSource({");
+    for (const field of ["name:", "shape:", "initial:", "due:"]) expect(text).toContain(field);
+    expect(text).toMatch(/perform: \(now\) => \w+\(now\)/);
   });
 
-  it("states the one-period stop loss and makes failed effects safe to repeat", () => {
-    const perform = doc("DueWork", "perform");
-    expect(perform).toContain("Stopping before it is done can lose the one open period");
-    expect(perform).toContain("Make its effects safe to repeat");
-    expect(perform).toContain("a failed run is tried again at the next start");
-  });
-
-  it("states that the stale check identifies work only by its moment", () => {
-    expect(doc("DueWork", "perform")).toContain("This rule identifies work only by its moment");
-    expect(doc("DueWork", "perform")).toContain("different work due at the same moment");
-  });
-
-  it("covers supersession in the world and the bound on successful work", () => {
-    const perform = doc("DueWork", "perform");
-    expect(perform).toContain("superseded after it reached the world");
-    expect(perform).toContain("Successful work is not performed twice for one moment");
-    expect(doc("MountOptions", "log")).toContain("unless the log already accounts for it");
-  });
-
-  it("says to write `due`'s return type, and names the error without it", () => {
-    expect(doc("KeptSourceSpec", "due")).toMatch(/Write its return type, `DueWork \| undefined`/);
-    expect(doc("KeptSourceSpec", "due")).toMatch(/TS7022/);
-    expect(doc("KeptSourceSpec", "due")).toMatch(/when its work is an action whose expected change writes this same kept source/);
-  });
-
-  it("lists due work among what falls due", () => {
-    expect(doc("MountedDeck", "nextDue")).toMatch(/work a kept source has due/);
+  it("keeps every report family in MountOptions.log, including the failed action reason", () => {
+    const log = doc("MountOptions", "log");
+    for (const form of [WAIT, LATE, STILL_DUE, PERFORMED_ALREADY, NOT_PERFORMED, NOT_WORKED_OUT]) expect(log).toContain(form);
+    expect(log).toContain("`<action> failed: <why>`");
+    expect(log).not.toContain("was written after");
+    expect(doc("MountedDeck", "nextDue")).toContain("work a kept source has due");
   });
 });

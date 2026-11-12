@@ -73,6 +73,7 @@ describe("the focus timer's end", () => {
     const live = await startDeck(deck, { at: "2026-11-02T17:40", data: [] });
     await live.key(3, 5).tap();
     expect(live.fired).toEqual([{ action: "startFocus", payload: { endsAt: END } }]);
+    await live.workRun(startFocus);
     await live.advance(25 * 60_000);
     expect(live.fired.at(-1)).toEqual({ action: "endFocus", payload: { late: false } });
     expect(live.logged).toEqual([]);
@@ -248,6 +249,7 @@ describe("catching up a recurring kept source (§4 late work)", () => {
       expect(live.logged).toEqual([
         `ticking: what was due at ${iso("2026-11-02T18:00")} was performed late, at ${iso("2026-11-02T18:25")}`,
         "tick failed: tick failed",
+        `ticking: what was due at ${iso("2026-11-02T18:00")} was not performed: tick failed: tick failed`,
       ]);
     });
   }
