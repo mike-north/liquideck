@@ -76,3 +76,44 @@ export function isMoving(tree: Node | null, now: Date): boolean {
   if (tree.type === "animate" && progressAt(tree, now).moving) return true;
   return (tree.children ?? []).some((child) => typeof child !== "string" && isMoving(child, now));
 }
+
+/**
+ * The earliest moment after `now` at which an animation in a tree that is
+ * holding an end starts: a one-shot at its `start` (a zero-length one jumps
+ * to its second end there, so it starts too), a periodic one with a `start`
+ * still ahead at that `start`. An animation already under way, or one that
+ * never starts, has no such moment.
+ *
+ * @param tree - A finished tree, or `null`.
+ * @param now - The deck clock.
+ * @returns The moment, in milliseconds since the epoch, or `undefined` when no animation in the tree starts moving later.
+ */
+export function nextMotionStart(tree: Node | null, now: Date): number | undefined {
+  if (tree === null) return undefined;
+  let next: number | undefined;
+  if (tree.type === "animate" && tree.start !== undefined && (tree.period !== undefined && tree.period > 0 ? true : tree.duration !== undefined)) {
+    const start = snapToBeat(tree.start).getTime();
+    if (start > now.getTime()) next = start;
+  }
+  for (const child of tree.children ?? []) {
+    if (typeof child === "string") continue;
+    const at = nextMotionStart(child, now);
+    if (at !== undefined && (next === undefined || at < next)) next = at;
+  }
+  return next;
+}
+
+/**
+ * Where every animation in a tree rests or moves at a moment, as one string:
+ * what tells a still tree whose animations have since settled elsewhere from
+ * the one drawn before, though neither was moving when it was drawn.
+ *
+ * @param tree - A finished tree, or `null`.
+ * @param now - The deck clock.
+ * @returns The animations' progress in tree order; equal strings draw equal.
+ */
+export function poseSignature(tree: Node | null, now: Date): string {
+  if (tree === null) return "";
+  const own = tree.type === "animate" ? `${String(progressAt(tree, now).at)};` : "";
+  return own + (tree.children ?? []).map((child) => (typeof child === "string" ? "" : poseSignature(child, now))).join("");
+}

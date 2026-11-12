@@ -41,7 +41,7 @@ The view has three things in it:
     ``label={missingSecret ? `store ${missingSecret.name}` : label}``, so a
     person can tell a missing key from an app that stopped answering. A
     test starts the deck with `missingSecrets: ["mactsApiKey"]` to see it.
-  - Data comes back after a replug, fetched again, not held.
+  - A polled source's data comes back after a replug, fetched again, not held. A kept source's is held (below).
 - **UI state**, `view.state(state)`: anything else the deck must remember.
   Losing all of it on an unplug is acceptable. "Store" is not a word of the
   model: UI state is never business data.
@@ -268,7 +268,7 @@ export const cascadeRow = container({
         return [
           key({ show: () => <Words text={task.title} /> }),
           key({ show: () => word("Done", "#34c759"), tap: touching(completeTask(task.id), chosen.back()) }),
-          key({ show: () => word("Open", GREY), tap: [openTask(task.id), cascade.close()] }),
+          key({ show: () => word("Open", GREY), tap: openTask(task.id).whenWorked(cascade.close()) }),
           key({ show: () => word("Back", GREY), tap: touching(chosen.back()) }),
         ];
       }
@@ -296,13 +296,32 @@ they change, with `defineActions`, which names each by its key.
   own failures: the plugin's log on the device, the browser's console in
   the simulator. Write what helps debug the run; never a secret's value.
 - What it resolves to is performed next, once the run has worked. That is how
-  an action chains one from another group, and how a step that must wait for
-  the run (ending a mode after a key press has worked) is done: a list of
-  effects in a press starts each without waiting, so the follow-on is returned
-  by the run.
+  an action chains one from another group.
 - A group's options are given once: `secrets` for every action in it, and
   `exclusive: true`, under which a run of any action in the group aborts the
   run before it.
+
+**A step that waits for a run.** A list of effects in a press starts each in
+turn and does not wait for the one before. A step that must wait until an
+action's run has worked, such as ending a mode once the keys that leave a call
+were sent, is that action's follow-on, given by the press with `whenWorked`.
+The cascade's Open closes the row once the task has opened, and keeps it when
+OmniFocus cannot open it:
+
+From [`src/keys/cascade.tsx`](../../examples/src/keys/cascade.tsx):
+
+```tsx
+          key({ show: () => word("Open", GREY), tap: openTask(task.id).whenWorked(cascade.close()) }),
+```
+
+The follow-on is performed once the run has worked, after what the run
+resolves to. It is dropped when the run fails, when another run of an
+exclusive group aborts it, and when the press is refused, so the run never
+starts. It holds what a press holds: messages, `showPage`, and actions, each
+of which starts its own run. The key gives it, so the action stays the
+curator's and knows nothing of the key's UI state. A test works the run with
+`live.workRun(action)`, or by serving the source it expects a change of; a
+follow-on's actions appear in `fired` after the action they waited on.
 
 **Expected changes.** An action that changes data a source reads says what
 it expects the data to become: `action(run, { expect: (payload) =>
@@ -373,6 +392,14 @@ the same data and cannot disagree. Apply it before writing state. Ask:
 _if the deck is unplugged now, does the world need something undone?_ If
 yes, it is data.
 
+Where the data lives depends on who holds it. If an app already holds it
+(OmniFocus holds a task's due date, Do Not Disturb holds whether it is on),
+it stays a source of that app, and the deck never keeps a copy. If no app
+holds it, such as when a focus timer ends, the deck keeps it itself: a kept
+source, `defineKeptSource({ name, shape, initial })`, written by actions and
+read like any source. The curator does not make a record file of its own for
+it.
+
 From [`src/sources/focus.ts`](../../examples/src/sources/focus.ts):
 
 ```ts
@@ -385,6 +412,41 @@ export const focus = defineKeptSource({
       ? undefined
       : { at: endsAt, perform: (now) => endFocus({ late: now.getTime() - endsAt.getTime() > LATE_MS }) },
 });
+```
+
+The actions write it through their expected changes; the end is work the kept source has due:
+
+From [`src/sources/focus.ts`](../../examples/src/sources/focus.ts):
+
+```ts
+const expectRecord = (next: FocusRecord) => focus.patch(() => next);
+
+/** The chime, in a group of its own, so the timer's end can chain it. */
+export const { chime } = defineActions({
+  chime: action(async () => {
+    await run("afplay", ["/System/Library/Sounds/Glass.aiff"]);
+  }),
+});
+
+export const { startFocus, pauseFocus, resetFocus, endFocus } = defineActions(
+  { exclusive: true },
+  {
+    /** Start, or resume, until `endsAt`. The end is due work, so this run does not wait for it. */
+    startFocus: action((_: { readonly endsAt: Date }) => undefined, {
+      expect: ({ endsAt }) => expectRecord({ endsAt, pausedLeftMs: undefined, ended: undefined }),
+    }),
+    pauseFocus: action((_left: number) => undefined, {
+      expect: (left) => expectRecord({ endsAt: undefined, pausedLeftMs: left, ended: undefined }),
+    }),
+    resetFocus: action(() => undefined, {
+      expect: () => expectRecord({ endsAt: undefined, pausedLeftMs: undefined, ended: undefined }),
+    }),
+    /** The end, which the deck performs because `focus` has it due: it sets `ended`, so it is due no more, and chimes unless it came late. */
+    endFocus: action(({ late }: { readonly late: boolean }) => (late ? undefined : chime()), {
+      expect: () => focus.patch((timer) => ({ ...timer, ended: true })),
+    }),
+  },
+);
 ```
 
 What may stay UI state is what costs nothing to lose: a mode the deck is
@@ -404,25 +466,6 @@ first?_
   kept source says what it has due with `due`, which the deck works out
   again from the data whenever it changes, a restart included. The start
   action keeps the moment and does not wait for it.
-
-From [`src/sources/focus.ts`](../../examples/src/sources/focus.ts):
-
-```ts
-    /** Start, or resume, until `endsAt`. The end is due work, so this run does not wait for it. */
-    startFocus: action((_: { readonly endsAt: Date }) => undefined, {
-      expect: ({ endsAt }) => expectRecord({ endsAt, pausedLeftMs: undefined, ended: undefined }),
-    }),
-    pauseFocus: action((_left: number) => undefined, {
-      expect: (left) => expectRecord({ endsAt: undefined, pausedLeftMs: left, ended: undefined }),
-    }),
-    resetFocus: action(() => undefined, {
-      expect: () => expectRecord({ endsAt: undefined, pausedLeftMs: undefined, ended: undefined }),
-    }),
-    /** The end, which the deck performs because `focus` has it due: it sets `ended`, so it is due no more, and chimes unless it came late. */
-    endFocus: action(({ late }: { readonly late: boolean }) => (late ? undefined : chime()), {
-      expect: () => focus.patch((timer) => ({ ...timer, ended: true })),
-    }),
-```
 
 - **`due(data)`** is pure. It returns `{ at, perform }`, or `undefined` when
   nothing is due. Write its return type, `DueWork | undefined`: when its
@@ -520,6 +563,18 @@ nothing yet. It is stale while not connected, and it is empty again after a
 replug, because it has no past to fetch. A shape names each field's kind;
 `oneOf(...)` is a closed set of strings, so a status read from the world is
 typed as its values and a table keyed by it needs no cast.
+
+**A kept source** is `defineKeptSource({ name, shape, initial })`, for world
+data only the deck knows. It is never fetched, so it has no cadence and no
+secrets. An action changes it: its `expect` is written at the press and
+taken back if the run fails, and a run can also `write` it. A key reads it
+with `view.data` like any source, and sees `value`, `stale` and `expected`.
+Its `value` is `undefined` for a moment as the deck starts, while what is
+kept loads, so a key draws that as it draws any missing value. It survives a
+replug, a plugin restart, a push and a reinstall. A run does not survive a
+restart, so only the data is there afterwards. Use one only when no app
+holds the data; data an app holds stays a source of that app. The doc
+comments on `defineKeptSource` and `KeptSource` have the full contract.
 
 **Naming a source's data.** Never restate a source's shape as a type to
 type a fixture, the data a test serves, or a function over the data.

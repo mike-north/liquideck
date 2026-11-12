@@ -39,6 +39,9 @@ const { complete, nudge } = defineActions({
   nudge: action(() => undefined),
 });
 
+/** An exclusive group of one: a run of `restart` aborts the open run before it, as a timer started again must. */
+const { restart } = defineActions({ exclusive: true }, { restart: action(() => undefined) });
+
 /** How a reading of the counts is written on a key: the count, then whether it is stale or expected. */
 const overdueText = (reading: Reading<{ readonly overdue: number }>): string =>
   reading.value === undefined ? "…" : `${String(reading.value.overdue)}${reading.stale ? " stale" : ""}${reading.expected ? " expected" : ""}`;
@@ -192,6 +195,102 @@ describe("a run and its expected change", () => {
     await live.failRun(complete, "the app refused");
     expect(live.key(0, 0).texts).toEqual(["2"]);
     await expect(live.failRun(complete, "again")).rejects.toThrow(/complete/);
+  });
+
+  it("workRun works a run that expects no change, and its follow-on is performed", async () => {
+    const live = await startDeck(deck(), { at: AT, data: [serving(counts, { overdue: 2 })] });
+    await live.perform(nudge().whenWorked(complete("task-2")));
+    expect(live.fired).toEqual([{ action: "nudge" }]);
+    await live.workRun(nudge);
+    expect(live.fired).toEqual([{ action: "nudge" }, { action: "complete", payload: "task-2" }]);
+  });
+
+  it("workRun resolves once what the follow-on set off has settled: a key the follow-on's message turns to a source the deck had not fetched shows what is served", async () => {
+    // Bug: workRun settled before the run's outcome reached the deck, so a source the follow-on brought into view was fetched only after workRun resolved, and the key still showed "…".
+    const tally = defineSource({ name: "tally", shape: { n: "integer" }, fetch: () => Promise.resolve({ n: 0 }) });
+    const shown = state({ initial: false, on: { show: () => true } });
+    const tallyKey = key({
+      read: (view) => (view.state(shown) ? view.data(tally).value?.n : "hidden"),
+      show: (n) => label(n === undefined ? "…" : String(n)),
+    });
+    const live = await startDeck(defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("first", [at(0, 0, tallyKey)])] }), { at: AT, data: [serving(tally, { n: 7 })] });
+    await live.perform(nudge().whenWorked(shown.show()));
+    expect(live.key(0, 0).texts).toEqual(["hidden"]);
+    await live.workRun(nudge);
+    expect(live.key(0, 0).texts).toEqual(["7"]);
+  });
+
+  it("workRun resolves when the deck refuses the follow-on, and logs it as the follow-on's", async () => {
+    const { strict } = defineActions({ strict: action(() => undefined, { expect: () => { throw new Error("expect refused"); } }) });
+    const live = await startDeck(deck(), { at: AT, data: [serving(counts, { overdue: 2 })] });
+    await live.perform(nudge().whenWorked(strict()));
+    await expect(live.workRun(nudge)).resolves.toBeUndefined();
+    expect(live.fired).toEqual([{ action: "nudge" }]);
+    expect(live.logged).toEqual(["the follow-on of nudge: expect refused"]);
+  });
+
+  it("workRun resolves when a message of the follow-on has a handler that throws, and logs it as the follow-on's", async () => {
+    const broken = state({ initial: 0, on: { bump: (): number => { throw new Error("the handler broke"); } } });
+    const live = await startDeck(deck(), { at: AT, data: [serving(counts, { overdue: 2 })] });
+    await live.perform(nudge().whenWorked(broken.bump()));
+    await expect(live.workRun(nudge)).resolves.toBeUndefined();
+    expect(live.logged).toEqual(["the follow-on of nudge: the handler broke"]);
+  });
+
+  it("workRun leaves the expected change laid over the data until the source's next fetch", async () => {
+    const live = await startDeck(deck(), { at: AT, data: [serving(counts, { overdue: 2 })] });
+    await live.key(0, 0).tap();
+    await live.workRun(complete);
+    expect(live.key(0, 0).texts).toEqual(["1 expected"]);
+    // The source's cadence is the default, 30 s; the world still serves 2.
+    await live.advance(30_000);
+    expect(live.key(0, 0).texts).toEqual(["2"]);
+  });
+
+  it("workRun rejects when no run of the action is open: none started, or the one there was has worked", async () => {
+    const live = await startDeck(deck(), { at: AT, data: [serving(counts, { overdue: 2 })] });
+    await expect(live.workRun(nudge)).rejects.toThrow("No run of nudge is open to work.");
+    await live.key(0, 0).hold();
+    await live.workRun(nudge);
+    await expect(live.workRun(nudge)).rejects.toThrow("No run of nudge is open to work.");
+  });
+
+  it("workRun works the oldest open run of the action first", async () => {
+    const live = await startDeck(deck(), { at: AT, data: [serving(counts, { overdue: 2 })] });
+    await live.perform(nudge().whenWorked(complete("first")));
+    await live.perform(nudge().whenWorked(complete("second")));
+    await live.workRun(nudge);
+    expect(live.fired).toEqual([{ action: "nudge" }, { action: "nudge" }, { action: "complete", payload: "first" }]);
+    await live.workRun(nudge);
+    expect(live.fired.at(-1)).toEqual({ action: "complete", payload: "second" });
+  });
+
+  it("workRun skips a run the deck aborted, working the run that superseded it", async () => {
+    const live = await startDeck(deck(), { at: AT, data: [serving(counts, { overdue: 2 })] });
+    await live.perform(restart().whenWorked(complete("superseded")));
+    await live.perform(restart().whenWorked(complete("latest")));
+    await live.workRun(restart);
+    expect(live.fired).toEqual([{ action: "restart" }, { action: "restart" }, { action: "complete", payload: "latest" }]);
+    await expect(live.workRun(restart)).rejects.toThrow("No run of restart is open to work.");
+  });
+
+  it("failRun fails the oldest open run of the action first", async () => {
+    const live = await startDeck(deck(), { at: AT, data: [serving(counts, { overdue: 2 })] });
+    await live.perform(nudge().whenWorked(complete("first")));
+    await live.perform(nudge().whenWorked(complete("second")));
+    await live.failRun(nudge, "the app refused");
+    await live.workRun(nudge);
+    expect(live.fired.at(-1)).toEqual({ action: "complete", payload: "second" });
+    expect(live.fired.filter((each) => each.action === "complete")).toHaveLength(1);
+  });
+
+  it("failRun skips a run the deck aborted, failing the run that superseded it", async () => {
+    const live = await startDeck(deck(), { at: AT, data: [serving(counts, { overdue: 2 })] });
+    await live.perform(restart());
+    await live.perform(restart());
+    await live.failRun(restart, "the timer refused");
+    expect(live.logged).toEqual(["restart failed: the timer refused"]);
+    await expect(live.failRun(restart, "again")).rejects.toThrow(/restart/);
   });
 
   it("fail fails the source's fetches until it is served again: stale at the next fetch, keeping its data", async () => {

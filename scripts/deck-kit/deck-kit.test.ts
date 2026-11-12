@@ -31,6 +31,7 @@ import {
   checkManifest,
   checkMarketplace,
   checkNoMeasurementWords,
+  checkOneWayToWait,
   checkPlugin,
   checkQuotes,
   checkReaderTools,
@@ -327,10 +328,112 @@ describe("what deck-kit teaches about text colour and a list of effects", () => 
     expect(skill).toMatch(/label, a smaller size or dimming/i);
   });
 
-  it("build-a-key says a list of effects starts each and does not wait, and that a later step which must wait is the run's follow-on", async () => {
+  it("build-a-key says a list of effects starts each and does not wait, and that a later step which must wait is the action's follow-on, given with whenWorked", async () => {
     const skill = (await readPlugin(ROOT)).markdown.get(`${PLUGIN_DIR}/skills/build-a-key/SKILL.md`) ?? "";
     expect(skill).toMatch(/does not wait for the one before/i);
-    expect(skill).toMatch(/run returns the follow-on/i);
+    expect(skill).toMatch(/that action's follow-on, given with `whenWorked`/i);
+  });
+
+  it("teaches one way for a step to wait on a run: the follow-on, never a run that returns a message passed in its payload", async () => {
+    const { markdown } = await readPlugin(ROOT);
+    for (const skill of ["the-model", "build-a-key"]) {
+      const text = markdown.get(`${PLUGIN_DIR}/skills/${skill}/SKILL.md`) ?? "";
+      expect(text).toMatch(/whenWorked/);
+    }
+    expect(checkOneWayToWait(markdown)).toEqual([]);
+  });
+});
+
+describe("checkOneWayToWait", () => {
+  const skill = (text: string) => new Map([["deck-kit/skills/a/SKILL.md", text]]);
+
+  it("refuses the run returning the follow-on, even when the sentence breaks across lines, and names the line", () => {
+    const text = [
+      "- What it resolves to is performed next, once the run has worked. That is how",
+      "  an action chains one from another group, and how a step that must wait for",
+      "  the run (ending a mode after a key press has worked) is done: a list of",
+      "  effects in a press starts each without waiting, so the follow-on is returned",
+      "  by the run.",
+      "",
+    ].join("\n");
+    const found = checkOneWayToWait(skill(text));
+    expect(problems(found)).toHaveLength(1);
+    expect(problems(found)[0]).toMatch(/line 1/);
+  });
+
+  it("refuses a step that waits written as the first action's run returning it", () => {
+    const text = "A step that must wait is not a later item of the list:\nthe first action's run returns the follow-on.\n";
+    expect(checkOneWayToWait(skill(text))).toHaveLength(1);
+  });
+
+  it("refuses a message passed in an action's payload for its run to return, in other words", () => {
+    expect(checkOneWayToWait(skill("To end a mode only once an action has worked, pass the mode's message in the action's\npayload and have its run return it.\n"))).toHaveLength(1);
+    expect(checkOneWayToWait(skill("Give the action the message as its payload; the run resolves to it once it has worked.\n"))).toHaveLength(1);
+  });
+
+  it("refuses the route in its inflections and across an abbreviation", () => {
+    expect(checkOneWayToWait(skill("Pass the message in the action's payload, the run returning it once worked.\n"))).toHaveLength(1);
+    expect(checkOneWayToWait(skill("Put the message in the payload, the run resolving to it once worked.\n"))).toHaveLength(1);
+    expect(checkOneWayToWait(skill("Pass the message in the payload, e.g. the run returns it.\n"))).toHaveLength(1);
+    expect(checkOneWayToWait(skill("The follow-on, returned by the run, is performed next.\n"))).toHaveLength(1);
+    expect(checkOneWayToWait(skill("Hand the run the message to send; once it has worked it returns that message.\n"))).toHaveLength(1);
+    expect(checkOneWayToWait(skill("The run returns a message whose payload is the action.\n"))).toHaveLength(1);
+  });
+
+  it("advises whenWorked for the route it found", () => {
+    const [finding] = checkOneWayToWait(skill("Give the action the message as its payload; the run resolves to it once it has worked.\n"));
+    expect(finding?.problem).toMatch(/^line 1 teaches a run that returns a message the press passed in the action's payload; a step that waits for an action's run is that action's follow-on, given with `whenWorked`/);
+    const [returned] = checkOneWayToWait(skill("A step that must wait is not a later item of the list:\nthe first action's run returns the follow-on.\n"));
+    expect(returned?.problem).toMatch(/^line 1 teaches a run that returns the follow-on; a step that waits for an action's run is that action's follow-on, given with `whenWorked`/);
+  });
+
+  it("accepts a message handler that takes a payload and returns state, and a run that chains another group's action", () => {
+    for (const sentence of [
+      "A handler takes the state and a message's payload and returns the new state.",
+      "A message carries a payload; its handler returns the next state.",
+      "A message's handler is given the state and the message's payload, and returns the next state.",
+      "A message's payload is what its handler returns as the new state.",
+      "An action's run is given its payload and returns the effects to perform next, such as a message.",
+      "An action's run resolves to a message of another state when it has worked.",
+      "The run resolves to the step another group performs.",
+      "A message goes in the action's payload, and its handler returns the next state.",
+    ]) {
+      expect(checkOneWayToWait(skill(`${sentence}\n`)), sentence).toEqual([]);
+    }
+  });
+
+  it("reads a heading, and a bullet without a full stop, as ending a sentence", () => {
+    expect(checkOneWayToWait(skill("## The run returns\nthe follow-on is given with whenWorked.\n"))).toEqual([]);
+    expect(checkOneWayToWait(skill("- A message goes in the action's payload\n- The run returns its result.\n"))).toEqual([]);
+  });
+
+  it("leaves code out: a ~~~ fence and an indented block are not prose", () => {
+    const route = "pass the message in the action's payload and have its run return it";
+    expect(checkOneWayToWait(skill(`Some prose.\n\n~~~ts\n// ${route}\n~~~\n`))).toEqual([]);
+    expect(checkOneWayToWait(skill(`Some prose.\n\n    // ${route}\n`))).toEqual([]);
+    expect(checkOneWayToWait(skill(`Some prose.\n\n~~~ts\nconst a = 1;\n~~~\n\nThen ${route}.\n`))).toHaveLength(1);
+  });
+
+  it("is run by checkPlugin, so check:deck-kit refuses the route", async () => {
+    const files = await readPlugin(ROOT);
+    const markdown = new Map([...files.markdown, [`${PLUGIN_DIR}/skills/a/SKILL.md`, "Pass the mode's message in the action's payload and have its run return it.\n"]]);
+    expect(problems(checkPlugin({ ...files, markdown })).some((problem) => problem.includes("whenWorked"))).toBe(true);
+  });
+
+  it("accepts the follow-on given with whenWorked, and a run whose result chains another group's action", () => {
+    const text = [
+      "- What it resolves to is performed next, once the run has worked. That is how",
+      "  an action chains one from another group.",
+      "",
+      "The follow-on is performed once the run has worked, after what the run",
+      "resolves to. A handler takes the state and a message, `{ now, payload }`, in.",
+      "",
+      "```tsx",
+      "on: { choose: (_, { payload: id }: Message<string>) => id }, // returns the id",
+      "```",
+      "",
+    ].join("\n");
+    expect(checkOneWayToWait(skill(text))).toEqual([]);
   });
 });
 

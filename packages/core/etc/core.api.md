@@ -8,14 +8,19 @@
 export function across(row: number, column: number, keys: readonly Key[]): Placement;
 
 // @public
-export type Action<Payload> = (unknown extends Payload ? () => Do : [Payload] extends [never] ? () => Do : [
+export type Action<Payload> = (unknown extends Payload ? () => ActionDo : [Payload] extends [never] ? () => ActionDo : [
 Payload
-] extends [void] ? () => Do : (payload: Payload) => Do) & {
+] extends [void] ? () => ActionDo : (payload: Payload) => ActionDo) & {
     readonly actionName: string;
 };
 
 // @public
 export function action<Payload, Secret extends string = never>(run: Run<Payload, Secret>, options?: ActionOptions<Payload>): ActionSpec<Payload, Secret>;
+
+// @public
+export interface ActionDo extends Do {
+    readonly whenWorked: (effects: Effects) => Do;
+}
 
 // @public
 export interface ActionGroupOptions<Secret extends string> {

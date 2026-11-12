@@ -34,8 +34,8 @@ The plugin keeps each kept source in one file:
   `HOME` is not set, is empty or is a relative path, there is no folder:
   the deck's kept sources read as unavailable (no value, stale), and the
   deck logs, for example,
-  `count: could not be read: The kept-data store cannot find its folder: HOME is empty. Set HOME to the absolute path of the home folder the deck should keep its data under, in the environment the deck runs in.`
-  Nothing is written anywhere. The secret store follows the same rule.
+  `count: could not be read: The user's home folder cannot be found: HOME is empty. Set HOME to the absolute path of the home folder the deck should use, in the environment the deck runs in.`
+  Nothing is written anywhere. The secret store and the `PATH` a deck's code runs with follow the same rule.
 - `<profile name>` is the deck's profile name, the one the Stream Deck app
   lists (the project's `package.json` name by default). It is reduced to a
   file name as the packer reduces it: each run of characters other than
@@ -77,10 +77,11 @@ Other tools may read the file. A shell prompt can show the focus timer:
 jq -r .endsAt ~/.local/state/liquideck/my-deck/focus.json
 ```
 
-Other tools must not write it. The deck reads the file when a build of it
-is accepted, as the plugin starts or at a push, and never watches it. An
-outside write is ignored until the next restart or push, and the deck's next
-save overwrites it.
+Other tools must not write it. The deck reads the file when the kept source
+is first read after the plugin starts or a push is accepted, and again only
+while it could not be read. It never watches the file. Once the data has
+loaded, an outside write is ignored until the next restart or push, and the
+deck's next save overwrites it.
 
 ## What survives what
 

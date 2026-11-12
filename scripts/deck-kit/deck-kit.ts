@@ -711,6 +711,133 @@ export function checkListDoesNotWait(texts: ReadonlyMap<string, string>): Findin
   return findings;
 }
 
+/** Abbreviations whose full stop does not end a sentence. */
+const ABBREVIATION = /\b(?:e\.g|i\.e|etc|vs|cf)$/i;
+
+/** Where the first sentence in `text` ends: the index of its closing punctuation, or -1 when it runs on. */
+function sentenceEnd(text: string): number {
+  for (const match of text.matchAll(/[.!?](?=\s|$)/g)) {
+    if (!ABBREVIATION.test(text.slice(0, match.index))) return match.index;
+  }
+  return -1;
+}
+
+/**
+ * A text's prose sentences, each with whitespace collapsed and the line it
+ * starts on. A blank line, a bullet or a heading ends a sentence, and a
+ * heading is a sentence of its own, so one that breaks across lines is read
+ * whole and two paragraphs never join. A full stop after an abbreviation
+ * such as "e.g." does not end one. Code is not prose and is left out: a
+ * block fenced with three or more backticks or tildes, and a block indented four spaces or a tab
+ * after a blank line (a nested bullet so indented is still prose).
+ */
+function sentencesOf(text: string): { readonly line: number; readonly text: string }[] {
+  const out: { line: number; text: string }[] = [];
+  let current = "";
+  let start = 0;
+  let fence: string | undefined;
+  let afterBlank = true;
+  let inIndented = false;
+  const flush = () => {
+    if (current !== "") out.push({ line: start + 1, text: current });
+    current = "";
+  };
+  text.split("\n").forEach((raw, index) => {
+    const trimmed = raw.trim();
+    const marker = /^(`{3,}|~{3,})/.exec(trimmed)?.[1];
+    if (fence !== undefined) {
+      if (marker?.startsWith(fence) === true) fence = undefined;
+      return;
+    }
+    if (marker !== undefined) {
+      flush();
+      fence = marker;
+      return;
+    }
+    const bullet = /^(?:[-*]|\d+\.)\s/.test(trimmed);
+    const indented = /^(?: {4}|\t)/.test(raw) && trimmed !== "" && !bullet;
+    inIndented = indented && (afterBlank || inIndented);
+    afterBlank = trimmed === "";
+    if (inIndented) {
+      flush();
+      return;
+    }
+    const heading = trimmed.startsWith("#");
+    if (trimmed === "" || bullet || heading) flush();
+    let rest = trimmed.replace(/^(?:[-*]|\d+\.)\s+/, "");
+    while (rest !== "") {
+      if (current === "") start = index;
+      const end = sentenceEnd(rest);
+      const piece = end === -1 ? rest : rest.slice(0, end + 1);
+      current = current === "" ? piece : `${current} ${piece}`;
+      if (end === -1) break;
+      flush();
+      rest = rest.slice(end + 1).trim();
+    }
+    if (heading) flush();
+  });
+  flush();
+  return out;
+}
+
+/** A verb for what a run hands back: it returns or resolves to it, in any tense. */
+const RETURNS = /\b(?:return(?:s|ed|ing)?|resolv(?:e[sd]?|ing))\b/i;
+
+/** The follow-on handed back by a run, in the words deck-kit once taught it. */
+const RUN_RETURNS_THE_FOLLOW_ON = [/\bfollow-on(?:,| is| are)? (?:returned|resolved) by\b/i, /\bruns? (?:return(?:s|ed|ing)?|resolv(?:e[sd]?|ing)(?: to)?) (?:the|its) follow-on\b/i];
+
+/**
+ * A message (or step, or follow-on) handed to an action or its run as its
+ * payload: put in, or passed as, the payload, a payload that holds it, a
+ * message tied to the action through a payload either way round, or the run
+ * handed the message outright.
+ */
+const MESSAGE_AS_PAYLOAD = [
+  /\b(?:message|step|follow-on)s?\b[^.;]*?\b(?:in|as|into)\b (?:the |its |an? )?(?:action's |run's )?payload\b/i,
+  /\bpayload (?:is|holds|carries) (?:the|a|its) (?:message|step|follow-on)\b/i,
+  /\b(?:message|step|follow-on)s? whose payload (?:is|holds|carries|names) (?:the|its|an?) action\b(?!')/i,
+  /\b(?:give|hand|pass)(?:s|ing)? (?:the|its|an?) (?:action|run) (?:the|a|its) (?:message|step|follow-on)\b/i,
+];
+
+/**
+ * Whether a sentence teaches the payload route: a run that returns or
+ * resolves to a message, where the message is what the press handed the
+ * action in its payload. A sentence about a message's own payload, or a
+ * handler that returns state, is not the route.
+ */
+const teachesPayloadRoute = (sentence: string): boolean => /\bruns?\b/i.test(sentence) && RETURNS.test(sentence) && MESSAGE_AS_PAYLOAD.some((pattern) => pattern.test(sentence));
+
+/**
+ * Check that the plugin teaches one way for a step to wait until an action's
+ * run has worked: the follow-on the press gives the action's `Do` with
+ * `whenWorked`. The other way, where the press hands the run a message in its
+ * payload and the run returns it, ties the curator's action to a key's UI
+ * state and its message, so an agent taught both picks either. Each sentence
+ * is read whole, across line breaks, and refused when it has a run return the
+ * follow-on, or a run return a message handed to it in the action's payload.
+ * It reads the route's shape, so it refuses that route however it is worded
+ * around those parts; a sentence that never ties the message to the payload
+ * or to the run it was handed to gets through.
+ *
+ * @param texts - Plugin markdown keyed by path.
+ * @returns One finding per sentence that teaches the route, naming the line it starts on.
+ */
+export function checkOneWayToWait(texts: ReadonlyMap<string, string>): Finding[] {
+  const findings: Finding[] = [];
+  const advice = "a step that waits for an action's run is that action's follow-on, given with `whenWorked`";
+  for (const [file, text] of texts) {
+    for (const sentence of sentencesOf(text)) {
+      const line = `line ${String(sentence.line)}`;
+      if (RUN_RETURNS_THE_FOLLOW_ON.some((pattern) => pattern.test(sentence.text))) {
+        findings.push({ file, problem: `${line} teaches a run that returns the follow-on; ${advice}` });
+      } else if (teachesPayloadRoute(sentence.text)) {
+        findings.push({ file, problem: `${line} teaches a run that returns a message the press passed in the action's payload; ${advice}` });
+      }
+    }
+  }
+  return findings;
+}
+
 /** The plugin as read from disk. */
 export interface PluginFiles {
   readonly manifest: string | undefined;
@@ -841,6 +968,7 @@ export function checkPlugin(files: PluginFiles): Finding[] {
   findings.push(...checkNoMeasurementWords(new Map([...files.markdown, ...files.examples])));
   findings.push(...checkGreyIsMarked(files.examples));
   findings.push(...checkListDoesNotWait(files.markdown));
+  findings.push(...checkOneWayToWait(files.markdown));
   return findings;
 }
 

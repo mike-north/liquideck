@@ -1,8 +1,8 @@
 /**
  * The focus timer, as data the deck keeps. A running timer is something in
  * the world that must later end, and no app holds it, so it is a kept
- * source: starting keeps the end time, and a replug, a restart or a push
- * finds the timer where it was. The key and the dial that show it read the
+ * source: a press keeps the end time through its expected change, and a
+ * replug, a restart, a push or a reinstall finds the timer where it was. The key and the dial that show it read the
  * same data, so they cannot disagree.
  *
  * The end is work the timer has due, not a wait in the start's run: the end
@@ -26,6 +26,7 @@ export type FocusRecord = DataOf<typeof record>;
 /** More than this after the end, the end still counts, but plays nothing: a chime long after the end is wrong. */
 export const LATE_MS = 60_000;
 
+/** The timer's record, kept by the deck, with its end as due work. A stopped timer is where it starts. */
 export const focus = defineKeptSource({
   name: "focus",
   shape: record,

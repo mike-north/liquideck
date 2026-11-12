@@ -74,8 +74,8 @@ Never guess a claim you could not check: say it is unverified. A user who hears 
 
 ## Writing the actions
 
-- **The rule first.** Anything that changes the world and must later be undone lives in the world as data. A timer that must end, a mode that must be turned off, a keep-awake: the action writes it to the world (the app, a record file the deck owns, a Focus mode), and a source reads it back. Then nothing is owed when the deck is unplugged, and every key that shows it agrees.
-- **What it expects.** An action that changes what a source reads says what the data becomes, with `expect: (payload) => source.patch((data) => …)`. The deck shows that at once and drops it if the action fails, so the designer never keeps a pending write.
+- **The rule first.** Anything that changes the world and must later be undone lives in the world as data. A timer that must end, a mode that must be turned off, a keep-awake: the action writes it to the world (the app, a Focus mode, or, when no app holds it, a kept source), and a source reads it back. Never a record file of your own: a kept source is how the deck keeps data no app holds. Then nothing is owed when the deck is unplugged, and every key that shows it agrees.
+- **What it expects.** An action that changes what a source reads says what the data becomes, with `expect: (payload) => source.patch((data) => …)`. The deck shows that at once and drops it if the action fails, so the designer never keeps a pending write. For a kept source the expected change is also what is kept: it is written at the press, so a run that only waits or acts needs no write of its own, and a run that changes the kept data mid-run uses `write` from its context.
 - **Failure.** An action's run rejects when it fails, and catches nothing to hide the failure.
 - **Debugging.** What a run writes to the console reaches the deck's log beside its failures: the plugin's log on the device, the browser's console in the simulator. Never write a secret's value.
 - **Groups.** Secrets the actions need are declared once on their group, `defineActions({ secrets: ["goveeApiKey"] }, { … })`. Actions that supersede each other (start, pause, reset) are one `exclusive` group. A wait is `after(ms)` from the run's context, on the deck's clock, and it ends with the run. One action chains another by returning it.
@@ -90,7 +90,7 @@ A secret the runtime needs, such as an API key, is declared by name in the sourc
 - The route and the reason.
 - The permission prompt, in the user's words.
 - The source's file, which is the contract the designer builds from and which you settle before the designer starts: its data shape and, when the design gives a reason for one, its exported cadence; each action with its payload and what it expects; and the test that drives the source's logic.
-- What is kept as data that a reader might have expected as UI state, and why.
+- What is kept as data that a reader might have expected as UI state, and why, and each kept source with the reason no app holds its data.
 - What the route cannot do.
 - Every place the source or its actions differ from the ask, read back from your own notes before you hand back, each with its reason.
 - Any test case you removed, and why.

@@ -121,11 +121,11 @@ class DeckWorker {
   /** Notify the shell only for an unexpected first failure, never for its own stop. */
   private readonly failed: (error: Error, source: DeckWorker) => void;
 
-  constructor(path: string, options: ShellOptions, take: (message: FromWorker, source: DeckWorker) => void, failed: (error: Error, source: DeckWorker) => void) {
+  constructor(path: string, options: ShellOptions, workerEnvironment: () => NodeJS.ProcessEnv, take: (message: FromWorker, source: DeckWorker) => void, failed: (error: Error, source: DeckWorker) => void) {
     this.failed = failed;
     this.log = options.log;
     const start: WorkerStart = { profileName: options.profileKey.name };
-    this.worker = new Worker(path, { env: deckEnvironment(options.env, options.toolDirectories), workerData: start });
+    this.worker = new Worker(path, { env: workerEnvironment(), workerData: start });
     this.mounted = this.wait("mounted", 10_000);
     this.worker.on("message", (message: FromWorker) => {
       if (message.type === "failed") this.fail(new Error(message.reason));
@@ -341,6 +341,14 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   let previousAcceptedBuild: string | undefined;
   /** Filesystem removal owns claimed old storage separately from accepted-generation eligibility. */
   const pruner = new BuildPruner(options.folder);
+  /** Whether the deck's `PATH` losing its home directories has been logged; one line per shell, not per worker. */
+  let homeRefusalLogged = false;
+  /** The environment a deck worker starts with: its `PATH` is the deck's, and a `HOME` that names no home folder is logged once. */
+  const workerEnvironment = (): NodeJS.ProcessEnv => deckEnvironment(options.env, options.toolDirectories, (reason) => {
+    if (homeRefusalLogged) return;
+    homeRefusalLogged = true;
+    options.log(reason);
+  });
   /** Actual image capacity belongs to this shell, including buffered release and worker replacement. */
   const transmission = new Transmission(app);
   /** A changed cache must cross a fresh replay barrier, even when every new index is valid. */
@@ -781,7 +789,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         }
         return;
       }
-      candidate = new DeckWorker(join(options.folder, id, "worker.js"), options, take, workerFailed);
+      candidate = new DeckWorker(join(options.folder, id, "worker.js"), options, workerEnvironment, take, workerFailed);
       stage.worker = candidate;
       await candidate.mounted;
       if (isStopped()) {

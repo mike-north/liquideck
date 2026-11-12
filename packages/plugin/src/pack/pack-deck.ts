@@ -102,7 +102,7 @@ export async function packInstallable(options: PackDeckOptions, live: DeckBuild)
   await build({
     entryPoints: [RUNTIME_ENTRY], outfile: join(bin, "plugin.js"),
     bundle: true, platform: "node", format: "esm", target: "node24",
-    banner: { js: REQUIRE_SHIM }, legalComments: "none", logLevel: "silent",
+    banner: { js: REQUIRE_SHIM }, legalComments: "eof", logLevel: "silent",
   });
 
   const profile = profilePath(safeFileName(options.profileName));

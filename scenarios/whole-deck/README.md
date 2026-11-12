@@ -212,10 +212,35 @@ text and leaves every shape, so a style that warms a deck's words keeps its
 pictures' whites; `recolorWhite`, which repaints white shapes too, is what run
 032's evening look used for that (G18-11).
 
+An action's `Do` now takes a follow-on, `whenWorked(effects)`, which the deck
+performs once that action's run has worked and drops when the run fails, is
+superseded or never starts. The test deck gains `workRun(action)`, so a run
+that expects no change can work in a test. deck-kit's `the-model` and
+`build-a-key` teach the follow-on as the one way for a step to wait on a run,
+and no longer teach a run that returns a message passed in its payload; the
+example cascade's Open closes the row once the task has opened (run 032's
+G06-20).
+
 The curator's guidance and the integrations guide also say that a deck's `PATH`
 now holds the system directories followed by `/opt/homebrew/bin`,
 `/usr/local/bin`, `~/.local/bin` and `~/.cargo/bin`, so a tool there is run by
 name and one installed elsewhere by absolute path.
+
+deck-kit's curator, `the-model` and `build-a-key` now teach kept sources: world
+data no app holds, such as a focus timer's end time, is a `defineKeptSource`
+written by the action's expected change, never a record file the curator makes
+of its own, while data an app already holds stays a source of that app. The
+focus example moved onto one, with tests for what a test deck can show of it
+(a restart as the deck sees it, a replug, a start taken back, a save that
+fails). A run may read and write a kept source through its context (`read`,
+`write`); the test deck keeps kept data in memory and `live.read(source)` shows
+it. In the preview, kept data lasts for the page; the plugin keeps it across
+restarts and hands it over at a push. Owed work after a restart is not taught.
+
+A follow-on is admitted on its own after what the run resolves to; a refusal of
+either never drops the other, and the deck logs a refused follow-on as
+`the follow-on of <action>: …`. deck-kit's structural check also refuses wording
+that has a run return the step waiting on it.
 
 Grading rules, observations and their criteria, seal permissions, the ask,
 reader material, questions, denominators and historical results are unchanged;

@@ -16,7 +16,8 @@ import { userSecrets } from "@liquideck/secrets";
 import { hostDeck, type AppListeners, type HostedDeck, type StreamDeckApp } from "@liquideck/stream-deck-app";
 import { routeConsole } from "../deck-console.js";
 import { loadDeckModule } from "../deck-module.js";
-import { keptFiles, keptFolder, keptHome, type KeptFiles } from "./kept-files.js";
+import { keptFiles, keptFolder, type KeptFiles } from "./kept-files.js";
+import { userHome } from "./user-home.js";
 import { deliver, isWorkerStart, type AppCommand, type FromWorker, type ToWorker } from "./protocol.js";
 
 if (parentPort === null) throw new Error("The deck runtime must run in a worker.");
@@ -99,7 +100,7 @@ try {
   if (!isWorkerStart(workerData)) throw new Error("The deck worker was started without its profile name.");
   const { profileName } = workerData;
   let folder: string | Error;
-  try { folder = keptFolder(keptHome(process.env), profileName); }
+  try { folder = keptFolder(userHome(process.env), profileName); }
   catch (error) { folder = error instanceof Error ? error : new Error(String(error)); }
   const files = keptFiles(folder);
   kept = files;

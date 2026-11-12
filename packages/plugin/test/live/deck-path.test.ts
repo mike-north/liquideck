@@ -2,8 +2,7 @@
  * The PATH a deck's code receives: the system directories first, then the
  * usual user tool directories, with the home directory expanded.
  */
-import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import { deckEnvironment, deckPath } from "../../src/live/deck-path.js";
@@ -22,8 +21,8 @@ describe("deckPath", () => {
     expect(deckPath("/nonexistent", ["/also/nonexistent"])).toBe("/usr/bin:/bin:/usr/sbin:/sbin:/also/nonexistent");
   });
 
-  it("leaves out the directories under a home that is not an absolute path rather than add relative ones", () => {
-    expect(deckPath("")).toBe("/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin");
+  it("leaves out the directories under the home folder when there is none rather than add relative ones", () => {
+    expect(deckPath(undefined)).toBe("/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin");
   });
 });
 
@@ -37,11 +36,27 @@ describe("deckEnvironment", () => {
     expect(env["HOME"]).toBe("/Users/sentinel");
   });
 
-  it("takes the home from the operating system when the environment has no HOME, and does not invent one", () => {
-    const env = deckEnvironment({ OTHER: "kept" });
-    expect(env["PATH"]).toBe(deckPath(homedir()));
-    expect(env["PATH"]).toContain(join(homedir(), ".local/bin"));
-    expect(env["HOME"]).toBeUndefined();
+  // The plugin's one home rule (see home-rule.test.ts): a missing, empty or
+  // relative HOME names no home folder, and the deck's PATH never falls back
+  // to the operating system's, which a run under a temporary HOME must not reach.
+  it.each([
+    ["missing", {}, /HOME is not set/],
+    ["empty", { HOME: "" }, /HOME is empty/],
+    ["relative", { HOME: "relative/home" }, /HOME is the relative path "relative\/home"/],
+  ])("leaves the home directories out and says why when HOME is %s, never falling back to the operating system's home", (_label, base, seen) => {
+    const reasons: string[] = [];
+    const env = deckEnvironment({ ...base, OTHER: "kept" }, undefined, (reason) => { reasons.push(reason); });
+    expect(env["PATH"]).toBe(`${SYSTEM}:/opt/homebrew/bin:/usr/local/bin`);
+    expect(env["OTHER"]).toBe("kept");
+    expect(reasons).toHaveLength(1);
+    expect(reasons[0]).toMatch(seen);
+    expect(reasons[0]).toMatch(/Set HOME to the absolute path/);
+  });
+
+  it("says nothing when HOME is a home folder", () => {
+    const reasons: string[] = [];
+    deckEnvironment({ HOME: "/Users/sentinel" }, undefined, (reason) => { reasons.push(reason); });
+    expect(reasons).toEqual([]);
   });
 
   it("starts from the app's own environment when none is given, keeping all of it", () => {

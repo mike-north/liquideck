@@ -537,7 +537,7 @@ it("logs a write a run never awaited when HOME names no folder, so every kept so
   const running = await install(p, "kept-deck", { HOME: "", PATH });
   await shows(running.app, "count unavailable");
   running.app.tap({ row: 0, column: 5 });
-  await until(() => { expect(running.logs.some((line) => line.includes("count: a write from the run of fireAndForget failed: count could not be read: The kept-data store cannot find its folder: HOME is empty."))).toBe(true); });
+  await until(() => { expect(running.logs.some((line) => line.includes("count: a write from the run of fireAndForget failed: count could not be read: The user's home folder cannot be found: HOME is empty."))).toBe(true); });
   running.app.tap({ row: 0, column: 0 });
   await until(() => { expect(running.logs.some((line) => line.includes("bump was not performed: count could not be read"))).toBe(true); });
   expect(running.logs.filter((line) => line.includes("exited") || line.includes("Unhandled"))).toEqual([]);
@@ -623,7 +623,7 @@ it.each<[string, HomeFor, string]>([
   await shows(running.app, "count unavailable");
   const line = running.logs.find((each) => each.includes("count: could not be read:"));
   expect(line).toContain(seen);
-  expect(line).toContain("Set HOME to the absolute path of the home folder the deck should keep its data under");
+  expect(line).toContain("Set HOME to the absolute path of the home folder the deck should use");
   running.app.tap({ row: 0, column: 0 });
   await until(() => { expect(running.logs.some((each) => each.includes("bump was not performed: count could not be read"))).toBe(true); });
   await shows(running.app, "count unavailable");

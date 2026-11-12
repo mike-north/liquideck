@@ -16,8 +16,9 @@
  * inputs too. What differs is the world the deck is mounted with: here a
  * recording one. Every action is recorded and none runs. A recorded run
  * stays open, with its expected change laid over the data, until the test
- * fails it (`failRun`), or the source it expects a change of reports again
- * (`serve`, or `emit` for a feed), which settles it as worked.
+ * fails it (`failRun`) or works it (`workRun`), or the source it expects a
+ * change of reports again (`serve`, or `emit` for a feed), which settles it
+ * as worked. A run that works has its follow-on performed.
  *
  * The test deck holds each kept source in memory, starting it at its
  * `initial`, or at what the test serves it from the start. Work a kept
@@ -126,7 +127,7 @@ export function serving<Data>(source: Source<Data>, data: NoInfer<Data>): Servin
 }
 
 /**
- * An action a press or `perform` fired; the test deck records it and runs nothing.
+ * An action a press, `perform` or a follow-on fired; the test deck records it and runs nothing.
  *
  * @public
  */
@@ -148,9 +149,19 @@ export interface Fired {
  * @public
  */
 export interface TestKey extends ShownControl {
-  /** Press and release before `HOLD_MS`: the key's `down`, then, while the same control sits at its place, its `tap`, then its `up`. */
+  /**
+   * Press and release before `HOLD_MS`: the key's `down`, then, while the same
+   * control sits at its place, its `tap`, then its `up`. A press refused at
+   * the down performs nothing at the release; a release with no down reads
+   * afresh.
+   */
   tap(): Promise<void>;
-  /** Press, keep it down for `HOLD_MS` on the deck clock, and release: the key's `down`, then, while the same control sits at its place, its `hold`, then its `up`. */
+  /**
+   * Press, keep it down for `HOLD_MS` on the deck clock, and release: the
+   * key's `down`, then, while the same control sits at its place, its `hold`,
+   * then its `up`. A press refused at the down performs nothing at the
+   * release; a release with no down reads afresh.
+   */
   hold(): Promise<void>;
 }
 
@@ -267,7 +278,11 @@ export interface TestDeck {
   flipTo(page: string): Promise<void>;
   /** The device was replugged: every control shows again, every polled source is fetched again and every feed connected again. Kept data is left as the deck holds it. */
   replug(): Promise<void>;
-  /** Every action fired so far, by a press, by `perform` or as work a kept source had due, in order; none of them ran. */
+  /**
+   * Every action fired so far, in the order each started: by a press, by
+   * `perform`, as work a kept source had due, or by a follow-on once the run it waited on worked, so a
+   * follow-on's action comes after the action it followed. None of them ran.
+   */
   readonly fired: readonly Fired[];
   /**
    * Every line the deck itself logged so far, in order, each one whole and
@@ -390,7 +405,7 @@ export interface TestDeck {
    * Perform effects as a press does, with no control to press: the same
    * checks, then each effect in turn. An action is recorded in `fired` and
    * stays open with its expected change laid over the data, like a pressed
-   * key's, until `failRun` or the source reports; a message changes UI
+   * key's, until `failRun`, `workRun` or the source reports; a message changes UI
    * state; a page is shown.
    *
    * @param effects - What a press would give: one effect, a list, or nothing.
@@ -408,7 +423,12 @@ export interface TestDeck {
    */
   perform(effects: Effects): Promise<void>;
   /**
-   * The oldest open run of this action fails; its expected change drops.
+   * The oldest open run of this action fails. Its expected change to a polled
+   * source or feed drops, and its change to a kept source is taken back, as
+   * on the device, unless something else wrote that source since. The
+   * follow-on its `Do` was given (`whenWorked`) is dropped unperformed,
+   * and the deck logs `<action> failed: <message>`. A run the deck aborted
+   * (superseded in an exclusive group) is not open, so it is passed over.
    *
    * @param action - The action, as `defineActions` made it: any action of
    * the deck, whatever its payload.
@@ -417,6 +437,33 @@ export interface TestDeck {
    * Rejects with an `Error` when no run of the action is open.
    */
   failRun(action: Pick<Action<unknown>, "actionName">, message: string): Promise<void>;
+  /**
+   * The oldest open run of this action works, as it would when the world
+   * did what it asked. The run resolves to nothing, since the test deck runs
+   * no action, so only its follow-on (`whenWorked`) is performed; its
+   * expected change to a polled source or feed stays laid over the data until
+   * the source next reports; a change to a kept source, kept at the press,
+   * stays kept and is no longer taken back.
+   * A run the deck aborted (superseded in an exclusive group) is not open, so
+   * it is passed over. A run that expects a change also works when that
+   * source reports (`serve`, `emit`); one that expects none, such as
+   * `openUrl`, works only here.
+   *
+   * @example
+   * ```ts
+   * await deck.key(0, 0).hold(); // leaveMeeting({ app }).whenWorked(meeting.end(id))
+   * await deck.workRun(leaveMeeting);
+   * expect(deck.key(0, 0).texts).toEqual(["Meeting ended"]);
+   * ```
+   *
+   * @param action - The action, as `defineActions` made it: any action of
+   * the deck, whatever its payload.
+   * @returns A promise that resolves once what the run's working set off has
+   * settled. Rejects with an `Error` when no run of the action is open. A
+   * follow-on the deck refuses, or whose message handler throws, does not
+   * reject: it is logged in `logged` as `the follow-on of <action>: <why>`.
+   */
+  workRun(action: Pick<Action<unknown>, "actionName">): Promise<void>;
 }
 
 /**
@@ -928,6 +975,14 @@ function testDeck(running: MountedDeck, world: RecordingWorld, logged: readonly 
       const run = open().find((each) => each.request.action === action.actionName);
       if (run === undefined) throw new Error(`No run of ${action.actionName} is open to fail.`);
       run.fail(message);
+      await settle(running, world);
+    },
+    workRun: async (action) => {
+      const run = open().find((each) => each.request.action === action.actionName);
+      if (run === undefined) throw new Error(`No run of ${action.actionName} is open to work.`);
+      run.work();
+      // The deck performs what a worked run set off once the run's outcome reaches it, a step later, so let it arrive before settling what it asks for.
+      await flush();
       await settle(running, world);
     },
   };

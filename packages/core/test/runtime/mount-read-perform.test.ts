@@ -195,8 +195,8 @@ describe("a refused set of effects is refused whole", () => {
 describe("effects the deck admits (#257)", () => {
   const impostor = () => defineActions({ openApp: action<string>(() => undefined) }).openApp;
 
-  // Bug: a run's follow-on effects skipped the page check, so the effects ahead of an unknown page started, nothing was logged, and the refusal escaped the run's then as an unhandled rejection.
-  it("drops a run's follow-on effects whole when one shows a page no page has, and logs why", async () => {
+  // Bug: what a run resolves to skipped the page check, so the effects ahead of an unknown page started, nothing was logged, and the refusal escaped the run's then as an unhandled rejection.
+  it("drops what a run resolves to whole when one shows a page no page has, and logs why", async () => {
     const recording = recordingWorld();
     const logged: string[] = [];
     const running = mountDeck(oneKey(key({ show: () => label("x"), tap: openApp("a") })), { at: MONDAY, world: recording.world, log: (line) => logged.push(line) });
@@ -253,7 +253,7 @@ describe("effects and reads at the edges (#257)", () => {
   const { launch } = defineActions({ launch: action<string>(() => undefined) });
   const otherLaunch = () => defineActions({ launch: action<string>(() => undefined) }).launch;
 
-  it("drops a run's follow-on effects that fire a different action under a name the deck already fires", async () => {
+  it("drops what a run resolves to when it fires a different action under a name the deck already fires", async () => {
     const recording = recordingWorld();
     const logged: string[] = [];
     const running = mountDeck(oneKey(key({ show: () => label("x"), tap: openApp("a") })), { at: MONDAY, world: recording.world, log: (line) => logged.push(line) });
@@ -264,7 +264,7 @@ describe("effects and reads at the edges (#257)", () => {
     expect(logged).toEqual([expect.stringContaining("different action with that name")]);
   });
 
-  it("records a name a run's follow-on effects claim: a later different action under it is refused", async () => {
+  it("records a name that what a run resolves to claims: a later different action under it is refused", async () => {
     const recording = recordingWorld();
     const running = mountDeck(oneKey(key({ show: () => label("x"), tap: openApp("a") })), { at: MONDAY, world: recording.world });
     tap(running, 0, 0);

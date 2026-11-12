@@ -207,7 +207,7 @@ export async function buildDeck(options: DeckBuildOptions): Promise<DeckBuild> {
         { in: "liquideck:describe", out: "describe" },
       ],
       outdir: staging, bundle: true, splitting: true, platform: "node", format: "esm", target: "node24",
-      jsx: "automatic", jsxImportSource: "@liquideck/core", banner: { js: REQUIRE_SHIM }, legalComments: "none", logLevel: "silent",
+      jsx: "automatic", jsxImportSource: "@liquideck/core", banner: { js: REQUIRE_SHIM }, legalComments: "eof", logLevel: "silent",
       plugins: [entries(options.deckModule), moduleLocation()],
     });
     const deck = await describe(join(staging, "describe.js"));

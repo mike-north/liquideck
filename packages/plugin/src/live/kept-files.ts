@@ -30,40 +30,16 @@
  * reads or writes, since only the holder writes there.
  */
 import { mkdir, readdir, rm } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import type { KeptStore } from "@liquideck/core";
 
 import { safeFileName } from "../file-name.js";
 import { atomicWrite, readOptional } from "./live-folder.js";
 
 /**
- * The home folder kept data lives under: the `HOME` of the environment the
- * deck runs in. The rule is the one the secret store in `@liquideck/secrets`
- * follows for its folder (`secretsFolder` in `user-secrets.ts`), so both
- * stores of one deck resolve the same home, or both refuse. `HOME` is read
- * from the environment rather than `os.homedir()`, which in a worker started
- * with its own environment still names the process's real home folder.
- *
- * @param env - The environment the deck runs in.
- * @returns The home folder: `HOME`, an absolute path.
- * @throws Error when `HOME` is missing, empty or not an absolute path. The
- * message says which of the three was seen and what to set. There is no
- * folder then: no fallback to the real home folder, nor to one relative to
- * the working directory.
- *
- * @internal
- */
-export function keptHome(env: Readonly<Record<string, string | undefined>>): string {
-  const home = env["HOME"];
-  if (home !== undefined && isAbsolute(home)) return home;
-  const seen = home === undefined ? "HOME is not set" : home === "" ? "HOME is empty" : `HOME is the relative path ${JSON.stringify(home)}`;
-  throw new Error(`The kept-data store cannot find its folder: ${seen}. Set HOME to the absolute path of the home folder the deck should keep its data under, in the environment the deck runs in.`);
-}
-
-/**
  * The folder a profile's kept data lives in.
  *
- * @param home - The user's home folder.
+ * @param home - The user's home folder, from `userHome`.
  * @param profileName - The deck's profile name, as the Stream Deck app lists
  * it; it is reduced to a file name, and a name that would reduce to `.` or
  * `..` keeps its data in `liquideck` instead, so it never leaves the folder.
@@ -133,7 +109,7 @@ const SAVE_IN_PROGRESS = /\.json\.[^/]+\.tmp$/;
  *
  * @param folder - The profile's folder, from {@link keptFolder}; it is made
  * at the first save. Or why there is none, such as the error
- * {@link keptHome} throws: then every read and write is refused with it,
+ * `userHome` throws: then every read and write is refused with it,
  * and nothing is written.
  * @returns The storage and its hand-over.
  *

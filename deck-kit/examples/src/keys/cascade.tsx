@@ -1,7 +1,8 @@
 /**
  * The cascade: a container over row 1 that shows the open list's tasks, one
  * key each, while a ring has it open. Tapping a task chooses it, and the
- * row becomes what can be done to it: Done, Open, Back.
+ * row becomes what can be done to it: Done, Open, Back. Open closes the
+ * row once the task has opened in OmniFocus, and keeps it if it cannot.
  *
  * The container is keyed by the open list, and the chosen task is its own
  * UI state, made in `content`: opening another list starts afresh, and the
@@ -57,7 +58,7 @@ export const cascadeRow = container({
         return [
           key({ show: () => <Words text={task.title} /> }),
           key({ show: () => word("Done", "#34c759"), tap: touching(completeTask(task.id), chosen.back()) }),
-          key({ show: () => word("Open", GREY), tap: [openTask(task.id), cascade.close()] }),
+          key({ show: () => word("Open", GREY), tap: openTask(task.id).whenWorked(cascade.close()) }),
           key({ show: () => word("Back", GREY), tap: touching(chosen.back()) }),
         ];
       }

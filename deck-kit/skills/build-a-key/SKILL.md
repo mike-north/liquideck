@@ -29,6 +29,15 @@ this form, every file of which type-checks.
   fields the keys will show, with their kinds), and a fetch. It names a
   cadence only when the design gives a reason (below).
   `defineFeed` is for data pushed rather than polled.
+- **A kept source, when no app holds the data.** Data that must outlast a
+  press and that no app holds, such as when a focus timer ends, is a
+  `defineKeptSource` with a name, a shape and the `initial` data, and no fetch
+  or cadence. Its actions say what they expect with `source.patch`, which is
+  also what is kept, written at the press. Do not write a record file of the
+  deck's own for it. When an app already holds the data (a task's due date,
+  whether Do Not Disturb is on), it stays a source of that app: a kept copy
+  would disagree with the app the moment the app changed it. The worked
+  example is `src/sources/focus.ts`.
 - **The name.** The name is the word the plugin's log, the test deck's
   `logged` and the deck's refusals use for the source: `omnifocus: OmniFocus
 is not running`. Write it, usually the export's own word. The deck cannot
@@ -243,9 +252,11 @@ hold, down, up })`:
   `hold` does nothing on a tap. A press is an action (`openForecast()`), a
   message (`cascade.ring(list)`), a list of them, or nothing. A list starts
   each action in turn and does not wait for the one before to finish, so a
-  step that must wait for another's result is not a later item of the list:
-  the first action's run returns the follow-on, and the deck performs
-  it once the run has worked (`the-model` says how). It
+  step that must wait for an action to have worked is not a later item of the
+  list: it is that action's follow-on, given with `whenWorked`, which the
+  deck performs once the run has worked and drops if it fails:
+  `openTask(task.id).whenWorked(cascade.close())` closes the cascade once the
+  task has opened (`the-model` says more). It
   may be a function of what `read` returned and the view: `tap: ({ task }) => task && completeTask(task.id)`.
 - `down` and `up` return effects too. `down` happens as the key goes down,
   before the release says whether it is a tap or a hold; `up` happens on
@@ -476,11 +487,23 @@ export const test = base.extend<{ live: TestDeck }>({
   `live.advanceToNextFetch(source)` moves it to that source's next fetch.
   What falls due happens on the way: expiries and `after`s on the beat,
   fetches and reconnections at their exact moments.
+- **A kept source.** Start the deck as if data had been kept before it started
+  with `serving(source, data)`, as after a plugin restart, and read what the
+  keys show. `live.read(source)` sees what is kept. `live.fail(source, message)`
+  makes a save fail: the deck holds the value, marked stale, because a restart
+  would lose it. `live.replug()` leaves kept data as the deck holds it. The
+  test deck keeps the data in memory, so it shows a replug and a restart as the
+  deck sees them (the data read as the deck starts) but cannot restart the
+  plugin, push a build or reinstall; the TSDoc on `KeptSource` says what
+  survives those.
 - **Actions.** Every action is recorded in `live.fired` and none runs, so
   nothing real is touched. A recorded run stays open, with its expected
   change laid over the data. `live.failRun(action, message)` fails the
   oldest open run, and its change drops. The next `serve` of the source
   settles it as worked, and the change comes off at the deck's next fetch.
+  `live.workRun(action)` works the oldest open run, which is how a run that
+  expects no change works in a test. A run that works has its follow-on
+  performed, and the follow-on's actions join `fired` after it.
 
 From [`test/sources.test.ts`](../../examples/test/sources.test.ts):
 
@@ -617,6 +640,34 @@ From [`test/focus.test.ts`](../../examples/test/focus.test.ts):
   });
 ```
 
+From [`test/focus.test.ts`](../../examples/test/focus.test.ts):
+
+```ts
+  test("keeps the end time of a timer that was running before a restart", async () => {
+    const endsAt = new Date("2026-11-02T11:00");
+    const restarted = await startDeck(deck, { at: MORNING, data: [serving(focus, { endsAt, pausedLeftMs: undefined })] });
+
+    expect(restarted.key(0, 3).texts).toContain("20:00");
+    expect(restarted.dial(6).texts).toEqual(["focus 20:00"]);
+  });
+```
+
+A save that fails is shown stale:
+
+From [`test/focus.test.ts`](../../examples/test/focus.test.ts):
+
+```ts
+  test("shows a start stale when its end time could not be kept, so a restart would lose it", async ({ live }) => {
+    await live.fail(focus, "the disk is full");
+    await live.key(0, 3).tap();
+
+    // The timer counts down from the value the deck holds, and the reading says it is not safely kept.
+    expect(live.key(0, 3).texts).toContain("25:00");
+    expect(await live.read(focus)).toMatchObject({ value: { endsAt: new Date("2026-11-02T11:05") }, stale: true });
+    expect(live.logged).toContainEqual(expect.stringContaining("focus: could not be kept: the disk is full"));
+  });
+```
+
 From [`test/cascade.test.ts`](../../examples/test/cascade.test.ts):
 
 ```ts
@@ -624,9 +675,11 @@ From [`test/cascade.test.ts`](../../examples/test/cascade.test.ts):
  * The cascade, as the design says: a tap on a ring lays its list over
  * row 1; a tap on a task offers Done, Open and Back; Done hides the task at
  * once, because `completeTask` expects it gone, and a refusal brings it
- * back; Open opens the task in OmniFocus and closes the row. Twenty seconds
- * with no tap closes the row.
+ * back; Open opens the task in OmniFocus and closes the row once it has
+ * opened, keeping the task on the row when it cannot. Twenty seconds with no
+ * tap closes the row.
  */
+import { openUrl } from "@liquideck/core";
 import { describe, expect } from "vitest";
 import { completeTask } from "../src/sources/omnifocus.js";
 import { test } from "./world.js";
@@ -649,12 +702,23 @@ describe("the cascade", () => {
     expect(words(live.key(1, 0).texts)).toContain("Send the invoice");
   });
 
-  test("opens the task in OmniFocus on Open, and closes the row", async ({ live }) => {
+  test("opens the task in OmniFocus on Open, and closes the row once it has opened", async ({ live }) => {
     await live.key(0, 0).tap();
     await live.key(1, 0).tap();
     await live.key(1, 2).tap();
     expect(live.fired).toEqual([{ action: "openUrl", payload: "omnifocus:///task/a" }]);
+    expect(words(live.key(1, 0).texts)).toContain("Send the invoice");
+
+    await live.workRun(openUrl);
     expect(live.key(1, 0).shows).toBeNull();
+  });
+
+  test("keeps the task on the row when OmniFocus cannot open it", async ({ live }) => {
+    await live.key(0, 0).tap();
+    await live.key(1, 0).tap();
+    await live.key(1, 2).tap();
+    await live.failRun(openUrl, "no app handles omnifocus:");
+    expect(words(live.key(1, 0).texts)).toContain("Send the invoice");
   });
 
   test("closes 20 s after the last tap in it", async ({ live }) => {

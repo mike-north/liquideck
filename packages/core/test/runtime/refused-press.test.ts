@@ -1,6 +1,6 @@
 /**
  * A refused press leaves nothing behind: whatever a press, a mount's
- * `perform` or a run's follow-on effects is refused for, no effect of the set
+ * `perform` or what a run resolves to is refused for, no effect of the set
  * is performed, no expected change is left laid over a source, and no open run
  * of an exclusive group is superseded. The set is the same whichever way it is
  * delivered, so each case is delivered through a key, through `perform`, and
@@ -22,8 +22,8 @@ const twoSources = (name: string) => ({
   clashing: defineSource({ name, shape: { n: "integer" }, fetch }),
 });
 
-type Delivery = "a key" | "perform" | "a run's follow-on effects";
-const deliveries: readonly Delivery[] = ["a key", "perform", "a run's follow-on effects"];
+type Delivery = "a key" | "perform" | "what a run resolves to";
+const deliveries: readonly Delivery[] = ["a key", "perform", "what a run resolves to"];
 
 interface Scenario {
   readonly running: MountedDeck;
@@ -85,7 +85,7 @@ describe.each(deliveries)("a refused set delivered through %s", (delivery) => {
       s.running.read(seen);
       const before = s.running.read(first);
       const thrown = await s.deliver();
-      if (delivery === "a run's follow-on effects") {
+      if (delivery === "what a run resolves to") {
         expect(s.logged).toContain(`the run of chain: ${refusal}. Give each source and feed its own name.`);
       } else {
         expect(String(thrown)).toContain(refusal);
@@ -110,7 +110,7 @@ describe.each(deliveries)("a refused set delivered through %s", (delivery) => {
     it("performs none of the set and lays no expected change", async () => {
       const s = scenario(delivery, () => [first(), second()]);
       const thrown = await s.deliver();
-      if (delivery === "a run's follow-on effects") {
+      if (delivery === "what a run resolves to") {
         expect(s.logged).toContain(`the run of chain: ${refusal}. Give each source and feed its own name.`);
       } else {
         expect(String(thrown)).toContain(refusal);
@@ -140,7 +140,7 @@ describe.each(deliveries)("a refused set delivered through %s", (delivery) => {
       expect(performed(s.world)).toEqual(["hold"]);
       expect(s.running.openRuns).toBe(1);
       const thrown = await s.deliver();
-      if (delivery === "a run's follow-on effects") {
+      if (delivery === "what a run resolves to") {
         expect(s.logged).toContain("the run of chain: expect refused");
       } else {
         expect(String(thrown)).toContain("expect refused");
@@ -156,19 +156,19 @@ describe.each(deliveries)("a refused set delivered through %s", (delivery) => {
 
 describe("a refused run's follow-on set is logged in one form", () => {
   it("names the run before an unknown page", async () => {
-    const s = scenario("a run's follow-on effects", () => [showPage("nope")]);
+    const s = scenario("what a run resolves to", () => [showPage("nope")]);
     await s.deliver();
-    expect(s.logged).toEqual([`the run of chain: A follow-on effect shows the page "nope", but no page has that name. The pages are "${PAGE}".`]);
+    expect(s.logged).toEqual([`the run of chain: What the run resolved to shows the page "nope", but no page has that name. The pages are "${PAGE}".`]);
     expect(performed(s.world)).toEqual(["chain"]);
   });
 
-  it("words a clash between two actions of one follow-on set without naming the run twice", async () => {
+  it("words a clash between two actions of what one run resolves to without naming the run twice", async () => {
     const { hold } = defineActions({ hold: action(() => undefined) });
     const { hold: other } = defineActions({ hold: action(() => undefined) });
-    const s = scenario("a run's follow-on effects", () => [hold(), other()]);
+    const s = scenario("what a run resolves to", () => [hold(), other()]);
     await s.deliver();
     expect(s.logged).toEqual([
-      'the run of chain: A follow-on effect fires an action named "hold", and a follow-on effect fires a different action with that name. The deck tells actions apart by name, in what a test sees fired, in failRun and in its log, so give one of them another name where it is made with defineActions.',
+      'the run of chain: What the run resolved to fires an action named "hold", and what the run resolved to fires a different action with that name. The deck tells actions apart by name, in what a test sees fired, in failRun and in its log, so give one of them another name where it is made with defineActions.',
     ]);
     expect(performed(s.world)).toEqual(["chain"]);
   });
@@ -176,11 +176,11 @@ describe("a refused run's follow-on set is logged in one form", () => {
   it("names the run before an action name the deck already fires for a different action", async () => {
     const { hold } = defineActions({ hold: action(() => undefined) });
     const { hold: other } = defineActions({ hold: action(() => undefined) });
-    const s = scenario("a run's follow-on effects", () => [other()], [hold()]);
+    const s = scenario("what a run resolves to", () => [other()], [hold()]);
     tap(s.running, 1, 0);
     await s.deliver();
     expect(s.logged).toEqual([
-      'the run of chain: The key at p 1,0 fires an action named "hold", and a follow-on effect fires a different action with that name. The deck tells actions apart by name, in what a test sees fired, in failRun and in its log, so give one of them another name where it is made with defineActions.',
+      'the run of chain: The key at p 1,0 fires an action named "hold", and what the run resolved to fires a different action with that name. The deck tells actions apart by name, in what a test sees fired, in failRun and in its log, so give one of them another name where it is made with defineActions.',
     ]);
     expect(performed(s.world)).toEqual(["hold", "chain"]);
   });

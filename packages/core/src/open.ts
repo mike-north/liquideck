@@ -18,7 +18,7 @@
  * logged.
  */
 import { action, defineActions, type Action } from "./actions.js";
-import type { Do } from "./types.js";
+import type { ActionDo } from "./types.js";
 
 /**
  * The program that opens: macOS's `open`, by absolute path, so the run does
@@ -94,8 +94,8 @@ const opening = defineActions({
  * An action that opens a URL on the Mac, in the app that handles its
  * scheme: a web page in the browser, `omnifocus:///forecast` in OmniFocus.
  * It is made with {@link (defineActions:1) | defineActions}, and it is
- * fired, failed and logged like any other action: `openUrl(url)` returns a
- * {@link Do}, which a press returns, and it is fired as
+ * fired, failed and logged like any other action: `openUrl(url)` returns an
+ * {@link ActionDo}, which a press returns, and it is fired as
  * `{ action: "openUrl", payload: url }`. Unlike an action a deck makes, it
  * checks its payload when it is called, as below.
  *
@@ -170,13 +170,14 @@ const opening = defineActions({
  * ```
  *
  * @param url - The URL to open: absolute, with a scheme, not `file:`.
- * @returns The {@link Do} that opens it, for a press to return.
+ * @returns The {@link ActionDo} that opens it, for a press to return, with a
+ * follow-on if the press gives one (`whenWorked`).
  * @throws TypeError when `url` has no scheme or is a `file:` URL.
  *
  * @public
  */
 export const openUrl: Action<string> = Object.assign(
-  (url: string): Do => {
+  (url: string): ActionDo => {
     checkedUrl(url);
     return opening.openUrl(url);
   },

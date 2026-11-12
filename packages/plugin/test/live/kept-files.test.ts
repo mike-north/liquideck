@@ -19,7 +19,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { RELEASED, keptFileStem, keptFiles, keptFolder, keptHome } from "../../src/live/kept-files.js";
+import { RELEASED, keptFileStem, keptFiles, keptFolder } from "../../src/live/kept-files.js";
+import { userHome } from "../../src/live/user-home.js";
 
 const cleanup: string[] = [];
 afterEach(async () => { for (const path of cleanup.splice(0)) await rm(path, { recursive: true, force: true }); });
@@ -62,26 +63,19 @@ describe("keptFolder", () => {
   });
 });
 
-describe("keptHome", () => {
-  it("is the home folder the environment names", () => {
-    expect(keptHome({ HOME: "/Users/someone" })).toBe("/Users/someone");
-  });
-
-  // The same three cases, with the same wording, as the secret store's
-  // folder in @liquideck/secrets (test/worker-home.test.ts).
-  it.each([
-    ["empty", "", /HOME is empty/],
-    ["relative", "relative/home", /HOME is the relative path "relative\/home"/],
-    ["not set", undefined, /HOME is not set/],
-  ])("refuses a HOME that is %s, saying which it saw and what to set, rather than guessing a folder", (_label, home, seen) => {
-    expect(() => keptHome({ HOME: home })).toThrow(seen);
-    expect(() => keptHome({ HOME: home })).toThrow(/Set HOME to the absolute path/);
+describe("the guide's quoted refusal", () => {
+  it("is the exact message the store logs when HOME is empty (a stale quote shows users a line they never see)", () => {
+    const guide = readFileSync(new URL("../../../../docs/kept-sources.md", import.meta.url), "utf8").replaceAll(/\s+/g, " ");
+    let message = "";
+    try { userHome({ HOME: "" }); } catch (error) { message = (error as Error).message; }
+    expect(message).toContain("HOME is empty");
+    expect(guide).toContain(message);
   });
 });
 
 describe("keptFiles with no folder", () => {
   it("refuses every read and write with the reason, and keeps nothing", async () => {
-    const why = new Error("The kept-data store cannot find its folder: HOME is empty.");
+    const why = new Error("The user's home folder cannot be found: HOME is empty.");
     const files = keptFiles(why);
     files.hold();
     await expect(files.storage.read("count")).rejects.toThrow(why.message);

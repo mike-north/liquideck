@@ -275,14 +275,19 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     }
   }
 
-  /** Give the deck an input, logging what it refuses, keep the devices on its page, then draw. */
-  function input(what: string, deliver: () => void): void {
+  /**
+   * Give the deck an input, logging what it refuses, keep the devices on its
+   * page, then draw. `outcome` ends the logged line: a key going down logs
+   * that it failed, since a key's own `down` can throw and the key is still
+   * pressed, where a refusal is a press whose release performs nothing.
+   */
+  function input(what: string, deliver: () => void, outcome = "was refused"): void {
     if (stopped) return;
     sync();
     try {
       deliver();
     } catch (error: unknown) {
-      options.log(`${what} was refused`, error);
+      options.log(`${what} ${outcome}`, error);
     }
     showOnDevices();
     schedule(0);
@@ -326,7 +331,7 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     },
     keyDown(slot) {
       const control = controls.get(slot);
-      if (control?.kind === "key") input("A key going down", () => { running.keyDown(control.row, control.column); });
+      if (control?.kind === "key") input("A key going down", () => { running.keyDown(control.row, control.column); }, "failed");
     },
     keyUp(slot) {
       const control = controls.get(slot);

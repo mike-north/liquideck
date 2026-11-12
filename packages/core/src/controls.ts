@@ -42,11 +42,11 @@ export type Press<It> = Effects | ((it: It, view: View) => Effects);
  * the new page act on the same release; the user presses that key afresh,
  * unless the same key sits at that place on both pages, when the release
  * performs. Two keys built from one spec are two controls. A key placed on
- * two pages is one control on both. In a container's area the control is the container's
- * showing, from its opening for an item to its closing: while the same
- * showing covers the place, the release finishes the press of the key
- * pressed, on that key's own reading, though the content has since built the
- * key anew or laid another key there. Nothing to press is a place with no
+ * two pages is one control on both. In a container's area the control is the
+ * container's showing, from its opening for an item to its closing: while
+ * the same showing covers the place, the release finishes the press of the
+ * key pressed, on that key's own reading, though the content has since built
+ * the key anew or laid another key there. Nothing to press is a place with no
  * key, a cell the showing leaves empty, or a key with no `down`, `tap`,
  * `hold` or `up`. When `read` throws at the down, or a container's `shows`
  * throws as the control is found, the press is refused there, and its
@@ -55,9 +55,9 @@ export type Press<It> = Effects | ((it: It, view: View) => Effects);
  * reads afresh: it is a tap of the key there now, given what it reads at the
  * release.
  *
- * A key whose presses send a message to UI state, or are functions (which
- * may), can be placed only once: placed twice, `mountDeck` throws, naming
- * the fix.
+ * A key whose presses send a message to UI state, or give a follow-on that
+ * does, or are functions (which may), can be placed only once: placed
+ * twice, `mountDeck` throws, naming the fix.
  *
  * @typeParam It - What `read` returns: `show`, `role` and the presses are
  * given it. Without `read`, it is `undefined`.

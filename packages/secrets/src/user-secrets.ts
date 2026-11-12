@@ -49,9 +49,11 @@ const SECRET_NAME = /^[A-Za-z][A-Za-z0-9]{0,63}$/;
  * environment's `HOME` in `process.env` while `os.homedir()` still names the
  * process's real home folder; reading the latter would let a run under a
  * temporary `HOME` reach the user's own secrets. The plugin's kept-data
- * store follows the same rule for its folder (`keptHome` in the plugin's
- * `live/kept-files.ts`), so both stores of one deck resolve the same home,
- * or both refuse.
+ * store and a deck's `PATH` follow the same rule through
+ * `userHome` in the plugin's `live/user-home.ts`. This package cannot import
+ * from the plugin, so the rule is a second copy, held to the first by the
+ * plugin's `test/home-rule.test.ts`: all of them resolve the same home, or
+ * all refuse, with the same messages.
  *
  * @throws Error when `HOME` is missing, empty or not an absolute path. The
  * message says which of the three was seen and what to set. The store has no
@@ -64,7 +66,7 @@ function secretsFolder(): string {
     return join(home, ".config", "liquideck", "secrets");
   }
   const seen = home === undefined ? "HOME is not set" : home === "" ? "HOME is empty" : `HOME is the relative path ${JSON.stringify(home)}`;
-  throw new Error(`The secret store cannot find its folder: ${seen}. Set HOME to the absolute path of the home folder the deck should read its secrets from, in the environment the deck runs in.`);
+  throw new Error(`The user's home folder cannot be found: ${seen}. Set HOME to the absolute path of the home folder the deck should use, in the environment the deck runs in.`);
 }
 
 /** The file a secret is kept in, once its name is known to be one. */

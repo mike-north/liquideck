@@ -667,6 +667,54 @@ it("starts a deck with the production PATH: the system directories, then the use
 }, 30_000);
 
 /**
+ * With no HOME in the worker's environment the plugin's one home rule leaves
+ * the home directories out of a deck's PATH and logs why once; it never falls
+ * back to the operating system's home folder.
+ */
+it("starts a deck with no home directories on its PATH, and logs once why, when its environment has no HOME", async () => {
+  const out = join(tmpdir(), `shell-no-home-path-${String(process.pid)}-${String(Date.now())}.out`);
+  cleanup.push(() => rm(out, { force: true }));
+  const deck = `import { defineDeck, page, at, key, defineActions, action } from "@liquideck/core";
+    import { writeFile } from "node:fs/promises";
+    const text = value => ({ type: "text", x: 30, y: 40, children: [value] });
+    const { report } = defineActions({
+      report: action(async () => { await writeFile(${JSON.stringify(out)}, process.env.PATH); }),
+    });
+    export default defineDeck({ device: 13, pages: [page("Home", [
+      at(0, 0, key({ show: () => text("report"), tap: () => report() })),
+    ])] });
+`;
+  const lines: string[] = [];
+  const p = await project(undefined, {
+    log: (line) => { lines.push(line); },
+    prepare: root => writeFile(join(root, "src/deck.ts"), deck),
+    shell: { env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" } },
+  });
+  p.app.tap({ row: 0, column: 0 });
+  await until(async () => { expect(await readFile(out, "utf8")).toBe("/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"); });
+  expect(lines.filter(line => line.includes("HOME is not set"))).toHaveLength(1);
+}, 30_000);
+
+/**
+ * The home refusal is logged once per shell, not once per worker: a push starts
+ * a new worker under the same shell, and a user with no HOME must not get the
+ * line again on every push.
+ */
+it("logs the missing-HOME line once when a push starts a second worker under the same shell", async () => {
+  const lines: string[] = [];
+  const p = await project(undefined, {
+    log: (line) => { lines.push(line); },
+    shell: { env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" } },
+  });
+  const counter = join(p.root, "src/keys/counter.tsx");
+  await writeFile(counter, (await readFile(counter, "utf8")).replace("String(taps)", '"Updated"'));
+  const result = await command([cli, "push", p.deckModule, "--out", p.outDir], p.root);
+  expect(result.code).toBe(0);
+  expect(image(p.app, p.app.slotAt({ kind: "key", row: 0, column: 0 }))).toContain("Updated");
+  expect(lines.filter(line => line.includes("HOME is not set"))).toHaveLength(1);
+}, 30_000);
+
+/**
  * The secret store follows the `HOME` of the environment the shell starts the
  * deck worker with. These run the whole path a deck's secret takes: the shell
  * hands `deckEnvironment(env)` to the worker, the worker builds its live world

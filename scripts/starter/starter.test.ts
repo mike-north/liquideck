@@ -41,7 +41,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { packFramework, pnpm, prepareRun, toolEnv } from "../evals/run-dir.ts";
 import { readAgentScenario } from "../evals/scenario.ts";
@@ -123,6 +123,15 @@ async function startDev(cwd: string): Promise<{ origin: string; output: () => st
   }
   stop();
   throw new Error(`pnpm run dev never printed the address it serves:\n${output}`);
+}
+
+/** Put an environment variable back to what it was before a test changed it; `undefined` means it was not set. */
+function restoreEnv(name: string, value: string | undefined): void {
+  if (value === undefined) {
+    Reflect.deleteProperty(process.env, name);
+  } else {
+    process.env[name] = value;
+  }
 }
 
 /** A JSON file of the starter, parsed. */
@@ -336,9 +345,19 @@ describe("a project started from the starter, outside this repository", () => {
   let tested: { ok: boolean; output: string };
   let packed: { ok: boolean; output: string };
   let evalProject: string;
+  let realHome: string | undefined;
+  let realCorepackPrompt: string | undefined;
 
   beforeAll(async () => {
     const dir = await scratch();
+    // The commands below, and the simulator's worker that `pnpm run dev` starts, inherit the test process's environment through `toolEnv()`. An absolute temporary HOME keeps any change to the code under test from reading or writing the real home's kept data and secrets.
+    realHome = process.env["HOME"];
+    const home = join(dir, "home");
+    await mkdir(home);
+    process.env["HOME"] = home;
+    // pnpm here is a corepack shim, which keeps its downloads under HOME: in an empty home it would stop to ask before fetching pnpm.
+    realCorepackPrompt = process.env["COREPACK_ENABLE_DOWNLOAD_PROMPT"];
+    process.env["COREPACK_ENABLE_DOWNLOAD_PROMPT"] = "0";
     const framework = await packFramework(ROOT, join(dir, "framework"));
     // What the skill says: copy the starter in, as it is, then install.
     project = join(dir, "project");
@@ -354,6 +373,17 @@ describe("a project started from the starter, outside this repository", () => {
     const scenario = await readAgentScenario(join(ROOT, "scenarios", "omnifocus-counts"));
     evalProject = (await prepareRun(ROOT, scenario, join(dir, "run"))).project;
   }, 300_000);
+
+  afterAll(() => {
+    restoreEnv("HOME", realHome);
+    restoreEnv("COREPACK_ENABLE_DOWNLOAD_PROMPT", realCorepackPrompt);
+  });
+
+  it("runs its commands under a temporary HOME, never the real one (issue 324)", () => {
+    expect(process.env["HOME"]).not.toBe(realHome);
+    expect(process.env["HOME"]).toMatch(/^\/.+\/home$/);
+    expect(toolEnv()["HOME"]).toBe(process.env["HOME"]);
+  });
 
   it("installs", () => {
     expect(installed.output).not.toMatch(/ERR_PNPM/);

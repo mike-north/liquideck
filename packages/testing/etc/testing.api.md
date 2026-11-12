@@ -81,6 +81,7 @@ export interface TestDeck {
     replug(): Promise<void>;
     serve<Data>(source: Source<Data>, data: NoInfer<Data>): Promise<void>;
     readonly strip: TestStrip;
+    workRun(action: Pick<Action<unknown>, "actionName">): Promise<void>;
 }
 
 // @public

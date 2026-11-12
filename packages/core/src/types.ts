@@ -30,6 +30,67 @@ export interface Do {
 export type Effects = Do | readonly Do[] | undefined;
 
 /**
+ * The {@link Do} an action call makes. Performing it starts a run of the
+ * action. `whenWorked` gives it a follow-on and returns a new `Do`; this one
+ * is unchanged. The follow-on holds effects the deck performs once that run
+ * has worked, and drops in every other case.
+ *
+ * @public
+ */
+export interface ActionDo extends Do {
+  /**
+   * The same action with a follow-on: effects performed once its run has
+   * worked, right after what the run resolves to. They wait for the run,
+   * where the later items of a list start at once, and they wait however
+   * long the run takes. They wait for the run to work, not for what the run
+   * resolves to: when that is refused, or a message in it throws, the
+   * follow-on is still performed. A follow-on is dropped when the run fails, when the
+   * run is superseded in an exclusive group, when the deck stops first, and
+   * when the press that holds it is refused, since the run never starts, or
+   * when it is not performed because kept data it changes could not be read,
+   * or its change to that data throws or falls outside the shape. It
+   * may hold anything a press may: messages, `showPage`, and actions, each of
+   * which starts a run of its own once this one has worked.
+   *
+   * It is checked with the press that holds it, at any depth, for the pages
+   * it shows and the action names it fires. A bad follow-on refuses the whole
+   * press before any run starts, and leaves nothing behind: no run starts, no
+   * exclusive run is superseded, and none of the press's action names is
+   * claimed. A press that is a value on a placed key, dial or strip layer is
+   * checked at mount; one that is a function, or a value in a container's
+   * content, is checked when it is pressed. Once the run has worked, the
+   * follow-on is admitted on its own, after what the run resolves to: its
+   * actions' `expect` is worked out and its action names are claimed then,
+   * so a different action the deck came to fire under one of those names
+   * since the press, what the run resolved to included, refuses it. A
+   * refusal there, or a message handler or `expires` that throws, is logged
+   * as `the follow-on of <action>: <why>` and never drops what the run
+   * resolved to. An action in the follow-on whose change to kept data cannot
+   * be made is logged as a press's is,
+   * `<action> was not performed: <kept source>: <why>`, naming that action,
+   * and the rest of the follow-on goes on. Like a press's, its run may first
+   * wait for that data to load. A follow-on's actions appear in a test's `fired` once this
+   * run has worked, after this action.
+   *
+   * @example
+   * ```ts
+   * // src/keys/meeting.tsx: the mode ends once leaving has worked, and
+   * // stays when the app refuses. The source knows nothing of the mode.
+   * hold: leaveMeeting({ app }).whenWorked(meeting.end(id)),
+   * ```
+   *
+   * @param effects - The follow-on: one effect, a list in order, or nothing.
+   * `undefined`, as `session && effect` gives for a `session` that may be
+   * `undefined`, is nothing, as in a press.
+   * @returns A `Do` that performs the action and, once its run has worked,
+   * the follow-on. It has no `whenWorked` of its own: a follow-on is given once.
+   * @throws TypeError when an effect is a value that no action, UI state
+   * message or `showPage` made.
+   */
+  readonly whenWorked: (effects: Effects) => Do;
+}
+
+/**
  * The data a source delivers: what {@link Reading.value} holds once the
  * source has reported (it is `undefined` before that), and what the change
  * given to {@link Source.patch} takes and returns. For a {@link Feed} it is
@@ -181,8 +242,9 @@ declare const keptBrand: unique symbol;
  * in `~/.local/state/liquideck/-me-deck/focus.json`. The folder is keyed by
  * the deck's profile name, so a renamed profile starts again from
  * `initial`, and the old folder is left on disk. Other tools may read the
- * file; the deck reads the file only when one of its builds is accepted,
- * as the plugin starts or at a push, and never watches it, so the deck's
+ * file. The deck reads it when the kept source is first read after the
+ * plugin starts or a push is accepted, and again only while it could not be
+ * read. It never watches the file, so once the data has loaded, the deck's
  * next save overwrites an outside edit. At a push the new build reads the
  * file once the old build has let go of it, so a push shows loading
  * briefly: keys that read the kept source show no value yet, and a press
