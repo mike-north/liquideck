@@ -162,7 +162,10 @@ declare const keptBrand: unique symbol;
  *
  * What survives what: it survives a replug, a plugin restart, a push and a
  * reinstall, unlike a {@link Feed}'s kept events, which a push, a restart
- * or a reinstall loses. The runs that were writing it do not survive a restart.
+ * or a reinstall loses. The runs that were writing it do not survive a restart;
+ * work that must happen at a moment even so is the work it has due (see
+ * `KeptSourceSpec.due`), which is worked out from the data again when the
+ * deck starts.
  *
  * The plugin keeps each in
  * `~/.local/state/liquideck/<profile name>/<file name>.json`, where

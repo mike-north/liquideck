@@ -250,6 +250,12 @@ export interface Do {
 }
 
 // @public
+export interface DueWork {
+    readonly at: Date;
+    perform(now: Date): Effects;
+}
+
+// @public
 export type Easing = "linear" | "in" | "out" | "in-out" | "sine";
 
 // @public
@@ -410,6 +416,7 @@ export interface KeptSource<Data> extends Source<Data> {
 
 // @public
 export interface KeptSourceSpec<Shape extends DataShape> {
+    due?(data: DataOf<Shape>): DueWork | undefined;
     readonly initial: DataOf<Shape>;
     readonly name: string;
     readonly shape: Shape;

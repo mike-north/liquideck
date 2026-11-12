@@ -20,7 +20,10 @@
  * (`serve`, or `emit` for a feed), which settles it as worked.
  *
  * The test deck holds each kept source in memory, starting it at its
- * `initial`, or at what the test serves it from the start. A press's change
+ * `initial`, or at what the test serves it from the start. Work a kept
+ * source has due is performed when the test moves the clock to it, or at
+ * once when the test starts the deck past it: its actions are recorded in
+ * `fired`, and never run. A press's change
  * to a kept source is kept at the press, as on the device, and taken back
  * when the test fails the run. Keeping it is the deck's job, not the
  * world's, so the test deck still runs no action of the deck's. Two things
@@ -210,6 +213,9 @@ export interface TestDeck {
    * an `after` on the beat, unless its moment was made exact (an expiry
    * through {@link @liquideck/core#exact}, an `after` given
    * `{ exact: true }`), and a fetch or a reconnection at its exact moment.
+   * Work a kept source has due ({@link @liquideck/core#KeptSourceSpec.due})
+   * that the advance passes is performed at its end, late and logged; an
+   * advance that ends exactly on its moment performs it on time.
    *
    * @param ms - How far to move the deck clock, in milliseconds; 0 or less
    * leaves it where it is.
@@ -254,7 +260,7 @@ export interface TestDeck {
   flipTo(page: string): Promise<void>;
   /** The device was replugged: every control shows again, every polled source is fetched again and every feed connected again. Kept data is left as the deck holds it. */
   replug(): Promise<void>;
-  /** Every action fired so far, by a press or by `perform`, in order; none of them ran. */
+  /** Every action fired so far, by a press, by `perform` or as work a kept source had due, in order; none of them ran. */
   readonly fired: readonly Fired[];
   /**
    * Every line the deck itself logged so far, in order, each one whole and
@@ -418,7 +424,11 @@ export interface StartDeckOptions {
    * The data each polled source serves from the start, and what each kept
    * source keeps at the start, made with {@link serving}. Left out, no
    * polled source has data: each reads `undefined`, not stale, until the
-   * test serves it; and each kept source starts at its `initial`.
+   * test serves it; and each kept source starts at its `initial`. A deck
+   * started with a kept source served past the moment of the work it has
+   * due performs that work at once, late, as a deck that restarts after
+   * the moment does, so this is how a test shows a restart. Due work is
+   * found only on a kept source a control reads.
    */
   readonly data?: readonly Serving<unknown>[];
   /**

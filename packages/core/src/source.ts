@@ -21,7 +21,7 @@
 import { schemaFor, schemaViolations, type ObjectSchema } from "./schema.js";
 import { SECRET_NAME, checkSecretNames, compileSource, type FetchContext, type SourceDefinition } from "./source-client.js";
 import type { DataOf, DataShape } from "./shape.js";
-import type { ExpectedChange, Feed, KeptSource, Source, Stamped } from "./types.js";
+import type { Effects, ExpectedChange, Feed, KeptSource, Source, Stamped } from "./types.js";
 
 /** What the runtime needs of a polled source: the compiled definition, which carries the fetch, cadence and secrets. */
 export interface PolledInternals {
@@ -44,6 +44,8 @@ export interface KeptInternals {
   readonly source: KeptSource<unknown>;
   readonly schema: ObjectSchema;
   readonly initial: unknown;
+  /** What it has due, given its data, from its spec's `due`; `undefined` when the spec has none, so nothing is ever due. */
+  readonly due: ((data: unknown) => DueWork | undefined) | undefined;
 }
 
 /** What the runtime knows of a source beyond the authoring API. */
@@ -314,6 +316,110 @@ export interface KeptSourceSpec<Shape extends DataShape> {
    * included; `defineKeptSource` throws a RangeError otherwise.
    */
   readonly initial: DataOf<Shape>;
+  /**
+   * The work this kept source has due, given what is kept: the moment, and
+   * what the deck performs then. Left out, or returning `undefined`, nothing
+   * is due. Pure: the deck calls it whenever the data changes (when it is
+   * loaded, at each write and at each take-back), so what is due survives
+   * whatever the data survives, a plugin restart, a push and a reinstall
+   * included. Nothing else is kept.
+   *
+   * What it performs must change the kept data, usually by an action's
+   * expected change, so that the work is no longer due. A moment is
+   * performed at most once while the deck runs: work still due afterwards,
+   * because its run failed and its change was taken back or because nothing
+   * changed the data, is performed again only when the deck next starts,
+   * never on a cadence. Work whose effects leave it due is logged once.
+   *
+   * Work the deck finds already past is late: it is performed at once,
+   * given the clock, and logged (see {@link DueWork.perform}). That is what
+   * a restart, a push or a reinstall that spanned the moment comes to. A
+   * jump of the clock, as when the Mac wakes from sleep, is the same: work
+   * that falls due while the clock is moved is performed at the end of the
+   * move, late by the length of the jump, even though an `after` on the way
+   * resolves at its own moment.
+   *
+   * The deck finds a kept source's due work only when a control reads that
+   * kept source, as it draws every control of every page when it starts.
+   * Due work on a kept source that no control reads is never found after a
+   * restart, and nothing reports it. A deck's own restart test shows the
+   * mistake: started with the kept data past its moment, it fires nothing.
+   * So the control that shows the timer reads the kept source.
+   *
+   * If `due` throws, the deck logs
+   * `<kept source>: what is due could not be worked out: <why>` and treats
+   * nothing as due until the data changes again.
+   *
+   * Write its return type, `DueWork | undefined`, as the example does, when
+   * its work is an action whose expected change writes this same kept
+   * source: TypeScript cannot infer the kept source and the action from each
+   * other otherwise.
+   *
+   * @example
+   * ```ts
+   * export const focus = defineKeptSource({
+   *   name: "focus",
+   *   shape: { "endsAt?": "date", "ended?": "boolean" },
+   *   initial: { endsAt: undefined, ended: undefined },
+   *   due: ({ endsAt, ended }): DueWork | undefined =>
+   *     endsAt === undefined || ended === true
+   *       ? undefined
+   *       : { at: endsAt, perform: (now) => endFocus({ late: now.getTime() - endsAt.getTime() > 60_000 }) },
+   * });
+   * ```
+   *
+   * @param data - What is kept.
+   * @returns The work due, or `undefined` when none is.
+   */
+  due?(data: DataOf<Shape>): DueWork | undefined;
+}
+
+/**
+ * Work a kept source has due: what the deck performs at a moment, because
+ * of what it keeps. The focus timer's end turning Do Not Disturb off is
+ * due work: the end time is kept, so the work is still due after a
+ * restart. Returned by {@link KeptSourceSpec.due}.
+ *
+ * Due work is for an end that must happen even if the plugin stops first.
+ * A wait whose end may be lost with the plugin, such as a flash's steps,
+ * stays a run's `after`.
+ *
+ * @example
+ * ```ts
+ * due: ({ endsAt, ended }): DueWork | undefined =>
+ *   endsAt === undefined || ended === true
+ *     ? undefined
+ *     : { at: endsAt, perform: (now) => endFocus({ late: now.getTime() - endsAt.getTime() > 60_000 }) },
+ * ```
+ *
+ * @public
+ */
+export interface DueWork {
+  /** When it is due, snapped to the beat unless made with `exact`. */
+  readonly at: Date;
+  /**
+   * What the deck performs when it is due, as a press returns it. The deck
+   * performs it on time while it runs, and at once when it finds the
+   * moment already past: when it starts, after a push, or when the clock
+   * jumped past it, as after the Mac slept. Such late work is performed,
+   * once, and logged as
+   * `<kept source>: what was due at <ISO moment> was performed late, at <ISO moment>`.
+   *
+   * The effects go through the same checks, in the same order, as a
+   * press's. Each run among them starts once every change the work made to
+   * kept data has been kept, so a deck that could not keep that the work
+   * was done does not perform it: the change is taken back, and the work
+   * stays due until the deck next starts. If `perform` throws, or the deck
+   * refuses its effects, the deck logs
+   * `<kept source>: what was due at <ISO moment> was not performed: <why>`.
+   *
+   * @param now - The deck clock as the deck performs it: `at` when on
+   * time, the beat the clock is in when late, so the deck can leave out
+   * what is wrong to do late. Work is late when it is performed on a later
+   * beat than its own.
+   * @returns What to perform: one effect, a list, or nothing.
+   */
+  perform(now: Date): Effects;
 }
 
 /**
@@ -336,7 +442,7 @@ export interface KeptSourceSpec<Shape extends DataShape> {
  * });
  * ```
  *
- * @param spec - Its name, shape and initial data.
+ * @param spec - Its name, shape and initial data, and the work it has due.
  * @returns The kept source, for `view.data`, an action's `expect`, and a
  * run's or fetch's `read` and a run's `write`.
  * @throws RangeError for a malformed name or shape, or an `initial`
@@ -354,6 +460,6 @@ export function defineKeptSource<const Shape extends DataShape>(spec: KeptSource
     throw new RangeError(`Kept source ${JSON.stringify(spec.name)} has an initial value outside its shape: ${violations.join("; ")}`);
   }
   const source = sourceFace<DataOf<Shape>>(spec.name, spec.shape, []) as KeptSource<DataOf<Shape>>;
-  sources.set(source, { kind: "kept", source, schema, initial: spec.initial });
+  sources.set(source, { kind: "kept", source, schema, initial: spec.initial, due: spec.due === undefined ? undefined : (data: unknown) => spec.due?.(data as DataOf<Shape>) });
   return source;
 }

@@ -43,7 +43,7 @@ export { parseDate } from "./parse-date.js";
 export { oneOf, type DataOf, type DataShape, type FieldKind, type FieldValue, type ListShape, type OneOf, type ScalarKind } from "./shape.js";
 export type { Do, Effects, ExpectedChange, Feed, KeptSource, MissingSecret, Reading, Source, SourceData, Stamped, StateRef, View } from "./types.js";
 export { defineRoles, type Role, type Roles } from "./roles.js";
-export { defineFeed, defineKeptSource, defineSource, type ConnectContext, type FeedSpec, type KeptSourceSpec, type SourceSpec } from "./source.js";
+export { defineFeed, defineKeptSource, defineSource, type ConnectContext, type DueWork, type FeedSpec, type KeptSourceSpec, type SourceSpec } from "./source.js";
 export type { FetchContext } from "./source-client.js";
 export { action, defineActions, type Action, type ActionGroupOptions, type ActionOptions, type ActionSpec, type Actions, type Run, type RunContext } from "./actions.js";
 export { openUrl } from "./open.js";
