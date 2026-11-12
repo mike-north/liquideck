@@ -425,13 +425,18 @@ From [`src/sources/focus.ts`](../../examples/src/sources/focus.ts):
 ```
 
 - **`due(data)`** is pure. It returns `{ at, perform }`, or `undefined` when
-  nothing is due. Write its return type, `DueWork | undefined`: its work
-  changes the same kept source, so TypeScript cannot type the kept source
-  and its actions from each other, and without the annotation reports that
-  the kept source implicitly has type `any` (TS7022).
+  nothing is due. Write its return type, `DueWork | undefined`: when its
+  work is an action whose expected change writes the same kept source,
+  TypeScript cannot type the kept source and that action from each other,
+  and without the annotation reports that the kept source implicitly has
+  type `any` (TS7022).
 - **The work changes the kept data** so that it is no longer due, by the
-  action's expected change: here `endFocus` sets `ended`. A pause or a reset
-  changes the data too, so nothing is due, and no run is aborted to cancel it.
+  action's expected change: here `endFocus` sets `ended`. The deck checks
+  this as the work's runs start, so end the work there, not in a run's
+  `write` or a follow-on: work that ends only that way is logged as still
+  due, and a push that lands while its run is going can have it performed
+  twice. A pause or a reset changes the data too, so nothing is due, and no
+  run is aborted to cancel it.
 - **Late work is performed, once, and logged.** When the deck starts, or is
   pushed, after the moment passed, or the clock jumps past it as when the
   Mac wakes from sleep, it performs the work at once and logs
@@ -441,8 +446,9 @@ From [`src/sources/focus.ts`](../../examples/src/sources/focus.ts):
 - **Work that moves itself on catches up.** Work whose change moves it to a
   moment that has also passed is performed again at once, late. A
   recurring kept source stopped for an hour performs each period it missed,
-  in turn. To skip missed periods instead, work out the next moment from
-  `now` in `perform`, not from the moment that was due.
+  in turn, each logged late, in an exclusive group too. To skip missed
+  periods instead, work out the next moment from `now` in `perform`, not
+  from the moment that was due.
 - **A failure is tried again at the next start.** If the end's run fails,
   its change is taken back and the end is still due, but the deck does not
   try it again until it next starts.

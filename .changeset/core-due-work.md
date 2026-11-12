@@ -16,34 +16,50 @@ past it, is performed at once, late, and logged as
 `<kept source>: what was due at <moment> was performed late, at <moment>`.
 `perform(now)` is given the clock, so a deck decides what is wrong to do late.
 Work that moves itself on to a moment that has also passed is performed again
-at once, late, so a recurring kept source catches up each period it missed; a
-deck that wants to skip them works out the next moment from `now`.
+at once, late, so a recurring kept source catches up each period it missed,
+in an exclusive group too: a period's run waits for the run before it to be
+saved instead of superseding it. A deck that wants to skip missed periods
+works out the next moment from `now`.
 
-Each moment is performed at most once while the deck runs, even when the work
-moves back to a moment it already performed. Work still due after it is
-performed, because its run failed and its change was taken back, is tried
-again when the deck next starts. Work whose effects leave it due is logged
-once its runs have worked, so work that a run's `write` ends is not reported.
+The work must end through the expected change of an action `perform` returns.
+The deck checks this as the work's runs start, and logs work its effects
+leave due as
+`<kept source>: what was due at <moment> is still due after it was performed; it is performed again when the deck next starts`.
+Work that ends only through a run's `write`, or a follow-on effect, ends after
+that check, so it is logged that way too; and if a push hands the kept data
+to the new build while that run is going, the run's write is not kept and the
+new build performs the work again.
+
+A moment is performed at most once while the deck runs and the work stays
+due at it, even when the work moves back to a moment it already performed.
+Work still due after it is performed, because its run failed and its change
+was taken back, is tried again when the deck next starts. Once the clock moves
+on, the deck forgets moments the work is no longer due at, so it remembers no
+more than the moments in play, and new work due at a forgotten moment is
+performed. Work found due at a moment still remembered is logged once, when
+nothing else in the log says why, as
+`<kept source>: what is due at <moment> was performed already; it is performed again when the deck next starts`.
 
 Due work's runs start only once its changes to kept data, and the kept source
 itself, are kept. A deck that cannot keep its kept data, including an old
-build during a push, performs none of them, whether the work ends through an
-expected change or through a run's `write`, and logs
+build during a push, starts none of them, and logs
 `<kept source>: what was due at <moment> was not performed: <why>`. The same
-line says when a press supersedes a run of the work before it starts. A run
-of the work that waits behind an earlier press starts only if the kept source
-still has that work due at that moment once the press is performed, so a new
-start pressed first is never undone by the end it replaced.
+line says when a press supersedes a run of the work before it starts, even if
+another of its runs went ahead. Each run of the work that waits behind an
+earlier press starts only if, once the press is performed, the kept source
+still has that work due at that moment, or only the work itself has changed
+it, so a new start pressed first is never undone by the end it replaced.
 
 A `due` that throws, or gives anything other than due work or `undefined`
-(such as `null`, a moment that is not a `Date`, or an invalid `Date`), is
-logged as `<kept source>: what is due could not be worked out: <why>`, and
-nothing is due; the load, write or take-back that asked goes on as usual.
+(such as `null`, a moment that is not a `Date`, an invalid `Date`, or a
+`perform` that is not a function), is logged as
+`<kept source>: what is due could not be worked out: <why>`, and nothing is
+due; the load, write or take-back that asked goes on as usual.
 
 When the deck starts, it finds due work only on a kept source a control
 reads. `nextDue` includes due work, and `advanceTo` performs what falls due on
 the way at the end of the move.
 
-Write `due`'s return type, `DueWork | undefined`. Its work changes the same
-kept source, so without the annotation TypeScript reports that the kept
-source implicitly has type `any` (TS7022).
+Write `due`'s return type, `DueWork | undefined`, when its work is an action
+whose expected change writes the same kept source: without the annotation,
+TypeScript reports that the kept source implicitly has type `any` (TS7022).
