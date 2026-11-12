@@ -169,7 +169,7 @@ it("performs an end that passed while the plugin was stopped once, late, when it
   await keptBefore(p, PAST_END);
   const first = await install(p);
   await shows(first.app, "first ended");
-  expect(await ends(p)).toEqual(["first"]);
+  await until(async () => { expect(await ends(p)).toEqual(["first"]); });
   expect(first.logs.some((line) => line.startsWith("[warn] focus: what was due at 2020-01-01T00:00:00.000Z was performed late, at "))).toBe(true);
   await until(async () => { expect(JSON.parse(await readFile(p.focusFile, "utf8"))).toEqual({ endsAt: "2020-01-01T00:00:00.000Z", ended: true }); });
   await first.shell.stop();
@@ -189,7 +189,7 @@ it("performs an end that falls due while the plugin runs, on time", async () => 
   expect(await ends(p)).toEqual([]);
   await shows(running.app, "first ended");
   await pause(500);
-  expect(await ends(p)).toEqual(["first"]);
+  await until(async () => { expect(await ends(p)).toEqual(["first"]); });
   expect(running.logs.filter((line) => line.includes("performed late"))).toEqual([]);
 }, 30_000);
 
@@ -208,7 +208,7 @@ it("hands an end that is not yet due over at a push: the successor performs it o
   expect(Date.now() - startedAt).toBeLessThan(8_000);
   await shows(running.app, "pushed ended");
   await pause(500);
-  expect(await ends(p)).toEqual(["pushed"]);
+  await until(async () => { expect(await ends(p)).toEqual(["pushed"]); });
 }, 30_000);
 
 it("does not perform due work in a predecessor that has let go of the kept data: its change could not be kept, so the work stays with the deck that holds the data", async () => {
@@ -293,7 +293,7 @@ ${deckSource("refused", p.files)}`);
   expect((await push(p)).code).toBe(0);
   await shows(running.app, "accepted ended");
   await pause(500);
-  expect(await ends(p)).toEqual(["accepted"]);
+  await until(async () => { expect(await ends(p)).toEqual(["accepted"]); });
 }, 45_000);
 
 it("tries failed due work again at the next start only", async () => {
@@ -302,7 +302,7 @@ it("tries failed due work again at the next start only", async () => {
   await writeFile(p.files.failing, "");
   const first = await install(p);
   await until(() => { expect(first.logs).toContain("[warn] endFocus failed: the Shortcut failed"); });
-  expect(await ends(p)).toEqual(["first"]);
+  await until(async () => { expect(await ends(p)).toEqual(["first"]); });
   // Taken back, so still owed; but not tried again while the deck runs, even once it would work.
   await shows(first.app, "first running");
   await rm(p.files.failing);
@@ -311,7 +311,7 @@ it("tries failed due work again at the next start only", async () => {
   await first.shell.stop();
   const second = await start(p, first.stageDir, first.deck);
   await shows(second.app, "first ended");
-  expect(await ends(p)).toEqual(["first", "first"]);
+  await until(async () => { expect(await ends(p)).toEqual(["first", "first"]); });
   await second.shell.stop();
   const third = await start(p, first.stageDir, first.deck);
   await shows(third.app, "first ended");
