@@ -425,9 +425,10 @@ From [`src/sources/focus.ts`](../../examples/src/sources/focus.ts):
 ```
 
 - **`due(data)`** is pure. It returns `{ at, perform }`, or `undefined` when
-  nothing is due. Write its return type, `DueWork | undefined`: its work is
-  an action whose expected change writes the same kept source, and
-  TypeScript cannot type the two otherwise.
+  nothing is due. Write its return type, `DueWork | undefined`: its work
+  changes the same kept source, so TypeScript cannot type the kept source
+  and its actions from each other, and without the annotation reports that
+  the kept source implicitly has type `any` (TS7022).
 - **The work changes the kept data** so that it is no longer due, by the
   action's expected change: here `endFocus` sets `ended`. A pause or a reset
   changes the data too, so nothing is due, and no run is aborted to cancel it.
@@ -437,12 +438,17 @@ From [`src/sources/focus.ts`](../../examples/src/sources/focus.ts):
   `focus: what was due at … was performed late, at …`. `perform` is given
   the clock, so the deck leaves out what is wrong to do late: here the end
   still counts, but plays nothing.
+- **Work that moves itself on catches up.** Work whose change moves it to a
+  moment that has also passed is performed again at once, late. A
+  recurring kept source stopped for an hour performs each period it missed,
+  in turn. To skip missed periods instead, work out the next moment from
+  `now` in `perform`, not from the moment that was due.
 - **A failure is tried again at the next start.** If the end's run fails,
   its change is taken back and the end is still due, but the deck does not
   try it again until it next starts.
-- **A control must read the kept source.** The deck finds due work only on
-  a kept source a control reads, so the control that shows the timer reads
-  it. Nothing else reports the mistake; a deck's own restart test does,
+- **A control must read the kept source.** When it starts, the deck finds
+  due work only on a kept source a control reads, on any page, so the
+  control that shows the timer reads it. Nothing else reports the mistake; a deck's own restart test does,
   because it fires nothing. That test starts the deck with the kept data
   past its moment, which is what the deck finds after a restart.
 
