@@ -188,6 +188,7 @@ it("performs an end that falls due while the plugin runs, on time", async () => 
   await shows(running.app, "first running");
   expect(await ends(p)).toEqual([]);
   await shows(running.app, "first ended");
+  await pause(500);
   expect(await ends(p)).toEqual(["first"]);
   expect(running.logs.filter((line) => line.includes("performed late"))).toEqual([]);
 }, 30_000);
@@ -221,12 +222,50 @@ it("does not perform due work in a predecessor that has let go of the kept data:
   expect((await push(p)).code).toBe(0);
   await shows(running.app, "pushed stopped");
   await writeFile(p.files.release, "");
-  await until(() => { expect(running.logs.some((line) => line.startsWith("[warn] focus: what was due at 2020-01-01T00:00:00.000Z was performed late, at "))).toBe(true); });
   await until(() => { expect(running.logs).toContain("[warn] focus: could not be kept: another build of the deck holds its kept data now"); });
+  await until(() => { expect(running.logs).toContain("[warn] focus: what was due at 2020-01-01T00:00:00.000Z was not performed: focus could not be kept: another build of the deck holds its kept data now"); });
   await pause(500);
   expect(await ends(p)).toEqual([]);
+  expect(running.logs.filter((line) => line.includes("performed late"))).toEqual([]);
   expect(image(running.app, 0)).toContain(">pushed stopped<");
 }, 30_000);
+
+it("has the predecessor perform an end that falls due while it still holds the kept data during a push, and the successor does not perform it again", async () => {
+  const p = await focusProject();
+  const running = await install(p);
+  await shows(running.app, "first stopped");
+  // The predecessor's run waits, then writes an end already past, which
+  // makes the end due in it; it is let go while the push is under way.
+  running.app.tap({ row: 0, column: 1 });
+  const replaying = join(p.root, "replaying");
+  const go = join(p.root, "go");
+  // A build whose worker holds its first replay until the file at `go`
+  // exists, after saying so at `replaying`: the hand-over is under way, and
+  // the running build still holds the kept data until it commits. Only the
+  // plugin's worker, whose home folder is the project's, does this.
+  await writeFile(p.deckModule, `import { parentPort } from "node:worker_threads";
+import { existsSync as holdingExists, writeFileSync as holdingWrite } from "node:fs";
+if (parentPort !== null && process.env["HOME"] === ${JSON.stringify(p.home)}) {
+  const post = parentPort.postMessage.bind(parentPort);
+  parentPort.postMessage = (message) => {
+    if (message?.type !== "replayed") { post(message); return; }
+    holdingWrite(${JSON.stringify(replaying)}, "");
+    const wait = setInterval(() => { if (holdingExists(${JSON.stringify(go)})) { clearInterval(wait); post(message); } }, 10);
+  };
+}
+${deckSource("pushed", p.files)}`);
+  const pushing = push(p);
+  await until(() => { expect(existsSync(replaying)).toBe(true); });
+  await writeFile(p.files.release, "");
+  await until(async () => { expect(await ends(p)).toEqual(["first"]); });
+  await until(async () => { expect(JSON.parse(await readFile(p.focusFile, "utf8"))).toEqual({ endsAt: "2020-01-01T00:00:00.000Z", ended: true }); });
+  await writeFile(go, "");
+  expect((await pushing).code).toBe(0);
+  await shows(running.app, "pushed ended");
+  await pause(500);
+  expect(await ends(p)).toEqual(["first"]);
+  expect(running.logs.filter((line) => line.includes("could not be kept"))).toEqual([]);
+}, 45_000);
 
 it("performs nothing in a candidate the shell refuses after detaching the running build, and the build that is then accepted performs the end once", async () => {
   const p = await focusProject();

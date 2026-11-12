@@ -136,6 +136,20 @@ describe("the focus timer's end", () => {
   });
 });
 
+describe("a kept source read by a control on a page that is not showing", () => {
+  // The deck draws every control of every page when it starts, so the
+  // focus key on a page not showing still finds the end.
+  it("has its due work found, and performed late, at the start", async () => {
+    const twoPages = defineDeck({
+      device: STREAM_DECK_PLUS_XL,
+      pages: [page("p", [at(0, 0, key({ show: () => label("home") }))]), page("q", [at(3, 5, focusKey)])],
+    });
+    const live = await startDeck(twoPages, { at: "2026-11-02T18:30", data: runningUntilEnd });
+    expect(live.page).toBe("p");
+    expect(live.fired).toEqual([{ action: "endFocus", payload: { late: true } }]);
+  });
+});
+
 describe("a kept source no control reads", () => {
   // The deck finds due work by what its controls read, so this mistake
   // shows in the deck's own restart test: started past the end, nothing fires.

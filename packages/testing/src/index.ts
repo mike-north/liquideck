@@ -214,8 +214,8 @@ export interface TestDeck {
    * through {@link @liquideck/core#exact}, an `after` given
    * `{ exact: true }`), and a fetch or a reconnection at its exact moment.
    * Work a kept source has due ({@link @liquideck/core#KeptSourceSpec.due})
-   * that the advance passes is performed at its end, late and logged; an
-   * advance that ends exactly on its moment performs it on time.
+   * that the advance passes is performed at its end: on time when the
+   * advance ends in its moment's beat, otherwise late and logged.
    *
    * @param ms - How far to move the deck clock, in milliseconds; 0 or less
    * leaves it where it is.
