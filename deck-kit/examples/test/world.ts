@@ -24,6 +24,6 @@ export const test = base.extend<{ live: TestDeck }>({
   // Vitest reads the fixtures a function wants from its first argument's pattern, so it must be a pattern, even an empty one.
   // eslint-disable-next-line no-empty-pattern
   live: async ({}, use) => {
-    await use(await startDeck(deck, { at: MORNING, data: [serving(omnifocus, LISTS), serving(focus, { endsAt: undefined, pausedLeftMs: undefined })] }));
+    await use(await startDeck(deck, { at: MORNING, data: [serving(omnifocus, LISTS), serving(focus, { endsAt: undefined, pausedLeftMs: undefined, ended: undefined })] }));
   },
 });

@@ -11,7 +11,7 @@ What it shows, and which skill explains it:
 | File                                       | What it shows                                                                             | Skill                      |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------- | -------------------------- |
 | `src/sources/omnifocus.ts`                 | a polled source, its logic, and actions that say what they expect                         | `the-model`, `build-a-key` |
-| `src/sources/focus.ts`                     | a timer kept as data: an exclusive group, `after`, a chained action                       | `the-model`                |
+| `src/sources/focus.ts`                     | a timer kept as data: a kept source, its end as due work, an exclusive group, a chain     | `the-model`                |
 | `src/sources/notifications.ts`             | a feed                                                                                    | `the-model`                |
 | `src/state/night.ts`                       | deck UI state that expires                                                                | `the-model`                |
 | `src/state/cascade.ts`                     | deck UI state with a derived revert after idle                                            | `the-model`                |
@@ -20,7 +20,7 @@ What it shows, and which skill explains it:
 | `src/keys/cascade.tsx`                     | a container keyed by its item, owning its state                                           | `the-model`                |
 | `src/keys/ops.tsx`, `src/keys/grid.ts`     | coupling decided by where state is made                                                   | `the-model`                |
 | `src/keys/focus.tsx`, `src/keys/meter.tsx` | a key and a dial reading the same data; a component of SVG                                | `draw-a-key`               |
-| `test/focus.test.ts`                       | a picture of the deck's own, asserted through its projection                              | `build-a-key`              |
+| `test/focus.test.ts`                       | a picture of the deck's own, asserted through its projection; the end after a restart     | `build-a-key`, `the-model` |
 | `src/keys/toast.tsx`                       | a strip layer with declared motion                                                        | `draw-a-key`               |
 | `src/keys/night.tsx`, `src/keys/pages.tsx` | a key sending a message; a key placed on two pages                                        | `build-a-key`              |
 | `src/keys/mic.tsx`, `src/sources/mic.ts`   | a key whose `down` changes its own data, deciding on release from what it showed at down  | `build-a-key`              |

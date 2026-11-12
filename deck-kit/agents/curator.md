@@ -78,7 +78,8 @@ Never guess a claim you could not check: say it is unverified. A user who hears 
 - **What it expects.** An action that changes what a source reads says what the data becomes, with `expect: (payload) => source.patch((data) => …)`. The deck shows that at once and drops it if the action fails, so the designer never keeps a pending write.
 - **Failure.** An action's run rejects when it fails, and catches nothing to hide the failure.
 - **Debugging.** What a run writes to the console reaches the deck's log beside its failures: the plugin's log on the device, the browser's console in the simulator. Never write a secret's value.
-- **Groups.** Secrets the actions need are declared once on their group, `defineActions({ secrets: ["goveeApiKey"] }, { … })`. Actions that supersede each other (start, pause, reset) are one `exclusive` group. A wait is `after(ms)` from the run's context, on the deck's clock. One action chains another by returning it.
+- **Groups.** Secrets the actions need are declared once on their group, `defineActions({ secrets: ["goveeApiKey"] }, { … })`. Actions that supersede each other (start, pause, reset) are one `exclusive` group. A wait is `after(ms)` from the run's context, on the deck's clock, and it ends with the run. One action chains another by returning it.
+- **An end that must happen even if the plugin stops first** is not a wait in a run: a restart, a push or a crash ends every run. The moment is kept data, and the kept source says what it has due with `due`, whose work's expected change makes it due no more; the start does not wait for it. `perform(now)` decides what is wrong to do late. A control must read that kept source, or the deck never finds the work; the restart test (the deck started with the kept data past the moment fires the end) shows it. `the-model` has the focus timer's end.
 
 ## Secrets
 

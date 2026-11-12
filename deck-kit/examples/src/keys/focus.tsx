@@ -25,7 +25,7 @@ const mmss = (ms: number) => {
 
 /** What both views read: the status, the time left and the length set, from the record, dial 6 and the clock. */
 const readFocus = (view: View) => {
-  const record = view.data(focus).value ?? { endsAt: undefined, pausedLeftMs: undefined };
+  const record = view.data(focus).value ?? { endsAt: undefined, pausedLeftMs: undefined, ended: undefined };
   const minutes = view.state(focusLength);
   return { status: focusStatus(record, view.now), left: leftMs(record, minutes, view.now), lengthMs: minutes * 60_000 };
 };

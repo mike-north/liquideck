@@ -20,7 +20,7 @@ import { MORNING, test } from "./world.js";
 async function titleOf(title: string): Promise<string | undefined> {
   const live = await startDeck(deck, {
     at: MORNING,
-    data: [serving(omnifocus, { pastDue: [{ id: "a", title, due: DUE }], dueToday: [], dueSoon: [] }), serving(focus, { endsAt: undefined, pausedLeftMs: undefined })],
+    data: [serving(omnifocus, { pastDue: [{ id: "a", title, due: DUE }], dueToday: [], dueSoon: [] }), serving(focus, { endsAt: undefined, pausedLeftMs: undefined, ended: undefined })],
   });
   await live.key(0, 0).tap();
   return live.key(1, 0).texts[0];

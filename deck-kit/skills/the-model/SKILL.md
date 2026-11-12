@@ -376,37 +376,85 @@ yes, it is data.
 From [`src/sources/focus.ts`](../../examples/src/sources/focus.ts):
 
 ```ts
-/** The chime, in a group of its own, so the timer's group can chain it. */
-export const { chime } = defineActions({
-  chime: action(async () => {
-    await run("afplay", ["/System/Library/Sounds/Glass.aiff"]);
-  }),
+export const focus = defineKeptSource({
+  name: "focus",
+  shape: record,
+  initial: { endsAt: undefined, pausedLeftMs: undefined, ended: undefined },
+  due: ({ endsAt, ended }): DueWork | undefined =>
+    endsAt === undefined || ended === true
+      ? undefined
+      : { at: endsAt, perform: (now) => endFocus({ late: now.getTime() - endsAt.getTime() > LATE_MS }) },
 });
-
-export const { startFocus, pauseFocus, resetFocus } = defineActions(
-  { exclusive: true },
-  {
-    /** Start, or resume, until `endsAt`; at the end, chime. */
-    startFocus: action(
-      async ({ endsAt }: { readonly endsAt: Date }, { now, after }) => {
-        await writeRecord({ endsAt, pausedLeftMs: undefined });
-        await after(endsAt.getTime() - now.getTime());
-        return chime();
-      },
-      { expect: ({ endsAt }) => expectRecord({ endsAt, pausedLeftMs: undefined }) },
-    ),
-    pauseFocus: action((left: number) => writeRecord({ endsAt: undefined, pausedLeftMs: left }), {
-      expect: (left) => expectRecord({ endsAt: undefined, pausedLeftMs: left }),
-    }),
-    resetFocus: action(() => writeRecord({ endsAt: undefined, pausedLeftMs: undefined }), {
-      expect: () => expectRecord({ endsAt: undefined, pausedLeftMs: undefined }),
-    }),
-  },
-);
 ```
 
 What may stay UI state is what costs nothing to lose: a mode the deck is
 in, which key is armed, which list is open, a length chosen before a start.
+
+## Work that falls due
+
+Some of what the world is owed happens at a moment: the focus timer's end,
+a lights-off time. Ask: _must the end happen even if the plugin stops
+first?_
+
+- **No:** a short wait whose end may be lost with the plugin, such as a
+  flash's steps or a pause between two keystrokes, is `after(ms)` inside the
+  action's run. A restart, a push or a crash ends every run, and the end
+  with it.
+- **Yes:** it is due work on a kept source. The moment is kept data, and the
+  kept source says what it has due with `due`, which the deck works out
+  again from the data whenever it changes, a restart included. The start
+  action keeps the moment and does not wait for it.
+
+From [`src/sources/focus.ts`](../../examples/src/sources/focus.ts):
+
+```ts
+    /** Start, or resume, until `endsAt`. The end is due work, so this run does not wait for it. */
+    startFocus: action((_: { readonly endsAt: Date }) => undefined, {
+      expect: ({ endsAt }) => expectRecord({ endsAt, pausedLeftMs: undefined, ended: undefined }),
+    }),
+    pauseFocus: action((_left: number) => undefined, {
+      expect: (left) => expectRecord({ endsAt: undefined, pausedLeftMs: left, ended: undefined }),
+    }),
+    resetFocus: action(() => undefined, {
+      expect: () => expectRecord({ endsAt: undefined, pausedLeftMs: undefined, ended: undefined }),
+    }),
+    /** The end, which the deck performs because `focus` has it due: it sets `ended`, so it is due no more, and chimes unless it came late. */
+    endFocus: action(({ late }: { readonly late: boolean }) => (late ? undefined : chime()), {
+      expect: () => focus.patch((timer) => ({ ...timer, ended: true })),
+    }),
+```
+
+- **`due(data)`** is pure. It returns `{ at, perform }`, or `undefined` when
+  nothing is due. Write its return type, `DueWork | undefined`: its work is
+  an action whose expected change writes the same kept source, and
+  TypeScript cannot type the two otherwise.
+- **The work changes the kept data** so that it is no longer due, by the
+  action's expected change: here `endFocus` sets `ended`. A pause or a reset
+  changes the data too, so nothing is due, and no run is aborted to cancel it.
+- **Late work is performed, once, and logged.** When the deck starts, or is
+  pushed, after the moment passed, or the clock jumps past it as when the
+  Mac wakes from sleep, it performs the work at once and logs
+  `focus: what was due at … was performed late, at …`. `perform` is given
+  the clock, so the deck leaves out what is wrong to do late: here the end
+  still counts, but plays nothing.
+- **A failure is tried again at the next start.** If the end's run fails,
+  its change is taken back and the end is still due, but the deck does not
+  try it again until it next starts.
+- **A control must read the kept source.** The deck finds due work only on
+  a kept source a control reads, so the control that shows the timer reads
+  it. Nothing else reports the mistake; a deck's own restart test does,
+  because it fires nothing. That test starts the deck with the kept data
+  past its moment, which is what the deck finds after a restart.
+
+From [`test/focus.test.ts`](../../examples/test/focus.test.ts):
+
+```ts
+  test("is performed late, without the chime, when the deck starts again after the end", async () => {
+    const live = await startDeck(deck, { at: "2026-11-02T11:30", data: runningUntilEnd });
+    expect(live.fired).toEqual([{ action: "endFocus", payload: { late: true } }]);
+    expect(live.logged).toEqual([`focus: what was due at ${END.toISOString()} was performed late, at ${new Date("2026-11-02T11:30").toISOString()}`]);
+  });
+```
 
 ## The beat
 
@@ -422,7 +470,8 @@ The clock has one time base and two rates:
 
 Exact timing is the explicit opt-out: `exact(moment)` for an expiry or an
 animation's start, `after(ms, { exact: true })` in an action. `after` exists
-only in actions. UI state has no timer and no scheduled message.
+only in actions, and ends with the run. UI state has no timer and no
+scheduled message.
 
 **A revert after idle is derived.** "Back to the first gauge 20 s after the
 last turn" or "the cascade closes 20 s after the last tap" is written as
