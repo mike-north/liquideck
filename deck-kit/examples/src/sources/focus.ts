@@ -1,6 +1,6 @@
 /**
- * One kept timer shared by its key and dial. Its future end is an on-time
- * opportunity while the deck runs. A stopped deck or busy group can miss
+ * One kept timer shared by its key and dial. The deck performs its future
+ * end on time while the deck runs. A stopped deck or busy group can miss
  * the end action; the display still derives elapsed time from endsAt and
  * the clock, independently of whether that action was performed.
  */
@@ -66,7 +66,7 @@ export const { startFocus, pauseFocus, resetFocus, endFocus } = defineActions(
     resetFocus: action(() => undefined, {
       expect: () => expectRecord({ endsAt: undefined, pausedLeftMs: undefined, ended: undefined }),
     }),
-    /** The on-time end records completion and returns the chime; a missed opportunity never calls it. */
+    /** The on-time end records completion and returns the chime; a missed end never calls it. */
     endFocus: action(() => chime(), {
       expect: () => focus.patch((timer) => ({ ...timer, ended: true })),
     }),

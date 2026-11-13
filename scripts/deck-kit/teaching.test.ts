@@ -274,22 +274,34 @@ it("teaches the generic account's pending, first-failure and recovery pictures w
   expect(markdown).toContain(source.slice(source.indexOf('it("distinguishes waiting')).trim());
 });
 
-/** Every role must teach that a busy opportunity is permanently lost in this version. */
-describe("on-time due teaching", () => {
-  for (const path of ["agents/curator.md", "agents/designer.md", "skills/the-model/SKILL.md", "skills/build-a-key/SKILL.md"]) {
-    it(`states busy loss and the version limit in ${path}`, async () => {
+/** Wording checks only: the core and example tests establish behavior. */
+describe("due-work teaching ownership", () => {
+  it("keeps the behavioral rules once in the model", async () => {
+    const model = await prose("deck-kit/skills/the-model/SKILL.md");
+    expect(model).toContain("only on a kept source it has loaded");
+    expect(model).toContain("every placed key on every page");
+    expect(model).toContain("an open run that is not part of this work");
+    expect(model).toContain("due piece's own actions");
+    expect(model).toContain("earlier part's change stays");
+    expect(model).toContain("focusStatus");
+    expect(model).toContain("does not confirm");
+    for (const path of ["agents/curator.md", "agents/designer.md", "skills/build-a-key/SKILL.md"]) {
       const text = await prose(`deck-kit/${path}`);
-      expect(text).toContain("logged and never performed later");
-      expect(text).toContain("known limit of this version");
-      expect(text).not.toContain("#359");
-      for (const old of ["was performed late, at", "one open period", "waiting description", "LATE_MS", "tried again at the next start"]) expect(text).not.toContain(old);
-    });
-  }
-  it("teaches time-derived display when the end was missed", async () => {
-    const text = await prose("deck-kit/skills/the-model/SKILL.md");
-    expect(text).toContain("focusStatus");
-    expect(text).toContain("does not confirm");
-    expect(text).toContain("busy");
-    expect(text).toContain("stopped");
+      expect(text).toContain("the-model/SKILL.md#work-that-falls-due");
+      expect(text).not.toContain("known limit of this version");
+      expect(text).not.toContain("logged and never performed later");
+    }
+  });
+  it("puts source/action tests with the curator and picture tests with the designer", async () => {
+    const curator = await prose("deck-kit/agents/curator.md");
+    const designer = await prose("deck-kit/agents/designer.md");
+    const building = await prose("deck-kit/skills/build-a-key/SKILL.md");
+    expect(curator).toContain("focus-due.test.ts");
+    expect(curator).toContain("busy skip and failure diagnostics");
+    expect(curator.indexOf("test the source's `due` logic")).toBeLessThan(curator.indexOf("## Secrets"));
+    expect(designer).toContain("The curator owns action and diagnostic assertions");
+    expect(designer).toContain("live.workRun(startFocus)");
+    expect(building).toContain("live.workRun(startFocus)");
+    expect(building).toContain("live.read(source)` before advancing");
   });
 });

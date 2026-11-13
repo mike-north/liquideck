@@ -486,19 +486,17 @@ export const test = base.extend<{ live: TestDeck }>({
 - **The clock.** `live.advance(ms)` moves it, and
   `live.advanceToNextFetch(source)` moves it to that source's next fetch.
   Expiries, `after`s, fetches and reconnections happen on the way.
-  A kept source's due work is performed at the end of the advance when
-  its pending moment is reached. Busy exclusive groups skip it and log
-  `<source>: what was due at <ISO moment> was not performed: its exclusive group was busy`.
-  A moment missed because its group was busy is logged and never performed later.
-  This is a known limit of this version, to be addressed by a later design.
-  Due work never holds or supersedes a press; a press can supersede open
-  due work. Superseded or failed moments are logged and not retried.
+  A loaded kept source's due work is performed at the advance's endpoint.
+  See [the-model](../the-model/SKILL.md#work-that-falls-due) for the
+  loaded-source boundary, busy groups, partial work and failure reports.
 - **A kept source.** Start the deck as if data had been kept before it started
-  with `serving(source, data)`, as after a plugin restart. Work owed across
-  a restart is not performed. Start before a due moment and advance to it
-  to check the end action. Start after it to check that no action fires
-  and the controls still show the elapsed timer correctly. Check what the
-  keys show. `live.read(source)` sees what is kept. `live.fail(source, message)`
+  with `serving(source, data)`, as after a plugin restart. A source test
+  with no reading control calls `live.read(source)` before advancing;
+  serving alone does not load it. When a test starts the timer through its
+  start action, call `live.workRun(startFocus)` before advancing to the end.
+  Leaving that run open is how the test supplies a busy group. The curator
+  owns action and log assertions; the designer owns the elapsed pictures.
+  `live.read(source)` sees what is kept. `live.fail(source, message)`
   makes a save fail: the deck holds the value, marked stale, because a restart
   would lose it. `live.replug()` leaves kept data as the deck holds it. The
   test deck keeps the data in memory, so it shows a replug and a restart as the
@@ -509,19 +507,19 @@ export const test = base.extend<{ live: TestDeck }>({
   nothing real is touched. A recorded run stays open, with its expected
   change laid over the data. `live.failRun(action, message)` fails the
   oldest open run and applies ordinary failure rollback to its expected
-  changes. For due work it also adds the source-and-moment failure line
-  to `live.logged`; the action body still does not run. The next `serve` of the source
-  settles it as worked, and the change comes off at the deck's next fetch.
+  changes. The next `serve` of the source settles an open run as worked,
+  and the change comes off at the deck's next fetch. For due work,
+  `failRun` also adds the source-and-moment failure line to `live.logged`;
+  the action body still does not run.
   `live.workRun(action)` works the oldest open run, which is how a run that
   expects no change works in a test. A run that works has its follow-on
   performed, and the follow-on's actions join `fired` after it.
 
-The focus example derives "done" and then "stopped" from the kept end
-and the clock. If its group was busy or the deck stopped at the end, the
-end action does not run, but the key and dial still show elapsed time.
-Test both the busy skip log and the time-derived pictures. A failed end
-adds its source-and-moment line to `live.logged` and uses ordinary rollback;
-it is not retried at a later start.
+The focus example's source/action assertions belong to the curator in
+`test/focus-due.test.ts`. Its time-derived picture assertions belong to the
+designer in `test/focus.test.ts`. Each assertion has one owner; see
+[the-model](../the-model/SKILL.md#work-that-falls-due) for what a missed end
+means for the data and display.
 
 From [`test/sources.test.ts`](../../examples/test/sources.test.ts):
 

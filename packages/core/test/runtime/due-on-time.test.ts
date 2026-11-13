@@ -107,7 +107,7 @@ describe("on-time due work", () => {
     await flush();
     recording.runs[1]?.work();
     await flush();
-    expect(lines).toEqual([busy]);
+    expect(lines).toEqual([`work: what was due at ${at(30).toISOString()}: follow was not performed: its exclusive group was busy; the earlier part's change stays`]);
     const written = recording.runs[0]?.request.context.write(note, () => ({ n: 2 }));
     await flush();
     expect(live.read(note).value).toEqual({ n: 2 });
@@ -120,7 +120,7 @@ describe("on-time due work", () => {
     live.advanceTo(at(40));
     await flush();
     expect(recording.runs).toHaveLength(3);
-    expect(lines).toEqual([busy]);
+    expect(lines).toEqual([`work: what was due at ${at(30).toISOString()}: follow was not performed: its exclusive group was busy; the earlier part's change stays`]);
     live.stop();
   });
 
@@ -252,7 +252,7 @@ describe("on-time due work", () => {
     live.perform(move(at(30)));
     recording.runs[1]?.work();
     await flush();
-    live.advanceTo(at(30));
+    live.advanceTo(at(31));
     await flush();
     expect(recording.runs.map(({ request }) => request.action)).toEqual(["end", "move"]);
     live.stop();

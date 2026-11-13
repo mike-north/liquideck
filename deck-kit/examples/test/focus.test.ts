@@ -10,7 +10,7 @@ import { projectTree } from "@liquideck/core";
 import { serving, startDeck } from "@liquideck/testing";
 import { describe, expect } from "vitest";
 import deck from "../src/deck.js";
-import { endFocus, focus, startFocus } from "../src/sources/focus.js";
+import { focus, startFocus } from "../src/sources/focus.js";
 import { omnifocus } from "../src/sources/omnifocus.js";
 import { LISTS } from "./data.js";
 import { test, MORNING } from "./world.js";
@@ -114,56 +114,29 @@ describe("the focus timer", () => {
 const END = new Date("2026-11-02T11:05");
 const runningUntilEnd = [serving(omnifocus, LISTS), serving(focus, { endsAt: END, pausedLeftMs: undefined, ended: undefined })];
 
-describe("the focus timer's end", () => {
-  test("is performed on time when the deck has been running", async ({ live }) => {
+describe("the focus timer's elapsed pictures", () => {
+  test("shows done when the on-time end is reached", async ({ live }) => {
     await live.key(0, 3).tap();
     await live.workRun(startFocus);
     await live.advance(25 * 60_000);
-    expect(live.fired.at(-1)).toEqual({ action: "endFocus" });
-    expect(live.logged).toEqual([]);
-  });
-
-  test("shows elapsed time after a stopped end without performing it", async () => {
-    const live = await startDeck(deck, { at: "2026-11-02T11:30", data: runningUntilEnd });
-    expect(live.fired).toEqual([]);
-    expect(live.key(0, 3).texts).toContain("25:00");
-    expect(live.dial(6).texts).toEqual(["focus 25:00"]);
-    expect(live.logged).toEqual([]);
-  });
-
-  test("shows done then stopped when the end is skipped by a busy group", async ({ live }) => {
-    await live.key(0, 3).tap();
-    await live.advance(25 * 60_000);
-    expect(live.fired.map(({ action }) => action)).toEqual(["startFocus"]);
     expect(live.key(0, 3).texts).toContain("done");
     expect(live.dial(6).texts).toEqual(["done"]);
-    expect(live.logged).toEqual([`focus: what was due at ${END.toISOString()} was not performed: its exclusive group was busy`]);
+  });
+
+  test("shows elapsed time after a stopped end", async () => {
+    const live = await startDeck(deck, { at: "2026-11-02T11:30", data: runningUntilEnd });
+    expect(live.key(0, 3).texts).toContain("25:00");
+    expect(live.dial(6).texts).toEqual(["focus 25:00"]);
+  });
+
+  test("shows done then stopped when the end is missed in a busy group", async ({ live }) => {
+    await live.key(0, 3).tap();
+    // The recorded start stays open to provide the missed-end condition.
+    await live.advance(25 * 60_000);
+    expect(live.key(0, 3).texts).toContain("done");
+    expect(live.dial(6).texts).toEqual(["done"]);
     await live.workRun(startFocus);
     await live.advance(30_000);
     expect(live.key(0, 3).texts).toContain("25:00");
-    expect(live.fired.map(({ action }) => action)).toEqual(["startFocus"]);
-  });
-
-  test("is not performed for a timer paused before its end", async ({ live }) => {
-    await live.key(0, 3).tap();
-    await live.key(0, 3).tap();
-    await live.advance(60 * 60_000);
-    expect(live.fired.map(({ action }) => action)).toEqual(["startFocus", "pauseFocus"]);
-  });
-
-  test("reports a failed end without retrying during advance or after restart", async () => {
-    const live = await startDeck(deck, { at: "2026-11-02T11:00", data: runningUntilEnd });
-    await live.advance(5 * 60_000);
-    await live.failRun(endFocus, "the end could not finish");
-    await live.advance(60 * 60_000);
-    expect(live.fired).toEqual([{ action: "endFocus" }]);
-    expect((await live.read(focus)).value).toEqual({ endsAt: END });
-    expect(live.logged).toEqual([
-      "endFocus failed: the end could not finish",
-      `focus: what was due at ${END.toISOString()} was not performed: endFocus failed: the end could not finish`,
-    ]);
-    const restarted = await startDeck(deck, { at: "2026-11-02T12:30", data: runningUntilEnd });
-    expect(restarted.fired).toEqual([]);
-    expect(restarted.logged).toEqual([]);
   });
 });

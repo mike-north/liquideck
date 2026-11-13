@@ -226,7 +226,8 @@ export interface ActionGroupOptions<Secret extends string> {
   /**
    * Whether a run of any action in the group aborts the group's run before
    * it, as a timer that is paused, reset or started again must. Left out,
-   * `false`: runs overlap.
+   * `false`: runs overlap. A due piece's own actions do not supersede
+   * each other, even in one exclusive group.
    */
   readonly exclusive?: boolean;
 }

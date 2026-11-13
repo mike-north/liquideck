@@ -9,6 +9,11 @@ const { end, press } = defineActions({ exclusive: true }, { end: action(() => un
 const deck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [at(0, 0, key({ read: (v) => v.data(focus), show: () => null, tap: press() }))])] });
 
 describe("on-time due work on TestDeck", () => {
+  it("records work equal to the beat-aligned startup clock without an advance", async () => {
+    const live = await startDeck(deck, { at: "2026-11-02T11:05", data: [] });
+    expect(live.fired).toEqual([{ action: "end" }]);
+    expect(live.logged).toEqual([]);
+  });
   it("records an end reached by a clock jump at the endpoint", async () => {
     const live = await startDeck(deck, { at: "2026-11-02T11:00", data: [] });
     await live.advance(20 * 60_000);

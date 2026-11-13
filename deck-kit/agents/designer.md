@@ -63,7 +63,12 @@ Start the keys from the curator's source file once it is written, and read the c
 6. a test that starts the deck with the data each source serves;
 7. `pnpm run check` and `pnpm test` in the project.
 
-When the curator hands back a kept source with due work, read it through `view.data` in the control. Start before its future moment and advance to it to check the on-time action. Due work never holds or supersedes presses. Busy exclusive groups skip it with a not-performed line. A moment missed because its group was busy is logged and never performed later. This is a known limit of this version, to be addressed by a later design. A press can supersede open due work; failure and supersession are logged and not retried. Work owed across a restart is not performed: start past the moment and check no action fires. The focus timer's end action does not run while stopped or busy, so its key and dial derive "done" for 30 seconds, then "stopped", from the kept end and the clock. Test those pictures separately from whether the end action fired. The curator owns source and action tests.
+When the curator hands back due work's data contract, use [the-model's loaded-source advice](../skills/the-model/SKILL.md#work-that-falls-due) to place its reader.
+
+- Own the pictures at and after the end, including how the controls show a missed end. The focus example keeps these assertions in `test/focus.test.ts`.
+- On the test deck, work a recorded start with `live.workRun(startFocus)` before advancing to its end. Leaving the start open provides a busy-group condition for a missed-end picture test.
+
+The curator owns action and diagnostic assertions in `test/focus-due.test.ts`. Use that tested data contract for pictures; do not duplicate the fired-action, busy-log or failure-log assertions.
 
 Every expected value in a test comes from the design the user agreed or from the ask: a count, a label, a colour, a cut title. When the ask gives test data, every test uses it. A value neither gives is a question for the user through the orchestrating agent, not one you make up. When a test fails, read the design to decide which side is wrong; never copy what the code drew into the expectation, because a test written from the output proves only that the code does what it does. When the framework draws something the design never said, such as a title cut to fit, that is a difference from the ask: record it in your notes for the closing list, or ask, then write the expectation from the answer.
 

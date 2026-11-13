@@ -367,31 +367,51 @@ instrument entries and historical evidence remain intact.
 
 ### Instrument change: 2026-11-12 — on-time work in kept data
 
-The instrument teaches `due(data)` on a kept source as an on-time
-opportunity. Reaching its future moment while running performs the work;
-a clock jump performs it at the move's endpoint. A changed moment replaces
-the pending one before it arrives. The action's expected change ends the
-work or advances its moment. The source/action inference cycle uses an
-explicit `DueWork | undefined` return annotation (TS7022).
+The instrument teaches `due(data)` on a loaded kept source as on-time work.
+Reaching its moment performs the work; an equal-clock moment runs now, and
+a clock jump performs passed work at its endpoint. Changing a pending
+moment replaces it. The source/action inference cycle uses an explicit
+`DueWork | undefined` annotation (TS7022). The focus expected change sets
+`ended` while keeping `endsAt` for its elapsed display. The running deck
+never repeats a moment, so clearing its time is not required for uniqueness.
 
-Busy exclusive groups skip work, including follow-ons, with the
-source-and-moment not-performed line. A moment missed because its group
-was busy is logged and never performed later. This is a known limit of
-this version, to be addressed by the later design in #359. Due work never
-holds or supersedes a run, press or write. A press can supersede due work;
-that loss is logged and not retried. A failed end is logged once, uses
-ordinary action rollback and is not retried. The same moment is never
-performed twice while running; only a later moment schedules new work.
-Work already past at startup or owed across a restart is not performed.
+Due work is found only on loaded sources. Mount draws every placed key on
+every page, the dials and the strip, starting loads for sources they read.
+Container-only sources load when their container opens; presses and runs
+can also start loads by writing. A source not yet loaded performs no work
+and logs nothing. A moment passed during a read is skipped and logged as
+`its data was not yet read`, including after an unsuccessful read is
+retried. Tests with no reading control call `live.read(source)` before
+advancing. The-model advises using a placed key on any page, a dial or the
+strip for work that must happen on time.
 
-The focus end moves from the start run's `after` to `endFocus`. If the deck
-is stopped or its group busy at the end, that action does not run and no
-chime is recovered later. The key and dial derive "done" for 30 seconds,
-then "stopped", from `endsAt` and the clock, independently of `ended`.
-Tests cover on-time performance, a busy missed end, elapsed display and
-failure without retry. Curator owns source/action tests; designer owns the
-control pictures. The start failure label remains "the timer could not
-start"; the end test uses "the end could not finish".
+Busy exclusive groups skip initial work with a source-and-moment
+not-performed line. A moment missed because its group was busy is logged
+and not performed later. This is a known limit of this version, to be
+addressed by the later design in #359. A busy or refused continuation names
+the skipped action and says the earlier part's change stays. A refused or
+failed part drops remaining work with a report for each dropped part.
+Due work never holds or supersedes a run, press or write, and a piece's own
+actions do not supersede one another. A press can supersede due work. A
+failed action uses ordinary rollback. Those losses are reported and are
+not retried. Work past at startup is not performed.
+
+The rules live once in the-model; curator, designer and build-a-key link
+there and give role-specific steps. Curator keeps independent moments in
+separate kept sources because a source describes at most one due piece.
+The repeat-safe-action advice links to the reason that a failed action may
+already have affected the world. The-model's former “leaves nothing owed”
+passage now says the display can derive the current condition after an
+unplug, while the world must own any end required while the deck is stopped.
+
+Curator owns due logic, action, busy-skip and failure-diagnostic assertions
+in `test/focus-due.test.ts`, and hands back only the data contract. Designer
+owns the key and dial pictures in `test/focus.test.ts`: elapsed time shows
+“done” for 30 seconds, then “stopped”, even after a missed end. A test using
+a recorded start works it with `live.workRun(startFocus)` before advancing;
+leaving it open supplies a busy group. The start failure label changed
+from “the chime could not be scheduled” to “the timer could not start”.
+The end test uses “the end could not finish”.
 
 No study is executed or rescored with this teaching change. The ask, reader
 material, questions, grading rules, denominators and historical results are

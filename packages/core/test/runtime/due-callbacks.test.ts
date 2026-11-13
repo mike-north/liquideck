@@ -1,10 +1,10 @@
-/** Save completion and action settlement survive failures in surface observers. */
+/** Save rounds drain after failure or recovery logging throws. No action settlement is exercised. */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 
 const run = promisify(execFile);
-/** The built runtime is exercised under Node's strict unhandled-rejection policy. */
+/** Vitest global setup rebuilds this consumer entry before tests; Node checks strict rejections. */
 const entry = new URL("../../dist/index.js", import.meta.url).href;
 
 describe("throwing surface callbacks", () => {
@@ -38,7 +38,7 @@ describe("throwing surface callbacks", () => {
       `;
       const { stdout, stderr } = await run(process.execPath, ["--unhandled-rejections=strict", "--input-type=module", "-e", script], { env: process.env });
       expect(stderr).toBe("");
-      expect(JSON.parse(stdout)).toEqual({ first: true, done: true, saves: 2, lines: ["note: could not be kept: disk failed", "note: recovered"], data: { n: 2 } });
+      expect(JSON.parse(stdout)).toEqual({ first: true, done: true, saves: 2, lines: recovery ? ["note: could not be kept: disk failed", "note: recovered", "note: keeping its data: observer failed"] : ["note: could not be kept: disk failed", "note: keeping its data: observer failed", "note: recovered"], data: { n: 2 } });
     });
   }
 });

@@ -2,20 +2,25 @@
 "@liquideck/core": minor
 ---
 
-Add on-time due work to kept sources. `due(data)` returns a future
-`{ at, perform }` opportunity, or `undefined`. Reaching that moment while
-the deck runs performs its effects; a clock jump performs them at its
-endpoint. A changed moment replaces the pending one before it arrives.
+Add due work to loaded kept sources. `due(data)` gives a moment and what
+to perform, or `undefined`. Reaching that moment performs the work; a clock
+jump performs passed work at its endpoint. An equal-clock moment performs
+now. A changed moment replaces pending work before it arrives.
 
-Busy exclusive groups skip the work, including a busy follow-on, with a
-not-performed line. A moment missed because its group was busy is logged
-and never performed later. This is a known limit of this version, to be
-addressed by the later design in #359. Due work never holds or supersedes
-a run, press or write. A press can supersede open due work, logged as
-not performed. A failed end is logged once and uses ordinary action
-rollback. Neither loss retries the moment. A running deck never performs
-the same moment twice; only a later moment schedules more work.
+A busy exclusive group skips an initial set whole, with a not-performed
+line. A busy or refused continuation names the skipped action and says the
+earlier part's change stays. A moment missed because its group was busy
+is logged and not performed later. This is a known limit of this version,
+to be addressed by the later design in #359.
 
-Work already past at startup or owed across a restart is not performed.
-The focus example derives its elapsed display from kept time independently
-of whether its end action ran.
+Due work never holds or supersedes a run, press or write. A piece's own
+actions can share an exclusive group without superseding each other. A
+press can supersede due work; a failed action uses ordinary rollback.
+These losses are logged and not retried. A refused or failed part drops
+remaining effects and continuations with a report for each dropped part.
+A running deck never performs the same moment twice.
+
+The deck finds work only on loaded sources. A moment passed during a read
+is logged as not performed because its data was not yet read. A moment
+already past at startup is not performed. The focus example derives its
+elapsed display from kept time independently of whether its end action ran.

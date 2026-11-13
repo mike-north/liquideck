@@ -22,9 +22,10 @@
  *
  * The test deck holds each kept source in memory, starting it at its
  * `initial`, or at what the test serves it from the start. Work a kept
- * source has due is performed when the test moves the clock to it; past
- * moments at startup are not recovered: its actions are recorded in
- * `fired`, and never run. A press's change
+ * source has due is performed when the test moves the clock to it, or
+ * when loaded data names the current clock. These actions are recorded
+ * in `fired` and never run. Past moments at startup are not performed
+ * and do not appear in `fired`. A press's change
  * to a kept source is kept at the press, as on the device, and taken back
  * when the test fails the run. Keeping it is the deck's job, not the
  * world's, so the test deck still runs no action of the deck's. Two things
@@ -227,11 +228,12 @@ export interface TestDeck {
    * Work a kept source has due ({@link @liquideck/core#KeptSourceSpec.due})
    * that the advance reaches is performed at its end. Its actions join
    * `fired`; the test need not settle other due runs to move the clock.
-   * Busy exclusive groups skip the opportunity, logged in `logged`.
-   * A moment missed because its group was busy is logged and never performed later.
-   * This is a known limit of this version, to be addressed by a later design.
-   * A moment already past
-   * when the deck starts is not performed.
+   * A moment missed because its group was busy is logged and not performed later.
+   * A moment that passed while the deck was stopped is not performed when
+   * it starts. An equal-clock moment is performed now. Only loaded kept
+   * sources contribute due work; a moment missed during a read is logged
+   * as not performed because its data was not yet read. See the core
+   * contract for partial-work and remaining-part reports.
    *
    * @param ms - How far to move the deck clock, in milliseconds; 0 or less
    * leaves it where it is.
