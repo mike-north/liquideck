@@ -266,16 +266,19 @@ no run accompanies this change, and no frozen study is executed or rescored.
 
 ### Instrument change: 2026-11-12 — fit text by glyph width
 
-Core now fits `Words`, `Lines`, `Ring` and labels by Helvetica Bold glyph
-advances, so sizes and cut points differ from run 033's framework.
+Core now fits `Words`, `Lines`, `Ring`, labels and `Icon`'s mark by Helvetica
+Bold glyph advances, so sizes and cut points differ from run 033's framework.
 deck-kit's `draw-a-key` replaces character capacities with text boxes and
-font-size ranges in pixels for labels, `Words`, `Ring` and `Lines`. It gives
+font-size ranges in pixels for labels, `Words`, `Ring` and `Lines`, plus
+the fixed-size mark above an `Icon`. It gives
 common advances and links to the source AFM widths, while naming core's fixed
 measured set and explaining that other glyphs count one font size even if the
 AFM lists them. Beside that set, the skill explains the spacing-mark limit
-shared by `Words`, `Ring`, labels and `cutLine`: drawn width the measure
-ignores can overflow their boxes. The table gives each box's line limit and
-spacing of 1.2 font sizes between baselines. `Words` defaults to three lines, lowered
+shared by `Words`, `Ring`, `Lines`, labels, `Icon`'s mark and `cutLine`:
+drawn width the measure ignores can overflow their boxes. The table lists
+the mark's 120.96 × 16 px box, one line cut without shrinking, and gives
+each box's line limit and spacing of 1.2 font sizes between baselines.
+`Words` defaults to three lines, lowered
 by `maxLines` or the available height; a `Ring` label takes a second line
 only when asked with `\n`. Most capitals, `m` and `w` are wide while `I`,
 `i` and `l` are narrow. `Words` and labels shrink, wrap at
@@ -318,6 +321,49 @@ not apply to that run.
 Grading rules, observations and their criteria, seal permissions, the ask,
 reader material, questions, denominators and historical results are unchanged;
 no run accompanies this change, and no frozen study is executed or rescored.
+
+### Instrument change: 2026-11-12 — cadence provenance, composed reports and kept data
+
+The observer's mapping and scoring admission changed after the subject of a
+whole-deck run had finished and before that run was scored. The mapping can now
+describe three forms that the framework or its teaching gained after the
+contract was written: a polled source using the framework's default cadence,
+a report string composed from read fields and converted instants, and a kept
+source holding the deck's own world data.
+
+An omitted cadence cites `DEFAULT_CADENCE_MS` in the scoring checkout's core
+source, with its exact file hash, line and quotation. Admission rejects an
+explicit cadence presented as the default, a different value, or a forged
+constant witness. Admission parses the complete cited source file, rejects parse
+diagnostics and requires a unique direct declaration at the cited line, whose
+callee is the unchanged `defineSource` import from `@liquideck/core`; local
+wrappers, foreign imports and reassigned factory bindings are rejected. Comments,
+nested dead copies and truncated quotes cannot hide an explicit cadence. Its
+whole-file omission proof and framework witness are retained with admission,
+so recovery and finalization validate retained evidence without reading the
+live framework file. Authored numeric cadence citations keep their existing
+checks. String composition has only witnessed text segments and local field-read
+or instant-conversion bindings; unread fields, unconverted instants,
+expressions and forged whole-value literals remain inadmissible. Segment order
+and the pairing of text with fields or instants require review of the mapping,
+just as other plan semantics do. A kept source has the shape and literal initial data of its declaration, checked against its
+settled public reading. A kept source's shape may be a same-file top-level
+`const` of literal syntax. Kept admission supports record initial data only;
+reported non-array values outside that shape receive source-named errors.
+The public source face exposes no kind signal, so a settled array is ambiguous
+with feed data. An empty array produces feed-shaped evidence and a kept mapping
+fails its kind check; a non-empty array fails the unexpected-reading check.
+Source-named shape errors cannot be guaranteed for arrays. A kept source
+initializes once in each recording world and receives
+no app variants, failures or supplied later readings. Admission rejects those
+additions, a different initial value, a mismatched source kind, or an unwritten
+reading. Only the deck's own writes change its kept data; autonomous and nested
+world effects remain unobserved.
+
+All other admission checks and observation criteria remain unchanged. The
+subject's instructions, the reader's input, role and argv, the questions, and
+the original 70, RT23 four and cross 27 denominators did not change. Existing
+instrument entries and historical evidence remain intact.
 
 ### Instrument change: 2026-11-12 — on-time work in kept data
 

@@ -1,13 +1,14 @@
 /**
  * Review instructions must preserve a fresh work area, executable evidence and
  * posting boundaries. These checks inspect the commands and finding examples
- * a runner will follow and execute the body comparison with offline fixtures;
+ * a runner will follow and execute posting guards with offline fixtures;
  * they never start a reviewer or contact the host.
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -23,6 +24,78 @@ function commands(text: string): string[] {
   return [...text.matchAll(/```bash\n([\s\S]*?)```/g)].flatMap((match) =>
     (match[1] ?? "").split("\n").map((line) => line.trim()),
   );
+}
+
+/**
+ * Execute a complete documented guard with disposable receipts and a private home.
+ * The optional poster stand-in models only its stdout/exit contract; it cannot
+ * contact GitHub or load the installed plugin.
+ */
+async function runPostingGuard(
+  contains: string,
+  files: Readonly<Record<string, string>>,
+  poster?: { readonly status: number; readonly output: string },
+) {
+  const text = await readFile(
+    new URL("../../docs/review-posting.md", import.meta.url),
+    "utf8",
+  );
+  const script = [...text.matchAll(/```bash\n([\s\S]*?)```/g)]
+    .map((match) => match[1] ?? "")
+    .find((block) => block.includes(contains));
+  if (script === undefined) {
+    throw new Error(`Missing documented guard: ${contains}`);
+  }
+  const temporary = fileURLToPath(new URL("../../temp/", import.meta.url));
+  mkdirSync(temporary, { recursive: true });
+  const root = mkdtempSync(join(temporary, "review-guard-"));
+  try {
+    const home = join(root, "home");
+    const bin = join(root, "bin");
+    const area = join(root, "scratch/pr-review/pr-1");
+    mkdirSync(home);
+    mkdirSync(bin);
+    mkdirSync(area, { recursive: true });
+    for (const [name, content] of Object.entries(files)) {
+      writeFileSync(join(area, name), content);
+    }
+    if (poster !== undefined) {
+      writeFileSync(
+        join(bin, "node"),
+        '#!/bin/sh\nprintf "%s" "$POSTER_OUTPUT"\nexit "$POSTER_STATUS"\n',
+        { mode: 0o755 },
+      );
+    }
+    return spawnSync(
+      "/bin/bash",
+      ["-c", `${script.replaceAll("<n>", "1")}\nprintf '%s\\n' READY_TO_POST`],
+      {
+        cwd: root,
+        encoding: "utf8",
+        env: {
+          HOME: home,
+          PATH: `${bin}:${process.env["PATH"] ?? ""}`,
+          SCRIPTS: bin,
+          POSTER_STATUS: String(poster?.status ?? 0),
+          POSTER_OUTPUT: poster?.output ?? "",
+        },
+      },
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+/** A specialist summary includes the PR-wide note as well as the shared ownership marker. */
+const specialistBody =
+  "<!-- code-review:v1 finding:pr-review-pipeline part:1/1 -->\nSummary";
+
+/** Match the porcelain review shape without treating the current head as the saved draft's head. */
+function pendingFixture(body: string | null = specialistBody): string {
+  return JSON.stringify({
+    headRefOid: "b".repeat(40),
+    reviews: [{ id: "PRR_saved", state: "PENDING", body }],
+  });
 }
 
 describe("teaching/design review instructions", () => {
@@ -100,6 +173,152 @@ describe("teaching/design review instructions", () => {
     expect(text).toContain("0|3)");
     expect(prose).not.toContain(
       "For exit 3 preserve the invalid-anchor evidence and report a posting error",
+    );
+  });
+
+  it.each([
+    ["wrong review", "PRR_other", "a".repeat(40)],
+    ["short SHA", "PRR_saved", "abc123"],
+    ["uppercase SHA", "PRR_saved", "A".repeat(40)],
+    ["nonhex SHA", "PRR_saved", "g".repeat(40)],
+    ["SHA with trailing newline", "PRR_saved", "a".repeat(40) + "\n"],
+    ["nonstring SHA", "PRR_saved", 123],
+  ])(
+    "the receipt guard stops a %s before posting",
+    async (_name, reviewId, headSha) => {
+      const result = await runPostingGuard("<<'COMPARE_BODY'", {
+        "pending.json": pendingFixture(),
+        "last-successful-post.json": JSON.stringify({
+          reviewId,
+          headSha,
+          body: specialistBody,
+        }),
+      });
+      expect(result.status).not.toBe(0);
+      expect(result.stdout).not.toContain("READY_TO_POST");
+      expect(result.stderr).toMatch(/receipt/i);
+    },
+  );
+
+  it.each([
+    ["unmarked draft", "Human review"],
+    ["null body", null],
+  ])("identifies a foreign pending review (%s)", async (_name, body) => {
+    const result = await runPostingGuard("<<'COMPARE_BODY'", {
+      "pending.json": pendingFixture(body),
+    });
+    expect(result.status).not.toBe(0);
+    expect(result.stdout).not.toContain("READY_TO_POST");
+    expect(result.stderr).toMatch(/foreign pending review/i);
+    expect(result.stderr).not.toMatch(/pending code-review draft/i);
+  });
+
+  it("identifies a missing saved receipt before comparing summaries", async () => {
+    const result = await runPostingGuard("<<'COMPARE_BODY'", {
+      "pending.json": pendingFixture(),
+    });
+    expect(result.status).not.toBe(0);
+    expect(result.stdout).not.toContain("READY_TO_POST");
+    expect(result.stderr).toMatch(/missing saved receipt/i);
+    expect(result.stderr).not.toContain("Could not open");
+  });
+
+  // Control: a matching receipt remains valid when the draft belongs to an earlier head.
+  it("accepts a matching receipt from the draft's previous head", async () => {
+    const result = await runPostingGuard("<<'COMPARE_BODY'", {
+      "pending.json": pendingFixture(),
+      "last-successful-post.json": JSON.stringify({
+        reviewId: "PRR_saved",
+        headSha: "a".repeat(40),
+        body: specialistBody,
+      }),
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("READY_TO_POST");
+  });
+
+  it.each([false, true])(
+    "identifies a pending code-review draft before comparing summaries (receipt: %s)",
+    async (hasReceipt) => {
+      const files: Record<string, string> = {
+        "pending.json": pendingFixture(
+          "<!-- code-review:v1 finding:code-001 part:1/1 -->\nCode review",
+        ),
+      };
+      if (hasReceipt) {
+        files["last-successful-post.json"] = JSON.stringify({
+          reviewId: "PRR_saved",
+          headSha: "a".repeat(40),
+          body: specialistBody,
+        });
+      }
+      const result = await runPostingGuard("<<'COMPARE_BODY'", files);
+      expect(result.status).not.toBe(0);
+      expect(result.stdout).not.toContain("READY_TO_POST");
+      expect(result.stderr).toMatch(/pending code-review draft/i);
+      expect(result.stderr).not.toContain("Pending summary changed");
+    },
+  );
+
+  it.each([
+    ["validation error", 3, ""],
+    ["missing plan fields", 3, "{}"],
+    ["live report", 3, '{"mode":"batch","demotions":[]}'],
+    ["nonarray demotions", 3, '{"mode":"dry-run","demotions":{}}'],
+    ["malformed JSON", 3, "not JSON"],
+    ["empty success", 0, ""],
+    [
+      "multiple plans",
+      3,
+      '{"mode":"dry-run","demotions":[]}\n{"mode":"dry-run","demotions":[]}',
+    ],
+  ])("the dry-run guard stops %s", async (_name, status, output) => {
+    const result = await runPostingGuard(
+      "DRY_RUN_EXIT=0",
+      {},
+      { status, output },
+    );
+    expect(result.status).not.toBe(0);
+    expect(result.stdout).not.toContain("READY_TO_POST");
+    expect(result.stderr).toMatch(/dry-run plan/i);
+  });
+
+  // Controls: valid plans continue at exit 0 and exit 3 with demotions.
+  it.each([0, 3])(
+    "continues from a valid dry-run plan with exit %s",
+    async (status) => {
+      const result = await runPostingGuard(
+        "DRY_RUN_EXIT=0",
+        {},
+        {
+          status,
+          output: JSON.stringify({
+            mode: "dry-run",
+            demotions:
+              status === 3
+                ? [{ findingId: "api-001", reason: "unchanged line" }]
+                : [],
+          }),
+        },
+      );
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toContain("READY_TO_POST");
+      if (status === 3) {
+        expect(result.stdout).toContain("unchanged line");
+      }
+    },
+  );
+
+  it("explains how code review shares the pending draft and replaces a specialist summary", async () => {
+    const text = (
+      await readFile(
+        new URL("../../docs/review-posting.md", import.meta.url),
+        "utf8",
+      )
+    ).replace(/\s+/g, " ");
+    expect(text).toMatch(/one pending review per user/i);
+    expect(text).toMatch(
+      /code review's own poster replaces.*without.*summary check/i,
     );
   });
 

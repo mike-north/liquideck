@@ -159,19 +159,47 @@ entries or a head mismatch stops this attempt. Inspect `PENDING` entries for the
 its body has no marker: save `review.md` and `post.sarif.json`, tell the supervisor
 and archive the area below. If no review is pending, proceed to the normal poster.
 
-If a marked review is pending, compare its body with the body of our last
-successful post in `last-successful-post.json`. Validate that the receipt's
-`reviewId` matches the pending review's `id` and that its `headSha` is a full
-commit SHA. A missing receipt or mismatched id stops the post; do not invent a
-baseline from the new findings. The receipt may name the previous head because
-that is the draft being replaced. Extract both bodies as strings, retaining
-whitespace and the one output newline added by raw extraction:
+GitHub allows one pending review per user on a pull request. Code review uses
+the same ownership marker, so that marker alone does not identify a specialist
+draft. The specialist draft also carries the `pr-review-pipeline` posting note.
+A marked draft without that note is a pending code-review draft: stop, preserve
+the findings and tell the supervisor before comparing any summaries.
+
+For a specialist draft, compare its body with the body of our last successful
+post in `last-successful-post.json`. The command below requires the receipt's
+`reviewId` to match the pending review's `id` and its `headSha` to be exactly
+40 lowercase hexadecimal characters. A missing receipt, mismatched id or invalid
+SHA stops the post; do not invent a baseline from the new findings. The receipt
+may name the previous head because that is the draft being replaced. Extract
+both bodies as strings, retaining whitespace and the one output newline added
+by raw extraction:
 
 ```bash
 set -eu
 PR_AREA="scratch/pr-review/pr-<n>"
-jq -er '.body' "$PR_AREA/last-successful-post.json" > "$PR_AREA/saved-body.md"
-jq -er '.reviews[] | select(.state == "PENDING") | .body' "$PR_AREA/pending.json" > "$PR_AREA/pending-body.md"
+jq -e '
+  [.reviews[] | select(.state == "PENDING")] |
+  if length != 1 then error("Expected one pending review")
+  elif (.[0].body | type) != "string" or (.[0].body | contains("<!-- code-review:v1") | not)
+  then error("Foreign pending review; keep the findings and tell the supervisor.")
+  elif (.[0].body | contains("<!-- code-review:v1 finding:pr-review-pipeline part:1/1 -->") | not)
+  then error("Pending code-review draft; keep the findings and tell the supervisor.")
+  else true end' "$PR_AREA/pending.json" > /dev/null
+if [ ! -f "$PR_AREA/last-successful-post.json" ]; then
+  printf '%s\n' "Missing saved receipt: $PR_AREA/last-successful-post.json; stop before posting." >&2
+  exit 1
+fi
+jq -e --slurpfile pending "$PR_AREA/pending.json" '
+  ($pending[0].reviews | map(select(.state == "PENDING")) | .[0]) as $draft |
+  if (.reviewId | type) != "string" or .reviewId != $draft.id
+  then error("Saved receipt reviewId does not match the pending review")
+  elif (.headSha | type) != "string"
+  then error("Saved receipt headSha must be a full lowercase commit SHA")
+  elif (.headSha | length) != 40 or (.headSha | test("^[0-9a-f]{40}$") | not)
+  then error("Saved receipt headSha must be a full lowercase commit SHA")
+  else true end' "$PR_AREA/last-successful-post.json" > /dev/null
+jq -er '.body | select(type == "string")' "$PR_AREA/last-successful-post.json" > "$PR_AREA/saved-body.md"
+jq -er '.reviews[] | select(.state == "PENDING") | .body | select(type == "string")' "$PR_AREA/pending.json" > "$PR_AREA/pending-body.md"
 node --input-type=module - "$PR_AREA/saved-body.md" "$PR_AREA/pending-body.md" <<'COMPARE_BODY'
 import { readFileSync } from "node:fs";
 
@@ -200,8 +228,13 @@ no other post is made. An edit inside a pipeline inline comment that keeps the
 marker is not detected. To keep a draft from being replaced, change its summary
 in any way, or add a comment. These checks use the latest porcelain read and the
 poster's mutation-time marker check; if anything intervenes, repeat the read
-and summary comparison. Code review's operation is unchanged. No override flag
-is part of this procedure.
+and summary comparison.
+
+Code review's own poster replaces a marked specialist draft without this summary
+check when its body and every inline comment still carry the shared marker.
+Summary edits alone therefore protect a draft only in this specialist posting
+procedure. Code review's operation is unchanged. No override flag is part of
+this procedure.
 
 ### Archive a blocked post
 
@@ -238,17 +271,27 @@ else
   DRY_RUN_EXIT=$?
 fi
 case "$DRY_RUN_EXIT" in
-  0|3) jq '.demotions' scratch/pr-review/pr-<n>/plan.json ;;
+  0|3)
+    if ! jq -es 'length == 1 and (.[0].mode == "dry-run") and (.[0].demotions | type == "array")' scratch/pr-review/pr-<n>/plan.json > /dev/null; then
+      printf '%s\n' "Missing or invalid dry-run plan; keep the output and stop before posting." >&2
+      exit 1
+    fi
+    jq '.demotions' scratch/pr-review/pr-<n>/plan.json
+    ;;
   *) exit "$DRY_RUN_EXIT" ;;
 esac
 ```
 
+Exit 3 can also be a validation error that prints no plan. For exits 0 and 3,
+the command requires one JSON plan with `mode == "dry-run"` and an array of
+`demotions`; empty, malformed or other output stops before posting.
 On dry-run exit 3, read the plan's `demotions`, note them and continue to the live
-post. The normal poster retains those findings in the body's "Not posted inline"
-section; a symbol's unchanged head line need not block the API review. Inspect
-the full plan and record the demotions beside it. Exit 4 requires a new head's
-fresh material and reviews; exit 5 is a partial-post stop; exit 6 is a foreign-draft
-stop and archive. Unexpected command or validation failures also stop the attempt.
+post only after that check passes. The normal poster retains those findings in
+the body's "Not posted inline" section; a symbol's unchanged head line need not
+block the API review. Inspect the full plan and record the demotions beside it.
+Exit 4 requires a new head's fresh material and reviews; exit 5 is a partial-post
+stop; exit 6 is a foreign-draft stop and archive. Unexpected command or validation
+failures also stop the attempt.
 
 If `post.sarif.json` equals the saved `previous-post.sarif.json` at the same head,
 report the existing completed review instead of posting the same results twice.

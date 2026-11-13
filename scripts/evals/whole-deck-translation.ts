@@ -3,6 +3,8 @@
  * They never execute client code or supply predicted pictures. Exact citations
  * prove bytes and scalar provenance; the operator separately reviews whether a
  * plan describes those bytes' semantics before pinning the mapping digest.
+ * Composition witnesses establish segment provenance, not their order or
+ * pairing with fields/instants; those relationships require mapping review.
  */
 import { isDeepStrictEqual } from "node:util";
 
@@ -11,9 +13,15 @@ import ts from "typescript";
 import { isRecord } from "../fixtures/scenario.ts";
 import { SCORING_ZONE } from "./truth.ts";
 
+/**
+ * The sole framework file accepted for default-cadence provenance; authored numeric citations keep their existing path.
+ * @internal
+ */
+export const FRAMEWORK_CADENCE_FILE = "packages/core/src/source-client.ts";
+
 /** A field path is inert own data, never executable JavaScript. */
 export type DataPath = readonly (string | number)[];
-/** Quotes locate source declarations and authored fixtures without making them prediction truth. */
+/** Quotes locate authored declarations/fixtures and the framework cadence without making them prediction truth. */
 export interface MappingCitation {
   readonly file: string;
   readonly firstLine: number;
@@ -40,8 +48,13 @@ type Expression =
   | { readonly op: "cases"; readonly path: DataPath; readonly cases: readonly { readonly is: Scalar; readonly value: Expression }[] }
   | { readonly op: "choose"; readonly when: Predicate; readonly yes: Expression; readonly no: Expression }
   | { readonly op: "literal"; readonly value: Scalar; readonly citation: MappingCitation }
+  | { readonly op: "compose"; readonly bindings: Readonly<Record<string, StringBinding>>; readonly parts: readonly StringPart[] }
   | { readonly op: "context"; readonly clock: "start" | "report" }
   | { readonly op: "exclusiveEnd"; readonly start: DataPath; readonly end: DataPath; readonly allDay: DataPath; readonly citation: MappingCitation };
+/** Composition only reuses explicit field reads or instant conversions from its own plan. */
+type StringBinding = { readonly op: "read"; readonly path: DataPath } | Extract<Expression, { readonly op: "instant" }>;
+/** Text has source provenance; dynamic segments name a binding of the corresponding kind. */
+type StringPart = { readonly text: string; readonly citation: MappingCitation } | { readonly field: string } | { readonly instant: string };
 /** Counts can disappear only when they agree with the complete grouped task membership. */
 interface CountCheck { readonly path: DataPath; readonly list: DataPath; readonly where: Predicate }
 /** One plan governs every variant of a source, preventing per-variant semantic drift. */
@@ -81,8 +94,19 @@ export function dataLeaves(value: unknown, prefix: DataPath = []): DataPath[] {
 }
 /** Citations identify regular frozen source/test bytes; they do not establish semantic equivalence. */
 export function mappingCitation(value: unknown): MappingCitation {
+  return parseCitation(value, false);
+}
+/**
+ * Only cadence admission may cite the framework constant, never arbitrary framework literals.
+ * @internal
+ */
+export function cadenceCitation(value: unknown): MappingCitation {
+  return parseCitation(value, true);
+}
+/** Framework provenance is a closed permission separate from source/test report provenance. */
+function parseCitation(value: unknown, framework: boolean): MappingCitation {
   closedData(value, ["file", "firstLine", "quote", "sha256"], "citation");
-  if (typeof value["file"] !== "string" || !/^(?:src|test)\//.test(value["file"]) || value["file"].includes("\\") || value["file"].split("/").some((part) => part === "" || part === "." || part === "..") || typeof value["firstLine"] !== "number" || !Number.isSafeInteger(value["firstLine"]) || value["firstLine"] < 1 || typeof value["quote"] !== "string" || value["quote"].trim() === "" || typeof value["sha256"] !== "string" || !/^[a-f0-9]{64}$/.test(value["sha256"])) throw new Error("Malformed mapping citation.");
+  if (typeof value["file"] !== "string" || (!/^(?:src|test)\//.test(value["file"]) && !(framework && value["file"] === FRAMEWORK_CADENCE_FILE)) || value["file"].includes("\\") || value["file"].split("/").some((part) => part === "" || part === "." || part === "..") || typeof value["firstLine"] !== "number" || !Number.isSafeInteger(value["firstLine"]) || value["firstLine"] < 1 || typeof value["quote"] !== "string" || value["quote"].trim() === "" || typeof value["sha256"] !== "string" || !/^[a-f0-9]{64}$/.test(value["sha256"])) throw new Error("Malformed mapping citation.");
   return value as unknown as MappingCitation;
 }
 /** Parse scalar syntax with TypeScript's lexer/AST; never import or evaluate the quotation. */
@@ -104,6 +128,50 @@ export function citedScalars(citation: MappingCitation): Scalar[] {
   };
   visit(ts.createSourceFile(citation.file, citation.quote, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS));
   return scalars;
+}
+/** Template punctuation is a text segment, never a witness for a forged complete composed value. */
+function citedText(citation: MappingCitation): readonly string[] {
+  const found: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+      found.push(node.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile(citation.file, citation.quote, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS));
+  return found;
+}
+/** Composition bindings are closed and local: no callbacks, context, nested operators or implicit conversions. */
+function composition(raw: Record<string, unknown>): Extract<Expression, { readonly op: "compose" }> {
+  closedData(raw, ["op", "bindings", "parts"], "composition");
+  if (!isRecord(raw["bindings"]) || !Array.isArray(raw["parts"]) || raw["parts"].length === 0 || raw["parts"].length > 64) throw new Error("Malformed string composition.");
+  const bindings = Object.fromEntries(Object.entries(raw["bindings"]).map(([name, value]): [string, StringBinding] => {
+    dataPath([name]);
+    if (!isRecord(value) || value["op"] !== "read" && value["op"] !== "instant") throw new Error("Composition bindings must read fields or convert instants.");
+    if (value["op"] === "read") { closedData(value, ["op", "path"], "composition read"); return [name, { op: "read", path: dataPath(value["path"]) }]; }
+    closedData(value, ["op", "path", "format"], "composition instant");
+    if (value["format"] !== "iso" && value["format"] !== "epoch") throw new Error("Unsupported composition instant.");
+    return [name, { op: "instant", path: dataPath(value["path"]), format: value["format"] }];
+  }));
+  const used = new Set<string>();
+  const parts = raw["parts"].map((part: unknown): StringPart => {
+    if (!isRecord(part)) throw new Error("Malformed composition segment.");
+    if (Object.hasOwn(part, "text")) {
+      closedData(part, ["text", "citation"], "composition text");
+      const citation = mappingCitation(part["citation"]);
+      if (typeof part["text"] !== "string" || !citedText(citation).includes(part["text"])) throw new Error("Composition text lacks an authored segment witness.");
+      return { text: part["text"], citation };
+    }
+    const key = Object.hasOwn(part, "field") ? "field" : "instant";
+    closedData(part, [key], "composition reference");
+    const name = part[key];
+    if (typeof name !== "string" || !Object.hasOwn(bindings, name) || bindings[name]?.op !== (key === "field" ? "read" : "instant")) throw new Error("Composition names an unread field or unconverted instant.");
+    used.add(name);
+    return key === "field" ? { field: name } : { instant: name };
+  });
+  if (used.size === 0) throw new Error("Composition needs a dynamic field or converted instant; text alone cannot disguise a whole literal.");
+  if (Object.keys(bindings).some((name) => !used.has(name))) throw new Error("Composition has an unused read/instant binding.");
+  return { op: "compose", bindings, parts };
 }
 /** A literal needs actual scalar syntax, not a matching word in a comment or identifier. */
 function scalar(value: unknown): Scalar {
@@ -141,6 +209,7 @@ function expression(raw: unknown, depth = 0): Expression {
     if (!citedScalars(citation).includes(value)) throw new Error("Scalar witness differs from authored literal syntax.");
     return { op, value, citation };
   }
+  if (op === "compose") return composition(raw);
   if (op === "record") {
     closedData(raw, ["op", "fields"], "record");
     if (!isRecord(raw["fields"])) throw new Error("Translation fields must be a record.");
@@ -196,6 +265,7 @@ export function planCitations(plan: TranslationPlan): readonly MappingCitation[]
   const found: MappingCitation[] = [];
   const visit = (value: Expression): void => {
     if (value.op === "literal" || value.op === "exclusiveEnd") found.push(value.citation);
+    if (value.op === "compose") for (const part of value.parts) if ("text" in part) found.push(part.citation);
     if (value.op === "record") Object.values(value.fields).forEach(visit);
     if (value.op === "list") visit(value.item);
     if (value.op === "choose") { visit(value.yes); visit(value.no); }
@@ -231,6 +301,15 @@ export function translateReport(plan: TranslationPlan, input: unknown, clock: Tr
         if (!(value instanceof Date) || !Number.isFinite(value.getTime())) throw new Error("Instant conversion requires an explicit valid input Date.");
         deliver(value, [...prefix, ...expr.path]);
         return expr.format === "iso" ? value.toISOString() : value.getTime();
+      }
+      case "compose": {
+        const values = Object.fromEntries(Object.entries(expr.bindings).map(([name, binding]) => [name, evaluate(binding, scope, prefix)]));
+        return expr.parts.map((part) => {
+          if ("text" in part) return part.text;
+          const value = values["field" in part ? part.field : part.instant];
+          if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean" || typeof value === "number" && !Number.isFinite(value)) throw new Error("Composition requires scalar fields or converted instants.");
+          return String(value);
+        }).join("");
       }
       case "literal": return expr.value;
       case "context": return new Date(clock[expr.clock]);

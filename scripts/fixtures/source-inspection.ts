@@ -2,16 +2,21 @@
  * Source admission evidence from the existing public recording test deck.
  * Source/Feed faces hide kind and retention: the observer reads the initial
  * Reading and, for a declared feed, verifies saturation with literal mapped
- * events. These are mapping facts, never reading-question prediction truth.
+ * events. Kept sources retain only their settled declaration-owned initial
+ * data, with no injected write or failure. These are mapping facts, never
+ * reading-question prediction truth. Kept admission supports record initial
+ * data only; arrays, scalars, null and root Dates are unsupported.
  */
+import { isDeepStrictEqual } from "node:util";
+
 import { isRecord } from "./scenario.ts";
 
-/** A detached public Reading observation proves kind and an accepted feed retention bound. */
+/** Detached public readings prove kind, feed retention or a kept source's stable initial data. */
 export interface SourceInspection {
   readonly purpose: "whole-deck-source-admission";
   readonly at: "2026-11-02T10:40";
   readonly clock: Date;
-  readonly kind: "polled" | "feed";
+  readonly kind: "polled" | "feed" | "kept";
   readonly retained: number | null;
   readonly delivered: number;
   readonly before: unknown;
@@ -29,6 +34,9 @@ export function parseSourceInspection(raw: unknown): SourceInspection {
     for (const [index, event] of after.entries()) {
       if (!isRecord(event) || !(event["at"] instanceof Date) || event["at"].getTime() !== raw["clock"].getTime() || event["seq"] !== raw["delivered"] - retained + index + 1) throw new Error("Feed admission must retain actual ordered public event stamps.");
     }
+  } else if (raw["kind"] === "kept") {
+    if (!isRecord(raw["before"]) || raw["before"] instanceof Date) throw new Error("Kept source inspection has unsupported initial shape; record data is required.");
+    if (!isDeepStrictEqual(raw["before"], raw["after"]) || raw["retained"] !== null || raw["delivered"] !== 0) throw new Error("A kept source inspection must retain only its stable initial data, without deliveries.");
   } else throw new Error("Unknown public source kind.");
   return raw as unknown as SourceInspection;
 }

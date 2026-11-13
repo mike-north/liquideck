@@ -131,15 +131,21 @@ then use the normal poster. It permits replacement when the review body and
 every inline comment carry its marker. Otherwise exit 6 stops the post: keep
 the findings as a file and inform the supervisor.
 
-Before each live post, compare the pending review's body with the saved body
-of the last successful post, normalizing only line endings and the one trailing
-output newline. Any difference stops the post: keep the findings as files and
+Before each specialist live post, stop for a pending code-review draft, which
+shares the ownership marker but lacks the specialist posting note. For a
+specialist draft, validate the saved receipt's review id and full lowercase
+commit SHA, then compare the pending review's body with the saved body of the
+last successful post, normalizing only line endings and the one trailing output
+newline. Any difference stops the post: keep the findings as files and
 tell the supervisor. Save the posted body per head after every successful post,
 as the shared procedure describes.
 
 An edit inside a pipeline inline comment that keeps the marker is not detected.
-To keep a draft from being replaced, change its summary in any way, or add a
-comment.
+Within this specialist procedure, to keep a draft from being replaced,
+change its summary in any way, or add a comment. Code review's own poster
+replaces a marked specialist draft without the summary check when the body and
+every inline comment retain its marker. GitHub allows only one pending review
+per user on a pull request.
 
 The merge gate is every applicable reviewer's clean verdict at the current head
 and green CI. The combined review may still be pending at merge. Mike submits

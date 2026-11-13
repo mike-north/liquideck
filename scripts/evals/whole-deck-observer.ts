@@ -200,6 +200,9 @@ async function observeNumberedQuestions(loaded: LoadedDeck, admitted: WholeDeckM
     const turn = async (dial: number, ticks: number): Promise<void> => { await live.dial(dial).turn(ticks); await record({ op: "dialTurn", number: dial, ticks }); };
     if (number !== 21 && number !== 23 && live.page !== mapping.pages.Work) await flip("Work");
     for (const source of mapping.sources) {
+      // The recording world loads kept declarations once. Serving a value here
+      // would invent a world write; only the deck's own expected changes may write it.
+      if (source.kind === "kept") continue;
       if (number === 23 && source.family === "omnifocus") continue;
       // Owned records start once. App refreshes and clock movement must not
       // settle their pending expectations or replace meaningful timer data.

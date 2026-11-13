@@ -10,7 +10,6 @@ import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-import { parseSourceInspection } from "../fixtures/source-inspection.ts";
 import type { RuntimeSource } from "../fixtures/deck.ts";
 import { isRecord } from "../fixtures/scenario.ts";
 import { publishAdmittedScored, recoverScored } from "./evidence-publication.ts";
@@ -22,7 +21,7 @@ import { readAgentScenario } from "./scenario.ts";
 import { assertObserverCwd, assertScored, assertSubjectUnchanged, OBSERVER_CWD, prepareScored } from "./subject-end.ts";
 import { applyWholeDeckGrades } from "./whole-deck-grades.ts";
 import type { MappedSourceInspection } from "./whole-deck-mapping.ts";
-import { validateWholeDeckMapping } from "./whole-deck-mapping.ts";
+import { parseMappedSourceInspection, validateWholeDeckMapping } from "./whole-deck-mapping.ts";
 import { parseWholeDeckObservations, wholeDeckCoverage } from "./whole-deck-observation.ts";
 import { captureWholeDeckProcessInputs, parseWholeDeckProcessInputs } from "./whole-deck-process.ts";
 import { WHOLE_DECK_CONTRACT } from "./whole-deck-protocol.ts";
@@ -73,10 +72,7 @@ async function packetProblems(paths: RunPaths, end: SubjectEnd, file: string, pa
     return { name: entry["name"], shape: entry["shape"], ...(keep === null ? {} : { keep }), patch: () => { throw new Error("Recovery never patches a source."); } };
   });
   if (!Array.isArray(admitted["inspections"])) throw new Error("Missing retained public source inspection evidence.");
-  const inspections = admitted["inspections"].map((value: unknown): MappedSourceInspection => {
-    if (!isRecord(value) || Object.keys(value).sort().join(",") !== "name,reading" || typeof value["name"] !== "string") throw new Error("Malformed retained source inspection identity.");
-    return { name: value["name"], reading: parseSourceInspection(value["reading"]) };
-  });
+  const inspections = admitted["inspections"].map((value: unknown) => parseMappedSourceInspection(value));
   validateWholeDeckMapping(JSON.parse(packet.mapping), faces, inspections);
   const observed = parseWholeDeckObservations(decodeValue(JSON.parse(packet.observations)), packet.mapping);
   parseWholeDeckProcessInputs(JSON.parse(packet.process));
