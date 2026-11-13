@@ -1,4 +1,7 @@
-/** Shorthand and presence-aware reads expand inert mappings without weakening admission or delivery provenance. */
+/**
+ * Shorthand and presence-aware reads expand inert mappings without weakening admission or delivery provenance.
+ * Destination shapes, record parents and closed syntax bound every optional field's absence.
+ */
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -10,7 +13,7 @@ import { entries, expressivenessFixture, object, witness } from "./whole-deck-ex
 import { mappedWholeDeckReport, readWholeDeckMapping, validateWholeDeckMapping } from "./whole-deck-mapping.ts";
 import { observeWholeDeckQuestions } from "./whole-deck-observer.ts";
 import { optionalFieldFixture as optionalFieldData, rewriteDeclaration, shorthandFixture as shorthandDeclaration } from "./whole-deck-shorthand-optional-fixture.ts";
-import { parseTranslationPlan, translateReport } from "./whole-deck-translation.ts";
+import { parseTranslationPlan, translateReport, validateOptionalReads } from "./whole-deck-translation.ts";
 import { inScoringZone } from "./truth.ts";
 import { decodeValue, encodeValue } from "./wire.ts";
 
@@ -32,7 +35,43 @@ async function optionalFieldFixture() {
   return { ...fixture, loaded };
 }
 
+describe("optional read destination shape admission", () => {
+  /** A read receives permission to omit data only from its exact output field's declaration. */
+  const optional = { op: "optionalRead", path: ["a"] };
+  const field = { op: "record", fields: { a: optional } };
+  const rows = { op: "list", path: ["rows"], filter: null, sort: [], item: field };
+  const events = { op: "sequence", items: [field] };
+  it.each([
+    { name: "required field", value: field, shape: { a: "string" }, admitted: false },
+    { name: "required and optional spellings", value: field, shape: { a: "string", "a?": "string" }, admitted: false },
+    { name: "undeclared field", value: field, shape: {}, admitted: false },
+    { name: "required field inside optional record", value: { op: "record", fields: { outer: field } }, shape: { "outer?": { a: "string" } }, admitted: false },
+    { name: "optional read as list element", value: { op: "record", fields: { rows: { ...rows, item: optional } } }, shape: { rows: ["string"] }, admitted: false },
+    { name: "required field in list row", value: { op: "record", fields: { rows } }, shape: { rows: [{ a: "string" }] }, admitted: false },
+    { name: "cases at required field", value: { op: "record", fields: { a: { op: "cases", path: ["kind"], cases: [{ is: "x", value: optional }] } } }, shape: { a: "string" }, admitted: false },
+    { name: "choose at required field", value: { op: "record", fields: { a: { op: "choose", when: { path: ["kind"], equals: "x" }, yes: { op: "read", path: ["a"] }, no: optional } } }, shape: { a: "string" }, admitted: false },
+    { name: "required feed-event field", value: events, shape: { a: "string" }, admitted: false },
+    { name: "sequence at optional field", value: { op: "record", fields: { a: { op: "sequence", items: [optional] } } }, shape: { "a?": ["string"] }, admitted: false },
+    { name: "whole report", value: optional, shape: { "a?": "string" }, admitted: false },
+    { name: "optional top-level field", value: field, shape: { "a?": "string" }, admitted: true },
+    { name: "optional field inside required record", value: { op: "record", fields: { outer: field } }, shape: { outer: { "a?": "string" } }, admitted: true },
+    { name: "optional field in list row", value: { op: "record", fields: { rows } }, shape: { rows: [{ "a?": "string" }] }, admitted: true },
+    { name: "optional feed-event field", value: events, shape: { "a?": "string" }, admitted: true },
+  ])("checks $name against its declared shape", ({ value, shape, admitted }) => {
+    const plan = parseTranslationPlan({ value, omitted: [], counts: [] }, "music");
+    if (admitted) expect(() => { validateOptionalReads(plan, shape); }).not.toThrow();
+    else expect(() => { validateOptionalReads(plan, shape); }).toThrow("Optional reads require a declared optional report field.");
+  });
+});
+
 describe("source declaration shorthand", () => {
+  it("rejects shorthand fetch outside the declaration allow-list", async () => {
+    const fixture = await shorthandFixture("default");
+    const old = String(object(fixture.entry["declaration"])["quote"]);
+    const body = '() => { throw new Error("SYNTHETIC FETCH MUST NEVER RUN"); }';
+    await rewriteDeclaration(fixture, fixture.entry, old.replace(`fetch: ${body}`, "fetch"), `const fetch = ${body};\n`);
+    await expect(readWholeDeckMapping(fixture.mappingFile, fixture.project, fixture.loaded)).rejects.toThrow("Source declaration needs one closed authored source specification.");
+  });
   it("admits shorthand shape with the framework default cadence", async () => {
     const fixture = await shorthandFixture("default");
     const loaded = await loadDeck(fixture.project, join(fixture.dir, "shorthand.mjs"));
@@ -78,6 +117,25 @@ describe("source declaration shorthand", () => {
 });
 
 describe("optional field reads", () => {
+  it.each([
+    { name: "array", input: { tags: ["a"] }, path: ["tags", 3] },
+    { name: "Date", input: { due: new Date(0) }, path: ["due", "text"] },
+    { name: "string", input: { title: "A" }, path: ["title", "text"] },
+  ])("rejects an optional read from a $name parent", ({ input, path }) => {
+    const plan = parseTranslationPlan({ value: { op: "record", fields: { text: { op: "optionalRead", path } } }, omitted: [], counts: [] }, "music");
+    expect(() => translateReport(plan, input, CLOCK)).toThrow(`Mapped report lacks ${JSON.stringify(path)}.`);
+  });
+  it("rejects an empty optional path at parse time", () => {
+    expect(() => parseTranslationPlan({ value: { op: "optionalRead", path: [] }, omitted: [], counts: [] }, "music")).toThrow("Optional reads require a final field key.");
+  });
+  it("rejects an empty optional path even in an untaken branch", () => {
+    const choice = { op: "choose", when: { path: ["kind"], equals: "unreachable" }, yes: { op: "optionalRead", path: ["subtitle"] }, no: { op: "read", path: ["subtitle"] } };
+    const raw = { value: { op: "record", fields: { subtitle: choice } }, omitted: [], counts: [] };
+    const plan = parseTranslationPlan(raw, "music");
+    expect(translateReport(plan, { kind: "normal", subtitle: "A" }, CLOCK).value).toEqual({ subtitle: "A" });
+    choice.yes.path = [];
+    expect(() => parseTranslationPlan(raw, "music")).toThrow("Optional reads require a final field key.");
+  });
   it("admits present and absent fields and preserves absence through actual observer delivery", async () => {
     const fixture = await optionalFieldFixture();
     const admitted = await readWholeDeckMapping(fixture.mappingFile, fixture.project, fixture.loaded);

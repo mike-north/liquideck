@@ -376,6 +376,7 @@ same-file literal `const` proof as a named shape property, with an optional
 `as const` assertion. Admission rejects imported, mutable, reassigned, shadowed
 and nonliteral shape bindings. Source names still need string literals, and
 spreads and computed declaration keys remain inadmissible.
+Other shorthand properties, including `fetch,`, are refused.
 
 The finite translation vocabulary also gains `optionalRead`: it delivers a
 present final own key with ordinary read provenance and leaves the output field

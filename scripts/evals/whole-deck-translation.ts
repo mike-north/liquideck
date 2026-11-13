@@ -8,6 +8,7 @@
  * An optionalRead preserves a missing final own key as an absent report field.
  * Its destination must be declared optional; present values keep ordinary read
  * provenance, and missing intermediate steps never become optional.
+ * Lists and Dates cannot act as field-bearing record parents.
  */
 import { isDeepStrictEqual } from "node:util";
 
@@ -333,7 +334,7 @@ export function translateReport(plan: TranslationPlan, input: unknown, clock: Tr
         // failure for a missing parent; a non-record parent is also invalid.
         const parent = dataAt(scope, expr.path.slice(0, -1));
         const key = expr.path.at(-1);
-        if (typeof parent !== "object" || parent === null || key === undefined) throw new Error(`Mapped report lacks ${JSON.stringify(expr.path)}.`);
+        if (typeof parent !== "object" || parent === null || Array.isArray(parent) || parent instanceof Date || key === undefined) throw new Error(`Mapped report lacks ${JSON.stringify(expr.path)}.`);
         if (!Object.hasOwn(parent, key)) return undefined;
         const value = read(scope, expr.path, prefix);
         deliver(value, [...prefix, ...expr.path]);
