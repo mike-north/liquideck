@@ -319,48 +319,33 @@ Grading rules, observations and their criteria, seal permissions, the ask,
 reader material, questions, denominators and historical results are unchanged;
 no run accompanies this change, and no frozen study is executed or rescored.
 
-### Instrument change: 2026-11-12 — due work in kept data
+### Instrument change: 2026-11-12 — on-time work in kept data
 
-The instrument now teaches an end that must outlive the plugin as `due`
-on a kept source. The work ends only through its action's expected change,
-not a run's write or a follow-on. `due` is pure, and its return type is
-annotated `DueWork | undefined` to resolve the source/action inference cycle
-(TS7022). A run's `after` ends with the run.
+The instrument teaches `due(data)` on a kept source as an on-time
+opportunity. Reaching its future moment while running performs the work;
+a clock jump performs it at the move's endpoint. A changed moment replaces
+the pending one before it arrives. The action's expected change ends the
+work or advances its moment. The source/action inference cycle uses an
+explicit `DueWork | undefined` return annotation (TS7022).
 
-The focus example moves the end from `startFocus`'s `after` to `endFocus`,
-whose expected change sets `ended`. Startup with an owed end performs it
-late and logs it; `perform(now)` omits the chime only when more than one
-minute late. A failed end is logged once as not performed, naming its
-source, moment and failed run. Its change follows ordinary failed-action
-rollback. It is not retried while the deck runs; a failed end is tried
-again at the next start because its change was taken back, performed late
-and logged late. A run's own kept write remains kept, so work it ended is
-no longer due and is not redone. The failure rule is explained once in
-the-model; curator links to it and keeps the advice to separate the fields
-that determine due work. Build-a-key teaches only `failRun`'s recorded-run
-and log behavior. A failed run may already have affected the world. A moment
-is not performed twice within one running deck; this is not a guarantee
-against repeating a failed attempt after a restart. A stop before
-completion can lose the open period, but has no later periods prepared.
+Busy exclusive groups skip work, including follow-ons, with the
+source-and-moment not-performed line. A moment missed because its group
+was busy is logged and never performed later. This is a known limit of
+this version, to be addressed by the later design in #359. Due work never
+holds or supersedes a run, press or write. A press can supersede due work;
+that loss is logged and not retried. A failed end is logged once, uses
+ordinary action rollback and is not retried. The same moment is never
+performed twice while running; only a later moment schedules new work.
+Work already past at startup or owed across a restart is not performed.
 
-One piece of due work is open per kept source. Recurring work catches up
-period by period: the next period's changes, messages and page changes wait
-until the open work and its continuations end. Work in an exclusive group
-waits for an open run rather than superseding it, including work from
-another kept source. Staleness compares a press's complete change, not an
-intermediate take-back. `advance` performs due work
-at its endpoint; tests settle the open runs to expose the next period.
-
-The curator hands the designer the due work and its need for a reading
-control: a placed key, dial or strip, rather than only container content.
-The curator's source-level test deliberately discovers the due work with
-`live.read` and covers the chime's one-minute threshold. The designer
-places the control and owns the whole-deck restart
-test, asserting `fired` before reading the source because a test read would
-itself discover the work. Both authoring skills quote that test with its
-fixture constants. The start test uses
-`failRun(startFocus, "the timer could not start")`; the end's label,
-"the end could not finish", belongs to the new due-end test.
+The focus end moves from the start run's `after` to `endFocus`. If the deck
+is stopped or its group busy at the end, that action does not run and no
+chime is recovered later. The key and dial derive "done" for 30 seconds,
+then "stopped", from `endsAt` and the clock, independently of `ended`.
+Tests cover on-time performance, a busy missed end, elapsed display and
+failure without retry. Curator owns source/action tests; designer owns the
+control pictures. The start failure label remains "the timer could not
+start"; the end test uses "the end could not finish".
 
 No study is executed or rescored with this teaching change. The ask, reader
 material, questions, grading rules, denominators and historical results are

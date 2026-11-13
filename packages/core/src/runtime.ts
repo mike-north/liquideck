@@ -1,42 +1,68 @@
 /**
- * One mounted deck: its clock, readings, kept data, UI state and runs.
- * A surface supplies device events and frames; a World supplies all I/O.
- * Drawing, press admission and data changes share this runtime on every
- * surface, so none of those responsibilities belongs to a device driver.
+ * The runtime: one running deck, as a surface drives it.
  *
- * Due work follows these rules:
+ * `mountDeck` checks a deck (placements, pages, the refusals that can be
+ * decided before anything runs), draws its first frame, and returns a
+ * running deck. A surface (the plugin on the device, the simulator, the
+ * test deck) drives it through one contract, so the deck behaves the same
+ * everywhere:
  *
- * 1. One piece is open per kept source. Its expected ending moves the
- *    moment on or removes it; a run's write or follow-on is too late for
- *    that check. Later changes, messages and pages wait for the open
- *    piece's runs and continuations to end. Due work never supersedes a
- *    run: it waits for its exclusive group. One waiting description per
- *    source is replaced when the data gives a different moment.
- * 2. Work is performed on time, or late and logged when found past.
- *    A clock jump performs due work at the end of the move. The clock
- *    given to perform lets an action omit what is wrong to do late.
- * 3. Runs start only after the work's changes and its kept source have
- *    been saved. Only the build holding the data may run them during a
- *    push. Save failures and work left due are reported with their source
- *    and moment.
- * 4. Within one running deck a moment is never performed twice. A failed
- *    end is logged once as not performed and follows ordinary action
- *    rollback. It is not retried while the deck runs; a failed end is
- *    tried again at the next start because its change was taken back.
- *    A run's own kept write remains kept, so an end it kept is no longer
- *    due. Failed work may already have affected the world.
- * 5. Only an earlier press whose whole change moves the due moment makes
- *    a waiting or open run stale. Compare before and after all of its
- *    take-backs and replacement writes, never an intermediate value.
- *    A later press, an unchanged moment and a press made before a
- *    follow-on existed do not make that run stale. Due writes never do.
+ * - **Inbound**, the surface tells the deck what the device did, as it
+ *   happens and synchronously: a key or dial went down or came up, a dial
+ *   turned, the strip was touched, the device flipped to a page, a control
+ *   appeared or disappeared, the device was replugged. The surface also
+ *   moves the deck clock with `advanceTo`. What the world reports reaches
+ *   the deck only through the `World` it was mounted with.
+ * - **Outbound**, the surface asks for a `frame()`: the image of every
+ *   control whose picture changed since the last frame, and whether
+ *   anything is moving. The deck holds the frame budget: a still control is
+ *   drawn again only when its tree changes or its animations settle
+ *   elsewhere (a finished one-shot is drawn at its second end); a moving one
+ *   on the frame tick, or on the beat when more trees move than the app's
+ *   image queue takes at the frame rate. The cost of that: a control whose
+ *   motion settles is drawn one extra time, and every still control has its
+ *   tree walked twice per frame (once to ask whether it moves, once for where
+ *   its animations rest).
  *
- * Expected changes of polled data remain overlays until a later fetch;
- * kept changes are saved in order and taken back only while still owned
- * by the run that made them. UI state is local to the deck or a showing
- * of a container. Controls track what they read and redraw only when
- * their picture changes; moving pictures use the frame clock while
- * ordinary events and waits share the beat.
+ * What the running deck holds, and nothing else does:
+ *
+ * - **The clock.** One `now` for the whole deck, read on the beat (the beat
+ *   the clock is in). Expiries, `after`s, fetches and reconnections happen
+ *   on the way when the clock is advanced; `nextDue` says when the next is,
+ *   and `nextFetch` when a polled source is next fetched.
+ * - **Data.** What each source last reported, whether it is stale (and
+ *   which secret is missing, when that is why), and the expected changes
+ *   laid over it. An expected change lasts from the press
+ *   until the first report *fetched after* its run finished, and is dropped
+ *   at once if the run fails or is superseded in an exclusive group.
+ * - **Kept data.** What each kept source holds, loaded from the world when
+ *   it is first read and saved back one save at a time. A press's expected
+ *   change to a kept source is written at the press rather than laid over
+ *   the data, and taken back if its run fails or is superseded before
+ *   writing the kept source itself, unless something else wrote it since.
+ *   A press whose change targets kept data not yet loaded starts its run
+ *   once that data has loaded, or is not performed if it cannot be read.
+ * - **Due work.** Loaded kept data may name a future moment. Reaching it
+ *   performs one opportunity, including at the end of a clock jump. Busy
+ *   groups skip the work and log it; no missed moment is recovered later.
+ *   Busy loss is a known limit of this version, for a later design.
+ *   Due actions never queue ahead of presses or supersede their runs.
+ * - **UI state.** One value per state definition (each definition belongs
+ *   to the deck or to one showing of a container), with its lifetime:
+ *   until changed, until it expires, or until its container closes.
+ * - **Runs**, while they matter: a run is held until its execution settles,
+ *   even if aborted, or while an expected change still lies over the data.
+ *   A surface can count unsettled executions without inspecting their work.
+ *
+ * The deck reaches the world only through the `World` it was mounted with
+ * (./world.ts): runs, fetches and connections go there, so what a deck does
+ * to reality is the world's business, not a mode of the runtime.
+ *
+ * Reading is tracked. Each control's `read` (and the style's `look`, and a
+ * container's `shows`) records what it touched: the clock, the page, each
+ * source's data, each state. A control is drawn again only when one of
+ * those changed, and then only if what `read` returned differs by value
+ * from what it returned before.
  */
 import { doFollowOn, doPayload, doTarget, isNothing, type ActionTarget, type DoTarget, type GroupInternals, type Nothing, type RunContext } from "./actions.js";
 import { BEAT_MS, FRAME_MS, beatAtOrAfter, beatAtOrBefore, snapToBeat } from "./clock.js";
@@ -92,6 +118,15 @@ export interface MountOptions {
    *   the shape:
    *   `<action> was not performed: <kept source> could not be read: <why>`,
    *   or `<action> was not performed: <kept source>: <why>`;
+   * - kept-source work skipped, superseded or failed, once per moment:
+   *   `<kept source>: what was due at <ISO moment> was not performed: <why>`,
+   *   where the reason is `its exclusive group was busy`,
+   *   `<action> was superseded by another run of its group.`,
+   *   `<action> failed: <why>`, or a read or action refusal;
+   *   A busy moment is logged and never performed later: a known limit
+   *   of this version, to be addressed by a later design.
+   * - an invalid due description:
+   *   `<kept source>: what is due could not be worked out: <why>`;
    * - a run's write to a kept source that was dropped or failed (see
    *   {@link RunContext.write}), once per write:
    *   `<kept source>: a write from the run of <action> was dropped: <why>`
@@ -104,39 +139,6 @@ export interface MountOptions {
    *   `<feed>: an event outside its shape was dropped: <violations>`;
    * - a failed run: `<action> failed: <why>`, where `<why>` is what the run's
    *   rejection said;
-   * - work a kept source has due (see {@link KeptSourceSpec.due}),
-   *   performed late:
-   *   `<kept source>: what was due at <ISO moment> was performed late, at <ISO moment>`;
-   *   still due once its runs are handed to the world, or at once when it
-   *   starts none, so performed again only when the deck next starts:
-   *   `<kept source>: what was due at <ISO moment> is still due after it was performed; it is performed again when the deck next starts`;
-   *   found due again at a moment the deck performed and still remembers,
-   *   unless the log already accounts for it (the work was logged as not
-   *   performed or still due at that moment, or one of its runs failed):
-   *   `<kept source>: what is due at <ISO moment> was performed already; it is performed again when the deck next starts`;
-   *   waiting for an exclusive group:
-   *   `<kept source>: what was due at <ISO moment> is waiting for an open run of its exclusive group`;
-   *   not performed: `<kept source>: what was due at <ISO moment> was not performed: <why>`,
-   *   where `<why>` is what `perform` threw, the refusal as thrown when the
-   *   deck refuses its effects as it refuses a press's, what one of its
-   *   effects threw as it was performed (a message's handler),
-   *   `<action> failed: <why>` when a due run failed, including after its own
-   *   kept write; `<kept source> could not be kept: <why>` when a change it made to
-   *   kept data could not be saved, `a press changed what was due` when a
-   *   earlier press changed its due moment, for a waiting or open run; what the log
-   *   callback threw before a run reached the world, or
-   *   `<action> was superseded by another run of its group.` when another
-   *   run of its group, a press's or another kept source's due work,
-   *   superseded its run before or after it reached the world (a change it
-   *   makes to kept data that throws, falls outside the shape or cannot be
-   *   read is logged in the press's form above, followed by the due-work
-   *   not-performed form with `<kept source>: <why>` or
-   *   `<kept source> could not be read: <why>` as its reason); or not worked out:
-   *   `<kept source>: what is due could not be worked out: <why>`, where
-   *   `<why>` is what `due` threw,
-   *   `it gave <null or the type it gave>, not due work or undefined`,
-   *   `its moment is not a Date`, `its moment is an invalid Date` or
-   *   `its perform is not a function`;
    * - what a run resolves to, refused or failing: `the run of <action>: <why>`,
    *   where `<why>` is the refusal as thrown (an unknown page, or an action
    *   name clash with a name the deck already fires, which starts with the
@@ -167,8 +169,7 @@ export interface MountOptions {
   /**
    * Called while running when the deck changed on its own, between the
    * surface's calls: a report arrived, a run finished or failed, a connection
-   * delivered or dropped, or a kept source's due work was performed on its
-   * own. Settlement of a superseded execution also calls this, since
+   * delivered or dropped. Settlement of a superseded execution also calls this, since
    * `openRuns` changed. No call is made after the deck stops.
    * The surface draws a frame in answer. What the surface's own
    * calls change needs no call: the surface knows. Left out, the surface
@@ -432,14 +433,12 @@ export interface MountedDeck {
    * Move the deck clock to a moment, performing on the way what falls due:
    * an expiry or an `after` on the beat, unless its moment was made exact
    * (an expiry through {@link exact}, an `after` given `{ exact: true }`),
-   * and a fetch or a reconnection at its exact moment. Work a kept source
-   * has due that falls due on the way is performed at the end: on time,
-   * given its own moment, when `moment` falls in that moment's beat;
-   * otherwise late, given the beat `moment` falls in, and logged. Work that
-   * then moves itself on to a moment `moment` also passed is performed
-   * after the open work ends, late. See {@link KeptSourceSpec.due}
-   * for period ordering; the deck calls `changed` as a waiting run reaches
-   * the world. A moment not after the clock leaves it where it is.
+   * and a fetch or a reconnection at its exact moment. A moment not after
+   * the clock leaves it where it is.
+   *
+   * A kept source's pending work reached on the way is performed at the
+   * end of the move. Busy groups skip it and log a not-performed line.
+   * Past moments are not recovered when the deck starts.
    *
    * @param moment - Where the clock moves to.
    * @throws RangeError for an invalid `Date`.
@@ -448,10 +447,10 @@ export interface MountedDeck {
   /**
    * When something next falls due: an expiry, an `after`, the next beat
    * while a container on the page showing reads the clock in its `shows`,
-   * a polled source's next fetch (see `nextFetch`), a reconnection, or work
-   * a kept source has due that this deck has not yet performed. After
-   * `stop` no source's fetch or reconnection is due, as `nextFetch` says,
-   * and no due work.
+   * a polled source's next fetch (see `nextFetch`) or a reconnection. After
+   * `stop` no source's fetch or reconnection is due, as `nextFetch` says.
+   *
+   * Includes work a kept source has due at a future moment.
    *
    * @returns The next such moment after the clock, or `undefined` when nothing is due.
    */
@@ -582,94 +581,21 @@ interface KeptHold {
   pressesWaiting: number;
   /** Whether a save is in flight; saves of one kept source go one at a time. */
   saving: boolean;
-  /** The next save, asked for while one was in flight, and what waits for it to settle: why it failed, or `undefined` once kept. */
-  queued: { readonly settled: Promise<string | undefined>; readonly settle: (failure: string | undefined) => void } | undefined;
-  /**
-   * The work it has due, worked out from its data whenever that changes:
-   * the moment it falls due (snapped to the beat unless exact) and the
-   * work. `undefined` when nothing is due, when it has no `due`, or while
-   * its data is not loaded.
-   */
+  /** The next save, asked for while one was in flight, and what waits for it to settle. */
+  queued: { readonly settled: Promise<void>; readonly settle: () => void } | undefined;
+  /** A future opportunity derived from loaded data; absent for past or attempted moments. */
   due: { readonly at: number; readonly work: DueWork } | undefined;
-  /**
-   * Moments already attempted by this mounted deck, retained for its whole
-   * lifetime so restoring old data cannot repeat successful work. The
-   * boolean records whether the log already explains why it stays owed;
-   * failed attempts are retried only by a new mounted deck.
-   */
-  readonly performed: Map<number, boolean>;
-  /** A due description whose effects await an exclusive group, replaced when its moment changes. */
-  waitingDue: { readonly performance: DuePerformance; readonly admitted: readonly AdmittedEffect[] } | undefined;
-  /** The only piece of this source's work that may still start or finish runs. */
-  active: DuePerformance | undefined;
+  /** The latest attempted moment; data restoration cannot repeat it or earlier work. */
+  attempted: number;
+
 }
 
-/**
- * One performance of a kept source's due work, from its `perform` until
- * each run it started has settled. Its runs are held back until every
- * change the work made to kept data has been kept, and until the kept
- * source itself has been saved, so a deck that cannot keep its kept data
- * (a save failed or, during a push, another build of the deck now holds
- * it) performs none of them. Once every run has been handed to the world,
- * kept from it or not started, the deck says what became of the work:
- * performed (late, logged), not performed and why, or still due.
- */
+/** Attribution shared by one moment's actions and their continuations, with one loss report. */
 interface DuePerformance {
-  /** The kept source whose work it is. */
-  readonly state: SourceState;
-  /** The moment it was due at, snapped. */
+  readonly source: string;
   readonly at: number;
-  /** The clock it was performed at, when it was performed late; `undefined` when on time. */
-  readonly lateAt: Date | undefined;
-  /** Runs not yet ended, including effects waiting for their kept data to load. */
-  pending: number;
-  /** Original effects are distinguished from continuations for press ordering. */
-  initializing: boolean;
-  /** Each save of the kept data the work changed, by kept source: `undefined` once kept, or why it could not be. */
-  readonly saves: { readonly state: SourceState; readonly settled: Promise<string | undefined> }[];
-  /** The runs started while the work's effects are performed, which start together once the saves are kept. */
-  readonly runs: GatedRun[];
-  /** Whether the work's effects are still being performed, so a run started now waits with the others. */
-  performing: boolean;
-  /** How many runs the work started. */
-  started: number;
-  /** How many of those have not yet been handed to the world, kept from it, or found not to start. */
-  waiting: number;
-  /** How many of those have not yet settled, in the world or before reaching it. */
-  open: number;
-  /** Whether this piece's failed outcome has been reported; several failed runs still describe one piece. */
-  failureReported: boolean;
-  /** Whether this piece's wait for an exclusive group has been reported. */
-  waited: boolean;
-  /** Whether the late line was said, or not needed: said at the first run handed to the world. */
-  announced: boolean;
-  /** Whether any of its runs was handed to the world. */
-  reached: boolean;
-  /** Whether a run did not start because, once the presses ahead of it were performed, the work was no longer due at its moment. */
-  stale: boolean;
-  /** Why the first run kept from the world could not start. */
-  withheld: string | undefined;
-  /** Whether performing the initial effects already logged the work as not performed. */
-  dropped: boolean;
-  /** Whether the deck has said what became of the work. */
-  decided: boolean;
-  /**
-   * Whether the log already accounts for the work being due at its moment
-   * again: it said the work was not performed or is still due, or a run of
-   * it failed or was superseded in the world. Otherwise the deck says so
-   * when it finds the work due at this moment again and does not perform it.
-   */
-  explained: boolean;
-}
-
-/** How one of due work's runs left the gate or the world. */
-type DueRunEnding = { readonly kind: "reached" | "worked" | "unclean" | "stale" } | { readonly kind: "withheld"; readonly why: string };
-
-/** A run held at a due-work gate, with what it is performed with once the gate opens. */
-interface GatedRun {
-  readonly run: Run;
-  readonly payload: unknown;
-  readonly hasPayload: boolean;
+  /** A missed or failed piece is reported once even if several actions are affected. */
+  reported: boolean;
 }
 
 /** A press's change to a kept source that may still be taken back: one per kept source the press changed, however many changes it made to it. */
@@ -696,10 +622,6 @@ interface WaitingPress {
   readonly expected: readonly ExpectedChangeInternals[];
   /** The kept sources its changes target, each once. */
   readonly kept: readonly SourceState[];
-  /** The due work it is part of, whose saves its run waits for; `undefined` for a press's effect. */
-  readonly gate: DuePerformance | undefined;
-  /** Original due effects can be displaced by a still-waiting press ahead of them. */
-  readonly checkDue: boolean;
 }
 
 /**
@@ -725,10 +647,6 @@ interface HeldWrite {
 
 /** One run as the deck holds it. */
 interface Run {
-  /** Input order at which this action was admitted. */
-  readonly arrivedAt: number;
-  /** Whether a press already waiting ahead can change this original due effect's decision. */
-  readonly checkDue: boolean;
   readonly target: ActionTarget;
   readonly action: string;
   status: "open" | "worked" | "failed" | "superseded";
@@ -742,12 +660,9 @@ interface Run {
   /** Where its finishing falls in the deck's order of events, for a run that worked. */
   finishedAt: number | undefined;
   readonly controller: AbortController;
-  /** The due work it is part of, told when it settles; `undefined` for a press's run. */
+  /** The moment owning this action and its follow-ons; ordinary presses have none. */
   readonly due: DuePerformance | undefined;
-  /** Whether it is part of due work and still waits at the work's save gate, so it has not reached the world. */
-  gated: boolean;
-  /** End its logical part in due work once; a superseded execution may still be counted in openRuns. */
-  readonly end: () => void;
+
 }
 
 /** One expected change laid over a source's data. */
@@ -1061,10 +976,6 @@ class Running {
   private readonly held = new Set<Run>();
   /** Presses waiting to start, in input order. */
   private readonly waitingPresses: WaitingPress[] = [];
-  /** Each press admission's first and final source values, compared after all its writes and take-backs have applied. */
-  private readonly pressChanges = new Map<number, Map<SourceState, { readonly before: unknown; after: unknown }>>();
-  /** Nested take-backs belong to the surrounding press's complete admission. */
-  private pressChangeDepth = 0;
   /** Writes held behind a waiting press of their run's exclusive group, in the order they were made. */
   private readonly heldWrites: HeldWrite[] = [];
   private readonly timers = new Set<Timer>();
@@ -1097,10 +1008,9 @@ class Running {
    */
   private order = 0;
   private stopped = false;
-  /** The due work whose effects are being performed, so the runs they start are part of it. */
+
+  /** Attribution while admitting a moment's initial effects or a worked action's follow-on. */
   private duePerformance: DuePerformance | undefined;
-  /** Whether performing due work found already past is queued to run once the current call returns. */
-  private dueQueued = false;
 
   constructor(spec: DeckSpec, options: MountOptions) {
     this.spec = spec;
@@ -1302,10 +1212,9 @@ class Running {
     // A stopped deck fetches and connects nothing, so no fetch or reconnection of it is due.
     if (!this.stopped) {
       for (const state of this.sourceStates.values()) {
+        if (withDueWork) consider(state.kept?.due?.at);
         consider(state.nextPollAt);
         consider(state.nextConnectAt);
-        // A moment performed is never after the clock, so it is never considered.
-        if (withDueWork && state.kept?.active === undefined) consider(state.kept?.due?.at);
       }
     }
     return next;
@@ -1356,8 +1265,6 @@ class Running {
     const target = moment.getTime();
     if (Number.isNaN(target)) throw new RangeError("advanceTo takes a moment; got an invalid Date.");
     if (target <= this.clock) return;
-    // Due work is not a stop on the walk: what falls due on the way is
-    // performed at its end, late by the length of the jump, as after a restart.
     for (;;) {
       const next = this.nextDue(false);
       if (next === undefined || next > target) break;
@@ -1464,7 +1371,7 @@ class Running {
         backoffMs: 1_000,
         kept:
           internals.kind === "kept"
-            ? { internals, status: "loading", readFailure: undefined, saveFailure: undefined, writes: 0, waiting: [], takeBacks: new Set(), pressesWaiting: 0, saving: false, queued: undefined, due: undefined, performed: new Map(), waitingDue: undefined, active: undefined }
+            ? { internals, status: "loading", readFailure: undefined, saveFailure: undefined, writes: 0, waiting: [], takeBacks: new Set(), pressesWaiting: 0, saving: false, queued: undefined, due: undefined, attempted: -Infinity }
             : undefined,
       };
       state = created;
@@ -1720,26 +1627,46 @@ class Running {
    * by `admit`, which also worked out `expected`, so this only changes state.
    */
   private startRun(target: ActionTarget, effect: Do, expected: readonly ExpectedChangeInternals[]): void {
+    const due = this.duePerformance;
+    if (due !== undefined) {
+      if (due.reported) return;
+      if (target.group.exclusive && [...this.held].some((run) => run.target.group === target.group && !run.settled && run.due !== due)) {
+        this.missDue(due, "its exclusive group was busy");
+        return;
+      }
+    }
     const kept = [...new Set(expected.filter(({ source }) => sourceInternals(source).kind === "kept").map(({ source }) => this.sourceState(source)))];
     const arrivedAt = this.nextInOrder();
-    const gate = this.duePerformance;
-    const checkDue = gate?.initializing === true;
-    if (gate !== undefined) {
-      gate.started += 1;
-      gate.waiting += 1;
-      gate.open += 1;
-      gate.pending += 1;
+    if (due !== undefined) {
+      // Loading an action's data is ordinary I/O, not an input event.
+      // Keeping it out of the input queue lets presses and writes proceed.
+      let remaining = kept.length;
+      const start = () => {
+        if (this.stopped || due.reported) return;
+        const previous = this.duePerformance;
+        this.duePerformance = due;
+        try {
+          if (target.group.exclusive && [...this.held].some((run) => run.target.group === target.group && !run.settled && run.due !== due)) {
+            this.missDue(due, "its exclusive group was busy");
+            return;
+          }
+          this.startLoadedRun(arrivedAt, target, effect, expected);
+        } finally {
+          this.duePerformance = previous;
+        }
+      };
+      if (remaining === 0) start();
+      else for (const state of kept) this.whenLoaded(state, () => { if (--remaining === 0) start(); });
+      return;
     }
-    const groupWait = gate !== undefined && this.groupBusy(target.group);
-    if (groupWait) this.announceDueWait(gate);
-    if (kept.length === 0 && this.waitingPresses.length === 0 && this.heldWrites.length === 0 && !groupWait) {
-      this.startLoadedRun(arrivedAt, target, effect, expected, gate, checkDue);
+    if (kept.length === 0 && this.waitingPresses.length === 0 && this.heldWrites.length === 0) {
+      this.startLoadedRun(arrivedAt, target, effect, expected);
       return;
     }
     // A press whose kept data has not loaded starts once it has, so a run
     // never reads kept data its own press has not written. A later press
     // that must follow it waits behind it, so presses keep input order.
-    this.waitingPresses.push({ arrivedAt, target, effect, expected, kept, gate, checkDue });
+    this.waitingPresses.push({ arrivedAt, target, effect, expected, kept });
     for (const state of kept) {
       if (state.kept !== undefined) state.kept.pressesWaiting += 1;
       this.bumpSource(state);
@@ -1787,12 +1714,9 @@ class Running {
         progress = true;
         continue;
       }
-      if (!this.waitingPresses.includes(press)) continue;
       const follows = (press.target.group.exclusive && blockedGroups.has(press.target.group)) || press.kept.some((state) => blockedKept.has(state));
       const loading = press.kept.some((state) => state.kept?.status === "loading");
-      const groupWait = press.gate !== undefined && this.groupBusy(press.target.group);
-      if (groupWait) this.announceDueWait(press.gate);
-      if (follows || loading || groupWait) {
+      if (follows || loading) {
         blockedGroups.add(press.target.group);
         for (const state of press.kept) blockedKept.add(state);
         continue;
@@ -1802,7 +1726,7 @@ class Running {
         if (state.kept !== undefined) state.kept.pressesWaiting -= 1;
         this.bumpSource(state);
       }
-      this.startLoadedRun(press.arrivedAt, press.target, press.effect, press.expected, press.gate, press.checkDue);
+      this.startLoadedRun(press.arrivedAt, press.target, press.effect, press.expected);
       progress = true;
     }
     return progress;
@@ -1845,28 +1769,19 @@ class Running {
    * Start a run whose kept data has loaded, or say why it is not performed:
    * a kept source it changes could not be read, or the change to it throws
    * or falls outside its shape. Each change to a kept source is written
-   * now, with what it would take back. A run that is part of due work
-   * (`gate`) can be displaced only by an earlier press changing its due
-   * moment, and reaches the world only once its changes have been kept. Period ordering follows
-   * {@link KeptSourceSpec.due}; actions within one period still have the
-   * group's usual supersession behavior.
+   * now, with what it would take back.
    */
-  private startLoadedRun(arrivedAt: number, target: ActionTarget, effect: Do, expected: readonly ExpectedChangeInternals[], gate: DuePerformance | undefined, checkDue: boolean): void {
-    if (this.stopped) {
-      this.endDueRun(gate);
-      this.dueRunEnded(gate, { kind: "withheld", why: "The deck stopped." });
-      return;
-    }
+  private startLoadedRun(arrivedAt: number, target: ActionTarget, effect: Do, expected: readonly ExpectedChangeInternals[]): void {
+    if (this.stopped) return;
     const unreadable = expected.map(({ source }) => this.sourceState(source)).find((state) => state.kept !== undefined && state.kept.status !== "loaded");
     if (unreadable !== undefined) {
       const why = `${unreadable.source.name} could not be read: ${unreadable.kept?.readFailure ?? "it has not loaded"}`;
       this.log(`${target.name} was not performed: ${why}`);
-      this.endDueRun(gate);
-      this.dueRunEnded(gate, { kind: "withheld", why });
+      this.missDue(this.duePerformance, why);
       return;
     }
     const { hasPayload, payload } = doPayload(effect);
-    const superseded = gate === undefined && target.group.exclusive ? [...this.held].filter((run) => run.target.group === target.group && run.status === "open") : [];
+    const superseded = this.duePerformance === undefined && target.group.exclusive ? [...this.held].filter((run) => run.target.group === target.group && run.status === "open") : [];
     // Each change applies to what is kept once the runs this press
     // supersedes are taken back, and is checked before anything is
     // superseded or written: a press refused here leaves everything as it was.
@@ -1878,35 +1793,24 @@ class Running {
       const value = values.has(state) ? values.get(state) : after.has(state) ? after.get(state) : state.value;
       const next = this.keptChange(state, value, change);
       if ("refused" in next) {
-        const why = `${source.name}: ${next.refused}`;
-        this.log(`${target.name} was not performed: ${why}`);
-        this.endDueRun(gate);
-        this.dueRunEnded(gate, { kind: "withheld", why });
+        this.log(`${target.name} was not performed: ${source.name}: ${next.refused}`);
+        this.missDue(this.duePerformance, `${source.name}: ${next.refused}`);
         return;
       }
       values.set(state, next.value);
     }
-    let endedOnce = false;
-    const endRun = () => {
-      if (endedOnce) return;
-      endedOnce = true;
-      this.endDueRun(gate);
-    };
-    const run: Run = { arrivedAt, checkDue, target, action: target.name, status: "open", settled: false, overlays: [], followOn: doFollowOn(effect), takeBacks: [], finishedAt: undefined, controller: new AbortController(), due: gate, gated: gate !== undefined, end: endRun };
-    this.withPressChanges(() => {
-      for (const each of superseded) this.supersede(each, gate, arrivedAt);
-      if (gate === undefined && target.group.exclusive) this.dropHeldWrites(target.group, arrivedAt);
-      for (const [state, next] of values) {
-        const hold = state.kept;
-        if (hold === undefined) continue;
-        const before = state.value;
-        const settled = this.keepValue(state, next, gate, gate === undefined ? arrivedAt : undefined);
-        gate?.saves.push({ state, settled });
-        const takeBack: TakeBack = { state, before, writesAt: hold.writes };
-        run.takeBacks.push(takeBack);
-        hold.takeBacks.add(takeBack);
-      }
-    });
+    for (const each of superseded) this.supersede(each);
+    if (this.duePerformance === undefined && target.group.exclusive) this.dropHeldWrites(target.group, arrivedAt);
+    const run: Run = { target, action: target.name, status: "open", settled: false, overlays: [], followOn: doFollowOn(effect), takeBacks: [], finishedAt: undefined, controller: new AbortController(), due: this.duePerformance };
+    for (const [state, next] of values) {
+      const hold = state.kept;
+      if (hold === undefined) continue;
+      const before = state.value;
+      void this.keepValue(state, next);
+      const takeBack: TakeBack = { state, before, writesAt: hold.writes };
+      run.takeBacks.push(takeBack);
+      hold.takeBacks.add(takeBack);
+    }
     for (const { source, change } of expected) {
       if (sourceInternals(source).kind === "kept") continue;
       const overlay: Overlay = { run, source, change };
@@ -1917,60 +1821,33 @@ class Running {
       this.bumpSource(this.sourceState(source));
     }
     this.held.add(run);
-    if (gate === undefined) {
-      this.perform(run, payload, hasPayload);
-      return;
-    }
-    if (gate.performing) gate.runs.push({ run, payload, hasPayload });
-    else this.openGate(gate, [{ run, payload, hasPayload }]);
+    this.perform(run, payload, hasPayload);
   }
 
-  /**
-   * Another run displaced this run in its exclusive group. Release waits
-   * immediately, take back changes still owned by it, and account for due
-   * work already handed to the world even if the execution never settles.
-   * A take-back made by a press has that press's input order; it is not
-   * a write by the displaced due work.
-   */
-  private supersede(run: Run, causedByDue: DuePerformance | undefined, pressAt: number): void {
+  private supersede(run: Run): void {
     run.status = "superseded";
     run.controller.abort(new Error(`${run.action} was superseded by another run of its group.`));
-    void this.takeBack(run, causedByDue, pressAt);
+    this.takeBack(run);
     this.dropOverlays(run);
-    if (run.due !== undefined && !run.gated && !this.stopped) {
-      run.due.explained = true;
-      this.log(`${run.due.state.source.name}: what was due at ${new Date(run.due.at).toISOString()} was not performed: ${run.action} was superseded by another run of its group.`);
-    }
-    run.end();
+    this.missDue(run.due, `${run.action} was superseded by another run of its group.`);
   }
 
   private finishRun(run: Run): void {
     run.status = "worked";
-    run.end();
     run.finishedAt = this.nextInOrder();
     this.endTakeBacks(run);
     this.release(run);
   }
 
-  /**
-   * Report a failure and finish saving any take-back before settlement.
-   * Due work reports its source and moment once regardless of which
-   * changes ordinary rollback can still take back, including an own write.
-   */
-  private async failRunWith(run: Run, message: string): Promise<void> {
+  /** Failed expected changes follow ordinary ownership; the moment itself is never retried. */
+  private failRunWith(run: Run, message: string): void {
     run.status = "failed";
-    if (run.due !== undefined) run.due.explained = true;
     try {
       this.log(`${run.action} failed: ${message}`);
-      const due = run.due;
-      if (due !== undefined && !due.failureReported) {
-        due.failureReported = true;
-        this.log(`${due.state.source.name}: what was due at ${new Date(due.at).toISOString()} was not performed: ${run.action} failed: ${message}`);
-      }
+      this.missDue(run.due, `${run.action} failed: ${message}`);
     } finally {
-      const kept = this.takeBack(run, run.due);
+      this.takeBack(run);
       this.dropOverlays(run);
-      await kept;
     }
   }
 
@@ -2000,16 +1877,15 @@ class Running {
         hold.readFailure = undefined;
         if (hold.saveFailure === undefined) this.logRecovery(state);
       }
-      this.reckonDue(state);
     };
     const failed = (error: unknown) => {
       hold.status = "unreadable";
       state.value = undefined;
-      hold.due = undefined;
       hold.readFailure = error instanceof Error ? error.message : String(error);
       this.logFailure(state, `could not be read: ${hold.readFailure}`);
     };
     const settled = () => {
+      this.reckonDue(state);
       this.bumpSource(state);
       for (const waiting of hold.waiting.splice(0)) waiting();
       if (this.stopped) return;
@@ -2134,7 +2010,7 @@ class Running {
         return;
       }
       for (const takeBack of run.takeBacks.filter((each) => each.state === state)) this.endTakeBack(run, takeBack);
-      void this.withPressChanges(() => this.keepValue(state, next.value, run.due, run.due === undefined ? run.arrivedAt : undefined)).then(() => { resolve(); });
+      void this.keepValue(state, next.value).then(resolve);
       if (!this.stopped) this.changed();
     };
     const early = ended(false);
@@ -2150,108 +2026,27 @@ class Running {
     return written;
   }
 
-  /**
-   * Hold a kept source's new value, work out what it now has due, and save
-   * it; a write. Resolves once the save that covers it has settled: to why
-   * it failed, or `undefined` once kept.
-   */
-  private keepValue(state: SourceState, value: unknown, due: DuePerformance | undefined, pressAt?: number): Promise<string | undefined> {
-    const before = state.value;
+  /** Hold a kept source's new value and save it; a write. Resolves once the save that covers it has settled. */
+  private keepValue(state: SourceState, value: unknown): Promise<void> {
     state.value = value;
     if (state.kept !== undefined) state.kept.writes += 1;
-    this.bumpSource(state);
-    if (due === undefined && pressAt !== undefined) this.recordPressChange(state, before, value, pressAt);
     this.reckonDue(state);
+    this.bumpSource(state);
     return this.save(state);
-  }
-
-  /**
-   * Collect a press's net change without judging a take-back that its own
-   * replacement write immediately restores. Snapshot its final value too:
-   * a later due write is a different change, not part of this press.
-   */
-  private recordPressChange(state: SourceState, before: unknown, after: unknown, pressAt: number): void {
-    let changes = this.pressChanges.get(pressAt);
-    if (changes === undefined) {
-      changes = new Map();
-      this.pressChanges.set(pressAt, changes);
-    }
-    const first = changes.get(state);
-    if (first === undefined) changes.set(state, { before, after });
-    else first.after = after;
-  }
-
-  /** Compare complete admissions before another waiting action can apply its expected ending. */
-  private withPressChanges<Result>(change: () => Result): Result {
-    this.pressChangeDepth += 1;
-    try {
-      return change();
-    } finally {
-      this.pressChangeDepth -= 1;
-      if (this.pressChangeDepth === 0) {
-        const settled = [...this.pressChanges];
-        this.pressChanges.clear();
-        let displaced = false;
-        for (const [pressAt, changes] of settled) {
-          for (const [state, values] of changes) {
-            if (this.changedDueByPress(state, values.before, values.after, pressAt)) displaced = true;
-          }
-        }
-        if (displaced) this.performDueSoon();
-      }
-    }
-  }
-
-  /**
-   * An applied press can displace only original due effects that arrived
-   * behind it. Compare due moments rather than source fields. No history
-   * is retained for a future continuation to inherit.
-   */
-  private changedDueByPress(state: SourceState, before: unknown, after: unknown, pressAt: number): boolean {
-    const performance = state.kept?.active;
-    if (performance === undefined) return false;
-    const waiting = this.waitingPresses.filter((press) => press.gate === performance && press.checkDue && press.arrivedAt > pressAt);
-    const runs = [...this.held].filter((run) => run.due === performance && run.checkDue && run.arrivedAt > pressAt && run.status === "open");
-    if (waiting.length === 0 && runs.length === 0) return false;
-    if (this.workDue(state, before)?.at === this.workDue(state, after)?.at) return false;
-    for (const press of waiting) {
-      this.waitingPresses.splice(this.waitingPresses.indexOf(press), 1);
-      for (const changed of press.kept) {
-        if (changed.kept !== undefined) changed.kept.pressesWaiting -= 1;
-        this.bumpSource(changed);
-      }
-      this.endDueRun(performance);
-      this.dueRunEnded(performance, { kind: "stale" });
-    }
-    for (const run of runs) {
-      run.status = "superseded";
-      run.controller.abort(new Error("a press changed what was due"));
-      if (run.gated) void this.settleGated(performance, run, { kind: "stale" }, true);
-      else {
-        void this.takeBack(run, run.due);
-        this.dropOverlays(run);
-        performance.explained = true;
-        if (!performance.stale) this.log(`${state.source.name}: what was due at ${new Date(performance.at).toISOString()} was not performed: a press changed what was due`);
-        performance.stale = true;
-        run.end();
-      }
-    }
-    return true;
   }
 
   /**
    * Save what a kept source holds. Saves go one at a time: one asked for
    * while another is in flight waits, and saves the latest value when it
    * goes, so the writes in between are never saved on their own. A failed
-   * save leaves the value held and the kept source stale; it never rejects,
-   * and resolves to why it failed, or `undefined` once kept.
+   * save leaves the value held and the kept source stale; it never rejects.
    */
-  private save(state: SourceState): Promise<string | undefined> {
+  private save(state: SourceState): Promise<void> {
     const hold = state.kept;
-    if (hold === undefined) return Promise.resolve(undefined);
+    if (hold === undefined) return Promise.resolve();
     if (hold.queued === undefined) {
-      let settle: (failure: string | undefined) => void = () => undefined;
-      const settled = new Promise<string | undefined>((resolve) => { settle = resolve; });
+      let settle = (): void => undefined;
+      const settled = new Promise<void>((resolve) => { settle = resolve; });
       hold.queued = { settled, settle };
     }
     const { settled } = hold.queued;
@@ -2273,33 +2068,31 @@ class Running {
     }
     saving
       .then(
-        (): string | undefined => {
-          if (hold.saveFailure === undefined) return undefined;
+        () => {
+          if (hold.saveFailure === undefined) return;
           hold.saveFailure = undefined;
           if (hold.readFailure === undefined) this.logRecovery(state);
-          return undefined;
         },
-        (error: unknown): string => {
-          const failure = error instanceof Error ? error.message : String(error);
-          hold.saveFailure = failure;
-          this.logFailure(state, `could not be kept: ${failure}`);
-          return failure;
+        (error: unknown) => {
+          hold.saveFailure = error instanceof Error ? error.message : String(error);
+          this.logFailure(state, `could not be kept: ${hold.saveFailure}`);
         },
       )
-      .then((failure) => {
+      .catch(() => undefined)
+      .then(() => {
         hold.saving = false;
         this.bumpSource(state);
-        round.settle(failure);
+        round.settle();
         if (hold.queued !== undefined) this.saveNext(state);
         if (!this.stopped) this.changed();
-      }, () => undefined);
+      }).catch(() => undefined);
   }
 
   /** A run failed or was superseded: take back each change its press wrote, unless something else wrote that kept source since. */
-  private takeBack(run: Run, causedByDue: DuePerformance | undefined, pressAt = run.arrivedAt): Promise<void> {
+  private takeBack(run: Run): void {
     const writes = this.takeBackWrites([run]);
     for (const takeBack of [...run.takeBacks]) this.endTakeBack(run, takeBack);
-    return this.withPressChanges(() => Promise.all(writes.map(({ state, value }) => this.keepValue(state, value, causedByDue, causedByDue === undefined ? pressAt : undefined)))).then(() => undefined);
+    for (const { state, value } of writes) void this.keepValue(state, value);
   }
 
   /**
@@ -2335,377 +2128,50 @@ class Running {
 
   // ------------------------------------------------------------ due work
 
-  /**
-   * Work out what a kept source has due from the data it now holds: at
-   * each load, write and take-back. A moment the clock has already reached
-   * is performed once the current call returns, never in the middle of the
-   * write that made it due. What `due` gives that is not due work, or a
-   * `due` that throws, is logged and treated as nothing due, so the load,
-   * write or take-back that asked goes on as usual.
-   */
+  /** Derive the next opportunity from loaded data, without recovering a past moment. */
   private reckonDue(state: SourceState): void {
     const hold = state.kept;
-    if (hold === undefined || hold.active !== undefined) return;
-    hold.due = this.workDue(state, state.value);
-    if (hold.waitingDue?.performance.at !== hold.due?.at) hold.waitingDue = undefined;
-    if (hold.due !== undefined && hold.due.at <= this.clock) this.performDueSoon();
-  }
-
-  /** Read the pure due description without starting work or scheduling another piece. */
-  private workDue(state: SourceState, value: unknown): { readonly at: number; readonly work: DueWork } | undefined {
-    const hold = state.kept;
-    if (hold?.status !== "loaded" || hold.internals.due === undefined) return undefined;
+    if (hold === undefined) return;
+    hold.due = undefined;
+    if (hold.status !== "loaded" || hold.internals.due === undefined) return;
     try {
-      return dueWorkOf(hold.internals.due(value));
+      const due = dueWorkOf(hold.internals.due(state.value));
+      if (due !== undefined && due.at >= this.clock && due.at > hold.attempted) hold.due = due;
     } catch (error) {
       this.log(`${state.source.name}: what is due could not be worked out: ${error instanceof Error ? error.message : String(error)}`);
-      return undefined;
     }
   }
 
-  /** Perform the due work already past once the current call returns, and tell the surface. */
-  private performDueSoon(): void {
-    if (this.dueQueued) return;
-    this.dueQueued = true;
-    queueMicrotask(() => {
-      this.dueQueued = false;
-      if (this.stopped) return;
-      this.startWaitingPresses();
-      if (this.performDue()) this.changed();
-    });
+  /** One report accounts for an entire opportunity, including its follow-ons. */
+  private missDue(due: DuePerformance | undefined, why: string): void {
+    if (due === undefined || due.reported) return;
+    due.reported = true;
+    this.log(`${due.source}: what was due at ${new Date(due.at).toISOString()} was not performed: ${why}`);
   }
 
-  /**
-   * Perform each kept source's due work whose moment the clock has reached,
-   * unless this deck remembers performing that moment. Work found due at a
-   * remembered moment, when nothing in the log accounts for it yet, is
-   * logged once.
-   *
-   * @returns Whether any was performed.
-   */
-  private performDue(): boolean {
-    if (this.stopped) return false;
-    let performed = false;
-    // An existing wait takes its turn before a source starts catching up
-    // another period, so a busy recurring source cannot reclaim the group.
-    const sources = [...this.sourceStates.values()].sort((one, two) => Number(two.kept?.waitingDue !== undefined) - Number(one.kept?.waitingDue !== undefined));
-    for (const state of sources) {
+  /** Reaching a pending moment consumes it before calling any author code. */
+  private performDue(): void {
+    if (this.stopped) return;
+    for (const state of this.sourceStates.values()) {
       const hold = state.kept;
       const due = hold?.due;
-      if (hold === undefined || hold.active !== undefined || due === undefined || due.at > this.clock) continue;
-      const before = hold.performed.get(due.at);
-      if (before === undefined) {
-        this.performDueWork(state, hold, due);
-        performed = true;
-      } else if (!before) {
-        hold.performed.set(due.at, true);
-        this.log(`${state.source.name}: what is due at ${new Date(due.at).toISOString()} was performed already; it is performed again when the deck next starts`);
+      if (hold === undefined || due === undefined || due.at > this.clock) continue;
+      hold.due = undefined;
+      hold.attempted = due.at;
+      const previous = this.duePerformance;
+      const performance: DuePerformance = { source: state.source.name, at: due.at, reported: false };
+      this.duePerformance = performance;
+      try {
+        this.performEffects(effectsOf(due.work.perform(this.now())), `what ${state.source.name} had due`);
+      } catch (error) {
+        this.missDue(performance, error instanceof Error ? error.message : String(error));
+      } finally {
+        this.duePerformance = previous;
       }
     }
-    return performed;
   }
 
-  /** A due action waits for an unsettled execution; a press retains its ordinary supersession behavior. */
-  private groupBusy(group: GroupInternals): boolean {
-    return group.exclusive && [...this.held].some((run) => run.target.group === group && !run.settled && run.status !== "superseded");
-  }
-
-  /** Account for a group's wait once for the current piece, without calling it a dropped performance. */
-  private announceDueWait(performance: DuePerformance | undefined): void {
-    if (performance === undefined || performance.waited) return;
-    performance.waited = true;
-    this.log(`${performance.state.source.name}: what was due at ${new Date(performance.at).toISOString()} is waiting for an open run of its exclusive group`);
-  }
-
-  /**
-   * Perform one kept source's due work, on time or late, as a press's
-   * effects are performed, except that its runs start only once its changes
-   * to kept data are kept. The moment is remembered, so it is not performed
-   * again while the work stays due at it.
-   */
-  private performDueWork(state: SourceState, hold: KeptHold, due: { readonly at: number; readonly work: DueWork }): void {
-    const { at, work } = due;
-    const late = this.beat() > beatAtOrBefore(at);
-    const now = late ? this.now() : new Date(at);
-    const previous = hold.waitingDue;
-    const performance: DuePerformance = previous?.performance ?? {
-      state,
-      at,
-      lateAt: late ? now : undefined,
-      pending: 0,
-      initializing: true,
-      saves: [],
-      runs: [],
-      performing: true,
-      started: 0,
-      waiting: 0,
-      open: 0,
-      failureReported: false,
-      waited: false,
-      announced: false,
-      reached: false,
-      stale: false,
-      withheld: undefined,
-      dropped: false,
-      decided: false,
-      explained: false,
-    };
-    const notPerformed = (error: unknown) => {
-      performance.dropped = true;
-      this.log(`${state.source.name}: what was due at ${new Date(at).toISOString()} was not performed: ${error instanceof Error ? error.message : String(error)}`);
-    };
-    let admitted: readonly AdmittedEffect[];
-    try {
-      admitted = previous?.admitted ?? this.admit(effectsOf(work.perform(now)), `what ${state.source.name} had due`);
-    } catch (error) {
-      hold.active = performance;
-      hold.performed.set(at, false);
-      notPerformed(error);
-      performance.performing = false;
-      performance.initializing = false;
-      this.dueDone(performance);
-      return;
-    }
-    if (admitted.some(({ effect }) => {
-      const target = doTarget(effect);
-      return target.kind === "action" && this.groupBusy(target.group);
-    })) {
-      hold.waitingDue = { performance, admitted };
-      this.announceDueWait(performance);
-      return;
-    }
-    hold.waitingDue = undefined;
-    hold.active = performance;
-    hold.performed.set(at, false);
-    this.duePerformance = performance;
-    try {
-      this.performAdmitted(admitted);
-    } catch (error) {
-      // What admit cannot foresee, such as a message whose handler throws; the effects ahead of it were performed.
-      notPerformed(error);
-    } finally {
-      this.duePerformance = undefined;
-      performance.performing = false;
-      performance.initializing = false;
-    }
-    this.openGate(performance, performance.runs.splice(0));
-    if (performance.waiting === 0) this.dueDone(performance);
-  }
-
-  /** End one logical run once, releasing the next period only after its continuations have been registered. */
-  private endDueRun(performance: DuePerformance | undefined): void {
-    if (performance === undefined) return;
-    performance.pending -= 1;
-    this.endDuePeriod(performance);
-  }
-
-  /** Release the source only after this piece's effects and endings have been accounted for. */
-  private endDuePeriod(performance: DuePerformance): void {
-    if (performance.performing || performance.pending !== 0 || !performance.decided) return;
-    const hold = performance.state.kept;
-    if (hold?.active !== performance) return;
-    hold.active = undefined;
-    if (hold.performed.has(performance.at)) hold.performed.set(performance.at, performance.explained);
-    if (!this.stopped) this.reckonDue(performance.state);
-  }
-
-  /**
-   * Hand due work's runs to the world once every save the work has made so
-   * far has settled, the kept source whose work it is has been saved as it
-   * now stands. This is a persistence boundary within one open piece of
-   * work; period ordering is given by {@link KeptSourceSpec.due}.
-   * If any save failed, the deck could not keep that the work was done,
-   * so none of the runs starts: each is taken back, and the
-   * work stays due until the deck next starts. A run superseded while it
-   * waited never reaches the world either.
-   */
-  private openGate(performance: DuePerformance, runs: readonly GatedRun[]): void {
-    const hold = performance.state.kept;
-    if (runs.length === 0 || hold === undefined) return;
-    // Save the kept source itself even when the work changed nothing in it,
-    // so a deck that no longer holds the data performs none of the runs.
-    if (!performance.saves.some((save) => save.state === performance.state)) {
-      performance.saves.push({ state: performance.state, settled: this.save(performance.state) });
-    }
-    const saves = [...performance.saves];
-    const kept = Promise.all(saves.map((save) => save.settled)).then((failures) => {
-      const failed = failures.findIndex((failure) => failure !== undefined);
-      return failed === -1 ? undefined : `${saves[failed]?.state.source.name ?? ""} could not be kept: ${failures[failed] ?? ""}`;
-    });
-    for (const gated of runs) {
-      void kept.then(async (unkept) => {
-        try {
-          if (!gated.run.gated || gated.run.settled) return;
-          await this.leaveGate(performance, gated, unkept);
-        } catch (error) {
-          // A fault before reaching the world, such as a throwing late
-          // log, must close the gate's run so the next period can proceed.
-          // Once the run reached the world, callbacks cannot undo that fact.
-          if (gated.run.gated && !gated.run.settled) {
-            gated.run.status = "failed";
-            await this.settleGated(performance, gated.run, { kind: "withheld", why: error instanceof Error ? error.message : String(error) }, true);
-          }
-        }
-        if (!this.stopped) this.changed();
-      }).catch(() => undefined);
-      // The observer owns a throw from changed; it is never a failure of
-      // work that already reached the world, nor an unhandled rejection.
-    }
-  }
-
-  /**
-   * A run of due work leaves its gate: handed to the world, or, when the
-   * deck stopped, the run was superseded while it waited, or a save failed
-   * (`unkept`), kept from it.
-   */
-  private async leaveGate(performance: DuePerformance, { run, payload, hasPayload }: GatedRun, unkept: string | undefined): Promise<void> {
-    if (this.stopped || run.status !== "open") {
-      const reason: unknown = run.controller.signal.reason;
-      await this.settleGated(performance, run, { kind: "withheld", why: reason instanceof Error ? reason.message : String(reason) }, false);
-    } else if (unkept === undefined) {
-      this.announceDue(performance);
-      run.gated = false;
-      this.perform(run, payload, hasPayload);
-      this.dueRunEnded(performance, { kind: "reached" });
-    } else {
-      run.status = "failed";
-      await this.settleGated(performance, run, { kind: "withheld", why: unkept }, true);
-    }
-  }
-
-  /**
-   * Close a run kept from the world. Cleanup precedes attribution so even
-   * a throwing host log cannot retain an open run. Stop preserves kept
-   * data; a refused or stale run takes back only changes it still owns.
-   */
-  private async settleGated(performance: DuePerformance, run: Run, ending: DueRunEnding, takeBack: boolean): Promise<void> {
-    run.gated = false;
-    try {
-      if (takeBack) {
-        const kept = this.takeBack(run, run.due);
-        this.dropOverlays(run);
-        await kept;
-      }
-    } finally {
-      run.settled = true;
-      run.end();
-      this.release(run);
-      this.dueRunEnded(performance, ending);
-      if (!this.stopped) this.performDueSoon();
-    }
-  }
-
-  /** Log that due work was performed late, once, as it is first performed; not when it was logged as not performed. */
-  private announceDue(performance: DuePerformance): void {
-    if (performance.announced) return;
-    performance.announced = true;
-    if (performance.lateAt === undefined || performance.dropped) return;
-    this.log(`${performance.state.source.name}: what was due at ${new Date(performance.at).toISOString()} was performed late, at ${performance.lateAt.toISOString()}`);
-  }
-
-  /**
-   * One of due work's runs left the gate, never started, or settled in the
-   * world. Once no run waits to leave the gate, say what became of the work.
-   */
-  private dueRunEnded(performance: DuePerformance | undefined, ending: DueRunEnding): void {
-    if (performance === undefined) return;
-    let newlyWithheld: string | undefined;
-    switch (ending.kind) {
-      case "reached":
-        performance.waiting -= 1;
-        performance.reached = true;
-        break;
-      case "worked":
-        performance.open -= 1;
-        break;
-      case "unclean":
-        // Failed or superseded in the world: the failure or supersession
-        // has already been logged, so no performed-already line is needed.
-        performance.open -= 1;
-        performance.explained = true;
-        break;
-      case "stale":
-        if (performance.decided && !performance.stale) newlyWithheld = "a press changed what was due";
-        performance.waiting -= 1;
-        performance.open -= 1;
-        performance.stale = true;
-        performance.explained = true;
-        break;
-      case "withheld":
-        if (performance.decided && performance.withheld === undefined) newlyWithheld = ending.why;
-        performance.waiting -= 1;
-        performance.open -= 1;
-        performance.withheld ??= ending.why;
-        performance.explained = true;
-        break;
-      default: {
-        const unhandled: never = ending;
-        throw new Error(`Unhandled ending of a due run: ${String(unhandled)}`);
-      }
-    }
-    this.endDuePeriod(performance);
-    if (performance.waiting === 0 && !performance.performing && !performance.decided) this.dueDone(performance);
-    if (newlyWithheld !== undefined && !this.stopped) {
-      this.log(`${performance.state.source.name}: what was due at ${new Date(performance.at).toISOString()} was not performed: ${newlyWithheld}`);
-    }
-  }
-
-  /**
-   * Say what became of due work once its effects are performed and each of
-   * its runs has been handed to the world, kept from it, or found not to
-   * start. The check that the work is no longer due is made now, on the
-   * changes its runs expected, as §4 has it: what a run's `write` or a
-   * follow-on effect changes later is not seen.
-   *
-   * - no run reached the world, and one did not start because a press ahead
-   *   of it changed what is due: not performed, and the moment is
-   *   forgotten, since the work never reached the world;
-   * - a run kept from the world: not performed, and the first reason why,
-   *   even when another run of the work reached the world;
-   * - performed, by runs handed to the world or by no run at all: still
-   *   due, if the kept source still has it due at that moment.
-   */
-  private dueDone(performance: DuePerformance): void {
-    performance.decided = true;
-    try {
-      const hold = performance.state.kept;
-      if (this.stopped || hold === undefined) return;
-      const name = performance.state.source.name;
-      const moment = new Date(performance.at).toISOString();
-      if (performance.stale && performance.withheld === undefined && !performance.dropped) {
-        performance.explained = true;
-        this.log(`${name}: what was due at ${moment} was not performed: a press changed what was due`);
-        if (performance.reached) return;
-        // A run found the work due elsewhere just now; a later take-back that
-        // makes it due at this moment again works it out, and finds it forgotten.
-        hold.performed.delete(performance.at);
-        return;
-      }
-      if (performance.withheld !== undefined) {
-        performance.explained = true;
-        if (!performance.dropped) this.log(`${name}: what was due at ${moment} was not performed: ${performance.withheld}`);
-        return;
-      }
-      if (performance.dropped) {
-        performance.explained = true;
-        return;
-      }
-      // No run: what it performed, its messages or page changes or nothing, was performed at once.
-      if (performance.started === 0) this.announceDue(performance);
-      if (this.workDue(performance.state, performance.state.value)?.at === performance.at) {
-        performance.explained = true;
-        this.log(`${name}: what was due at ${moment} is still due after it was performed; it is performed again when the deck next starts`);
-      }
-    } finally {
-      this.endDuePeriod(performance);
-    }
-  }
-
-  /**
-   * Hand a run to the world with its context, then perform its results and
-   * its Do's follow-on, each admitted on its own once it has worked. Runs
-   * they start inherit the due period that owns this run, when there is one.
-   */
+  /** Hand a run to the world with its context, then, once it has worked, perform what it resolves to and then the follow-on its `Do` was given, each admitted on its own. */
   private perform(run: Run, payload: unknown, hasPayload: boolean): void {
     const { signal } = run.controller;
     const after = (ms: number, options?: { readonly exact?: boolean }) =>
@@ -2732,13 +2198,10 @@ class Running {
     let execution: Promise<Effects | undefined>;
     try {
       execution = this.world.perform({
-        action: run.action,
-        payload,
-        hasPayload,
+        action: run.action, payload, hasPayload,
         secrets: run.target.group.secrets,
         expects: [...run.overlays.map((overlay) => overlay.source), ...run.takeBacks.map((takeBack) => takeBack.state.source)],
-        run: run.target.run,
-        context,
+        run: run.target.run, context,
       });
     } catch (error) {
       execution = Promise.reject(error instanceof Error ? error : new Error(String(error)));
@@ -2747,48 +2210,29 @@ class Running {
       (next) => {
         run.settled = true;
         this.release(run);
-        if (this.stopped || run.status !== "open") {
-          run.end();
-          this.dueRunEnded(run.due, { kind: "unclean" });
-          if (!this.stopped) this.changed();
-          return;
-        }
+        if (this.stopped) return;
+        if (run.status !== "open") { this.changed(); return; }
         const previous = this.duePerformance;
-        const performance = run.due;
-        this.duePerformance = performance;
-        if (performance !== undefined) performance.performing = true;
+        this.duePerformance = run.due;
         try {
           this.finishRun(run);
           this.performAfterRun(effectsOf(next), "what the run resolved to", `the run of ${run.action}`);
           this.performAfterRun(run.followOn, "an effect of the follow-on", `the follow-on of ${run.action}`);
         } finally {
           this.duePerformance = previous;
-          if (performance !== undefined) {
-            performance.performing = false;
-            this.openGate(performance, performance.runs.splice(0));
-          }
-          this.dueRunEnded(performance, { kind: "worked" });
         }
-        this.performDueSoon();
         this.changed();
       },
-      async (error: unknown) => {
-        try {
-          if (!this.stopped && run.status === "open") await this.failRunWith(run, error instanceof Error ? error.message : String(error));
-        } finally {
-          run.settled = true;
-          run.end();
-          this.release(run);
-          this.dueRunEnded(run.due, { kind: "unclean" });
-          if (!this.stopped) {
-            this.performDueSoon();
-            this.changed();
-          }
-        }
+      (error: unknown) => {
+        run.settled = true;
+        this.release(run);
+        if (this.stopped) return;
+        if (run.status !== "open") { this.changed(); return; }
+        this.failRunWith(run, error instanceof Error ? error.message : String(error));
+        this.changed();
       },
     ).catch(() => undefined);
-    // A surface notification is an observer, after settlement; its throw
-    // neither fails performed work nor escapes as an unhandled rejection.
+    // A surface callback cannot turn a completed execution into a failed one.
   }
 
   /**
@@ -2828,6 +2272,15 @@ class Running {
 
   /** Perform a set `admit` has passed, each effect with what `admit` worked out for it. */
   private performAdmitted(admitted: readonly AdmittedEffect[]): void {
+    const due = this.duePerformance;
+    if (due !== undefined) {
+      if (due.reported) return;
+      const busy = admitted.some(({ effect }) => {
+        const target = doTarget(effect);
+        return target.kind === "action" && target.group.exclusive && [...this.held].some((run) => run.target.group === target.group && !run.settled && run.due !== due);
+      });
+      if (busy) { this.missDue(due, "its exclusive group was busy"); return; }
+    }
     for (const { effect, expected } of admitted) this.performEffect(effect, expected);
   }
 
@@ -3279,18 +2732,6 @@ class Running {
   private stop(): void {
     this.stopped = true;
     for (const run of this.held) if (run.status === "open") run.controller.abort(new Error("The deck stopped."));
-    for (const press of [...this.waitingPresses]) {
-      if (press.gate === undefined) continue;
-      this.waitingPresses.splice(this.waitingPresses.indexOf(press), 1);
-      for (const state of press.kept) {
-        if (state.kept !== undefined) state.kept.pressesWaiting -= 1;
-      }
-      this.endDueRun(press.gate);
-      this.dueRunEnded(press.gate, { kind: "withheld", why: "The deck stopped." });
-    }
-    for (const run of [...this.held]) {
-      if (run.gated && run.due !== undefined) void this.settleGated(run.due, run, { kind: "withheld", why: "The deck stopped." }, false);
-    }
     for (const held of this.heldWrites.splice(0)) {
       const { signal } = held.run.controller;
       held.drop(signal.aborted ? abortError(signal) : new Error("The deck stopped."));

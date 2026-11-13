@@ -274,49 +274,22 @@ it("teaches the generic account's pending, first-failure and recovery pictures w
   expect(markdown).toContain(source.slice(source.indexOf('it("distinguishes waiting')).trim());
 });
 
-/** Startup assertions must prove discovery through controls before a test can discover data itself. */
-describe("teaching an owed end through a restart", () => {
-  it("hands due work from curator to designer, who owns the reading control and whole-deck restart test", async () => {
-    const curator = await prose("deck-kit/agents/curator.md");
-    const designer = await prose("deck-kit/agents/designer.md");
-    expect(curator).toContain("which kept source has due work and needs a reading control");
-    expect(designer).toContain("Write the whole-deck restart test");
-    expect(designer).toContain("assert `fired` before reading the kept source");
-    expect(designer).toMatch(/placed key, a dial or the strip/);
-    expect(designer).toMatch(/not only inside a container's content/);
-    expect(curator).toContain("test the source's `due` logic");
-    expect(curator).toContain("`live.read(source)`");
-    expect(curator).not.toMatch(/exactly[- ]once/);
-    expect(curator).toContain("safe to repeat");
+/** Every role must teach that a busy opportunity is permanently lost in this version. */
+describe("on-time due teaching", () => {
+  for (const path of ["agents/curator.md", "agents/designer.md", "skills/the-model/SKILL.md", "skills/build-a-key/SKILL.md"]) {
+    it(`states busy loss and the version limit in ${path}`, async () => {
+      const text = await prose(`deck-kit/${path}`);
+      expect(text).toContain("logged and never performed later");
+      expect(text).toContain("known limit of this version");
+      expect(text).not.toContain("#359");
+      for (const old of ["was performed late, at", "one open period", "waiting description", "LATE_MS", "tried again at the next start"]) expect(text).not.toContain(old);
+    });
+  }
+  it("teaches time-derived display when the end was missed", async () => {
+    const text = await prose("deck-kit/skills/the-model/SKILL.md");
+    expect(text).toContain("focusStatus");
+    expect(text).toContain("does not confirm");
+    expect(text).toContain("busy");
+    expect(text).toContain("stopped");
   });
-
-  it("teaches the due-work boundary of advance and the first-period value to serve", async () => {
-    const text = await prose("deck-kit/skills/build-a-key/SKILL.md");
-    expect(text).toContain("due work is performed at the end of the advance");
-    expect(text).toContain("Later periods have changed nothing yet");
-    expect(text).toContain("assert `fired` before reading the kept source");
-  });
-
-  it("quotes the restart fixture constants beside its test in both skills", async () => {
-    const source = await readFile(new URL("../../deck-kit/examples/test/focus.test.ts", import.meta.url), "utf8");
-    const constants = source.slice(source.indexOf('const END ='), source.indexOf('describe("the focus timer\'s end"')).trim();
-    for (const skill of ["the-model", "build-a-key"]) {
-      const markdown = await readFile(new URL(`../../deck-kit/skills/${skill}/SKILL.md`, import.meta.url), "utf8");
-      expect(markdown).toContain(constants);
-    }
-  });
-});
-
-/** Failure belongs to the model; each role teaches only its own action on that contract. */
-it("keeps failure explanation in the model and links the curator to it", async () => {
-  const model = await prose("deck-kit/skills/the-model/SKILL.md");
-  const curator = await prose("deck-kit/agents/curator.md");
-  const building = await prose("deck-kit/skills/build-a-key/SKILL.md");
-  expect(model).toContain("not retried while the deck runs");
-  expect(model).toContain("tried again at the next start because its change was taken back");
-  expect(model).toContain("own kept write remains kept");
-  expect(curator).toContain("../skills/the-model/SKILL.md");
-  expect(curator).not.toContain("A failed end keeps newer writes");
-  expect(building).not.toContain("if no later write has reached");
-  expect(building).toContain("`live.logged`");
 });

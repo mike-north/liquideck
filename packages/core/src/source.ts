@@ -317,117 +317,80 @@ export interface KeptSourceSpec<Shape extends DataShape> {
    */
   readonly initial: DataOf<Shape>;
   /**
-   * 1. One piece of work is open per kept source. Its runs, results and
-   * follow-ons end before the deck asks what is due next. Nothing of a
-   * later period happens early: its changes, messages and page changes
-   * wait too. Due work never supersedes a run. It waits for an open run
-   * in its exclusive group, whether that run belongs to a press or another
-   * source. There is one waiting description per source; a later moment
-   * replaces it. The wait is logged once:
-   * `<kept source>: what was due at <ISO moment> is waiting for an open run of its exclusive group`.
+   * 1. Work is performed on time while the deck runs. `due(data)` names
+   * a moment; reaching it calls `perform(now)` and performs its effects.
+   * A clock jump past it performs the work at the end of the move. A
+   * changed moment replaces the pending one before it arrives.
    *
-   * 2. Work is performed on time, or late when the deck finds the moment
-   * already past: after a start, a push, or a clock jump. Due work passed
-   * by a clock jump is performed at the end of the move. Late work is
-   * logged when its first run starts, or at once if it starts none:
-   * `<kept source>: what was due at <ISO moment> was performed late, at <ISO moment>`.
-   * Recurring work catches up through the one-open-piece loop. To skip
-   * missed periods, derive the next moment from `perform`'s `now`, passed
-   * in its action's payload, rather than from the moment that was due.
+   * 2. If an action, including a follow-on, would start in an exclusive
+   * group with an open execution outside this work, the work is skipped:
+   * `<kept source>: what was due at <ISO moment> was not performed: its exclusive group was busy`.
+   * A moment missed because its group was busy is logged and never performed later.
+   * This is a known limit of this version, to be addressed by a later design.
+   * Only a later due moment can start another piece of this source's work.
    *
-   * 3. Runs start only after their expected changes and the kept source
-   * itself are saved, so only the build holding that data performs the
-   * work during a push. A failed save keeps the runs from the world and
-   * is logged as not performed:
-   * `<kept source>: what was due at <ISO moment> was not performed: <kept source> could not be kept: <why>`.
-   * End the work through an action's expected change, which must move the
-   * moment on or remove it. The deck checks this when it hands the work's
-   * initial runs to the world, or at once if it starts none. Ending only
-   * through a run's write or a follow-on is too late for that check:
-   * `<kept source>: what was due at <ISO moment> is still due after it was performed; it is performed again when the deck next starts`.
+   * 3. Due work never supersedes or holds a run, press or write. A press
+   * can supersede open due work in its exclusive group, with one report:
+   * `<kept source>: what was due at <ISO moment> was not performed: <action> was superseded by another run of its group.`
+   * That moment is not retried.
    *
-   * 4. Within one running deck, work is never performed twice for one
-   * moment. A failed end is logged once as not performed:
+   * 4. A failed end is logged once:
    * `<kept source>: what was due at <ISO moment> was not performed: <action> failed: <why>`.
-   * Its change follows the ordinary failed-action rule, and any take-back
-   * is saved before the run counts as settled. It is not retried while
-   * the deck runs. A failed end is tried again at the next start because
-   * its change was taken back; it is then performed late and logged late.
-   * A run's own kept write stays kept under the ordinary rule, so work
-   * ended by that write is no longer due and is not redone. A stop before
-   * completion can lose the one open period; later periods have not been
-   * prepared. The mounted deck remembers its attempted moments. Restoring
-   * work at one it remembers, when no other report already explains it,
-   * is logged once:
-   * `<kept source>: what is due at <ISO moment> was performed already; it is performed again when the deck next starts`.
+   * Its change follows ordinary failed-action rollback, and the moment is
+   * not retried. A run's own kept write remains kept under that rule. A
+   * failed action may already have affected the world.
    *
-   * 5. Only a press that arrived before the run can make a waiting or
-   * open due run stale. Once its whole change is applied, compare the due
-   * moment before and after: a different moment or none makes the run
-   * stale, never an intermediate write or take-back. A later press, an
-   * unchanged moment and a press made before a follow-on existed never
-   * make that run stale. Due writes and take-backs never do. This rule
-   * identifies work by its moment: different work due at the same moment
-   * still lets the old run start. A stale run is logged as not performed:
-   * `<kept source>: what was due at <ISO moment> was not performed: a press changed what was due`.
-   * If no run reached the world, that moment is forgotten, so a press's
-   * later take-back can make it eligible again. Work already performed
-   * in the world stands even if another part was dropped. A press still
-   * supersedes an open run of its exclusive group, logged in the same
-   * not-performed form with `<action> was superseded by another run of its group.`
-   * as the reason.
+   * 5. Work is never performed twice for one moment in a running deck,
+   * including after data is restored. Move the moment forward or remove
+   * it through an action's expected change when the work ends.
    *
-   * Pure: `due(data)` describes work from the kept data, or gives
-   * `undefined` when nothing is due. Nothing about the work is kept beyond
-   * the data; it is worked out again each time. The deck calls it when
-   * data loads, changes or is taken back. If it throws or returns an
-   * invalid description, the deck treats nothing as due and logs
+   * 6. A moment already past when the deck starts is not performed or
+   * discovered as work. Work owed across a restart is not performed in
+   * this version. Reading a source does not recover its past moments.
+   *
+   * Pure: describe work from kept data, or return `undefined` for none.
+   * The deck calls `due` when loaded data changes or is taken back. A
+   * throw or invalid description makes nothing due and logs
    * `<kept source>: what is due could not be worked out: <why>`.
-   * A refused action is also reported in the usual action form and the
-   * due-work not-performed form, naming its source and reason.
+   * Work that throws or is refused is reported with the not-performed
+   * form, including an action whose kept data could not be read.
    *
-   * At start the deck reads placed keys on every page, the dials and the strip layer.
-   * Container content is read only while open on the page showing; it is
-   * not part of the initial pass over placed controls. A source whose due
-   * work must survive a restart is read by a placed key, dial or strip,
-   * rather than only by container content. A deck's restart test starts
-   * with data past its moment: assert the fired actions before reading
-   * that source. A test read itself discovers the source and its due work,
-   * and would hide a missing placed control.
-   *
-   * Write its return type, `DueWork | undefined`, when its action's
-   * expected change writes this same source. Their types refer to one
-   * another; the annotation resolves TypeScript's inference cycle, which
-   * otherwise reports an implicit `any` (TS7022).
-   *
-   * @example
-   * ```ts
-   * export const focus = defineKeptSource({
-   *   name: "focus",
-   *   shape: { "endsAt?": "date", "ended?": "boolean" },
-   *   initial: { endsAt: undefined, ended: undefined },
-   *   due: ({ endsAt, ended }): DueWork | undefined =>
-   *     endsAt === undefined || ended === true
-   *       ? undefined
-   *       : { at: endsAt, perform: (now) => endFocus({ late: now.getTime() - endsAt.getTime() > 60_000 }) },
-   * });
-   * ```
+   * Annotate the return `DueWork | undefined` when the work's action
+   * expects a change to this source: it resolves their inference cycle
+   * (TS7022).
    *
    * @param data - What is kept.
-   * @returns The work due, or `undefined` when none is.
+   * @returns The next on-time opportunity, or `undefined` for none.
    */
   due?(data: DataOf<Shape>): DueWork | undefined;
 }
 
 /**
- * Work a kept source has due: what the deck performs at a moment, because
- * of what it keeps. The focus timer's end turning Do Not Disturb off is
- * due work: the end time is kept, so the work is still due after a
- * restart. Returned by {@link KeptSourceSpec.due}.
+ * An on-time opportunity derived from kept data, returned by
+ * {@link KeptSourceSpec.due}.
  *
- * Due work is for an end that must happen even if the plugin stops first.
- * A wait whose end may be lost with the plugin, such as a flash's steps,
- * stays a run's `after`.
+ * 1. Reaching the pending moment while the deck runs performs the work.
+ * A clock jump performs it at the end of the move. A changed moment
+ * replaces the pending one before it arrives.
+ *
+ * 2. A busy exclusive group, including a follow-on's group, skips it:
+ * `<kept source>: what was due at <ISO moment> was not performed: its exclusive group was busy`.
+ * A moment missed because its group was busy is logged and never performed later.
+ * This is a known limit of this version, to be addressed by a later design.
+ * Only a later moment can schedule more work from this source.
+ *
+ * 3. Due work never holds or supersedes a run, press or write. A press
+ * can supersede it, without retry:
+ * `<kept source>: what was due at <ISO moment> was not performed: <action> was superseded by another run of its group.`
+ *
+ * 4. A failed end follows ordinary action rollback and is not retried:
+ * `<kept source>: what was due at <ISO moment> was not performed: <action> failed: <why>`.
+ * That line is logged once. A failed action may already have affected the world.
+ *
+ * 5. One moment is never performed twice while the deck runs.
+ *
+ * 6. A moment already past at startup is not performed or discovered as
+ * work. Work owed across a restart is not performed in this version.
  *
  * @example
  * ```ts
@@ -455,22 +418,14 @@ export interface DueWork {
    */
   readonly at: Date;
   /**
-   * What the deck performs when the work is due, as a press returns it.
-   * It is performed on time while the deck runs, or once, late, when the
-   * deck finds the moment already past: at a start, after a push or after
-   * a clock jump. Late work is logged:
-   * `<kept source>: what was due at <ISO moment> was performed late, at <ISO moment>`.
+   * What the deck performs when its clock reaches the pending moment, as
+   * a press returns it. A clock jump performs it at the move's endpoint.
+   * Return an action whose expected change removes or advances the moment.
+   * Busy groups, supersession and failure lose this opportunity, with a
+   * not-performed report; it is not retried. See {@link KeptSourceSpec.due}.
    *
-   * End the work through an action's expected change. A failed run is
-   * not retried while the deck runs. A failed end is tried again at the
-   * next start because its change was taken back. A run's own kept write
-   * remains kept, so work it ended is no longer due. A failed run may
-   * already have affected the world before failing. See
-   * {@link KeptSourceSpec.due} for the rules.
-   *
-   * @param now - The deck clock when it describes the work: `at` when on
-   * time, the beat the clock is in when late. Pass it in the action's
-   * payload when that action chooses the next moment or omits late effects.
+   * @param now - The deck clock, read on the beat, when work is described.
+   * Pass it in an action payload if that action chooses the next moment.
    * @returns What to perform: one effect, a list, or nothing.
    */
   perform(now: Date): Effects;

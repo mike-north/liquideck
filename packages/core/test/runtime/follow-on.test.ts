@@ -84,8 +84,8 @@ describe("whenWorked", () => {
 describe("a run's follow-on", () => {
   for (const outcome of ["worked", "failed"] as const) {
     it(`belongs to a due run: ${outcome === "worked" ? "follows its results once it works" : "is dropped when it fails"}`, async () => {
-      // The kept end starts the run, so this exercises the due gate rather
-      // than a press. Follow-ons have the same contract at either entry.
+      // The future kept end starts the run without a press. Follow-ons
+      // have the same success and failure contract at either entry.
       const reminder = defineKeptSource({
         name: "reminder",
         shape: { ended: "boolean" },
@@ -95,7 +95,9 @@ describe("a run's follow-on", () => {
       const { endReminder } = defineActions({ endReminder: action(() => undefined, { expect: () => reminder.patch(() => ({ ended: true })) }) });
       const recording = recordingWorld();
       const logged: string[] = [];
-      const running = mountDeck(oneKey(key({ read: (view) => view.data(reminder), show: () => label("reminder") })), { at: MONDAY, world: recording.world, log: (line) => logged.push(line) });
+      const running = mountDeck(oneKey(key({ read: (view) => view.data(reminder), show: () => label("reminder") })), { at: new Date(MONDAY.getTime() - 1_000), world: recording.world, log: (line) => logged.push(line) });
+      await flush();
+      running.advanceTo(MONDAY);
       await flush();
       expect(recording.runs.map(({ request }) => request.action)).toEqual(["endReminder"]);
       expect(running.openRuns).toBe(1);

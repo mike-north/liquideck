@@ -2,27 +2,20 @@
 "@liquideck/core": minor
 ---
 
-Add due work on kept sources, so a kept timer's end is discovered after a
-restart or push. `due(data)` returns `{ at, perform }` or `undefined`; end
-that work through an action's expected change. A placed key, dial or strip
-must read the source for startup to discover it.
+Add on-time due work to kept sources. `due(data)` returns a future
+`{ at, perform }` opportunity, or `undefined`. Reaching that moment while
+the deck runs performs its effects; a clock jump performs them at its
+endpoint. A changed moment replaces the pending one before it arrives.
 
-One piece is open per source. Later changes, messages and page changes wait
-until its runs and continuations end. Due work waits for an exclusive group
-instead of superseding its open run, including another source's work. A
-later due moment replaces the source's one waiting description. Staleness
-compares an earlier press's complete change, including its take-backs and
-replacement writes, rather than an intermediate value.
+Busy exclusive groups skip the work, including a busy follow-on, with a
+not-performed line. A moment missed because its group was busy is logged
+and never performed later. This is a known limit of this version, to be
+addressed by the later design in #359. Due work never holds or supersedes
+a run, press or write. A press can supersede open due work, logged as
+not performed. A failed end is logged once and uses ordinary action
+rollback. Neither loss retries the moment. A running deck never performs
+the same moment twice; only a later moment schedules more work.
 
-A moment is not performed twice while the deck runs. A failed end logs one
-not-performed line naming its source, moment and failed run, and uses
-ordinary action rollback. It is not retried while the deck runs; a failed
-end is tried again at the next start because its change was taken back,
-then performed late and logged late. A run's own kept write remains kept,
-so work it ended is no longer due and is not redone. Failed work may already
-have affected the world.
-
-Runs begin after their changes are saved. Late work and clock jumps are
-logged, and `perform(now)` supplies the clock for choosing the next moment
-or omitting effects that are wrong late. Annotate circular source/action
-inference with `DueWork | undefined` (TS7022).
+Work already past at startup or owed across a restart is not performed.
+The focus example derives its elapsed display from kept time independently
+of whether its end action ran.

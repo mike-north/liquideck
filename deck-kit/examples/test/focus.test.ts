@@ -119,23 +119,30 @@ describe("the focus timer's end", () => {
     await live.key(0, 3).tap();
     await live.workRun(startFocus);
     await live.advance(25 * 60_000);
-    expect(live.fired.at(-1)).toEqual({ action: "endFocus", payload: { late: false } });
+    expect(live.fired.at(-1)).toEqual({ action: "endFocus" });
     expect(live.logged).toEqual([]);
   });
 
-  test("is performed late, without the chime, when the deck starts again after the end", async () => {
+  test("shows elapsed time after a stopped end without performing it", async () => {
     const live = await startDeck(deck, { at: "2026-11-02T11:30", data: runningUntilEnd });
-    expect(live.fired).toEqual([{ action: "endFocus", payload: { late: true } }]);
-    expect(live.logged).toEqual([`focus: what was due at ${END.toISOString()} was performed late, at ${new Date("2026-11-02T11:30").toISOString()}`]);
+    expect(live.fired).toEqual([]);
+    expect(live.key(0, 3).texts).toContain("25:00");
+    expect(live.dial(6).texts).toEqual(["focus 25:00"]);
+    expect(live.logged).toEqual([]);
   });
 
-  for (const moment of ["2026-11-02T11:05:30", "2026-11-02T11:06:00"]) {
-    test(`keeps the chime when restarting late by at most a minute (${moment})`, async () => {
-      const live = await startDeck(deck, { at: moment, data: runningUntilEnd });
-      expect(live.fired).toEqual([{ action: "endFocus", payload: { late: false } }]);
-      expect(live.logged).toEqual([`focus: what was due at ${END.toISOString()} was performed late, at ${new Date(moment).toISOString()}`]);
-    });
-  }
+  test("shows done then stopped when the end is skipped by a busy group", async ({ live }) => {
+    await live.key(0, 3).tap();
+    await live.advance(25 * 60_000);
+    expect(live.fired.map(({ action }) => action)).toEqual(["startFocus"]);
+    expect(live.key(0, 3).texts).toContain("done");
+    expect(live.dial(6).texts).toEqual(["done"]);
+    expect(live.logged).toEqual([`focus: what was due at ${END.toISOString()} was not performed: its exclusive group was busy`]);
+    await live.workRun(startFocus);
+    await live.advance(30_000);
+    expect(live.key(0, 3).texts).toContain("25:00");
+    expect(live.fired.map(({ action }) => action)).toEqual(["startFocus"]);
+  });
 
   test("is not performed for a timer paused before its end", async ({ live }) => {
     await live.key(0, 3).tap();
@@ -144,19 +151,19 @@ describe("the focus timer's end", () => {
     expect(live.fired.map(({ action }) => action)).toEqual(["startFocus", "pauseFocus"]);
   });
 
-  test("reports a failed end and records it again only when the deck starts with the owed data", async () => {
-    const live = await startDeck(deck, { at: "2026-11-02T11:30", data: runningUntilEnd });
+  test("reports a failed end without retrying during advance or after restart", async () => {
+    const live = await startDeck(deck, { at: "2026-11-02T11:00", data: runningUntilEnd });
+    await live.advance(5 * 60_000);
     await live.failRun(endFocus, "the end could not finish");
     await live.advance(60 * 60_000);
-    expect(live.fired).toEqual([{ action: "endFocus", payload: { late: true } }]);
+    expect(live.fired).toEqual([{ action: "endFocus" }]);
     expect((await live.read(focus)).value).toEqual({ endsAt: END });
     expect(live.logged).toEqual([
-      `focus: what was due at ${END.toISOString()} was performed late, at ${new Date("2026-11-02T11:30").toISOString()}`,
       "endFocus failed: the end could not finish",
       `focus: what was due at ${END.toISOString()} was not performed: endFocus failed: the end could not finish`,
     ]);
     const restarted = await startDeck(deck, { at: "2026-11-02T12:30", data: runningUntilEnd });
-    expect(restarted.fired).toEqual([{ action: "endFocus", payload: { late: true } }]);
-    expect(restarted.logged).toEqual([`focus: what was due at ${END.toISOString()} was performed late, at ${new Date("2026-11-02T12:30").toISOString()}`]);
+    expect(restarted.fired).toEqual([]);
+    expect(restarted.logged).toEqual([]);
   });
 });

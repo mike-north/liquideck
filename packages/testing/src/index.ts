@@ -22,8 +22,8 @@
  *
  * The test deck holds each kept source in memory, starting it at its
  * `initial`, or at what the test serves it from the start. Work a kept
- * source has due is performed when the test moves the clock to it, or at
- * once when the test starts the deck past it: its actions are recorded in
+ * source has due is performed when the test moves the clock to it; past
+ * moments at startup are not recovered: its actions are recorded in
  * `fired`, and never run. A press's change
  * to a kept source is kept at the press, as on the device, and taken back
  * when the test fails the run. Keeping it is the deck's job, not the
@@ -225,21 +225,13 @@ export interface TestDeck {
    * through {@link @liquideck/core#exact}, an `after` given
    * `{ exact: true }`), and a fetch or a reconnection at its exact moment.
    * Work a kept source has due ({@link @liquideck/core#KeptSourceSpec.due})
-   * that the advance passes is performed at its end: on time when the
-   * advance ends in its moment's beat, otherwise late and logged. Work it
-   * then moves on to a moment the advance also passed is performed after
-   * the open work ends, late. Period ordering is given by
-   * {@link @liquideck/core#KeptSourceSpec.due}. For a source with no open
-   * work, only its first period's effects happen before this promise
-   * resolves: its expected change is kept and its runs appear in `fired`.
-   * No later period has changed data, sent messages or changed the page.
-   * Settle the open runs with `workRun`, or by serving the source its
-   * expected value, to let the deck ask what is due next. `failRun` uses
-   * ordinary action rollback and logs a due failure as not performed.
-   * It is not retried while the deck runs; a failed end is tried again
-   * at the next start because its change was taken back. A run's own kept
-   * write remains kept, so work it ended is not due again. This applies
-   * to every action group.
+   * that the advance reaches is performed at its end. Its actions join
+   * `fired`; the test need not settle other due runs to move the clock.
+   * Busy exclusive groups skip the opportunity, logged in `logged`.
+   * A moment missed because its group was busy is logged and never performed later.
+   * This is a known limit of this version, to be addressed by a later design.
+   * A moment already past
+   * when the deck starts is not performed.
    *
    * @param ms - How far to move the deck clock, in milliseconds; 0 or less
    * leaves it where it is.
@@ -438,10 +430,8 @@ export interface TestDeck {
    * (superseded in an exclusive group) is not open, so it is passed over.
    * A due failure also records one line naming its source and moment:
    * `<kept source>: what was due at <ISO moment> was not performed: <action> failed: <message>`.
-   * It is not retried while the deck runs; a failed end is tried again
-   * at the next start because its change was taken back, performed late
-   * and logged late. A run's own kept write remains kept under the ordinary
-   * rule, so work it ended is no longer due and is not redone.
+   * The failed moment is not retried, including across a restart. A
+   * run's own kept write remains kept under the ordinary action rule.
    *
    * @param action - The action, as `defineActions` made it: any action of
    * the deck, whatever its payload.
@@ -492,10 +482,9 @@ export interface StartDeckOptions {
    * source keeps at the start, made with {@link serving}. Left out, no
    * polled source has data: each reads `undefined`, not stale, until the
    * test serves it; and each kept source starts at its `initial`. A deck
-   * started with a kept source served past the moment of the work it has
-   * due performs that work at once, late, as a deck that restarts after
-   * the moment does, so this is how a test shows a restart. Due work is
-   * found only on a kept source a control reads.
+   * started with a kept source served past its due moment performs no
+   * work for that moment. Start before the moment and advance to it to
+   * test on-time due work.
    */
   readonly data?: readonly Serving<unknown>[];
   /**

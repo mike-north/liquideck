@@ -386,8 +386,8 @@ test tells actions apart by name. Which gesture opens an app is in
 
 A timer that must end, a Focus mode that must be turned off, a keep-awake,
 a lights-off time: each is written to the world by an action and read back
-by a source. The deck's UI state holds none of them, so an unplug, a replug
-or a crash leaves nothing owed. Two controls that show the same thing read
+by a source. The deck's UI state holds none of them, so the display can derive the current condition after an unplug, a replug
+or a crash. The world must own any end required while the deck is stopped. Two controls that show the same thing read
 the same data and cannot disagree. Apply it before writing state. Ask:
 _if the deck is unplugged now, does the world need something undone?_ If
 yes, it is data.
@@ -410,7 +410,7 @@ export const focus = defineKeptSource({
   due: ({ endsAt, ended }): DueWork | undefined =>
     endsAt === undefined || ended === true
       ? undefined
-      : { at: endsAt, perform: (now) => endFocus({ late: now.getTime() - endsAt.getTime() > LATE_MS }) },
+      : { at: endsAt, perform: () => endFocus() },
 });
 ```
 
@@ -441,8 +441,8 @@ export const { startFocus, pauseFocus, resetFocus, endFocus } = defineActions(
     resetFocus: action(() => undefined, {
       expect: () => expectRecord({ endsAt: undefined, pausedLeftMs: undefined, ended: undefined }),
     }),
-    /** The end, which the deck performs because `focus` has it due: it sets `ended`, so it is due no more, and chimes unless it is more than LATE_MS past the end. */
-    endFocus: action(({ late }: { readonly late: boolean }) => (late ? undefined : chime()), {
+    /** The on-time end records completion and returns the chime; a missed opportunity never calls it. */
+    endFocus: action(() => chime(), {
       expect: () => focus.patch((timer) => ({ ...timer, ended: true })),
     }),
   },
@@ -454,92 +454,47 @@ in, which key is armed, which list is open, a length chosen before a start.
 
 ## Work that falls due
 
-Some of what the world is owed happens at a moment: the focus timer's end,
-a lights-off time. Ask: _must the end happen even if the plugin stops
-first?_
+A kept source can name an on-time opportunity with `due(data)`: a pure
+function returning `{ at, perform }` or `undefined`. The start action keeps
+the future moment and does not wait. Reaching that moment while the deck
+runs calls `perform(now)` and performs its effects. A clock jump past it
+performs the work at the end of the move. Changing the moment before it
+arrives replaces the pending opportunity. A short wait within an action
+still uses `after(ms)` and ends with that run.
 
-- **No:** a short wait whose end may be lost with the plugin, such as a
-  flash's steps or a pause between two keystrokes, is `after(ms)` inside the
-  action's run. A restart, a push or a crash ends every run, and the end
-  with it.
-- **Yes:** it is due work on a kept source. The moment is kept data, and the
-  kept source says what it has due with `due`, which the deck works out
-  again from the data whenever it changes, a restart included. The start
-  action keeps the moment and does not wait for it.
+Annotate `due` with `DueWork | undefined` if its action's expected change
+writes the same source; this resolves their inference cycle (TS7022).
+End the work through an action's expected change that removes or advances
+the moment. A later moment can schedule new work; one moment is never
+performed twice while the deck runs.
 
-- **`due(data)`** is pure. It returns `{ at, perform }`, or `undefined` when
-  nothing is due. Write its return type, `DueWork | undefined`: when its
-  work is an action whose expected change writes the same kept source,
-  TypeScript cannot type the kept source and that action from each other,
-  and without the annotation reports that the kept source implicitly has
-  type `any` (TS7022).
-- **The work changes the kept data** so that it is no longer due, by the
-  action's expected change: here `endFocus` sets `ended`. The deck checks
-  this as the work's runs start, so end the work there, not in a run's
-  `write` or a follow-on: work that ends only that way is logged as still
-  due, and a push that lands while its run is going can have it performed
-  twice. A pause or a reset changes the data too, so nothing is due, and no
-  run is aborted to cancel it.
-- **Late work is performed, once, and logged.** When the deck starts, or is
-  pushed, after the moment passed, or the clock jumps past it as when the
-  Mac wakes from sleep, it performs the work at once and logs
-  `focus: what was due at … was performed late, at …`. `perform` is given
-  the clock, so the deck leaves out what is wrong to do late: here the end
-  still counts, but plays nothing when it is more than `LATE_MS` (one
-  minute) past the end. An end late by a minute or less still chimes.
-  Here `late` is the end action's payload, worked out by `perform(now)`.
-  It omits what is wrong to do late; it does not confirm whether an action
-  reached the world or succeeded.
-- **Work that moves itself on catches up.** A kept source has one piece of
-  due work open at a time. The deck asks what is due again after its runs,
-  their results and follow-ons settle, fail or are superseded. Only then
-  can the next period change data, send messages or change pages; a long
-  run delays all of that next period. Due work waits for an open run in
-  its exclusive group, rather than superseding that run, including work
-  from another source. Moving a waiting source's due moment replaces its
-  waiting description. A recurring source stopped for an
-  hour catches up in this loop, each missed period performed late and
-  logged. To skip missed periods, work out the next moment from `now`
-  in `perform`, not from the moment that was due.
-- **A failed end is reported, not retried while the deck runs.** The deck
-  logs one `not performed` line naming the source, moment and failed run.
-  Its change follows ordinary failed-action rollback. A failed end is
-  tried again at the next start because its change was taken back; the
-  data says it is due, so that start performs it late and logs it late.
-  A run's own kept write remains kept under the ordinary rule. If that
-  write ended the work, it is no longer due and is not redone. A failed
-  run may already have affected the world before failing: turning Do Not
-  Disturb off twice is fine, and a second chime is the cost. Make those
-  effects safe to repeat; `late` omits what is wrong late, not what might
-  already have happened in an earlier attempt.
-- **A moment is not performed twice while this deck runs.** A stop before
-  completion can lose the one open period, but no later periods were
-  prepared. Nothing about the work is kept beyond its source's data.
-- **A placed control must read the kept source.** Startup reads keys placed
-  on every page, dials and the strip layer. A kept source whose due work
-  must survive a restart is read by a placed key, a dial or the strip,
-  not only inside a container's content. Container content is read only
-  while open on the page showing. The designer's whole-deck restart test
-  starts with kept data past its moment and asserts `fired` before reading
-  the source: `live.read` itself discovers it and would hide a missing
-  placed reader.
+If an action, a follow-on included, would start in an exclusive group with
+an open execution outside its own work, the work is skipped:
+`<source>: what was due at <ISO moment> was not performed: its exclusive group was busy`.
+A moment missed because its group was busy is logged and never performed later.
+This is a known limit of this version, to be addressed by a later design.
+Due work never holds or supersedes a run, press or write. A press can
+supersede open due work in its group; that loss is logged as not performed
+and is not retried.
 
-From [`test/focus.test.ts`](../../examples/test/focus.test.ts):
+A failed end is logged once as not performed, naming the source, moment
+and failed action. Its expected change follows ordinary failure rollback;
+a run's own kept write remains kept. The moment is not retried. A failed
+run may already have affected the world, so world effects must remain safe
+to repeat when the user chooses another action.
 
-```ts
-const END = new Date("2026-11-02T11:05");
-const runningUntilEnd = [serving(omnifocus, LISTS), serving(focus, { endsAt: END, pausedLeftMs: undefined, ended: undefined })];
-```
+**Work owed across a restart is not performed in this version.** A moment
+already past when the deck starts is not discovered as work. If an end
+must happen while the deck is stopped, the app or service holding the world
+state must own that end.
 
-From [`test/focus.test.ts`](../../examples/test/focus.test.ts):
-
-```ts
-  test("is performed late, without the chime, when the deck starts again after the end", async () => {
-    const live = await startDeck(deck, { at: "2026-11-02T11:30", data: runningUntilEnd });
-    expect(live.fired).toEqual([{ action: "endFocus", payload: { late: true } }]);
-    expect(live.logged).toEqual([`focus: what was due at ${END.toISOString()} was performed late, at ${new Date("2026-11-02T11:30").toISOString()}`]);
-  });
-```
+The focus example's end action does not run when its moment falls while
+the deck is stopped or its group is busy. No chime happens later.
+`focusStatus(record, now)` derives the display from `endsAt` and the clock:
+"done" for the first 30 seconds after the end, then "stopped", even if
+`ended` was never written. That display does not confirm that an action
+reached the world or succeeded. A new tap starts a new future timer.
+Test the on-time action separately from the display after a missed end.
 
 ## The beat
 
