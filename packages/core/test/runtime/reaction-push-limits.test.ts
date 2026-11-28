@@ -1,13 +1,11 @@
 /** Report-floor outcomes at replacement: the remaining limits and the cases a retained floor prevents. */
 import {expect,it} from "vitest";
-import {STREAM_DECK_PLUS_XL,action,defineActions,defineDeck,defineFeed,defineSource,mountDeck,page,reaction,state,type Connection,type View,type World} from "../../src/index.js";
+import {STREAM_DECK_PLUS_XL,action,defineActions,defineDeck,defineFeed,defineSource,mountDeck,page,reaction,state,type View} from "../../src/index.js";
 import {snapshotOf} from "../../src/reaction-history.js";
 import {MONDAY,flush,recordingWorld} from "./helpers.js";
 const T0=MONDAY.getTime();
 /** Isolate reaction effects from explicit input actions. */
 const marks=(...worlds:ReturnType<typeof recordingWorld>[])=>worlds.flatMap(w=>w.runs.filter(({request})=>request.action==="mark").map(({request})=>request.payload));
-/** Preserve independent connection ports for deliberately lagging deliveries. */
-const feedWorld=()=>{const r=recordingWorld();const conns:Connection[]=[];const world:World={...r.world,connect:(_source,c)=>{conns.push(c);return new Promise(()=>undefined);}};return {...r,world,conns};};
 
 it.each([2, 3])("limit: a repeated event can match an earlier occurrence (capacity %i)", async keep => {
   let now = T0;
@@ -16,15 +14,15 @@ it.each([2, 3])("limit: a repeated event can match an earlier occurrence (capaci
   const { mark } = defineActions({ mark: action<string>(() => undefined) });
   const read = (view: View) => { const last = view.data(presence).value?.at(-1); return last === undefined ? undefined : (view.state(dim) ? "dim-" : "") + last.where; };
   const deck = (label: string) => defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [])], reactions: [reaction({ name: "presence", read, enter: item => mark(`${label}:${item}`) })] });
-  const a = feedWorld(); const old = mountDeck(deck("old"), {  at: MONDAY, world: a.world, now: () => now, log: () => undefined }); await flush();
-  now = T0 + 500; const b = feedWorld(); const logs: string[] = [];
+  const a = recordingWorld(); const old = mountDeck(deck("old"), {  at: MONDAY, world: a.world, now: () => now, log: () => undefined }); await flush();
+  now = T0 + 500; const b = recordingWorld(); const logs: string[] = [];
   const candidate = mountDeck(deck("new"), {  at: new Date(now), committed: false, world: b.world, now: () => now, log: line => { logs.push(line); } }); await flush();
-  now = T0 + 1_000; a.conns[0]?.emit({ where: "home" }); b.conns[0]?.emit({ where: "home" }); await flush();
-  now = T0 + 2_000; a.conns[0]?.emit({ where: "car" }); b.conns[0]?.emit({ where: "car" }); await flush();
-  now = T0 + 10_000; a.conns[0]?.emit({ where: "home" }); await flush();
+  now = T0 + 1_000; a.connected[0]?.port.emit({ where: "home" }); b.connected[0]?.port.emit({ where: "home" }); await flush();
+  now = T0 + 2_000; a.connected[0]?.port.emit({ where: "car" }); b.connected[0]?.port.emit({ where: "car" }); await flush();
+  now = T0 + 10_000; a.connected[0]?.port.emit({ where: "home" }); await flush();
   now = T0 + 10_001; candidate.commit(old.retire()); await flush();
   now = T0 + 10_002; candidate.perform(dim.toggle()); await flush();
-  now = T0 + 10_003; b.conns[0]?.emit({ where: "home" }); await flush();
+  now = T0 + 10_003; b.connected[0]?.port.emit({ where: "home" }); await flush();
   const performed = marks(a, b);
   expect(performed).toEqual(["old:home", "old:car", "old:home", "new:dim-car", "new:dim-home"]);
   expect(logs).toEqual(["the reaction presence: on push: presence used an earlier matching report", "the reaction presence: on push: UI state or page may have restarted"]);
@@ -62,17 +60,17 @@ it.each([1,2,3])("limit: repeated switch content can hide a pending event (capac
   const { mark } = defineActions({ mark: action<string>(() => undefined) });
   const read = (view: View) => { view.state(wake); const last = view.data(mic).value?.at(-1); return last === undefined ? undefined : last.on ? "on" : "off"; };
   const deck = (label: string) => defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [])], reactions: [reaction({ name: "mic", read, enter: item => mark(`${label}:${item}`) })] });
-  const a = feedWorld(); const old = mountDeck(deck("old"), {  at: MONDAY, world: a.world, now: () => now, log: () => undefined }); await flush();
-  const b = feedWorld(); const logs: string[] = [];
+  const a = recordingWorld(); const old = mountDeck(deck("old"), {  at: MONDAY, world: a.world, now: () => now, log: () => undefined }); await flush();
+  const b = recordingWorld(); const logs: string[] = [];
   const candidate = mountDeck(deck("new"), {  at: MONDAY, committed: false, world: b.world, now: () => now, log: line => { logs.push(line); } }); await flush();
-  now = T0 + 1_000; a.conns[0]?.emit({ on: true }); await flush();
-  now = T0 + 1_100; b.conns[0]?.emit({ on: true }); await flush();
-  now = T0 + 2_000; a.conns[0]?.emit({ on: false }); await flush();
-  now = T0 + 2_100; b.conns[0]?.emit({ on: false }); await flush();
-  now = T0 + 10_000; a.conns[0]?.emit({ on: true }); await flush();
+  now = T0 + 1_000; a.connected[0]?.port.emit({ on: true }); await flush();
+  now = T0 + 1_100; b.connected[0]?.port.emit({ on: true }); await flush();
+  now = T0 + 2_000; a.connected[0]?.port.emit({ on: false }); await flush();
+  now = T0 + 2_100; b.connected[0]?.port.emit({ on: false }); await flush();
+  now = T0 + 10_000; a.connected[0]?.port.emit({ on: true }); await flush();
   now = T0 + 12_000; candidate.commit(old.retire()); await flush();
   now = T0 + 13_000; candidate.perform(wake.pulse()); await flush();
-  now = T0 + 14_000; b.conns[0]?.emit({ on: true }); await flush();
+  now = T0 + 14_000; b.connected[0]?.port.emit({ on: true }); await flush();
   expect(marks(a)).toEqual(["old:on", "old:off", "old:on"]);
   expect(marks(b)).toEqual(keep===1?[]:["new:off","new:on"]);
   expect(logs).toEqual(keep===1?["the reaction mic: waiting on push: mic has not caught up"]:["the reaction mic: on push: mic used an earlier matching report", "the reaction mic: on push: UI state or page may have restarted"]);
@@ -153,16 +151,16 @@ it.each([1, 2])("limit: repeated content can hide a whole event cycle (capacity 
   const { mark } = defineActions({ mark: action<string>(() => undefined) });
   const read = (view: View) => { const last = view.data(mic).value?.at(-1); return last === undefined ? undefined : last.on ? "on" : "off"; };
   const deck = (label: string) => defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [])], reactions: [reaction({ name: "mic2", read, enter: item => mark(`${label}:${item}`) })] });
-  const a = feedWorld(); const old = mountDeck(deck("old"), {  at: MONDAY, world: a.world, now: () => now, log: () => undefined }); await flush();
-  const b = feedWorld(); const logs: string[] = [];
+  const a = recordingWorld(); const old = mountDeck(deck("old"), {  at: MONDAY, world: a.world, now: () => now, log: () => undefined }); await flush();
+  const b = recordingWorld(); const logs: string[] = [];
   const candidate = mountDeck(deck("new"), {  at: MONDAY, committed: false, world: b.world, now: () => now, log: line => { logs.push(line); } }); await flush();
-  now = T0 + 1_000; a.conns[0]?.emit({ on: true }); await flush();
-  now = T0 + 1_100; b.conns[0]?.emit({ on: true }); await flush();
-  now = T0 + 2_000; a.conns[0]?.emit({ on: false }); await flush();
-  now = T0 + 3_000; a.conns[0]?.emit({ on: true }); await flush();
+  now = T0 + 1_000; a.connected[0]?.port.emit({ on: true }); await flush();
+  now = T0 + 1_100; b.connected[0]?.port.emit({ on: true }); await flush();
+  now = T0 + 2_000; a.connected[0]?.port.emit({ on: false }); await flush();
+  now = T0 + 3_000; a.connected[0]?.port.emit({ on: true }); await flush();
   now = T0 + 12_000; candidate.commit(old.retire()); await flush();
-  now = T0 + 13_000; b.conns[0]?.emit({ on: false }); await flush();
-  now = T0 + 14_000; b.conns[0]?.emit({ on: true }); await flush();
+  now = T0 + 13_000; b.connected[0]?.port.emit({ on: false }); await flush();
+  now = T0 + 14_000; b.connected[0]?.port.emit({ on: true }); await flush();
   expect(marks(b)).toEqual(["new:off","new:on"]);
   expect(logs).toEqual(["the reaction mic2: on push: mic2 used an earlier matching report"]);
   old.stop(); candidate.stop();

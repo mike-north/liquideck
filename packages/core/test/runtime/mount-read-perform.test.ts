@@ -300,7 +300,7 @@ describe("effects and reads at the edges (#257)", () => {
     running.read(quiet);
     running.read(quiet);
     await flush();
-    expect(recording.connected).toEqual([quiet]);
+    expect(recording.connected.map(({ feed }) => feed)).toEqual([quiet]);
   });
 
   it("throws on read after stop, not an empty reading that looks like a source waiting", () => {
