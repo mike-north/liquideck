@@ -547,30 +547,20 @@ export function Lines(props: {
 }): Node {
   const { width, height } = SLICE_SIZE;
   const color = props.color ?? WHITE;
-  const lines = props.lines.filter((line) => line !== "");
+  const scroll = props.scroll === true;
+  // A whitespace-only row still occupies its place after its scrolling text collapses.
+  const rows = props.lines.filter((line) => line !== "");
+  const lines = scroll ? rows.map(scrollingText) : rows;
   const barred = props.bar !== undefined;
   const textHeight = height * (barred ? 0.64 : 0.8);
   const textWidth = width * 0.88;
   const byHeight =
     textHeight / (1 + Math.max(0, lines.length - 1) * LINE_HEIGHT);
   const maxSize = Math.min(lines.length <= 1 ? 40 : 30, byHeight);
-  const fontSize = Math.min(
-    ...lines.map((line) =>
-      lineSize(
-        props.scroll === true ? scrollingText(line) : line,
-        textWidth,
-        maxSize,
-        props.scroll === true ? SLICE_SCROLL_SIZE : 12,
-      ),
-    ),
-    Math.floor(maxSize),
-  );
+  const minSize = scroll ? SLICE_SCROLL_SIZE : 12;
+  const fontSize = Math.min(...lines.map((line) => lineSize(line, textWidth, maxSize, minSize)), Math.floor(maxSize));
   const fitted: FittedText = {
-    lines: lines.map((line) =>
-      props.scroll === true
-        ? scrollingText(line)
-        : cutLine(line, { width: textWidth, fontSize }),
-    ),
+    lines: scroll ? lines : lines.map((line) => cutLine(line, { width: textWidth, fontSize })),
     fontSize,
   };
   const tint: readonly Node[] =
@@ -609,10 +599,7 @@ export function Lines(props: {
           },
         ];
   const cy = barred ? height * 0.4 : height / 2;
-  const words =
-    props.scroll === true
-      ? scrollingLines(fitted, textWidth, width / 2, cy, color)
-      : separateLines(fitted, width / 2, cy, color);
+  const words = scroll ? scrollingLines(fitted, textWidth, width / 2, cy, color) : separateLines(fitted, width / 2, cy, color);
   return { type: "g", children: [...tint, ...words, ...bar] };
 }
 
