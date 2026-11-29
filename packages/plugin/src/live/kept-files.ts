@@ -33,6 +33,7 @@ import { join } from "node:path";
 import type { KeptStore } from "@liquideck/core";
 
 import { safeFileName } from "../file-name.js";
+import { hasCode } from "./error-code.js";
 import { atomicWrite, readOptional } from "./live-folder.js";
 
 /**
@@ -74,7 +75,7 @@ export interface KeptProfile {
 async function exists(path: string): Promise<boolean> {
   try { await lstat(path); return true; }
   catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return false;
+    if (hasCode(error, "ENOENT")) return false;
     throw error;
   }
 }
@@ -101,7 +102,7 @@ async function refuseOldFolder(folder: string, profile: KeptProfile): Promise<vo
   let entries: string[];
   try { entries = await readdir(state); }
   catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return;
+    if (hasCode(error, "ENOENT")) return;
     throw error;
   }
   if (!entries.includes(oldName)) return;

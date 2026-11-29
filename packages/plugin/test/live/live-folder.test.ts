@@ -1,11 +1,11 @@
 /** Live-folder outcomes from live-reload.md §4: atomic pointers, two generations and content identity. */
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
 import { buildDeck } from "../../src/live/build-deck.js";
-import { PROTOCOL, readCurrent, writeCurrent } from "../../src/live/live-folder.js";
+import { PROTOCOL, readCurrent, readStatus, writeCurrent } from "../../src/live/live-folder.js";
 import { BuildPruner } from "../../src/live/build-storage.js";
 import { useTemporaryHome } from "../temporary-home.js";
 
@@ -15,6 +15,15 @@ useTemporaryHome();
 const roots: string[] = [];
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }); });
 const deckModule = new URL("../../../../fixtures/counter-only/src/deck.ts", import.meta.url).pathname;
+
+it("reports absent status before publication and propagates a broken folder path", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "live-status-"));
+  roots.push(folder);
+  expect(await readStatus(folder)).toBeUndefined();
+  const file = join(folder, "plain-file");
+  await writeFile(file, "");
+  await expect(readStatus(file)).rejects.toMatchObject({ code: "ENOTDIR" });
+});
 
 it("publishes a complete content-addressed build and does nothing when current already names it", async () => {
   const outDir = await mkdtemp(join(tmpdir(), "live-folder-"));
