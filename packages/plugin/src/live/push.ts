@@ -4,8 +4,8 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, unli
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { packInstallable } from "../pack/pack-deck.js";
-import { buildDeck, type DeckBuildOptions } from "./build-deck.js";
-import { PROTOCOL, PROFILE_RECOVERY, profileDifference, readJson, readStatus, writeCurrent, writeJson, type PushResponse } from "./live-folder.js";
+import { buildDeck, type DeckBuild, type DeckBuildOptions } from "./build-deck.js";
+import { BUILD_RECOVERY, PROTOCOL, isProfileKey, profileDifference, profileRecovery, readJson, readStatus, writeCurrent, writeJson, type LiveStatus, type PushResponse } from "./live-folder.js";
 
 /** Push has only the timeout in addition to the shared pack inputs.
  *
@@ -99,6 +99,44 @@ function claimPush(folder: string): { readonly release: () => void } | { readonl
 }
 
 /**
+ * Preserve the responding shell's diagnostic, including from legacy mount
+ * status. Publication damage warrants its own repair advice. CLI install
+ * instructions require independent evidence from the answering shell's
+ * protocol or profile key.
+ */
+async function refusalMessage(answer: PushResponse | LiveStatus, built: DeckBuild, pluginFile: string): Promise<string> {
+  const reason = typeof answer.reason === "string" ? answer.reason : "";
+  // The current shell can already report the same metadata observation.
+  const withAdvice = (advice: string): string => reason === "" || reason === advice ? advice : `${reason}\n${advice}`;
+  const unsupportedAdvice = answer.protocol === PROTOCOL ? undefined : reason === ""
+    ? `This build uses another protocol; the deck needs a reinstall.\n${profileRecovery(pluginFile)}`
+    : profileRecovery(pluginFile);
+  let info: unknown;
+  try {
+    info = await readJson(join(built.folder, built.id, "build.json"));
+  } catch (error) {
+    // An I/O failure gives no content evidence. A parse failure proves damage.
+    if (!(error instanceof SyntaxError)) return unsupportedAdvice === undefined ? reason : withAdvice(unsupportedAdvice);
+    return withAdvice(`The deck build has invalid JSON in build.json. ${BUILD_RECOVERY}\n${error.message}`);
+  }
+  if (info === undefined) return withAdvice(`The deck build is missing build.json. ${BUILD_RECOVERY}`);
+  if (typeof info !== "object" || info === null || !("protocol" in info) || !Number.isInteger(info.protocol)) {
+    return withAdvice(`The deck build has invalid protocol metadata. ${BUILD_RECOVERY}`);
+  }
+  if (info.protocol !== PROTOCOL) return withAdvice(`The published deck build has different protocol metadata from this push. ${BUILD_RECOVERY}`);
+  if (!("profileKey" in info) || !isProfileKey(info.profileKey)) {
+    return withAdvice(`The deck build has invalid profile metadata. ${BUILD_RECOVERY}`);
+  }
+  const changed = profileDifference(built.profileKey, info.profileKey);
+  if (changed !== undefined) return withAdvice(`The published deck build has different profile metadata from this push (${changed}). ${BUILD_RECOVERY}`);
+  if (unsupportedAdvice !== undefined) return withAdvice(unsupportedAdvice);
+  if (isProfileKey(answer.profileKey) && profileDifference(answer.profileKey, built.profileKey) !== undefined) {
+    return withAdvice(profileRecovery(pluginFile));
+  }
+  return reason;
+}
+
+/**
  * Build and request a swap. A request file lets the shell acknowledge an
  * identical build or alert on an incompatible one without changing current.
  * Mounted status is compatibility information, never this request's answer.
@@ -126,31 +164,28 @@ export async function pushDeck(options: PushOptions): Promise<PushResult> {
       const requestId = randomUUID();
       await writeJson(join(built.folder, "request.json"), { id: built.id, requestId, select: difference === undefined, at });
       if (difference === undefined) await writeCurrent(built.folder, built.id);
-      let refusal: string | undefined;
       for (;;) {
         const answer = await readJson<PushResponse>(join(built.folder, "response.json"));
         if (answer?.id === built.id && answer.protocol === PROTOCOL && answer.requestId === requestId) {
           if (answer.state === "running") return { code: 0, message: `Running deck ${built.id}.` };
-          refusal = answer.reason ?? "The shell refused this build.";
-          break;
+          // An installable can replace an incompatible shell or profile
+          // without changing the running shell's selected build.
+          const packed = await packInstallable(options, built);
+          return { code: 1, message: await refusalMessage(answer, built, packed.pluginFile) };
         }
-        // An already-advertised unsupported peer can only diagnose reinstall:
-        // require its fresh matching-build refusal, never running/stale status.
+        // An already-advertised unsupported peer needs a fresh matching-build
+        // refusal before its protocol can justify reinstalling.
         // Current-protocol outcomes always require the exact private response.
         if (status !== undefined && status.protocol !== PROTOCOL) {
           const unsupported = await readStatus(built.folder);
           if (unsupported?.id === built.id && unsupported.protocol !== PROTOCOL && unsupported.state === "refused" && unsupported.at >= at) {
-            refusal = "This build uses another protocol; the deck needs a reinstall.";
-            break;
+            const packed = await packInstallable(options, built);
+            return { code: 1, message: await refusalMessage(unsupported, built, packed.pluginFile) };
           }
         }
         const remaining = deadline - performance.now();
         if (remaining <= 0) break;
         await delay(Math.min(25, Math.max(1, remaining)));
-      }
-      if (refusal !== undefined) {
-        const packed = await packInstallable(options, built);
-        return { code: 1, message: `${refusal}\nFor profile or shell changes: ${PROFILE_RECOVERY}\n  open "${packed.pluginFile}"` };
       }
       return { code: 2, message: "No shell answered: the plugin may not be installed, may belong to another project, or may not be running." };
     } finally { claim.release(); }

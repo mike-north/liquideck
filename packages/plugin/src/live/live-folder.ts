@@ -21,11 +21,31 @@ import type { DeckDescription } from "@liquideck/core";
  */
 export const PROTOCOL = 12;
 
-/** Recovery for a retained generated profile; an update install cannot establish replacement.
+/** Fresh-install advice shared with earlier shells, including those that omit the archive command. @internal */
+export const PROFILE_INSTALL_INSTRUCTIONS = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
+
+/** Guide a fresh installation when the current shell or profile cannot run the build.
+ * An update install can retain a cached profile, so replacement begins with uninstalling.
  *
+ * @param pluginFile - The project's installable archive.
+ * @returns The steps to replace the shell and its installed profiles.
  * @internal
  */
-export const PROFILE_RECOVERY = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
+export function profileRecovery(pluginFile: string): string {
+  return `${PROFILE_INSTALL_INSTRUCTIONS}\n  open "${pluginFile}"`;
+}
+
+/** A damaged immutable build must be restored before retrying its selection. @internal */
+export const BUILD_RECOVERY = "Restore the complete build.";
+
+/**
+ * Preserve the diagnostic carried by a failure. A rejection without a value
+ * supplies an empty diagnostic rather than the text of an absent value.
+ * @internal
+ */
+export function refusalDiagnostic(error: unknown = ""): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
 /** The installed profile's fixed layout: physical page count and device, independent of logical page names or dial/strip use.
  *
@@ -122,9 +142,9 @@ export interface BuildInfo {
 export interface LiveStatus extends BuildInfo {
   /** The build accepted or refused. */
   readonly id: string;
-  /** Whether the named build runs or was refused; a previous healthy deck continues when available. */
+  /** The latest observed mount outcome for this build. A refusal describes the attempt that failed. */
   readonly state: "running" | "refused";
-  /** Why the candidate was refused, when applicable. */
+  /** Human-readable cause and any recovery steps the shell can recommend. */
   readonly reason?: string;
   /** ISO time of this acknowledgement, used to reject stale status files. */
   readonly at: string;
