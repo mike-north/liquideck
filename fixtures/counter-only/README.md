@@ -42,9 +42,9 @@ opens it and confirms the install. Once this project's deck is installed,
 the agent finishes each change after green checks and tests with
 `pnpm run push:deck`. Exit 0 confirms the change is running. Exit 1 means the
 push was refused. Follow the advice that push prints. Exit 2 means no shell
-answered. Exit 3 means another push holds the folder or a claim was left
-behind. None of 1–3 confirms the change is running. The designer hands back
-the exit 3 message at once. The orchestrating
+answered. Exit 3 means another pack or push holds the folder or its claim
+needs attention. None of 1–3 confirms the change is running. The designer
+hands back the exit 3 message at once. The orchestrating
 agent follows [tell-the-user](https://github.com/mike-north/liquideck/blob/main/deck-kit/skills/tell-the-user/SKILL.md)
 for the next step. Never remove `.push-claim` yourself.
 The agent never installs, retries in a loop or starts the app itself.

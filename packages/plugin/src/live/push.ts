@@ -1,12 +1,12 @@
 /** Push publishes only code-compatible builds and waits for a fresh shell acknowledgement. */
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { PLUGIN_ARCHIVE_NAME } from "../manifest.js";
 import { packInstallable } from "../pack/pack-deck.js";
 import { buildDeck, type DeckBuild, type DeckBuildOptions } from "./build-deck.js";
 import { BUILD_RECOVERY, PROTOCOL, isProfileKey, profileDifference, profileRecovery, readJson, readStatus, refusalDiagnostic, withoutProfileRecovery, writeCurrent, writeJson, type LiveStatus, type PushResponse } from "./live-folder.js";
+import { claimProducer } from "./producer-claim.js";
 
 /** Push has only the timeout in addition to the shared pack inputs.
  *
@@ -26,77 +26,6 @@ export interface PushResult {
   readonly code: 0 | 1 | 2 | 3;
   /** The outcome to print. */
   readonly message: string;
-}
-
-/** Recognize expected claim races without hiding unrelated I/O failures. */
-function hasCode(error: unknown, code: string): boolean {
-  return error instanceof Error && "code" in error && error.code === code;
-}
-
-/**
- * One live-folder producer owns selection and its response until release.
- * A prepared directory publishes ownership atomically. Only ESRCH proves an
- * owner dead; reclaiming its exact entry and releasing only our own entry
- * prevent a competing producer from losing its claim. An empty claim can be
- * replaced atomically. Reused process ids remain busy because they cannot
- * safely establish that the owner has exited.
- */
-function claimPush(folder: string): { readonly release: () => void } | { readonly busy: string } {
-  const token = randomUUID();
-  const owner = `owner-${String(process.pid)}-${token}`;
-  const claim = join(folder, ".push-claim");
-  const prepared = `${claim}.${token}.tmp`;
-  mkdirSync(prepared);
-  try {
-    writeFileSync(join(prepared, owner), "");
-    for (;;) {
-      if (!existsSync(claim)) {
-        try {
-          renameSync(prepared, claim);
-          break;
-        } catch (error) {
-          if (!hasCode(error, "EEXIST") && !hasCode(error, "ENOTEMPTY") && !hasCode(error, "ENOTDIR") && !hasCode(error, "EISDIR")) throw error;
-        }
-      }
-      let entries: string[];
-      try { entries = readdirSync(claim); }
-      catch (error) {
-        if (hasCode(error, "ENOENT")) continue;
-        if (hasCode(error, "ENOTDIR")) return { busy: `The owner of "${claim}" cannot be checked. If no push is running, remove it and retry.` };
-        throw error;
-      }
-      if (entries.length === 0) {
-        try { renameSync(prepared, claim); break; }
-        catch (error) {
-          if (hasCode(error, "ENOENT") || hasCode(error, "EEXIST") || hasCode(error, "ENOTEMPTY") || hasCode(error, "ENOTDIR") || hasCode(error, "EISDIR")) continue;
-          throw error;
-        }
-      }
-      const match = entries.length === 1 ? /^owner-(\d+)-([a-zA-Z0-9-]+)$/.exec(entries[0] ?? "") : null;
-      const pid = Number(match?.[1]);
-      if (match === null || !Number.isSafeInteger(pid) || pid <= 0) {
-        return { busy: `This live folder has an unrecognized claim. If no push is running, remove "${claim}" and retry.` };
-      }
-      const busy = `This live folder is busy with push process ${String(pid)}. If no push is running, remove "${claim}" and retry.`;
-      try {
-        process.kill(pid, 0);
-        return { busy };
-      } catch (error) {
-        if (hasCode(error, "EPERM")) return { busy };
-        if (!hasCode(error, "ESRCH")) return { busy: `The owner of "${claim}" cannot be checked. If no push is running, remove it and retry.` };
-      }
-      try { renameSync(join(claim, match[0]), join(claim, owner)); break; }
-      catch (error) { if (hasCode(error, "ENOENT")) continue; throw error; }
-    }
-  } finally { rmSync(prepared, { recursive: true, force: true }); }
-  return {
-    release() {
-      try { unlinkSync(join(claim, owner)); }
-      catch (error) { if (hasCode(error, "ENOENT")) return; throw error; }
-      try { rmdirSync(claim); }
-      catch (error) { if (!hasCode(error, "ENOENT") && !hasCode(error, "ENOTEMPTY")) throw error; }
-    },
-  };
 }
 
 /** Diagnose damage to the published build separately from the shell's refusal. */
@@ -159,7 +88,7 @@ export async function pushDeck(options: PushOptions): Promise<PushResult> {
 
   try {
     const deadline = performance.now() + options.timeoutMs;
-    const claim = claimPush(built.folder);
+    const claim = claimProducer(built.folder);
     if ("busy" in claim) return { code: 3, message: claim.busy };
     try {
       const status = await readStatus(built.folder);

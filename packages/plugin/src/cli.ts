@@ -20,7 +20,8 @@ const USAGE = [
   "  deck-module: a module whose default export is a deck made by defineDeck, e.g. src/deck.ts",
   "  --out:    where to write the plugin (default: dist)",
   "  --name:   the name of the profile the plugin installs (default: the name in package.json)",
-  "  push exit codes: 0 running, 1 refused (follow the printed advice), 2 no answer, 3 another push is busy",
+  "  pack exit codes: 0 packed, 1 failed, 2 invalid usage, 3 output is busy or its claim needs attention",
+  "  push exit codes: 0 running, 1 refused (follow the printed advice) or failed, 2 no answer or invalid usage, 3 output is busy or its claim needs attention",
 ].join("\n");
 
 /** Publication reuses a surviving hash folder, so its generated files are rewritten after removal. */
@@ -87,12 +88,18 @@ if (command === "push") {
   }
   process.exitCode = result.code;
 } else {
-  const { packDeck } = await import("./pack/pack-deck.js");
-  const result = await packDeck({ deckModule: modulePath, outDir, profileName });
-  console.log(`Plugin:  ${result.pluginFile}`);
-  console.log(`Profile: ${profileName} (installs with the plugin)`);
-  console.log("");
-  console.log("To put it on the deck:");
-  console.log(`  open "${result.pluginFile}"    # then click Install`);
-  process.exitCode = 0;
+  const { PackBusyError, packDeck } = await import("./pack/pack-deck.js");
+  try {
+    const result = await packDeck({ deckModule: modulePath, outDir, profileName });
+    console.log(`Plugin:  ${result.pluginFile}`);
+    console.log(`Profile: ${profileName} (installs with the plugin)`);
+    console.log("");
+    console.log("To put it on the deck:");
+    console.log(`  open "${result.pluginFile}"    # then click Install`);
+    process.exitCode = 0;
+  } catch (error) {
+    if (!(error instanceof PackBusyError)) throw error;
+    console.error(error.message);
+    process.exitCode = 3;
+  }
 }

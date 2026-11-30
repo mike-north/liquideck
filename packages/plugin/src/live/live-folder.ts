@@ -242,15 +242,15 @@ export async function writeJson(path: string, value: unknown): Promise<void> {
 }
 
 /** Write through an unguessable sibling, cleaning it even when publication fails.
- * The rename is atomic within one folder, so a reader sees the old file or
- * the new one, never a partial one.
+ * The destination is never opened for writing. The same-directory rename
+ * lets readers see either complete file, even while its replacement is written.
  *
  * @param path - The file to replace or create; its folder must exist.
- * @param contents - The file's whole text.
+ * @param contents - The file's complete text or bytes.
  *
  * @internal
  */
-export async function atomicWrite(path: string, contents: string): Promise<void> {
+export async function atomicWrite(path: string, contents: string | Uint8Array): Promise<void> {
   const temporary = `${path}.${randomUUID()}.tmp`;
   try {
     await writeFile(temporary, contents);

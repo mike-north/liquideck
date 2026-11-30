@@ -85,10 +85,10 @@ and due soon") becomes keys in four steps, each with its skill:
    change with `pnpm run push:deck` and the orchestrating agent reports its
    exit code and message with what was built. Only exit 0 confirms the change
    is on the device. Exit 1 means the push was refused. Follow the advice
-   that push prints. Exit 2 leaves it unconfirmed, and exit 3 means another push holds the
-   folder or a claim was left behind. The other push delivers only its own build;
-   the designer hands back the message at once, and the orchestrating agent
-   follows [tell-the-user](skills/tell-the-user/SKILL.md) for the next step.
+   that push prints. Exit 2 leaves it unconfirmed, and exit 3 means another pack
+   or push holds the folder or its claim needs attention. The other push delivers
+   only its own build; the designer hands back the message at once, and the
+   orchestrating agent follows [tell-the-user](skills/tell-the-user/SKILL.md) for the next step.
    Never remove `.push-claim` yourself. `tell-the-user` gives the installation
    evidence to look for and when to ask. Before the first install, the
    user still gets the install step; an agent never installs the deck.

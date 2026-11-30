@@ -16,6 +16,7 @@ import { join, relative } from "node:path";
 import { STREAM_DECK_PLUS_XL, deviceFacts } from "@liquideck/core";
 import { zipSync } from "fflate";
 
+import { atomicWrite } from "../live/live-folder.js";
 import { IMAGES, PLUGIN_ARCHIVE_NAME, PLUGIN_UUID, PROFILES_DIR, SLICE_LAYOUT_PATH, buildSliceLayout, manifestVersion } from "../manifest.js";
 import { KEY_ICON_SVG, pluginIconPng } from "./images.js";
 
@@ -84,7 +85,8 @@ export async function stagePlugin(outDir: string, build: number): Promise<Stage>
 
 /**
  * Zip the staged folder as the `.streamDeckPlugin`, with the folder as the
- * zip's root entry.
+ * ZIP's root entry. Publish the complete ZIP at the fixed install path
+ * without opening whatever entry is already there.
  *
  * @param stage - The staged folder, with the bundled code in it.
  * @param outDir - Where the zip goes.
@@ -96,6 +98,6 @@ export async function zipStage(stage: Stage, outDir: string): Promise<string> {
     entries[`${PLUGIN_UUID}.sdPlugin/${path}`] = new Uint8Array(await readFile(join(stage.dir, path)));
   }
   const pluginFile = join(outDir, PLUGIN_ARCHIVE_NAME);
-  await writeFile(pluginFile, zipSync(entries));
+  await atomicWrite(pluginFile, zipSync(entries));
   return pluginFile;
 }

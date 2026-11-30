@@ -1,13 +1,15 @@
 /** Push responses belong to one exact request; mounted status cannot answer a different producer attempt. */
-import { execFile, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readdir, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { execFile, execFileSync, spawn } from "node:child_process";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { unzipSync } from "fflate";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { buildDeck } from "../../src/live/build-deck.js";
 import { PROTOCOL, profileRecovery, readCurrent, readJson, writeJson, type PushRequest } from "../../src/live/live-folder.js";
 import { pushDeck } from "../../src/live/push.js";
 import { PLUGIN_ARCHIVE_NAME } from "../../src/manifest.js";
+import { packDeck } from "../../src/pack/pack-deck.js";
 import { useTemporaryHome } from "../temporary-home.js";
 
 // Workers, plugin processes and children started here never see the home folder of whoever runs the tests.
@@ -16,27 +18,38 @@ const testHome = useTemporaryHome();
 const cli = new URL("../../dist/cli.js", import.meta.url).pathname;
 
 /** Keep both terminal streams and the actual exit status of the published command. */
-function command(root: string, args: readonly string[], nodeArgs: readonly string[] = []): Promise<{ code: number | string | null; stdout: string; stderr: string }> {
+function command(root: string, args: readonly string[], nodeArgs: readonly string[] = [], timeout = 20_000): Promise<{ code: number | string | null; stdout: string; stderr: string }> {
   return new Promise(resolve => {
-    execFile(process.execPath, [...nodeArgs, cli, ...args], { cwd: root, env: { HOME: testHome.folder(), PATH: "/usr/bin:/bin:/usr/sbin:/sbin" }, timeout: 20_000 }, (error, stdout, stderr) => {
+    execFile(process.execPath, [...nodeArgs, cli, ...args], { cwd: root, env: { HOME: testHome.folder(), PATH: "/usr/bin:/bin:/usr/sbin:/sbin" }, timeout, killSignal: "SIGKILL" }, (error, stdout, stderr) => {
       resolve({ code: error === null ? 0 : error.code ?? null, stdout, stderr });
     });
   });
 }
 
-/** Publish synthetic shell records after request publication, before the producer starts polling. */
-const outcomeGate = vi.hoisted<{ publish: (folder: string, request: PushRequest) => Promise<void>; selected?: (folder: string) => Promise<void>; read?: () => void }>(() => ({ publish: () => Promise.resolve() }));
+/** Observe request acknowledgement and archive publication at their filesystem boundaries. */
+const outcomeGate = vi.hoisted<{
+  publish: (folder: string, request: PushRequest) => Promise<void>;
+  selected?: (folder: string) => Promise<void>;
+  read?: () => void;
+  archive?: () => Promise<void>;
+  beforeArchiveReplace?: (temporary: string, destination: string) => Promise<void>;
+}>(() => ({ publish: () => Promise.resolve() }));
 vi.mock("node:fs/promises", async importOriginal => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
   return {
     ...actual,
+    async readdir(...args: Parameters<typeof actual.readdir>) {
+      if (String(args[0]).endsWith(".sdPlugin")) await outcomeGate.archive?.();
+      return actual.readdir(...args);
+    },
     async readFile(...args: Parameters<typeof actual.readFile>) {
       if (typeof args[0] === "string" && args[0].endsWith("/response.json")) outcomeGate.read?.();
       return actual.readFile(...args);
     },
     async rename(...args: Parameters<typeof actual.rename>) {
-      await actual.rename(...args);
       const path = String(args[1]);
+      if (path.endsWith(`/${PLUGIN_ARCHIVE_NAME}`)) await outcomeGate.beforeArchiveReplace?.(String(args[0]), path);
+      await actual.rename(...args);
       if (path.endsWith("/request.json")) {
         const request = JSON.parse(await actual.readFile(path, "utf8")) as PushRequest;
         await outcomeGate.publish(path.slice(0, -"/request.json".length), request);
@@ -53,6 +66,8 @@ afterEach(async () => {
   outcomeGate.publish = () => Promise.resolve();
   delete outcomeGate.read;
   delete outcomeGate.selected;
+  delete outcomeGate.archive;
+  delete outcomeGate.beforeArchiveReplace;
   for (const stop of cleanup.splice(0).reverse()) await stop();
 });
 
@@ -77,10 +92,122 @@ it("reports an overlapping push as busy while the first producer has not read it
     expect(second.message).toMatch(/busy/i);
     expect(second.message).toContain(String(process.pid));
     expect(second.message).toContain(join(p.built.folder, ".push-claim"));
-    expect(second.message).toMatch(/if no push is running.*remove.*retry/i);
+    expect(second.message).toMatch(/if no pack or push is running.*remove.*retry/i);
   } finally { release(); }
   expect((await first).code).toBe(0);
 });
+
+it("rejects a pack while push owns a published request and lets that push read its answer", async () => {
+  const p = await project();
+  const selected = Promise.withResolvers<undefined>();
+  const resume = Promise.withResolvers<undefined>();
+  outcomeGate.selected = async () => { selected.resolve(undefined); await resume.promise; };
+  const pushing = pushDeck(p.options);
+  const requestFile = join(p.built.folder, "request.json");
+  try {
+    await Promise.race([selected.promise, pushing.then(() => { throw new Error("Push finished before selecting its build."); })]);
+    const request = await readJson<PushRequest>(requestFile);
+    if (request === undefined) throw new Error("Push must publish its request before selecting its build.");
+    const packed = await command(p.root, ["pack", p.options.deckModule, "--out", p.root, "--name", "Competing"]);
+    expect(await readJson(requestFile)).toEqual(request);
+    expect(await readCurrent(p.built.folder)).toBe(p.built.id);
+    expect(packed, JSON.stringify(packed)).toMatchObject({ code: 3, stdout: "" });
+    expect(packed.stderr).toMatch(/busy.*producer process/);
+    await expect(stat(join(p.root, PLUGIN_ARCHIVE_NAME))).rejects.toMatchObject({ code: "ENOENT" });
+    await writeJson(join(p.built.folder, "response.json"), { ...request, state: "running", protocol: PROTOCOL, profileKey: p.built.profileKey });
+  } finally { resume.resolve(undefined); await pushing; }
+  expect((await pushing).code).toBe(0);
+}, 30_000);
+
+it.each(["pack", "refused push"] as const)("keeps the %s archive exclusive through ZIP enumeration", async owner => {
+  const p = await project();
+  const reading = Promise.withResolvers<undefined>();
+  const resume = Promise.withResolvers<undefined>();
+  outcomeGate.archive = async () => { reading.resolve(undefined); await resume.promise; };
+  const reason = "The installed shell refused the candidate build.";
+  const installedProfile = { ...p.built.profileKey, pageCount: p.built.profileKey.pageCount + 1 };
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    ...request, state: "refused", protocol: PROTOCOL, profileKey: installedProfile, reason,
+  });
+  const first = owner === "pack" ? packDeck(p.options) : pushDeck(p.options);
+  try {
+    await Promise.race([reading.promise, first.then(() => { throw new Error("The producer finished before enumerating the archive."); })]);
+    const packed = await command(p.root, ["pack", p.options.deckModule, "--out", p.root, "--name", "Competing"]);
+    const pushed = owner === "pack" ? await command(p.root, ["push", p.options.deckModule, "--out", p.root, "--timeout", "0.1"]) : undefined;
+    // Read the first producer's actual archive even if the rival got past the claim.
+    resume.resolve(undefined);
+    const result = await first;
+    const archive = join(p.root, PLUGIN_ARCHIVE_NAME);
+    const entries = unzipSync(await readFile(archive));
+    const profiles = Object.keys(entries).filter(name => name.endsWith(".streamDeckProfile"));
+    expect(profiles).toEqual([expect.stringMatching(/\/Counter\.streamDeckProfile$/)]);
+    const config = entries["com.liquideck.plugin.sdPlugin/bin/live.json"];
+    expect(JSON.parse(Buffer.from(config ?? []).toString())).toMatchObject({ profileKey: { name: "Counter" } });
+    if ("code" in result) expect(result).toEqual({ code: 1, message: `${reason}\n${profileRecovery(archive)}` });
+    else expect(result.pluginFile).toBe(archive);
+    expect(packed, JSON.stringify(packed)).toMatchObject({ code: 3, stdout: "" });
+    expect(packed.stderr).toMatch(/busy.*producer process/);
+    if (pushed !== undefined) {
+      expect(pushed, JSON.stringify(pushed)).toMatchObject({ code: 3, stdout: "" });
+      expect(pushed.stderr).toMatch(/busy.*producer process/);
+      expect(await readJson(join(p.built.folder, "request.json"))).toBeUndefined();
+    }
+  } finally { resume.resolve(undefined); await first; }
+}, 30_000);
+
+it("replaces an archive FIFO without waiting for a reader or leaving the producer claim", async () => {
+  const p = await project();
+  const archive = join(p.root, PLUGIN_ARCHIVE_NAME);
+  execFileSync("/usr/bin/mkfifo", [archive], { timeout: 5_000, killSignal: "SIGKILL" });
+  // Only the killable CLI child can open the FIFO. The test never supplies a reader.
+  const result = await command(p.root, ["pack", p.options.deckModule, "--out", p.root, "--name", "Counter"], [], 5_000);
+  expect(result, JSON.stringify(result)).toMatchObject({ code: 0, stderr: "" });
+  expect(result.stdout).toContain(archive);
+  expect((await stat(archive)).isFile()).toBe(true);
+  expect(Object.keys(unzipSync(await readFile(archive)))).toContain("com.liquideck.plugin.sdPlugin/profiles/Counter.streamDeckProfile");
+  await expect(stat(join(p.built.folder, ".push-claim"))).rejects.toMatchObject({ code: "ENOENT" });
+}, 15_000);
+
+it("keeps the complete previous archive visible until the new archive is ready", async () => {
+  const p = await project();
+  const { pluginFile } = await packDeck(p.options);
+  const previous = await readFile(pluginFile);
+  let replacement: Buffer | undefined;
+  outcomeGate.beforeArchiveReplace = async (temporary, destination) => {
+    expect(destination).toBe(pluginFile);
+    expect(await readFile(destination)).toEqual(previous);
+    replacement = await readFile(temporary);
+    expect(Object.keys(unzipSync(replacement))).toContain("com.liquideck.plugin.sdPlugin/profiles/Replacement.streamDeckProfile");
+  };
+  await packDeck({ ...p.options, profileName: "Replacement" });
+  expect(replacement).toBeDefined();
+  expect(await readFile(pluginFile)).toEqual(replacement);
+});
+
+it("lets a new pack reclaim the claim after a pack exits during archive creation", async () => {
+  const p = await project();
+  const interrupt = join(p.root, "interrupt-pack.mjs");
+  // Exit inside the CLI's ZIP enumeration without running its normal claim cleanup.
+  await writeFile(interrupt, `
+    import files from "node:fs/promises";
+    import { syncBuiltinESMExports } from "node:module";
+    const readdir = files.readdir;
+    files.readdir = (path, ...options) => {
+      if (String(path).endsWith(".sdPlugin")) process.exit(71);
+      return readdir(path, ...options);
+    };
+    syncBuiltinESMExports();
+  `);
+  const args = ["pack", p.options.deckModule, "--out", p.root];
+  const killed = await command(p.root, args, ["--import", interrupt]);
+  expect(killed, JSON.stringify(killed)).toMatchObject({ code: 71, stdout: "" });
+  const claim = join(p.built.folder, ".push-claim");
+  expect(await readdir(claim)).toEqual([expect.stringMatching(/^owner-\d+-/)]);
+  const retry = await command(p.root, args);
+  expect(retry, JSON.stringify(retry)).toMatchObject({ code: 0, stderr: "" });
+  expect(retry.stdout).toContain(join(p.root, PLUGIN_ARCHIVE_NAME));
+  await expect(stat(claim)).rejects.toMatchObject({ code: "ENOENT" });
+}, 30_000);
 
 it("reclaims the claim of a terminated producer", async () => {
   const p = await project();
@@ -108,7 +235,7 @@ it("treats a producer that cannot be signalled as alive", async () => {
   const result = await pushDeck(p.options);
   expect(result.code).toBe(3);
   expect(result.message).toContain(String(process.pid));
-  expect(result.message).toMatch(/if no push is running.*remove.*retry/i);
+  expect(result.message).toMatch(/if no pack or push is running.*remove.*retry/i);
   expect(await readdir(claim)).toEqual([`owner-${String(process.pid)}-sentinel`]);
 });
 
@@ -128,6 +255,33 @@ it.each(["directory", "file"] as const)("does not guess the owner of an unrecogn
   expect(result.code).toBe(3);
   expect(result.message).toContain(claim);
   expect(result.message).toMatch(/remove/i);
+});
+
+it.each([
+  ["pack", "missing target"],
+  ["push", "empty directory"],
+] as const)("ends %s with a claim diagnostic for a symlink (%s)", async (producer, kind) => {
+  const p = await project();
+  const claim = join(p.built.folder, ".push-claim");
+  const target = join(p.root, "claim-target");
+  if (kind === "empty directory") await mkdir(target);
+  await symlink(target, claim);
+
+  const result = await command(p.root, [producer, p.options.deckModule, "--out", p.root]);
+  expect(result, JSON.stringify(result)).toMatchObject({ code: 3, stdout: "" });
+  expect(result.stderr).toContain(claim);
+  expect(result.stderr).toMatch(/if no pack or push is running.*remove.*retry/i);
+}, 30_000);
+
+it("requires an owner marker to be a file even when its name looks valid", async () => {
+  const p = await project();
+  const claim = join(p.built.folder, ".push-claim");
+  await mkdir(join(claim, `owner-${String(process.pid)}-sentinel`), { recursive: true });
+
+  const result = await pushDeck(p.options);
+  expect(result.code).toBe(3);
+  expect(result.message).toMatch(/unrecognized claim/);
+  expect(result.message).toContain(claim);
 });
 
 it.each(["replaced", "removed"] as const)("preserves a successful result when the claim is %s before release", async kind => {
@@ -332,7 +486,7 @@ it.each([
 ] as const)("reports a refusal and archive failure at the command line with shell protocol %i and output subpath %j", async (protocol, outputPath) => {
   const p = await project(outputPath);
   const archive = join(p.root, "com.liquideck.plugin.streamDeckPlugin");
-  // A directory at the destination blocks the archive write even after staging succeeds.
+  // A directory at the destination blocks archive publication even after staging succeeds.
   await mkdir(archive);
   const profileKey = { ...p.built.profileKey, pageCount: p.built.profileKey.pageCount + 1 };
   const status = join(p.built.folder, "status.json");
@@ -352,17 +506,22 @@ it.each([
   expect(result, JSON.stringify(result)).toMatchObject({ code: 1, stdout: "" });
   expect(result.stderr).toContain(`${reason}\n`);
   expect(result.stderr).toMatch(/could not write.*installable archive/i);
-  expect(result.stderr).toContain(`EISDIR: illegal operation on a directory, open '${archive}'`);
+  expect(result.stderr).toContain("EISDIR: illegal operation on a directory");
+  expect(result.stderr).toContain(`'${archive}'`);
   expect(result.stderr).not.toMatch(/uninstall LiquiDeck|\bopen "/i);
   if (protocol === PROTOCOL) expect(result.stderr).toContain(`${reason}\n${detail}\n`);
 }, 30_000);
 
 it("fails pack visibly when the archive cannot be written", async () => {
   const p = await project();
-  await mkdir(join(p.root, "com.liquideck.plugin.streamDeckPlugin"));
+  const archive = join(p.root, PLUGIN_ARCHIVE_NAME);
+  await mkdir(archive);
   const result = await command(p.root, ["pack", p.options.deckModule, "--out", p.root]);
   expect(result, JSON.stringify(result)).toMatchObject({ code: 1, stdout: "" });
   expect(result.stderr).toMatch(/EISDIR.*com\.liquideck\.plugin\.streamDeckPlugin/);
+  expect((await stat(archive)).isDirectory()).toBe(true);
+  expect((await readdir(p.root)).filter(path => path.startsWith(PLUGIN_ARCHIVE_NAME))).toEqual([PLUGIN_ARCHIVE_NAME]);
+  await expect(stat(join(p.built.folder, ".push-claim"))).rejects.toMatchObject({ code: "ENOENT" });
 }, 30_000);
 
 it("exits with failure when a preloaded SDK intercepts an unexpected CLI error", async () => {
@@ -397,6 +556,14 @@ it("prints the usage error and exits 2 for an unknown option", async () => {
   const result = await command(testHome.folder(), ["push", "deck.ts", "--unknown"]);
   expect(result, JSON.stringify(result)).toMatchObject({ code: 2, stdout: "" });
   expect(result.stderr).toContain("--unknown");
+});
+
+it.each(["pack", "push"] as const)("documents all %s exit statuses when the deck module is missing", async producer => {
+  const result = await command(testHome.folder(), [producer]);
+  expect(result, JSON.stringify(result)).toMatchObject({ code: 2, stdout: "" });
+  const help = result.stderr.split("\n").find(line => line.startsWith(`  ${producer} exit codes:`));
+  expect(help).toMatch(/\b0\b.*\b1\b.*\b2\b.*invalid usage.*\b3\b/);
+  if (producer === "push") expect(help).toMatch(/\b1\b.*failed.*\b2\b.*no answer/);
 });
 
 it.each([PROTOCOL, PROTOCOL - 1])("reports an unreadable build record with a refusal from shell protocol %i", async shellProtocol => {

@@ -290,7 +290,7 @@ installed slot settings).
 - **The live folder is claimed.** A live or apparently live owner makes `push`
   exit 3 and print its process id. An unrecognized or uncheckable claim also
   exits 3. Neither confirms the change is running; the message names the claim
-  and says to remove it only if no push is running.
+  and says to remove it only if no pack or push is running.
 - **The project folder is gone** (moved or deleted). The shell draws a plain
   "LiquiDeck can't find its deck at <path>" picture on its keys, without core.
 
@@ -348,8 +348,8 @@ profileKey, at }` and describes the latest mount result. `request.json` is
   `showAlert()`, the emulated app records it. That changes stream-deck-app's
   public API: update the report, add a changeset, run the API review.
 - **`pack`** writes the first deck build and `current` beside the installable,
-  and `bin/live.json` into the shell. It stays the only command that writes an
-  installable. No self-contained mode, no flag.
+  and `bin/live.json` into the shell. A refused `push` can also write an
+  installable for reinstall. No self-contained mode, no flag.
 - **`push`**: `liquideck-plugin push <deck-module> [--out <dir>] [--timeout <s>]`,
   10 s by default. Builds the deck build, compares its key and protocol with
   `status.json`, publishes its exact request, and writes `current` when
@@ -357,8 +357,8 @@ profileKey, at }` and describes the latest mount result. `request.json` is
   later mounted status. An already-advertised unsupported protocol can only
   diagnose reinstall through a fresh matching-build refused status; running,
   stale, other-build and current-protocol status cannot use that diagnostic.
-  Exits 0 running, 1 refused, 2 no shell answered, 3 another push holds the
-  folder or its claim needs attention.
+  Exits 0 running, 1 refused, 2 no shell answered, 3 another pack or push
+  holds the folder or its claim needs attention.
 
   After building, one producer owns selection through acknowledgement in each
   live folder; a refusal keeps that ownership through installable packing. It
@@ -371,8 +371,9 @@ profileKey, at }` and describes the latest mount result. `request.json` is
   A reused process id appears alive, and `EPERM` when checking an owner is also
   treated as alive. While that id still appears alive or cannot be checked, the
   claim stays busy; clearing it without waiting for the id to disappear requires
-  manual removal, only after confirming no push is running. A claim whose owner
-  cannot be recognized likewise needs attention rather than an assumed recovery.
+  manual removal, only after confirming no pack or push is running. A claim
+  whose owner cannot be recognized likewise needs attention rather than an
+  assumed recovery.
 
   The prepared `.push-claim.<token>.tmp` directory is removed on normal
   completion of acquisition. A crash before its rename can leave it behind;

@@ -14,6 +14,7 @@ import { build } from "esbuild";
 
 import { buildDeck, type DeckBuild } from "../live/build-deck.js";
 import { writeCurrent, writeJson, type ShellConfig } from "../live/live-folder.js";
+import { claimProducer } from "../live/producer-claim.js";
 
 import { KEY_ACTION_NAME, KEY_ACTION_UUID, PLUGIN_NAME, PLUGIN_UUID, buildManifest, profilePath } from "../manifest.js";
 import { generateDeckProfile } from "../deck-profile.js";
@@ -61,24 +62,35 @@ export interface PackDeckResult {
 /** The compiled shell entry, bundled independently of core and the deck. */
 const RUNTIME_ENTRY = fileURLToPath(new URL("../plugin.js", import.meta.url));
 
+/** Pack could not acquire the shared output. The CLI reports the claim's diagnostic as exit 3.
+ * @internal
+ */
+export class PackBusyError extends Error {}
+
 /**
  * Pack a deck into an installable plugin that carries its profile.
- * Its complete live build remains producer-owned until packing and selection
- * finish; publication alone does not hand that storage to the running shell.
+ * Its complete live build stays pinned until packing and selection finish.
+ * The producer claim protects the shared stage, archive and selection from
+ * other packs and from pushes awaiting a response or preparing a reinstall.
  *
  * @param options - The deck module, output directory and profile name.
  * @returns The paths written and the deck's description.
+ * @throws {@link PackBusyError} when the output is owned or its owner cannot be checked.
  * @throws Error when the module's default export is not a deck made by `defineDeck`, or the deck has no pages.
  */
 export async function packDeck(options: PackDeckOptions): Promise<PackDeckResult> {
   const live = await buildDeck(options);
   try {
-    const result = await packInstallable(options, live);
-    // An explicit pack selects this build; an earlier push request must not
-    // be replayed by the newly installed shell after that selection.
-    await rm(join(live.folder, "request.json"), { force: true });
-    await writeCurrent(live.folder, live.id);
-    return result;
+    const claim = claimProducer(live.folder);
+    if ("busy" in claim) throw new PackBusyError(claim.busy);
+    try {
+      const result = await packInstallable(options, live);
+      // An explicit selection supersedes any request left by a previous push.
+      // Holding the claim means no push still owns that request.
+      await rm(join(live.folder, "request.json"), { force: true });
+      await writeCurrent(live.folder, live.id);
+      return result;
+    } finally { claim.release(); }
   } finally { await live.release(); }
 }
 
@@ -86,6 +98,7 @@ export async function packDeck(options: PackDeckOptions): Promise<PackDeckResult
  * Assemble an installable for a complete build without selecting it. Push
  * uses this after a refusal: only the newly installed shell may select a
  * build incompatible with the shell still running.
+ * The caller must hold the producer claim through archive creation.
  *
  * @param options - The output directory, profile name and optional manifest build number.
  * @param live - The complete immutable build whose profile is packed.
