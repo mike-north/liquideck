@@ -9,10 +9,10 @@ macOS only for now.
 ## How we work
 
 * Tickets are GitHub issues, tracked on a GitHub Project. Each ticket has one visible outcome and one test that proves it.
-* One ticket in flight at a time. Mike reads what got built before the next one starts.
+* One ticket in flight at a time. The maintainer reads what got built before the next one starts.
 * Ideas go to a parking lot, not into the build. If you notice something worth doing that isn't the current ticket, file it as a parking-lot issue and move on.
 * No speculative design. Build only what the current ticket needs. Don't write specs or add concepts ahead of need.
-* Don't use Mike's earlier vibe-coded prototype as a reference.
+* Don't use the maintainer's earlier vibe-coded prototype as a reference.
 
 ## Scope right now
 
@@ -94,7 +94,7 @@ There is one Stream Deck + XL. Only one agent drives it at a time, and the test 
 * Vitest, not Jest.
 * API Extractor for every published package:
    * Declaration rollups. Consumers must get the rolled-up `.d.ts` and not stray internal declarations, so verify that.
-   * Committed API report files. Any change to the public API needs Mike's approval, or an API-review agent's when one exists. That reviewer is strict about naming and documentation.
+   * Committed API report files. Any change to the public API needs the maintainer's approval, or an API-review agent's when one exists. That reviewer is strict about naming and documentation.
 * API Documenter generates the docs.
 * syncpack keeps dependency versions consistent across the monorepo.
 * publint and Are The Types Wrong check that package exports are correct.
@@ -107,7 +107,7 @@ There is one Stream Deck + XL. Only one agent drives it at a time, and the test 
 * CI: build, lint, type-check including tests, test, the API Extractor check, dependency-cruiser, syncpack, publint, and Are The Types Wrong.
 * Release: a Changesets workflow so releases can be cut from GitHub when the time comes.
 * Supervisor sign-off: a required status check that only goes green once the orchestrating agent signs off. It stops auto-merge from sending anything through early.
-* No 1.0: a check that fails if any changeset would bump any package to 1.0.0 or above, which in 0.x means any `major` bump. Everything stays in 0.x until Mike deliberately cuts 1.0.
+* No 1.0: a check that fails if any changeset would bump any package to 1.0.0 or above, which in 0.x means any `major` bump. Everything stays in 0.x until the maintainer deliberately cuts 1.0.
 
 ## Parking lot (not now)
 
