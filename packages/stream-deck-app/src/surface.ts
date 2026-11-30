@@ -467,15 +467,18 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     }
   }
 
-  /**
-   * Give the deck an input, logging what it refuses, keep the devices on its
-   * page, then draw. `outcome` ends the logged line: a key going down logs
-   * that it failed, since a key's own `down` can throw and the key is still
-   * pressed, where a refusal is a press whose release performs nothing.
-   */
+  /** Ordinary input requires the clock to be current before delivery. */
   function input(what: string, deliver: () => void, outcome = "was refused"): void {
     if (stopped) return;
     sync();
+    deliverInput(what, deliver, outcome);
+  }
+
+  /**
+   * Give the deck an input, logging what it refuses, keep the devices on its
+   * page, then draw. A key's own down can fail while leaving the key pressed.
+   */
+  function deliverInput(what: string, deliver: () => void, outcome = "was refused"): void {
     reconcilePressPage();
     try {
       deliver();
@@ -566,7 +569,10 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
       pressedSlots.delete(slot);
       const control = forget(slot);
       if (pressed && control !== undefined) {
-        input("A held slot disappearing", () => { running.cancelPress(control); });
+        // A withdrawn slot owes cleanup even if an unrelated clock callback fails.
+        try { sync(); }
+        catch (error) { options.log("Failed to update the clock for a disappearing held slot", error); }
+        deliverInput("A held slot disappearing", () => { running.cancelPress(control); });
       }
     },
     keyDown(slot) {

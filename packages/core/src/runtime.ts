@@ -1211,9 +1211,9 @@ interface ContainerInstance {
   keys: (Tracked & { readonly value: readonly Key[] }) | undefined;
 }
 
-/** A key placement. Each container showing owns a separate placement, even if it reuses a key. */
+/** A cell's occupant. A showing owns the cell even while it lays no key there. */
 interface KeyAt {
-  readonly key: Key;
+  readonly key: Key | undefined;
   readonly showing: ContentScope | undefined;
 }
 
@@ -1236,7 +1236,8 @@ interface Down {
 
 /** A key's press belongs to its original key and showing at the original cell. */
 interface KeyDown extends Down {
-  readonly placement: KeyAt;
+  readonly key: Key;
+  readonly showing: ContentScope | undefined;
   readonly row: number;
   readonly column: number;
 }
@@ -4397,22 +4398,21 @@ class Running {
       const showing = cell?.containers.find((instance) => instance.scope !== undefined);
       if (showing?.scope !== undefined) {
         const index = (row - showing.row) * showing.spec.area.columns + (column - showing.column);
-        const key = this.containerKeys(showing)[index];
-        return key === undefined ? undefined : { key, showing: showing.scope };
+        return { key: this.containerKeys(showing)[index], showing: showing.scope };
       }
     }
     return cell?.key === undefined ? undefined : { key: cell.key, showing: undefined };
   }
 
-  /** A showing owns the gesture. Only a press that owes `end` tracks the key object within it. */
+  /** Settle a held cell independently of layout errors elsewhere on the page. */
   private keyStillThere(down: KeyDown): boolean {
     const cell = this.cells.get(this.page)?.get(`${String(down.row)},${String(down.column)}`);
-    // Resolve only the owner of this cell. An unrelated layout error must not prevent its cleanup.
     for (const instance of cell?.containers ?? []) this.resolveContainer(instance);
     const showing = cell?.containers.find(instance => instance.scope !== undefined);
-    if (showing?.scope !== down.placement.showing) return false;
-    if (showing === undefined) return cell?.key === down.placement.key;
-    return down.end === undefined || this.findControl(this.page, down.row, down.column)?.key === down.placement.key;
+    if (showing?.scope !== down.showing) return false;
+    if (showing === undefined) return cell?.key === down.key;
+    // Ordinary gestures decide at release. Cleanup also tracks the key within the showing.
+    return down.end === undefined || this.findControl(this.page, down.row, down.column)?.key === down.key;
   }
 
   // ------------------------------------------------------------ drawing
@@ -4614,31 +4614,36 @@ class Running {
     if (previous !== undefined) this.cancelPress(previous);
     this.resolveContainers();
     const placement = this.findControl(this.page, row, column);
-    if (placement === undefined) return;
-    const spec: KeySpec<unknown> = controlSpec(placement.key).spec;
+    if (placement?.key === undefined) return;
+    const { key, showing } = placement;
+    const spec: KeySpec<unknown> = controlSpec(key).spec;
     if ([spec.down, spec.tap, spec.hold, spec.up, spec.end].every(press => press === undefined)) return;
     const what = `the key at ${this.page} ${String(row)},${String(column)}`;
     const it = this.readForPress(spec.read?.bind(spec), what);
-    this.keyDowns.set(id, { at: this.clock, placement, row, column, what, it, end: spec.end });
+    this.keyDowns.set(id, { at: this.clock, key, showing, row, column, what, it, end: spec.end });
     this.pressOn(it, spec.down, what);
   }
 
-  /** A physical up can only finish its own still-visible key press. */
+  /** The release belongs to the pressed placement and uses the ordinary input lookup. */
   private keyUp(row: number, column: number): void {
     const down = this.takeDown(this.keyDowns, controlId({ kind: "key", row, column }));
     if (down === undefined) return;
     this.event(() => {
-      let present: boolean;
-      try { present = this.keyStillThere(down); }
-      catch (error) {
+      let found: KeyAt | undefined;
+      try {
+        this.resolveContainers();
+        found = this.findControl(this.page, row, column);
+      } catch (error) {
         this.cancelPress(down);
         throw error;
       }
-      if (!present) {
+      // A showing owns ordinary gestures across redraws. An ending belongs to the exact key.
+      if (found === undefined || found.showing !== down.showing
+        || ((found.showing === undefined || down.end !== undefined) && found.key !== down.key)) {
         this.cancelPress(down);
         return;
       }
-      const { spec } = controlSpec(down.placement.key);
+      const { spec } = controlSpec(down.key);
       this.releasePress(down, this.wasHeld(down) ? (spec.hold ?? spec.tap) : spec.tap, spec.up);
     });
   }
@@ -4660,7 +4665,11 @@ class Running {
     const down = this.takeDown(this.dialDowns, number);
     if (down === undefined) return;
     const { spec } = down;
-    this.event(() => { this.releasePress(down, this.wasHeld(down) ? (spec.hold ?? spec.press) : spec.press); });
+    this.event(() => {
+      // An ordinary dial gesture keeps the same layout refusal as on down and turn.
+      if (down.end === undefined) this.resolveContainers();
+      this.releasePress(down, this.wasHeld(down) ? (spec.hold ?? spec.press) : spec.press);
+    });
   }
 
   private dialTurn(number: DialNumber, ticks: number): void {

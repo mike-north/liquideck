@@ -309,19 +309,34 @@ describe("presses", () => {
     expect(fired.slice(4)).toEqual(['fire "new tap"', 'fire "new released"', 'fire "press"', 'fire "dial released"']);
   });
 
-  it("ends presses when a swipe withdraws their slots while page requests leave core on the old page", () => {
+  it.each([false, true])("ends presses when a swipe withdraws their slots before core changes page (clock callback throws: %s)", (clockThrows) => {
+    const time = fakeTime();
+    let wallStep = 0;
+    let brokenAt = Infinity;
+    const fragile = container({
+      area: { rows: 1, columns: 1 },
+      shows: view => {
+        if (view.now.getTime() >= brokenAt) throw new Error("cannot show the unrelated container");
+        return undefined;
+      },
+      content: () => [],
+    });
     const deck = defineDeck({
       device: STREAM_DECK_PLUS_XL,
       pages: [page("work", [
         at(0, 0, key({ show: () => label("mic"), down: fire("live"), tap: fire("tap"), end: reason => fire(`mic ${reason}`) })),
         at(0, 1, key({ show: () => label("home"), tap: showPage("home") })),
         at(0, 2, key({ show: () => label("tasks"), tap: showPage("tasks") })),
+        at(0, 3, fragile),
       ]), page("home", [at(0, 0, key({ show: () => label("home"), tap: fire("home tap") }))]),
       page("tasks", [at(0, 0, key({ show: () => label("tasks"), tap: fire("tasks tap") }))])],
       dials: { 1: dial({ show: () => label("dial"), press: fire("press"), end: reason => fire(`dial ${reason}`) }) },
     });
     const switchDelays = [SWITCH_DELAY_MS.longest, 50, 100];
-    const { app, time, hosted, fired } = host(deck, { switchDelayMs: request => switchDelays[request.pageIndex] ?? SWITCH_DELAY_MS.longest });
+    const { app, hosted, fired, logged } = host(deck, {
+      time, wallNow: () => time.now() + wallStep,
+      switchDelayMs: request => switchDelays[request.pageIndex] ?? SWITCH_DELAY_MS.longest,
+    });
     app.tap({ row: 0, column: 1 });
     app.tap({ row: 0, column: 2 });
     expect(app.pageRequests.map(request => request.pageIndex)).toEqual([1, 2]);
@@ -331,11 +346,18 @@ describe("presses", () => {
     expect(hosted.deck.page).toBe("work");
     expect(fired).toEqual(['fire "live"']);
 
+    // Move only wall time so slot loss, before a scheduled draw, first brings the deck clock to the broken beat.
+    if (clockThrows) {
+      brokenAt = (Math.floor(hosted.deck.clock.getTime() / BEAT_MS) + 1) * BEAT_MS;
+      wallStep = brokenAt - time.now();
+    }
     // The swipe looks like an intermediate request answer to page tracking.
     app.swipe("next");
     expect(app.shownPage()).toBe(1);
     expect(hosted.deck.page).toBe("work");
     expect(fired).toEqual(['fire "live"', 'fire "mic cancelled"', 'fire "dial cancelled"']);
+    if (clockThrows) expect(logged).toEqual(expect.arrayContaining([expect.stringContaining("cannot show the unrelated container")]));
+    brokenAt = Infinity;
 
     // Both queued flips land before the app answers the request back to work.
     expect(app.pageRequests.map(request => request.pageIndex)).toEqual([1, 2, 0]);

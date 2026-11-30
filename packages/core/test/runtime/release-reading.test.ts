@@ -551,6 +551,26 @@ describe("a key a container builds from the view, whose keys are built anew when
     expect(seen(world)).toEqual(["leaving's reading"]);
   });
 
+  it("refuses an ordinary key release when its showing's content throws", () => {
+    const broken = state({ initial: false, on: { break: () => true, repair: () => false } });
+    const control = key({ show: () => label("key"), tap: saw("tap"), up: saw("up") });
+    const panel = container({
+      area: { rows: 1, columns: 1 },
+      shows: () => "panel",
+      content: () => view => {
+        if (view.state(broken)) throw new Error("cannot lay out the panel");
+        return [control];
+      },
+    });
+    const { running, world } = mount(defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [at(0, 0, panel)])] }));
+    running.keyDown(0, 0);
+    running.perform(broken.break());
+    expect(() => { running.keyUp(0, 0); }).toThrow("cannot lay out the panel");
+    running.perform(broken.repair());
+    running.keyUp(0, 0);
+    expect(seen(world)).toEqual([]);
+  });
+
   it("does nothing at the release when the key pressed has nothing to press, though the content laid a key with a tap there since", () => {
     const armed = state({ initial: false, on: { arm: () => true } });
     const display = key({ read: () => "display's reading", show: () => label("display") });
@@ -927,6 +947,28 @@ describe("a dial's second down with no up between", () => {
     expect(() => { running.dialDown(6); }).toThrow("cannot show");
     running.perform(broken.set(false));
     running.dialUp(6);
+    expect(seen(world)).toEqual([]);
+  });
+});
+
+describe("a dial's release when resolving containers throws", () => {
+  it("refuses an ordinary dial release and consumes its down", () => {
+    const broken = state({ initial: false, on: { break: () => true, repair: () => false } });
+    const fragile = container({
+      area: { rows: 1, columns: 1 },
+      shows: view => {
+        if (view.state(broken)) throw new Error("cannot show");
+        return undefined;
+      },
+      content: () => [],
+    });
+    const control = dial({ show: () => label("dial"), press: saw("press") });
+    const { running, world } = mount(defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [at(0, 0, fragile)])], dials: { 1: control } }));
+    running.dialDown(1);
+    running.perform(broken.break());
+    expect(() => { running.dialUp(1); }).toThrow("cannot show");
+    running.perform(broken.repair());
+    running.dialUp(1);
     expect(seen(world)).toEqual([]);
   });
 });
