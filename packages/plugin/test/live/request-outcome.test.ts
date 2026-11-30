@@ -1,6 +1,6 @@
 /** Push responses belong to one exact request; mounted status cannot answer a different producer attempt. */
-import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -223,14 +223,14 @@ it("returns an already published response when selection finishes after the budg
 });
 
 /** The producer builds real code and recovery artifacts; its shell replies remain controlled data. */
-async function project() {
+async function project(outputFolder?: string) {
   const temporary = new URL("../../../../temp/", import.meta.url).pathname;
   await mkdir(temporary, { recursive: true });
   const root = await mkdtemp(join(temporary, "request-outcome-"));
   cleanup.push(() => rm(root, { recursive: true, force: true }));
   await writeFile(join(root, "package.json"), JSON.stringify({ name: "Counter", type: "module" }));
   const deckModule = new URL("../../../../fixtures/counter-only/src/deck.ts", import.meta.url).pathname;
-  const options = { deckModule, outDir: root, profileName: "Counter", timeoutMs: 100 };
+  const options = { deckModule, outDir: outputFolder === undefined ? root : join(root, outputFolder), profileName: "Counter", timeoutMs: 100 };
   const built = await buildDeck(options);
   cleanup.push(built.release);
   return { root, built, options };
@@ -257,7 +257,7 @@ it.each(["different build", "different request", "missing outcome", "unsupported
   const result = await pushDeck(p.options);
   expect(result.code).toBe(2);
   expect(result.message).toContain("No shell answered");
-  expect(result.message).not.toContain('open "');
+  expect(result.message).not.toMatch(/^\s*open /m);
 });
 
 it("returns the exact request's refusal over a later running mount and keeps one bounded response across fresh same-build requests", async () => {
@@ -271,12 +271,12 @@ it("returns the exact request's refusal over a later running mount and keeps one
     // The second request sees only its predecessor's response. The third
     // receives fresh success, proving that refusal has no authority over it.
     if (sequence === 2) return;
-    await writeJson(join(folder, "response.json"), { id: request.id, requestId: request.requestId, at: request.at, state: sequence === 1 ? "refused" : "running", reason: "SENTINEL_REQUEST_REFUSAL", protocol: PROTOCOL, profileKey: p.built.profileKey });
+    await writeJson(join(folder, "response.json"), { id: request.id, requestId: request.requestId, at: request.at, state: sequence === 1 ? "refused" : "running", reason: "  SENTINEL_REQUEST_REFUSAL\t ", protocol: PROTOCOL, profileKey: p.built.profileKey });
   };
   const refused = await pushDeck(p.options);
   expect(refused.code).toBe(1);
-  expect(refused.message).toContain("SENTINEL_REQUEST_REFUSAL");
-  expect(refused.message).toContain(`open "${join(p.root, "com.liquideck.plugin.streamDeckPlugin")}"`);
+  // An older same-protocol shell's diagnostic is relayed verbatim, including indentation.
+  expect(refused.message).toBe("  SENTINEL_REQUEST_REFUSAL\t ");
   expect((await pushDeck(p.options)).code).toBe(2);
   expect((await pushDeck(p.options)).code).toBe(0);
   expect(requests).toHaveLength(3);
@@ -286,6 +286,165 @@ it("returns the exact request's refusal over a later running mount and keeps one
   expect((await readdir(p.built.folder)).filter(path => path.startsWith("response"))).toEqual(["response.json"]);
 });
 
+it.each([undefined, "", " \t \n"])("relays any shell diagnostic without adding recovery text for a reason of %j", async reason => {
+  const p = await project();
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    ...request, state: "refused", protocol: PROTOCOL, profileKey: p.built.profileKey, reason,
+  });
+  const result = await pushDeck(p.options);
+  expect(result.code).toBe(1);
+  expect(result.message).toBe(reason ?? "");
+});
+
+it("prints the fresh-install command for a confirmed profile change from an already-installed shell", async () => {
+  const p = await project();
+  const installedProfile = { ...p.built.profileKey, pageCount: p.built.profileKey.pageCount + 1 };
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    ...request, state: "refused", protocol: PROTOCOL, profileKey: installedProfile,
+    // This is the reason an earlier shell on the same protocol already sends.
+    reason: "this change removes profile pages; the deck needs a reinstall.",
+  });
+  const result = await pushDeck(p.options);
+  expect(result.code).toBe(1);
+  expect(result.message).toContain("this change removes profile pages");
+  expect(result.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
+  expect(result.message).toContain(`open '${join(p.root, "com.liquideck.plugin.streamDeckPlugin")}'`);
+});
+
+it.each(["Deck $HOME", `Deck 'single" double`])("opens the exact archive from the recovery command for %s", async outputFolder => {
+  const p = await project(outputFolder);
+  const installedProfile = { ...p.built.profileKey, pageCount: p.built.profileKey.pageCount + 1 };
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    ...request, state: "refused", protocol: PROTOCOL, profileKey: installedProfile, reason: "this change removes profile pages.",
+  });
+  const result = await pushDeck(p.options);
+  const archive = join(p.options.outDir, "com.liquideck.plugin.streamDeckPlugin");
+  expect((await readFile(archive)).subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+  expect(result.code).toBe(1);
+  const commands = result.message.split("\n").filter(line => line.trimStart().startsWith("open "));
+  expect(commands).toHaveLength(1);
+  // The function records argv as NUL-terminated strings. An empty search path
+  // also prevents the shell from finding the machine's `open` executable.
+  const recorded = execFileSync("/bin/sh", ["-c", `open() { printf '%s\\000' "$@"; }\n${commands.join("\n")}`], {
+    env: { HOME: p.root, PATH: "" }, encoding: "utf8",
+  });
+  expect(recorded).toBe(`${archive}\0`);
+});
+
+/** The installed shell on origin/main emits the complete sentence and appends a failed redraw with one space. */
+const legacySlotDiagnostic = "The installed slot has no valid physical page index or matching profile layout; the deck needs a reinstall.";
+const legacyInstallInstructions = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
+const legacySlotRefusal = `${legacySlotDiagnostic} ${legacyInstallInstructions}`;
+const legacyRedrawDiagnostic = "The previous deck's redraw could not be confirmed:  sentinel\t ";
+
+it.each(["on its own", "with the space-joined redraw failure"] as const)("supplies one verified archive command for the origin/main slot refusal %s", async format => {
+  const p = await project("Deck $HOME");
+  const archive = join(p.options.outDir, "com.liquideck.plugin.streamDeckPlugin");
+  const redraw = format === "on its own" ? "" : legacyRedrawDiagnostic;
+  const reason = [legacySlotRefusal, redraw].filter(Boolean).join(" ");
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    ...request, state: "refused", protocol: PROTOCOL, profileKey: p.built.profileKey, reason,
+  });
+  const result = await pushDeck(p.options);
+  expect(result.code).toBe(1);
+  expect(result.message).toBe([legacySlotDiagnostic, redraw, legacyInstallInstructions, `  open '${archive}'`].filter(Boolean).join("\n"));
+  expect((await readFile(archive)).subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+});
+
+it("keeps fresh install conditional for the origin/main missing-slots refusal", async () => {
+  const p = await project();
+  const diagnostic = "No installed slots have appeared; the installed profile cannot be confirmed. Select the LiquiDeck profile.";
+  const reason = `${diagnostic} If it is missing or retained from an older install: ${legacyInstallInstructions}`;
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    ...request, state: "refused", protocol: PROTOCOL, profileKey: p.built.profileKey, reason,
+  });
+  const archive = join(p.options.outDir, "com.liquideck.plugin.streamDeckPlugin");
+  expect(await pushDeck(p.options)).toEqual({
+    code: 1, hasInstallAdvice: true,
+    message: `${diagnostic}\nIf the LiquiDeck profile is missing or retained from an older install:\n${legacyInstallInstructions}\n  open '${archive}'`,
+  });
+});
+
+it.each([
+  ["the bare slot diagnostic", legacySlotDiagnostic],
+  ["a quoted slot diagnostic", `${legacySlotDiagnostic}\nThe worker was reading an archived profile report.`],
+  ["the complete wording followed by an unrelated diagnostic", `${legacySlotRefusal}\nThe worker was reading an archived profile report.`],
+] as const)("relays %s without adding install advice when the reply has no decision", async (_format, reason) => {
+  const p = await project();
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    ...request, state: "refused", protocol: PROTOCOL, profileKey: p.built.profileKey, reason,
+  });
+  expect(await pushDeck(p.options)).toEqual({ code: 1, message: reason });
+});
+
+it("relays even the exact legacy wording when the reply explicitly carries no install advice", async () => {
+  const p = await project();
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    ...request, state: "refused", protocol: PROTOCOL, profileKey: p.built.profileKey, reason: legacySlotRefusal, installAdvice: "none",
+  });
+  expect(await pushDeck(p.options)).toEqual({ code: 1, message: legacySlotRefusal });
+});
+
+it.each(["exact response", "legacy mount status"] as const)("keeps both failures and withholds uninstall when packing fails after %s", async outcome => {
+  const p = await project();
+  const archive = join(p.options.outDir, "com.liquideck.plugin.streamDeckPlugin");
+  await mkdir(archive);
+  const protocol = outcome === "exact response" ? PROTOCOL : PROTOCOL - 1;
+  await writeJson(join(p.built.folder, "status.json"), { id: p.built.id, state: "running", protocol, profileKey: p.built.profileKey, at: new Date(0).toISOString() });
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, outcome === "exact response" ? "response.json" : "status.json"), {
+    ...request, state: "refused", protocol, profileKey: p.built.profileKey, reason: `${legacySlotRefusal} ${legacyRedrawDiagnostic}`,
+  });
+  const result = await pushDeck(p.options);
+  expect(result.code).toBe(1);
+  expect(result.message.startsWith(`${legacySlotDiagnostic}\n${legacyRedrawDiagnostic}\n`)).toBe(true);
+  expect(result.message).toContain("EISDIR");
+  expect(result.message).toContain(archive);
+  expect(result.message).not.toMatch(/uninstall|^\s*open /im);
+});
+
+it.each([
+  ["malformed protocol", PROTOCOL, "invalid protocol metadata"],
+  ["malformed profile", PROTOCOL, "invalid profile metadata"],
+  ["invalid JSON", PROTOCOL, "invalid JSON in build.json"],
+  ["missing record", PROTOCOL, "missing build.json"],
+  ["different profile", PROTOCOL, "different profile metadata"],
+  ["different protocol", PROTOCOL - 1, "different protocol metadata"],
+] as const)("reports %s from the published build after the installed shell's refusal", async (damage, shellProtocol, diagnostic) => {
+  const p = await project();
+  const reason = "  This build uses another protocol; the deck needs a reinstall.\t ";
+  const metadata = join(p.built.folder, p.built.id, "build.json");
+  await writeJson(join(p.built.folder, "status.json"), { id: p.built.id, state: "running", protocol: shellProtocol, profileKey: p.built.profileKey, at: new Date(0).toISOString() });
+  outcomeGate.publish = async (folder, request) => {
+    // The CLI and installed shell can disagree about what the refusal means.
+    // The published record is independent evidence regardless of response format.
+    if (damage === "missing record") await rm(metadata);
+    else if (damage === "invalid JSON") await writeFile(metadata, "{");
+    else await writeJson(metadata, {
+      protocol: damage === "malformed protocol" ? "unknown" : damage === "different protocol" ? 99 : PROTOCOL,
+      profileKey: damage === "malformed profile" ? {} : { ...p.built.profileKey, pageCount: p.built.profileKey.pageCount + Number(damage === "different profile") },
+    });
+    await writeJson(join(folder, shellProtocol === PROTOCOL ? "response.json" : "status.json"), {
+      ...request, state: "refused", protocol: shellProtocol, profileKey: p.built.profileKey,
+      reason,
+    });
+  };
+  const result = await pushDeck(p.options);
+  expect(result.code).toBe(1);
+  expect(result.message.startsWith(`${reason}\n`)).toBe(true);
+  const recovery = result.message.slice(reason.length + 1);
+  expect(recovery).toContain(diagnostic);
+  expect(recovery).toContain("Restore the complete build.");
+  expect(recovery).not.toMatch(/reinstall|uninstall|^\s*open /im);
+});
+
+it("keeps an older same-protocol shell's reinstall claim without supplying an install command", async () => {
+  const p = await project();
+  const reason = "The installed slot has no valid physical page index; the deck needs a reinstall.";
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    ...request, state: "refused", protocol: PROTOCOL, profileKey: p.built.profileKey, reason,
+  });
+  expect(await pushDeck(p.options)).toEqual({ code: 1, message: reason });
+});
 
 it.each(["fresh refusal", "running", "stale", "other build", "current protocol", "not advertised"] as const)("keeps unsupported-peer diagnosis bounded for %s metadata", async kind => {
   const p = await project();
@@ -301,11 +460,12 @@ it.each(["fresh refusal", "running", "stale", "other build", "current protocol",
   const result = await pushDeck(p.options);
   if (kind === "fresh refusal") {
     expect(result.code).toBe(1);
-    expect(result.message).toMatch(/protocol.*reinstall/);
-    expect(result.message).toContain(`open "${join(p.root, "com.liquideck.plugin.streamDeckPlugin")}"`);
+    expect(result.message.startsWith("SENTINEL_UNSUPPORTED_PEER\n")).toBe(true);
+    expect(result.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
+    expect(result.message).toContain(`open '${join(p.root, "com.liquideck.plugin.streamDeckPlugin")}'`);
   } else {
     expect(result.code).toBe(2);
     expect(result.message).toContain("No shell answered");
-    expect(result.message).not.toContain('open "');
+    expect(result.message).not.toMatch(/^\s*open /m);
   }
 });

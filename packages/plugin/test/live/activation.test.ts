@@ -198,7 +198,10 @@ it.each(["mounted", "replayed"] as const)("refuses an invalid appearance receive
   const result = await pushed;
   expect(result.code).toBe(1);
   expect(result.stderr).toMatch(/page index.*reinstall/);
-  expect(result.stderr).toContain('open "');
+  // The held worker differs from staging, so the shell's profile diagnostic
+  // remains visible while push withholds its fresh-install instructions.
+  expect(result.stderr).toContain(`Delete "${candidate}" and push again.`);
+  expect(result.stderr).not.toMatch(/uninstall|^\s*open /im);
   expect(result.stdout).not.toContain("Running deck");
   expect(await readCurrent(p.config.folder)).toBe(p.oldId);
   expect((await readStatus(p.config.folder))?.state).toBe("refused");
@@ -992,6 +995,48 @@ it.each(["reject", "timeout", "double-sdk"] as const)("completes candidate refus
   const stopping = p.shell.stop().then(() => { stopped = true; });
   await until(() => { expect(stopped).toBe(true); });
   await stopping;
+}, 30_000);
+
+/** An SDK error can quote slot evidence without observing the installed profile. */
+const quotedSlotEvidence = "The installed slot has no valid physical page index or matching profile layout; the deck needs a reinstall.\nThe SDK was reading an archived profile report.";
+
+it.each([
+  { kind: "empty diagnostic", candidateError: new Error(""), expected: "" },
+  { kind: "absent diagnostic", candidateError: undefined, expected: "" },
+  { kind: "whitespace diagnostic", candidateError: new Error("\t \n"), expected: "\t \n\n" },
+  { kind: "authored diagnostic", candidateError: new Error("  candidate image rejected \t "), expected: "  candidate image rejected \t \n" },
+  { kind: "quoted slot evidence", candidateError: new Error(quotedSlotEvidence), expected: `${quotedSlotEvidence}\n` },
+])("preserves shell diagnostics for a candidate refusal with $kind when the predecessor redraw also fails", async ({ candidateError, expected }) => {
+  const p = await installed();
+  const counter = join(p.root, "src/keys/counter.tsx");
+  const original = await readFile(counter, "utf8");
+  await writeFile(counter, original.replace("String(taps)", '"CANDIDATE"'));
+
+  // Reject the candidate independently of the predecessor. The visible redraw
+  // diagnostic must not stand in for the cause of the original refusal.
+  let candidateRejected = false;
+  p.onImage(image => {
+    if (svg(image).includes(">CANDIDATE<")) {
+      candidateRejected = true;
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- The absent rejection value exercises the SDK boundary.
+      return Promise.reject(candidateError);
+    }
+    return candidateRejected ? Promise.reject(new Error("predecessor redraw rejected")) : Promise.resolve();
+  });
+
+  const result = await command(p.root, ["push", p.module, "--out", p.out]);
+  const request = await readJson<PushRequest>(join(p.config.folder, "request.json"));
+  const response = await readJson<PushResponse>(join(p.config.folder, "response.json"));
+  const diagnostics = JSON.stringify({ result, request, response, logs: p.logs.slice(-12) });
+  expect(result.code, diagnostics).toBe(1);
+  expect(response, diagnostics).toMatchObject({ id: request?.id, requestId: request?.requestId, state: "refused" });
+  expect(await readCurrent(p.config.folder), diagnostics).toBe(p.oldId);
+  const redraw = p.logs.find(line => line.startsWith("The previous deck's redraw could not be confirmed:"));
+  expect(redraw, diagnostics).toMatch(/predecessor redraw rejected$/);
+  const reason = `${expected}${redraw ?? ""}`;
+  expect(response?.reason, diagnostics).toBe(reason);
+  expect(result.stderr, diagnostics).toBe(`${reason}\nIf the error names a missing generated file under live/, delete that build's folder so push can write it again.\nCheck the LiquiDeck plugin log, fix the cause, then push again.\n`);
+  expect(response, diagnostics).toHaveProperty("installAdvice", "none");
 }, 30_000);
 
 /** A real 30-second source cadence remains live independently of input and replacement. */
@@ -1789,10 +1834,16 @@ it.each(["changed", "unchanged"] as const)("preserves a %s push refusal when aut
   const result = await pushed;
   expect(result.code, JSON.stringify({ result, mounting, refusals, logs: p.logs })).toBe(1);
   expect(result.message).toMatch(/page index.*reinstall/);
-  expect(await readJson<PushResponse>(join(p.config.folder, "response.json"))).toMatchObject({ id: attemptedId, requestId: request?.requestId, at: refusals[0]?.at, state: "refused" });
-  expect(result.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
-  expect(result.message).toContain(`open "${join(p.out, "com.liquideck.plugin.streamDeckPlugin")}"`);
-  expect((await readFile(join(p.out, "com.liquideck.plugin.streamDeckPlugin"))).byteLength).toBeGreaterThan(0);
+  expect(await readJson<PushResponse>(join(p.config.folder, "response.json"))).toMatchObject({ id: attemptedId, requestId: request?.requestId, at: refusals[0]?.at, state: "refused", installAdvice: "required" });
+  if (kind === "changed") {
+    // Only this fixture rewrites the staged candidate's published worker.
+    expect(result.message).toContain(`Delete "${join(p.config.folder, attemptedId)}" and push again.`);
+    expect(result.message).not.toMatch(/uninstall|^\s*open /im);
+  } else {
+    expect(result.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
+    expect(result.message).toContain(`open '${join(p.out, "com.liquideck.plugin.streamDeckPlugin")}'`);
+    expect((await readFile(join(p.out, "com.liquideck.plugin.streamDeckPlugin"))).byteLength).toBeGreaterThan(0);
+  }
   expect(await readStatus(p.config.folder)).toEqual(mounting);
   // A new request for the same refused build has its own identity and may now
   // succeed. An earlier refusal must not poison it, including unchanged code.

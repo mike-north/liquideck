@@ -21,11 +21,17 @@ import type { DeckDescription } from "@liquideck/core";
  */
 export const PROTOCOL = 12;
 
-/** Recovery for a retained generated profile; an update install cannot establish replacement.
- *
+/** A damaged immutable build must be restored before retrying its selection. @internal */
+export const BUILD_RECOVERY = "Restore the complete build.";
+
+/**
+ * Preserve the diagnostic carried by a failure. A rejection without a value
+ * supplies an empty diagnostic rather than the text of an absent value.
  * @internal
  */
-export const PROFILE_RECOVERY = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
+export function refusalDiagnostic(error: unknown = ""): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
 /** The installed profile's fixed layout: physical page count and device, independent of logical page names or dial/strip use.
  *
@@ -122,9 +128,9 @@ export interface BuildInfo {
 export interface LiveStatus extends BuildInfo {
   /** The build accepted or refused. */
   readonly id: string;
-  /** Whether the named build runs or was refused; a previous healthy deck continues when available. */
+  /** The latest observed mount outcome for this build. A refusal describes the attempt that failed. */
   readonly state: "running" | "refused";
-  /** Why the candidate was refused, when applicable. */
+  /** Human-readable cause, including profile evidence the producer cannot observe directly. */
   readonly reason?: string;
   /** ISO time of this acknowledgement, used to reject stale status files. */
   readonly at: string;
@@ -145,6 +151,9 @@ export interface PushRequest {
   readonly at: string;
 }
 
+/** The shell's install decision for a refusal. Without slot evidence, selecting the existing profile may suffice. @internal */
+export type InstallAdvice = "none" | "required" | "if-missing";
+
 /**
  * The first outcome for one exact push request, independent of later mount
  * recovery. One fixed response file is replaced by the next request's answer;
@@ -155,6 +164,8 @@ export interface PushRequest {
 export interface PushResponse extends LiveStatus {
   /** The producer attempt whose first outcome this records. */
   readonly requestId: string;
+  /** Present on every new shell refusal, including those that advise no install. Older shells omit it. */
+  readonly installAdvice?: InstallAdvice;
 }
 
 /** An absent file is normal before the first pack or acknowledgement; other I/O failures remain failures.

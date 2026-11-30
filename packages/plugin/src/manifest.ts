@@ -18,6 +18,9 @@ import { STREAM_DECK_PLUS_XL, type DeviceType } from "@liquideck/core";
 /** The plugin's UUID, in the reverse-DNS form the app requires. */
 export const PLUGIN_UUID = "com.liquideck.plugin";
 
+/** The installable archive that pack and push write beside the project's live folder. @internal */
+export const PLUGIN_ARCHIVE_NAME = `${PLUGIN_UUID}.streamDeckPlugin`;
+
 /** The plugin's name as the app shows it. */
 export const PLUGIN_NAME = "LiquiDeck";
 

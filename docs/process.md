@@ -268,12 +268,13 @@ changes the wait. The sample project's script is `pnpm run push:deck`.
   page flip coalesces pending drawing onto the current slots. Slot settings store the physical page index, which
   the running deck maps to its current logical page name. After a reorder,
   the device stays at that index and shows the page now at that position.
-- Exit **1**: the build was refused. A different device, profile name,
-  added or removed physical page, or incompatible shell/worker protocol
-  needs a reinstall. The old deck keeps
-  running, its visible keys alert, and the command names the refusal and
-  prints the newly packed installable's `open` command. A broken module or
-  refused mount also leaves the old deck running. Shells installed with
+- Exit **1**: the push was refused. Follow the advice that `push` prints.
+  When it advises a fresh install, it prints a shell command for the archive
+  it wrote. If the archive could not be written, it reports that failure
+  alongside the refusal. Resolve the write failure and push again before
+  uninstalling.
+  A confirmed change to the device, profile name or physical page count, or
+  an incompatible shell protocol, calls for a fresh install. Shells installed with
   the former name-based page settings use a different protocol identity
   and require a reinstall; there is no name-settings compatibility mode.
   A name-based or invalid slot setting is refused by the new surface,
@@ -363,9 +364,8 @@ immediately; the serialized lifecycle and shutdown still own all cleanup.
 
 The one-second grace precedes the existing cleanup bounds: a stop acknowledgement
 has 250 ms, and the join of native termination has ten seconds. A failed native
-termination join is reported and remains owned for shutdown. A refused candidate
-never retires its predecessor: the old deck remains running, with its own action
-executions, until a replacement actually commits.
+termination join is reported and remains owned for shutdown. A predecessor
+whose replay succeeds after a refusal resumes with its own action executions.
 
 Build cleanup uses accepted-generation history, not an inventory of every hash
 directory. Only earlier acknowledged builds outside the current/previous retained
