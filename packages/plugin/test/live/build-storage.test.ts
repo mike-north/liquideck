@@ -34,7 +34,7 @@ async function fixture() {
     async publish(id: string) {
       const staging = await mkdtemp(join(folder, ".build-"));
       await writeFile(join(staging, "build.json"), "sentinel");
-      const release = await publishBuild(folder, staging, id);
+      const { release } = await publishBuild(folder, staging, id);
       cleanup.push(release);
       await rm(staging, { recursive: true, force: true });
       return release;

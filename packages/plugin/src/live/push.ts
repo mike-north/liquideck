@@ -1,11 +1,11 @@
 /**
  * Publish a candidate and wait for its shell acknowledgement. Only compatible
- * builds can be selected by push. Refusals use the shell's evidence and the
- * producer's archive write outcome to guide recovery.
+ * builds can be selected by push. Refusal recovery depends on the shell's
+ * evidence, the published build's integrity and the archive write outcome.
  */
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { packInstallable } from "../pack/pack-deck.js";
 import { buildDeck, type DeckBuild, type DeckBuildOptions } from "./build-deck.js";
@@ -31,6 +31,8 @@ export interface PushResult {
   readonly message: string;
   /** The message already contains usable recovery instructions for a written archive. */
   readonly hasInstallAdvice?: true;
+  /** The message already identifies the exact build directory to delete before retrying. */
+  readonly hasBuildRepairAdvice?: true;
 }
 
 /** Recognize expected claim races without hiding unrelated I/O failures. */
@@ -180,11 +182,22 @@ async function refusalDetails(answer: Omit<PushResponse, "requestId">, built: De
 }
 
 /**
- * Both wire formats reach the same recovery path. The producer owns the
- * archive, so only its successful write can authorize uninstall advice.
+ * Both wire formats reach the same recovery path. The archive points at the
+ * live directory, so uninstall advice requires matching output as well as a
+ * successful archive write.
  */
 async function finishRefusal(answer: Omit<PushResponse, "requestId">, built: DeckBuild, options: PushOptions): Promise<PushResult> {
   const refusal = await refusalDetails(answer, built);
+  if (!built.matchesStaging) {
+    const candidate = join(built.folder, built.id);
+    // A missing-file diagnostic can already identify the generated path. The
+    // CLI's standard recovery wording tells the author to remove its build directory.
+    if (refusal.install === "none" && /\b(?:Cannot find module|ENOENT)\b/.test(refusal.message) && refusal.message.includes(`${candidate}${sep}`)) {
+      return { code: 1, message: refusal.message };
+    }
+    const repair = `The published build does not match the staged build. Delete "${candidate}" and push again.`;
+    return { code: 1, message: withDiagnostic(refusal.message, repair), hasBuildRepairAdvice: true };
+  }
   let pluginFile: string;
   try {
     ({ pluginFile } = await packInstallable(options, built));

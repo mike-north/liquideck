@@ -1,14 +1,14 @@
 /**
- * Ownership of immutable build storage, independent of which generations the
- * shell knows are obsolete. Producers pin a complete publication until their
- * selection/acknowledgement work ends. Pruning accepts explicit eligibility,
+ * Ownership of published build storage, independent of which generations the
+ * shell knows are obsolete. Producers pin new and reused directories through
+ * integrity checks, selection and acknowledgement. Pruning accepts explicit eligibility,
  * claims unowned storage under a short per-hash metadata transaction, and then
  * removes that unique claimed path outside the transaction. Republishing the
  * same hash never joins an older directory's removal I/O.
  */
 import { randomUUID } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { readFile, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { setImmediate as yieldTurn } from "node:timers/promises";
 
@@ -83,29 +83,70 @@ function selected(folder: string, id: string): boolean {
   return buildId(request.id) === id;
 }
 
+/** The integrity observation and ownership of one published hash directory. */
+interface BuildPublication {
+  /** Whether the published tree matched the staged paths, entry kinds and bytes at publication. */
+  readonly matchesStaging: boolean;
+  /** Idempotent release after the producer finishes selection, packing and acknowledgement. */
+  readonly release: () => Promise<void>;
+}
+
+/** A hash names the intended build, while cached storage can have missing or altered entries. */
+async function matchesStagedBuild(staging: string, candidate: string): Promise<boolean> {
+  try {
+    const staged = await readdir(staging, { withFileTypes: true });
+    const published = new Map((await readdir(candidate, { withFileTypes: true })).map(entry => [entry.name, entry]));
+    if (staged.length !== published.size) return false;
+    for (const entry of staged) {
+      const existing = published.get(entry.name);
+      const source = join(staging, entry.name);
+      const target = join(candidate, entry.name);
+      if (entry.isDirectory() && existing?.isDirectory() === true) {
+        if (!await matchesStagedBuild(source, target)) return false;
+      } else if (entry.isFile() && existing?.isFile() === true) {
+        if (!(await readFile(source)).equals(await readFile(target))) return false;
+      } else {
+        return false;
+      }
+    }
+    return true;
+  } catch (error) {
+    // The pin prevents pruning. Changes made outside publication can still invalidate the comparison.
+    if (hasCode(error, "ENOENT") || hasCode(error, "ENOTDIR") || hasCode(error, "EISDIR")) return false;
+    throw error;
+  }
+}
+
 /**
- * Publish or reuse complete immutable storage and retain its producer ownership.
- * Pin registration and publication share pruning's same-hash metadata claim,
- * closing both the new-publication and cached-hash reuse windows.
+ * Publish new storage or observe existing storage without changing it. Pin
+ * registration and publication share pruning's same-hash metadata claim. The
+ * pin protects both paths from pruning while the comparison runs outside it.
  *
  * @param folder - The project's live folder.
  * @param staging - Complete private staging storage, on the same filesystem.
  * @param id - Its content hash.
- * @returns An idempotent release to call when the producer finishes all selection, packing and acknowledgement work.
+ * @returns The integrity observation and producer ownership of the publication.
  * @internal
  */
-export async function publishBuild(folder: string, staging: string, id: string): Promise<() => Promise<void>> {
+export async function publishBuild(folder: string, staging: string, id: string): Promise<BuildPublication> {
   const token = `producer-${randomUUID()}`;
-  await producerClaim(folder, id, owners => {
+  const candidate = join(folder, id);
+  const reused = await producerClaim(folder, id, owners => {
     const pin = join(owners, token);
     writeFileSync(pin, "", { flag: "wx" });
-    try { renameSync(staging, join(folder, id)); }
-    catch (error) {
-      if (!hasCode(error, "EEXIST") && !hasCode(error, "ENOTEMPTY")) { unlinkSync(pin); throw error; }
+    try {
+      // The rename can replace an empty directory. Preserve that cache hit too.
+      if (lstatSync(candidate, { throwIfNoEntry: false })?.isDirectory() === true) return true;
+      renameSync(staging, candidate);
+      return false;
+    } catch (error) {
+      if (hasCode(error, "EEXIST") || hasCode(error, "ENOTEMPTY")) return true;
+      unlinkSync(pin);
+      throw error;
     }
   });
   let released = false;
-  return async () => {
+  const release = async (): Promise<void> => {
     if (released) return;
     await producerClaim(folder, id, owners => {
       try { unlinkSync(join(owners, token)); }
@@ -113,6 +154,12 @@ export async function publishBuild(folder: string, staging: string, id: string):
       released = true;
     });
   };
+  try {
+    return { matchesStaging: !reused || await matchesStagedBuild(staging, candidate), release };
+  } catch (error) {
+    await release();
+    throw error;
+  }
 }
 
 /** One eligibility decision: unknown/protected storage remains, absence is complete, or a uniquely claimed directory is owned for removal. */
