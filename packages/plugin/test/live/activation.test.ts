@@ -197,7 +197,7 @@ it.each(["mounted", "replayed"] as const)("refuses an invalid appearance receive
   const result = await pushed;
   expect(result.code).toBe(1);
   expect(result.stderr).toMatch(/page index.*reinstall/);
-  expect(result.stderr).toContain('open "');
+  expect(result.stderr).toContain(`open '${join(p.out, "com.liquideck.plugin.streamDeckPlugin")}'`);
   expect(result.stdout).not.toContain("Running deck");
   expect(await readCurrent(p.config.folder)).toBe(p.oldId);
   expect((await readStatus(p.config.folder))?.state).toBe("refused");
@@ -1740,7 +1740,7 @@ it.each(["changed", "unchanged"] as const)("preserves a %s push refusal when aut
   expect(result.message).toMatch(/page index.*reinstall/);
   expect(await readJson<PushResponse>(join(p.config.folder, "response.json"))).toMatchObject({ id: attemptedId, requestId: request?.requestId, at: refusals[0]?.at, state: "refused" });
   expect(result.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
-  expect(result.message).toContain(`open "${join(p.out, "com.liquideck.plugin.streamDeckPlugin")}"`);
+  expect(result.message).toContain(`open '${join(p.out, "com.liquideck.plugin.streamDeckPlugin")}'`);
   expect((await readFile(join(p.out, "com.liquideck.plugin.streamDeckPlugin"))).byteLength).toBeGreaterThan(0);
   expect(await readStatus(p.config.folder)).toEqual(mounting);
   // A new request for the same refused build has its own identity and may now

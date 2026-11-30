@@ -1,11 +1,15 @@
-/** Push publishes only code-compatible builds and waits for a fresh shell acknowledgement. */
+/**
+ * Publish a candidate and wait for its shell acknowledgement. Only compatible
+ * builds can be selected by push. Refusals use the shell's evidence and the
+ * producer's archive write outcome to guide recovery.
+ */
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { packInstallable } from "../pack/pack-deck.js";
 import { buildDeck, type DeckBuild, type DeckBuildOptions } from "./build-deck.js";
-import { BUILD_RECOVERY, PROTOCOL, isProfileKey, profileDifference, profileRecovery, readJson, readStatus, writeCurrent, writeJson, type LiveStatus, type PushResponse } from "./live-folder.js";
+import { BUILD_RECOVERY, INVALID_INSTALLED_PROFILE, NO_INSTALLED_SLOTS, PROTOCOL, isProfileKey, profileDifference, readJson, readStatus, refusalDiagnostic, writeCurrent, writeJson, type LiveStatus, type PushResponse } from "./live-folder.js";
 
 /** Push has only the timeout in addition to the shared pack inputs.
  *
@@ -25,6 +29,8 @@ export interface PushResult {
   readonly code: 0 | 1 | 2 | 3;
   /** The outcome to print. */
   readonly message: string;
+  /** The message already contains usable recovery instructions for a written archive. */
+  readonly hasInstallAdvice?: true;
 }
 
 /** Recognize expected claim races without hiding unrelated I/O failures. */
@@ -98,42 +104,104 @@ function claimPush(folder: string): { readonly release: () => void } | { readonl
   };
 }
 
+/** Updating in place can retain a cached profile. Older shells embedded this instruction in their reply. */
+const FRESH_INSTALL = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
+
+/** Older shells appended this condition to the missing-slots diagnostic. */
+const LEGACY_INSTALL_IF_MISSING = " If it is missing or retained from an older install:";
+
+/** The cause of refusal and the strength of the evidence for installing a fresh profile. */
+interface Refusal {
+  /** The shell diagnostic and any independently observed publication damage. */
+  readonly message: string;
+  /** Installation is conditional when the shell saw no slots to validate. */
+  readonly install?: "required" | "if-missing";
+}
+
 /**
- * Preserve the responding shell's diagnostic, including from legacy mount
- * status. Publication damage warrants its own repair advice. CLI install
- * instructions require independent evidence from the answering shell's
- * protocol or profile key.
+ * Preserve shell diagnostics and take ownership of the known slot recovery
+ * instructions. Older shells embedded those instructions after the slot
+ * diagnostic, sometimes with a guessed path. A later redraw diagnostic still
+ * belongs to the shell and is retained verbatim.
  */
-async function refusalMessage(answer: PushResponse | LiveStatus, built: DeckBuild, pluginFile: string): Promise<string> {
-  const reason = typeof answer.reason === "string" ? answer.reason : "";
-  // The current shell can already report the same metadata observation.
-  const withAdvice = (advice: string): string => reason === "" || reason === advice ? advice : `${reason}\n${advice}`;
-  const unsupportedAdvice = answer.protocol === PROTOCOL ? undefined : reason === ""
-    ? `This build uses another protocol; the deck needs a reinstall.\n${profileRecovery(pluginFile)}`
-    : profileRecovery(pluginFile);
+function shellRefusal(reason: string): Refusal {
+  for (const [diagnostic, install, legacyCondition] of [
+    [INVALID_INSTALLED_PROFILE, "required", ""],
+    [NO_INSTALLED_SLOTS, "if-missing", LEGACY_INSTALL_IF_MISSING],
+  ] as const) {
+    if (!reason.startsWith(diagnostic)) continue;
+    const tail = reason.slice(diagnostic.length);
+    for (const separator of [" ", "\n"]) {
+      const legacyAdvice = `${legacyCondition}${separator}${FRESH_INSTALL}`;
+      if (tail !== legacyAdvice && !tail.startsWith(`${legacyAdvice}\n`)) continue;
+      const details = tail.slice(legacyAdvice.length).replace(/^\n {2}open "[\s\S]*?\.streamDeckPlugin"(?=\n|$)/, "");
+      return { message: `${diagnostic}${details}`, install };
+    }
+    if (tail === "" || tail.startsWith("\n")) return { message: reason, install };
+  }
+  return { message: reason };
+}
+
+/** Keep a shell diagnostic first and avoid repeating an identical metadata observation. */
+function withDiagnostic(reason: string, detail: string): string {
+  return reason === "" || reason === detail ? detail : `${reason}\n${detail}`;
+}
+
+/** Publication damage takes precedence over replacing the installed shell or profile. */
+async function refusalDetails(answer: PushResponse | LiveStatus, built: DeckBuild): Promise<Refusal> {
+  const refusal = shellRefusal(typeof answer.reason === "string" ? answer.reason : "");
+  const unsupported = answer.protocol !== PROTOCOL;
+  const protocolRefusal: Refusal = {
+    message: refusal.message || "This build uses another protocol; the deck needs a reinstall.", install: "required",
+  };
+  const repair = (detail: string): Refusal => ({ message: withDiagnostic(refusal.message, detail) });
   let info: unknown;
   try {
     info = await readJson(join(built.folder, built.id, "build.json"));
   } catch (error) {
     // An I/O failure gives no content evidence. A parse failure proves damage.
-    if (!(error instanceof SyntaxError)) return unsupportedAdvice === undefined ? reason : withAdvice(unsupportedAdvice);
-    return withAdvice(`The deck build has invalid JSON in build.json. ${BUILD_RECOVERY}\n${error.message}`);
+    if (!(error instanceof SyntaxError)) return unsupported ? protocolRefusal : refusal;
+    return repair(`The deck build has invalid JSON in build.json. ${BUILD_RECOVERY}\n${error.message}`);
   }
-  if (info === undefined) return withAdvice(`The deck build is missing build.json. ${BUILD_RECOVERY}`);
+  if (info === undefined) return repair(`The deck build is missing build.json. ${BUILD_RECOVERY}`);
   if (typeof info !== "object" || info === null || !("protocol" in info) || !Number.isInteger(info.protocol)) {
-    return withAdvice(`The deck build has invalid protocol metadata. ${BUILD_RECOVERY}`);
+    return repair(`The deck build has invalid protocol metadata. ${BUILD_RECOVERY}`);
   }
-  if (info.protocol !== PROTOCOL) return withAdvice(`The published deck build has different protocol metadata from this push. ${BUILD_RECOVERY}`);
+  if (info.protocol !== PROTOCOL) return repair(`The published deck build has different protocol metadata from this push. ${BUILD_RECOVERY}`);
   if (!("profileKey" in info) || !isProfileKey(info.profileKey)) {
-    return withAdvice(`The deck build has invalid profile metadata. ${BUILD_RECOVERY}`);
+    return repair(`The deck build has invalid profile metadata. ${BUILD_RECOVERY}`);
   }
   const changed = profileDifference(built.profileKey, info.profileKey);
-  if (changed !== undefined) return withAdvice(`The published deck build has different profile metadata from this push (${changed}). ${BUILD_RECOVERY}`);
-  if (unsupportedAdvice !== undefined) return withAdvice(unsupportedAdvice);
+  if (changed !== undefined) return repair(`The published deck build has different profile metadata from this push (${changed}). ${BUILD_RECOVERY}`);
+  if (unsupported) return protocolRefusal;
   if (isProfileKey(answer.profileKey) && profileDifference(answer.profileKey, built.profileKey) !== undefined) {
-    return withAdvice(profileRecovery(pluginFile));
+    return { ...refusal, install: "required" };
   }
-  return reason;
+  return refusal;
+}
+
+/**
+ * Both wire formats reach the same recovery path. The producer owns the
+ * archive, so only its successful write can authorize uninstall advice.
+ */
+async function finishRefusal(answer: PushResponse | LiveStatus, built: DeckBuild, options: PushOptions): Promise<PushResult> {
+  const refusal = await refusalDetails(answer, built);
+  let pluginFile: string;
+  try {
+    ({ pluginFile } = await packInstallable(options, built));
+  } catch (error) {
+    const reason = refusal.message || "The shell refused this build.";
+    return { code: 1, message: `${reason}\nCould not write the replacement plugin archive. ${refusalDiagnostic(error)}` };
+  }
+  if (refusal.install === undefined) return { code: 1, message: refusal.message };
+
+  // Single quotes preserve all path characters except an apostrophe, which
+  // is entered as an escaped literal between two quoted segments.
+  const argument = `'${resolve(pluginFile).replaceAll("'", "'\\''")}'`;
+  const instructions = refusal.install === "if-missing"
+    ? `If the LiquiDeck profile is missing or retained from an older install:\n${FRESH_INSTALL}`
+    : FRESH_INSTALL;
+  return { code: 1, message: withDiagnostic(refusal.message, `${instructions}\n  open ${argument}`), hasInstallAdvice: true };
 }
 
 /**
@@ -168,10 +236,7 @@ export async function pushDeck(options: PushOptions): Promise<PushResult> {
         const answer = await readJson<PushResponse>(join(built.folder, "response.json"));
         if (answer?.id === built.id && answer.protocol === PROTOCOL && answer.requestId === requestId) {
           if (answer.state === "running") return { code: 0, message: `Running deck ${built.id}.` };
-          // An installable can replace an incompatible shell or profile
-          // without changing the running shell's selected build.
-          const packed = await packInstallable(options, built);
-          return { code: 1, message: await refusalMessage(answer, built, packed.pluginFile) };
+          return await finishRefusal(answer, built, options);
         }
         // An already-advertised unsupported peer needs a fresh matching-build
         // refusal before its protocol can justify reinstalling.
@@ -179,8 +244,7 @@ export async function pushDeck(options: PushOptions): Promise<PushResult> {
         if (status !== undefined && status.protocol !== PROTOCOL) {
           const unsupported = await readStatus(built.folder);
           if (unsupported?.id === built.id && unsupported.protocol !== PROTOCOL && unsupported.state === "refused" && unsupported.at >= at) {
-            const packed = await packInstallable(options, built);
-            return { code: 1, message: await refusalMessage(unsupported, built, packed.pluginFile) };
+            return await finishRefusal(unsupported, built, options);
           }
         }
         const remaining = deadline - performance.now();

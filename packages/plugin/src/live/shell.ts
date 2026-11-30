@@ -17,12 +17,11 @@
 import { randomUUID } from "node:crypto";
 import { renameSync, watch } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import type { KeptReceipt, ReactionHistoryUnavailableCause, ReactionHistory } from "@liquideck/core";
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "@liquideck/stream-deck-app";
-import { PLUGIN_ARCHIVE_NAME } from "../manifest.js";
-import { BUILD_RECOVERY, PROTOCOL, buildId, isProfileKey, profileDifference, profileRecovery, readCurrent, readJson, refusalDiagnostic, writeCurrent, writeJson, type BuildInfo, type LiveStatus, type PushRequest, type PushResponse, type ShellConfig } from "./live-folder.js";
+import { BUILD_RECOVERY, INVALID_INSTALLED_PROFILE, NO_INSTALLED_SLOTS, PROTOCOL, buildId, isProfileKey, profileDifference, readCurrent, readJson, refusalDiagnostic, writeCurrent, writeJson, type BuildInfo, type LiveStatus, type PushRequest, type PushResponse, type ShellConfig } from "./live-folder.js";
 import { BuildPruner } from "./build-storage.js";
 import { isWorkerAnswer, type AppCommand, type AppEvent, type FromWorker, type ToWorker, type WorkerAnswer, type WorkerStart } from "./protocol.js";
 import { deckEnvironment } from "./deck-path.js";
@@ -464,12 +463,6 @@ export class DeckWorker {
  * @internal
  */
 export async function startShell(app: StreamDeckApp, options: ShellOptions): Promise<{ stop(): Promise<void> }> {
-  /** Pack and push put the fresh installable beside this installed project's live folder. */
-  const reinstall = profileRecovery(join(dirname(options.folder), PLUGIN_ARCHIVE_NAME));
-  /** An index is routable only after the SDK adapter confirms its generated layout. */
-  const invalidProfile = `The installed slot has no valid physical page index or matching profile layout; the deck needs a reinstall.\n${reinstall}`;
-  /** With no slot evidence, selecting the existing profile is the first recovery step. */
-  const noAppearances = `No installed slots have appeared; the installed profile cannot be confirmed. Select the LiquiDeck profile. If it is missing or retained from an older install:\n${reinstall}`;
   const appearances = new Map<string, SlotAppearance>();
   /** Only acknowledged builds can become obsolete; an unknown complete directory may still belong to a producer. */
   const acceptedBuilds = new Set<string>();
@@ -599,7 +592,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         if (!validIndex(appearance)) preparing.invalid = true;
         if (preparing.worker !== active) preparing.worker?.send(event);
       } else if ((!validIndex(appearance) || refusedProfile === active) && active !== undefined && active === accepted && activeId !== undefined) {
-        profileFault = { worker: active, id: activeId, reason: invalidProfile };
+        profileFault = { worker: active, id: activeId, reason: INVALID_INSTALLED_PROFILE };
         enqueue();
       }
       // Startup can precede the first installed appearance. Reconsider the
@@ -624,7 +617,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         enqueue();
       }
       if (active !== undefined && active === accepted && activeId !== undefined && refusedProfile === active) {
-        profileFault = { worker: active, id: activeId, reason: invalidProfile };
+        profileFault = { worker: active, id: activeId, reason: INVALID_INSTALLED_PROFILE };
         enqueue();
       }
       const event: AppEvent = { type: "event", method: "slotDisappeared", args: [slot] };
@@ -970,10 +963,10 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   /** A transient invalid arrival cannot be erased by a later disappear during an asynchronous handoff. */
   function validateAppearances(): void {
     if (appearances.size === 0 && !profileConfirmed) {
-      throw new ProfileEvidenceError(noAppearances);
+      throw new ProfileEvidenceError(NO_INSTALLED_SLOTS);
     }
     if (preparing?.invalid === true || [...appearances.values()].some(appearance => !validIndex(appearance))) {
-      throw new ProfileEvidenceError(invalidProfile);
+      throw new ProfileEvidenceError(INVALID_INSTALLED_PROFILE);
     }
   }
 
@@ -1221,7 +1214,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         if (active !== undefined && activeId !== undefined && !profileConfirmed) {
           refusedProfile = reacknowledging && !evidence ? undefined : active;
           if (evidence && appearances.size > 0 && [...appearances.values()].every(validIndex)) {
-            profileFault = { worker: active, id: activeId, reason: invalidProfile };
+            profileFault = { worker: active, id: activeId, reason: INVALID_INSTALLED_PROFILE };
             enqueue();
           }
         }
@@ -1312,7 +1305,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         // Keep a legacy producer's refusal readable while the selected build
         // waits for its first slots; slot arrival will reconsider selection.
         const legacyRefused = request !== undefined && observedRequest === `protocol:${request.id}:${request.at}`;
-        if (changed && !legacyRefused) await refuse(current, noAppearances);
+        if (changed && !legacyRefused) await refuse(current, NO_INSTALLED_SLOTS);
       } else if (request.requestId !== observedRequest) {
         const requested = buildId(request.id);
         if (request.select && requested !== current) return;
@@ -1320,7 +1313,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         // shell's own answer, authorizes another refusal publication.
         if (noSlotsRequest !== request.requestId) {
           answeringRequestId = request.requestId;
-          let reason = noAppearances;
+          let reason: string = NO_INSTALLED_SLOTS;
           try {
             await validateBuild(requested);
             // A compatible push for the selection is pending only installed

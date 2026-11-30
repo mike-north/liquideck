@@ -252,6 +252,10 @@ changes the wait. The sample project's script is `pnpm run push:deck`.
   the running deck maps to its current logical page name. After a reorder,
   the device stays at that index and shows the page now at that position.
 - Exit **1**: the push was refused. Follow the advice that `push` prints.
+  When it advises a fresh install, it prints a shell command for the archive
+  it wrote. If the archive could not be written, it reports that failure
+  alongside the refusal. Resolve the write failure and push again before
+  uninstalling.
   A confirmed change to the device, profile name or physical page count, or
   an incompatible shell protocol, calls for a fresh install. Shells installed with
   the former name-based page settings use a different protocol identity

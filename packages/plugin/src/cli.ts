@@ -9,7 +9,6 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { PROFILE_INSTALL_INSTRUCTIONS } from "./live/live-folder.js";
 import { pushDeck } from "./live/push.js";
 
 import { packDeck } from "./pack/pack-deck.js";
@@ -68,9 +67,7 @@ if (command === "push") {
   const result = await pushDeck({ deckModule: modulePath, outDir, profileName, timeoutMs: timeout * 1000 });
   if (result.code === 0) {
     console.log(result.message);
-  } else if (result.code === 1 && !result.message.includes(PROFILE_INSTALL_INSTRUCTIONS)) {
-    // The install instruction already supplies recovery, including for older
-    // shells whose refusal reason has no archive command.
+  } else if (result.code === 1 && !result.hasInstallAdvice) {
     const message = result.message === "" ? "The shell refused this build." : `${result.message}\n${GENERATED_FILE_RECOVERY}`;
     console.error(`${message}\n${PUSH_REFUSAL_RECOVERY}`);
   } else {

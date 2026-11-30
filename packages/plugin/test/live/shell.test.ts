@@ -189,9 +189,9 @@ it("refuses an added page on both sides, prints the reinstall command and leaves
   expect(printed.code).toBe(1);
   expect(printed.stderr).toContain("adds profile pages");
   expect(printed.stderr).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
-  expect(printed.stderr).toContain(`open "${p.packed.pluginFile}"`);
+  expect(printed.stderr).toContain(`open '${p.packed.pluginFile}'`);
   expect(printed.stderr.split("install fresh.")).toHaveLength(2);
-  expect(printed.stderr.split(`open "${p.packed.pluginFile}"`)).toHaveLength(2);
+  expect(printed.stderr.split(`open '${p.packed.pluginFile}'`)).toHaveLength(2);
   expect(printed.stderr).not.toContain(pushClosingStep);
   expect(await readCurrent(p.options.folder)).toBe(p.oldId);
   expect(p.app.imageCommands).toEqual(before);
@@ -224,11 +224,26 @@ it.each([
   expect(response?.reason).toContain(reason);
   if (failure.startsWith("throw")) expect(response?.reason).toBe(reason);
   expect(result.stderr).toBe(`${response?.reason ?? ""}\n${generatedFileAdvice}\n${pushClosingStep}\n`);
-  expect(result.stderr).not.toMatch(/uninstall|open ".*\.streamDeckPlugin"/i);
+  expect(result.stderr).not.toMatch(/uninstall|^\s*open /im);
   expect(await readCurrent(p.options.folder)).toBe(p.oldId);
   expect(image(p.app, slot)).toContain(">1<");
   p.app.tap({ row: 0, column: 0 });
   await until(() => { expect(image(p.app, slot)).toContain(">2<"); });
+}, 30_000);
+
+it("prints the worker refusal and the archive write failure together", async () => {
+  const p = await project(undefined, { prepare: root => writeFile(join(root, "src/deck.ts"), routeDeck(["Home"])) });
+  const reason = "  installed worker refused before packaging\t ";
+  await writeFile(p.deckModule, `if (process.env.HOME === ${JSON.stringify(p.home)}) throw new Error(${JSON.stringify(reason)});\n${routeDeck(["Updated"])}`);
+  await rm(p.packed.pluginFile);
+  await mkdir(p.packed.pluginFile);
+  const printed = await command([cli, "push", p.deckModule, "--out", p.outDir], p.root);
+  expect(await readJson(join(p.options.folder, "response.json"))).toMatchObject({ state: "refused", reason });
+  expect(printed.code, printed.stderr).toBe(1);
+  expect(printed.stderr.startsWith(`${reason}\n`), printed.stderr).toBe(true);
+  expect(printed.stderr).toContain("EISDIR");
+  expect(printed.stderr).toContain(p.packed.pluginFile);
+  expect(printed.stderr).not.toMatch(/uninstall|^\s*open /im);
 }, 30_000);
 
 it("prints the installed worker diagnostic before repair advice when metadata disappears during load", async () => {
@@ -311,7 +326,7 @@ it.each(["deck.js", "runtime chunk", "worker.js"] as const)("rewrites a build af
   const refused = await command(push, p.root);
   expect(refused.code).toBe(1);
   expect(refused.stderr).toContain(entry);
-  expect(refused.stderr).not.toMatch(/reinstall|uninstall|open "/i);
+  expect(refused.stderr).not.toMatch(/reinstall|uninstall|^\s*open /im);
   const response = await readJson<PushResponse>(join(p.options.folder, "response.json"));
   expect(await readCurrent(p.options.folder)).toBe(p.oldId);
   expect(image(p.app, slot)).toBe(before);
@@ -722,7 +737,7 @@ it.each([
   const result = await command([cli, "push", p.deckModule, "--out", p.outDir], p.root);
   expect(result.code).toBe(1);
   expect(result.stderr).toMatch(reason);
-  expect(result.stderr).toContain('open "');
+  expect(result.stderr).toContain(`open '${p.packed.pluginFile}'`);
   expect(await readCurrent(p.options.folder)).toBe(p.oldId);
   expect(p.app.imageCommands).toEqual(before);
   expect(p.app.alerts).toHaveLength(36);
@@ -751,7 +766,7 @@ it("refuses the installed name-settings shell by protocol identity and prints a 
   const result = await command([cli, "push", p.deckModule, "--out", p.outDir], p.root);
   expect(result.code).toBe(1);
   expect(result.stderr).toMatch(/protocol.*reinstall/);
-  expect(result.stderr).toContain('open "');
+  expect(result.stderr).toContain(`open '${p.packed.pluginFile}'`);
   expect(await readCurrent(p.options.folder)).toBe(p.oldId);
   expect(p.app.imageCommands).toEqual(before);
 }, 30_000);
@@ -827,7 +842,7 @@ it.each(["device", "protocol"] as const)("the CLI reports altered build %s metad
   expect(result.stderr.startsWith(`${reason}\nThe published deck build has different `)).toBe(true);
   expect(result.stderr).toContain("Restore the complete build.");
   expect(result.stderr).toContain(`\n${pushClosingStep}\n`);
-  expect(result.stderr).not.toMatch(/reinstall|uninstall|open "/i);
+  expect(result.stderr).not.toMatch(/reinstall|uninstall|^\s*open /im);
   expect(await readCurrent(p.options.folder)).toBe(p.oldId);
   expect(p.app.imageCommands).toEqual(before);
   expect([...new Set(p.app.alerts.map(alert => alert.slot))].sort()).toEqual(before.filter(command => command.kind === "key").map(command => command.slot).sort());
@@ -852,7 +867,7 @@ it.each([
     expect(result.code).toBe(1);
     expect(result.message).toContain(error);
     expect(result.message).toContain("Restore the complete build.");
-    expect(result.message).not.toMatch(/reinstall|uninstall|open "/i);
+    expect(result.message).not.toMatch(/reinstall|uninstall|^\s*open /im);
     expect(await readCurrent(p.options.folder)).toBe(p.oldId);
   } finally {
     await candidate.release();
@@ -879,7 +894,7 @@ it("never acknowledges a name-based cached profile under the index contract", as
   const result = await command([cli, "push", p.deckModule, "--out", p.outDir], p.root);
   expect(result.code).toBe(1);
   expect(result.stderr).toMatch(/page index.*reinstall/);
-  expect(result.stderr).toContain('open "');
+  expect(result.stderr).toContain(`open '${p.packed.pluginFile}'`);
   expect(result.stderr).not.toContain(pushClosingStep);
   expect(app.imageCommands).toEqual([]);
   expect(new Set(app.alerts.map(alert => alert.slot)).size).toBe(36);

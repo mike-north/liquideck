@@ -21,19 +21,11 @@ import type { DeckDescription } from "@liquideck/core";
  */
 export const PROTOCOL = 12;
 
-/** Fresh-install advice shared with earlier shells, including those that omit the archive command. @internal */
-export const PROFILE_INSTALL_INSTRUCTIONS = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
+/** Incompatible slot evidence requires a fresh profile, even when the configured key matches. @internal */
+export const INVALID_INSTALLED_PROFILE = "The installed slot has no valid physical page index or matching profile layout; the deck needs a reinstall.";
 
-/** Guide a fresh installation when the current shell or profile cannot run the build.
- * An update install can retain a cached profile, so replacement begins with uninstalling.
- *
- * @param pluginFile - The project's installable archive.
- * @returns The steps to replace the shell and its installed profiles.
- * @internal
- */
-export function profileRecovery(pluginFile: string): string {
-  return `${PROFILE_INSTALL_INSTRUCTIONS}\n  open "${pluginFile}"`;
-}
+/** Missing slot evidence can be resolved by selecting an already installed profile. @internal */
+export const NO_INSTALLED_SLOTS = "No installed slots have appeared; the installed profile cannot be confirmed. Select the LiquiDeck profile.";
 
 /** A damaged immutable build must be restored before retrying its selection. @internal */
 export const BUILD_RECOVERY = "Restore the complete build.";
@@ -144,7 +136,7 @@ export interface LiveStatus extends BuildInfo {
   readonly id: string;
   /** The latest observed mount outcome for this build. A refusal describes the attempt that failed. */
   readonly state: "running" | "refused";
-  /** Human-readable cause and any recovery steps the shell can recommend. */
+  /** Human-readable cause, including profile evidence the producer cannot observe directly. */
   readonly reason?: string;
   /** ISO time of this acknowledgement, used to reject stale status files. */
   readonly at: string;
