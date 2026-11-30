@@ -370,6 +370,62 @@ describe("presses", () => {
     expect(fired).toEqual(['fire "live"', 'fire "mic cancelled"', 'fire "dial cancelled"']);
   });
 
+  it.each(["key", "dial"] as const)("consumes a physical %s release and attempts cleanup once when the release clock cannot resolve the layout", (control) => {
+    const time = fakeTime();
+    let wallStep = 0;
+    let brokenAt = Infinity;
+    const fragile = container({
+      area: { rows: 1, columns: 1 },
+      shows: view => {
+        if (view.now.getTime() >= brokenAt) throw new Error("cannot show the unrelated container");
+        return undefined;
+      },
+      content: () => [],
+    });
+    const deck = defineDeck({
+      device: STREAM_DECK_PLUS_XL,
+      pages: [page("home", [
+        at(0, 0, key({ show: () => label("mic"), down: fire("live"), hold: fire("key hold"), end: reason => fire(`key ${reason}`) })),
+        at(0, 1, fragile),
+      ])],
+      dials: { 1: dial({ show: () => label("dial"), hold: fire("dial hold"), end: reason => fire(`dial ${reason}`) }) },
+    });
+    let events: AppListeners | undefined;
+    const { app, fired, logged } = host(deck, {
+      time, wallNow: () => time.now() + wallStep,
+      app: emulated => ({ ...emulated, listen(listeners) { events = listeners; emulated.listen(listeners); } }),
+    });
+    if (events === undefined) {
+      throw new Error("Surface must listen");
+    }
+    if (control === "key") {
+      app.keyDown(KEY_0_0);
+    } else {
+      app.dialDown(1);
+    }
+    const up = control === "key" ? () => { app.keyUp(KEY_0_0); } : () => { app.dialUp(1); };
+    const beforeRelease = control === "key" ? ['fire "live"'] : [];
+    expect(fired).toEqual(beforeRelease);
+
+    // The up reaches the failing beat before any scheduled frame can reach it.
+    brokenAt = (Math.floor((time.now() + HOLD_MS) / BEAT_MS) + 1) * BEAT_MS;
+    wallStep = brokenAt - time.now();
+    const afterRelease = [...beforeRelease, `fire "${control} cancelled"`];
+    expect.soft(up).not.toThrow();
+    expect.soft(fired).toEqual(afterRelease);
+    expect.soft(logged).toContainEqual(expect.stringContaining("cannot show the unrelated container"));
+
+    // The emulator rejects impossible physical ups; replay the duplicate at the app listener.
+    brokenAt = Infinity;
+    time.flush();
+    if (control === "key") {
+      events.keyUp(app.slotAt(KEY_0_0));
+    } else {
+      events.dialUp(app.slotAt({ kind: "slice", dial: 1 }));
+    }
+    expect(fired).toEqual(afterRelease);
+  });
+
   it("follows a swipe that withdraws a held key before an action's page request is sent", async () => {
     const result = Promise.withResolvers<ReturnType<typeof showPage>>();
     const { navigate } = defineActions({ navigate: action(() => result.promise) });

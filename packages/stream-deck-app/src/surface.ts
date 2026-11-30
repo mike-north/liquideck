@@ -8,8 +8,10 @@
  * deck by its coordinates: a key's row and column, a dial's number. A key
  * or dial going down can select the device's observed page. Its up belongs
  * to that down and has no authority to select a page. The deck measures the
- * press on its own clock and decides tap or hold. A slot's disappearance
- * ends the press it supplied, even while page tracking waits for an answer.
+ * press on its own clock and decides tap or hold. If synchronizing the clock
+ * fails on an up, the surface cancels the paired press so it can still end.
+ * A slot's disappearance ends the press it supplied, even while page tracking
+ * waits for an answer.
  * A device connecting is a replug.
  *
  * The deck's page and the device's page are kept in step both ways. A
@@ -467,15 +469,16 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     }
   }
 
-  /**
-   * Bring the ordinary input clock current, give the deck the input, keep
-   * devices on its page, then draw. A key's own down can fail while leaving
-   * the key pressed.
-   */
+  /** Ordinary input depends on the current deck clock and page. */
   function input(what: string, deliver: () => void, outcome = "was refused"): void {
     if (stopped) return;
     sync();
     reconcilePressPage();
+    deliverInput(what, deliver, outcome);
+  }
+
+  /** Report delivery failures, then follow the resulting page and schedule its frame. */
+  function deliverInput(what: string, deliver: () => void, outcome = "was refused"): void {
     try {
       deliver();
     } catch (error: unknown) {
@@ -505,7 +508,10 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     reconcilePressPage();
   }
 
-  /** A down chooses the observed page and gives its own slot authority to release. */
+  /**
+   * A down chooses the observed page and gives its own slot authority to release.
+   * Core may keep the press even when its down handler fails.
+   */
   function slotDown(slot: string, what: string, deliver: () => void, outcome?: string): void {
     input(what, () => {
       showSlotPage(slot);
@@ -514,13 +520,34 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     }, outcome);
   }
 
-  /** Deliver only a paired up, without letting it reconcile a physical page. */
-  function slotUp(slot: string, what: string, deliver: () => void): void {
-    if (!pressedSlots.has(slot)) return;
-    input(what, () => {
-      const pressed = pressedSlots.get(slot);
-      pressedSlots.delete(slot);
-      if (pressed === true) deliver();
+  /** Consume a paired up before syncing. A failed sync still owes cleanup for a press on the same page. */
+  function slotUp(slot: string, control: Control, what: string, release: () => void): void {
+    const pressed = pressedSlots.get(slot);
+    if (stopped || pressed === undefined) return;
+    pressedSlots.delete(slot);
+    const downPage = pressPage;
+
+    let clockFailure: { readonly cause: unknown } | undefined;
+    try {
+      sync();
+    } catch (cause: unknown) {
+      clockFailure = { cause };
+    }
+    reconcilePressPage();
+    deliverInput(what, () => {
+      try {
+        if (!pressed || downPage !== pressPage) return;
+        // Without a current clock and layout, core can end the press without choosing a gesture.
+        if (clockFailure === undefined) {
+          release();
+        } else {
+          running.cancelPress(control);
+        }
+      } finally {
+        if (clockFailure !== undefined) {
+          options.log(`${what} could not update the clock`, clockFailure.cause);
+        }
+      }
     });
   }
 
@@ -580,7 +607,7 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     },
     keyUp(slot) {
       const control = controls.get(slot);
-      if (control?.kind === "key") slotUp(slot, "A key coming up", () => { running.keyUp(control.row, control.column); });
+      if (control?.kind === "key") slotUp(slot, control, "A key coming up", () => { running.keyUp(control.row, control.column); });
     },
     dialTurned(slot, ticks) {
       const control = controls.get(slot);
@@ -601,7 +628,7 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     },
     dialUp(slot) {
       const control = controls.get(slot);
-      if (control?.kind === "slice") slotUp(slot, "A dial coming up", () => { running.dialUp(control.dial); });
+      if (control?.kind === "slice") slotUp(slot, control, "A dial coming up", () => { running.dialUp(control.dial); });
     },
     touched(slot) {
       const control = controls.get(slot);
