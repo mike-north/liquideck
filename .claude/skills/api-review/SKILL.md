@@ -1,12 +1,12 @@
 ---
 name: api-review
-description: Run the API reviewer on a pull request that changes a public API report (packages/*/etc/*.api.md) and leave its findings on the pull request as a pending review for Mike. Use before the supervisor signs off a pull request whose diff touches an API report, or when asked to review an API change. Never approves.
+description: Run the API reviewer on a pull request that changes a public API report (packages/*/etc/*.api.md) and leave its findings on the pull request as a pending review for the maintainer. Use before the supervisor signs off a pull request whose diff touches an API report, or when asked to review an API change. Never approves.
 user-invocable: true
 ---
 
 # API review
 
-Runs the `api-reviewer` agent (`.claude/agents/api-reviewer.md`) on one pull request. Its findings join every applicable teaching and design review in one shared work area and one **pending** GitHub review from the signed-in account, which is Mike's. Mike reads the pending review in the pull request's review panel, inline on the report lines, and submits it as a comment or a change request, or discards it. Nothing here approves, merges or sets a status; the supervisor's sign-off stays a separate step. `docs/api-review.md` explains the design.
+Runs the `api-reviewer` agent (`.claude/agents/api-reviewer.md`) on one pull request. Its findings join every applicable teaching and design review in one shared work area and one **pending** GitHub review from the signed-in account, which is the maintainer's. The maintainer reads the pending review in the pull request's review panel, inline on the report lines, and submits it as a comment or a change request, or discards it. Nothing here approves, merges or sets a status; the supervisor's sign-off stays a separate step. `docs/api-review.md` explains the design.
 
 Argument: the pull request number. `--dry-run` reviews and prints the Markdown without posting.
 
@@ -28,7 +28,7 @@ SCRIPTS=$(ls -d ~/.claude/plugins/cache/*/code-review/*/skills/review/scripts 2>
 ```
 
 - Found, and not `--dry-run`: **record mode**. Continue with step 3.
-- Not found, or `--dry-run`: **dry-run mode**. Skip to step 4 and, at the end, save the reviewer's Markdown to `scratch/api-review/pr-<n>/review.md` and show it. Tell Mike or the supervisor that it was not posted and why. Do not post it another way.
+- Not found, or `--dry-run`: **dry-run mode**. Skip to step 4 and, at the end, save the reviewer's Markdown to `scratch/api-review/pr-<n>/review.md` and show it. Tell the maintainer or the supervisor that it was not posted and why. Do not post it another way.
 
 ## 3. Record mode: join the shared area at head
 
@@ -97,5 +97,5 @@ say where the API Markdown was saved. Do not substitute a comment for a blocked
 post.
 
 Sign-off requires every applicable raw verdict clean at the current head and
-CI green. A combined review may remain pending at merge; submission by Mike is
+CI green. A combined review may remain pending at merge; submission by the maintainer is
 not a gate. A push changes the head: gather and review again before sign-off.
