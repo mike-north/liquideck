@@ -122,7 +122,7 @@ The run's rules:
      run is counted the same way.
    - `checkpoints`: pass, fail or partial, each with the transcript line
      that shows it.
-   - `distance`: each finding put to Mike's test, with the ticket it became.
+   - `distance`: each finding put to the project owner's test, with the ticket it became.
 3. `pnpm run check:evals` holds the filled file to the shape.
 
 ### Observation integrity and checkpoint 10

@@ -14,7 +14,8 @@
  * - copied as it is into an empty folder outside this repository, a project
  *   whose `pnpm install`, `pnpm run check` and `pnpm test` pass, whose
  *   `pnpm run build:deck` packs the deck into a plugin file and installs
- *   nothing, and whose `pnpm run dev` serves the deck in the simulator.
+ *   nothing, whose `pnpm run dev` serves the deck in the simulator, and where
+ *   the integration guide's secrets command resolves from the project itself.
  *
  * The last is tested the way a prepared eval run is (`prepared-run.test.ts`):
  * the framework packed as tarballs, which `overrides` at the top of the
@@ -279,7 +280,7 @@ describe("the starter deck-kit carries", () => {
     const manifest = await starterJson("package.json");
     const ranges = { ...(manifest["dependencies"] as Record<string, string>), ...(manifest["devDependencies"] as Record<string, string>) };
     const framework = Object.keys(ranges).filter((name) => name.startsWith("@liquideck/"));
-    expect(framework.sort()).toEqual(["@liquideck/core", "@liquideck/plugin", "@liquideck/simulator", "@liquideck/testing"]);
+    expect(framework.sort()).toEqual(["@liquideck/core", "@liquideck/plugin", "@liquideck/secrets", "@liquideck/simulator", "@liquideck/testing"]);
     for (const name of framework) {
       const declared = JSON.parse(await readFile(join(ROOT, "packages", name.replace("@liquideck/", ""), "package.json"), "utf8")) as { version: string };
       expect(ranges[name], name).toBe(`^${declared.version}`);
@@ -317,7 +318,7 @@ describe("the starter check and its fix", () => {
   /** A workspace root holding just what the starter is made from: the packages' manifests, the base tsconfig and the fixture. */
   async function miniature(): Promise<string> {
     const root = await scratch();
-    for (const pkg of ["core", "plugin", "simulator", "testing"]) {
+    for (const pkg of ["core", "plugin", "secrets", "simulator", "testing"]) {
       await mkdir(join(root, "packages", pkg), { recursive: true });
       await writeFile(join(root, "packages", pkg, "package.json"), JSON.stringify({ name: `@liquideck/${pkg}`, version: "7.0.0" }));
     }
@@ -443,6 +444,20 @@ describe("a project started from the starter, outside this repository", () => {
   it("installs", () => {
     expect(installed.output).not.toMatch(/ERR_PNPM/);
     expect(installed.ok).toBe(true);
+  });
+
+  it("resolves the integration guide's secrets command from the starter project", async () => {
+    const guide = await readFile(join(ROOT, "deck-kit", "integrations", "README.md"), "utf8");
+    const command = /`pbpaste\s+\|\s+pnpm\s+exec\s+([\w-]+)\s+set\s+mactsApiKey`/.exec(guide)?.[1];
+    if (command === undefined) {
+      throw new Error("The integration guide has no pnpm exec command for storing mactsApiKey.");
+    }
+
+    // Help reaches the usage handler without reading standard input or opening the store.
+    const usage = await pnpmPlain(project, ["exec", command, "--help"]);
+    expect(usage.output).toContain(`Usage: pbpaste | ${command} set <name>`);
+    // The install must expose a local shim even if the same command is on the test runner's PATH.
+    expect((await stat(join(project, "node_modules", ".bin", command))).isFile()).toBe(true);
   });
 
   it("passes pnpm run check: its types, its places and its tests", () => {

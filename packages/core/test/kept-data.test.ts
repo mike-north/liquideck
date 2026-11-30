@@ -53,6 +53,28 @@ describe("readKept", () => {
     expect(readKept(schema, { endsAt: "2026-11-02T11:05Z" })).toEqual({ data: { endsAt: new Date("2026-11-02T11:05:00.000Z") } });
   });
 
+  it.each([
+    ["2024-02-29T23:30:00-02:00", "2024-03-01T01:30:00.000Z"],
+    ["2026-04-30T24:00:00Z", "2026-05-01T00:00:00.000Z"],
+    ["+000000-02-29T00:00:00Z", "0000-02-29T00:00:00.000Z"],
+    ["+010000-02-29T00:00:00+01:00", "+010000-02-28T23:00:00.000Z"],
+    ["-000004-02-29T00:00:00Z", "-000004-02-29T00:00:00.000Z"],
+    ["-271821-04-19T23:30:00-01:00", "-271821-04-20T00:30:00.000Z"],
+  ])("keeps the instant of the real written day %s", (written, instant) => {
+    const schema = schemaFor({ endsAt: "date" });
+    expect(readKept(schema, { endsAt: written })).toEqual({ data: { endsAt: new Date(instant) } });
+  });
+
+  it.each([
+    "2026-02-29T23:30:00-02:00",
+    "2026-04-31T24:00:00Z",
+    "+010000-02-30T00:00:00+01:00",
+    "-000100-02-29T00:00:00Z",
+  ])("reports an impossible written day as a date violation: %s", (written) => {
+    const schema = schemaFor({ endsAt: "date" });
+    expect(readKept(schema, { endsAt: written })).toEqual({ violations: [`$.endsAt: expected a date, got "${written}"`] });
+  });
+
   it("does not take a date with no time for a date", () => {
     const schema = schemaFor({ endsAt: "date" });
     const read = readKept(schema, { endsAt: "2026-11-02" });

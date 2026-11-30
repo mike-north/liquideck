@@ -271,7 +271,7 @@ runner's checks (the `reach` report among them), the intent share with every plu
 prediction with each question's answer and observed truth (for a
 whole-deck scenario, the delivered count and the reading test in its
 place), the checkpoints with the transcript line that shows each, and the
-distance findings put to Mike's test. A run not yet driven is committed
+distance findings put to the project owner's test. A run not yet driven is committed
 empty, every value `null`. `pnpm run check:evals`, part of `pnpm run check`
 and CI, holds every results file to the shape, empty or filled.
 

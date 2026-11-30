@@ -230,7 +230,10 @@ describe("a mounted deck's open runs", () => {
       await vi.advanceTimersByTimeAsync(20);
       expect(ticks).toBe(2);
       expect(deck.openRuns).toBe(0);
-      expect(vi.getTimerCount()).toBe(1);
+      // The action's own timer still runs even though the run has finished.
+      await vi.advanceTimersByTimeAsync(10);
+      expect(ticks).toBe(3);
+      expect(deck.openRuns).toBe(0);
     } finally {
       clearInterval(timer);
     }

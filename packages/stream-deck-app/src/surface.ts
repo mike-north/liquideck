@@ -28,14 +28,15 @@
  *
  * Frames are drawn when something changed and on a timer otherwise: on the
  * frame tick while a tree moves, else when the deck says something next
- * falls due. Each frame holds only the controls whose image changed, and
- * each is sent once, so a still deck sends nothing and the app's image
- * queue never backs up. Keys and physical slice clears share that budget:
- * another frame waits for the previous frame's capacity to drain in elapsed
- * time, independently of wall-clock corrections, coalescing
- * changes against the current bindings before drawing. What the deck refuses
- * at a press is logged and the plugin goes on; a surface on the device has no
- * author to throw to.
+ * falls due. A frame sends changes, newly visible images, and retries whose
+ * cooldown has elapsed. Retries can wake a still deck and join the next
+ * ordinary frame while an animation moves. A rejected send asks for the current picture of
+ * that slot on a later frame. Each reason is reported once until the slot's current
+ * picture goes through or its binding ends. Keys and physical slice clears share one budget: another frame
+ * waits for the previous frame's capacity to drain in elapsed time,
+ * independently of wall-clock corrections, coalescing changes against the
+ * current bindings before drawing. What the deck refuses at a press is logged
+ * and the plugin goes on; a surface on the device has no author to throw to.
  *
  * An app takes one set of listeners for its life, so it hosts one deck.
  * Once that deck stops, the surface ignores the app's events.
@@ -48,6 +49,25 @@ import { MAX_TIMER_DELAY_MS, nativeTimer, type Timer } from "./timer.js";
 
 /** Allow far more than the observed 125 ms page switch while bounding a prompt that waits for a user decision. */
 const PAGE_ANSWER_MS = 5_000;
+
+/** A rejected send cools down in elapsed time so a persistent failure cannot keep a still frame busy. */
+const IMAGE_RETRY_MS = 250;
+
+/** The latest image attempt and the failure history for one physical slot. */
+interface ImageAttempt {
+  /** Later attempts share these reasons until the current image succeeds or the binding ends. */
+  readonly reportedFailures: Set<unknown>;
+  /** The earliest elapsed time to redraw after rejection, absent while awaiting the result. */
+  retryAt?: number;
+}
+
+/** When the deck itself needs a draw, independent of any image retry. */
+interface FrameWake {
+  /** The requested time on the surface's elapsed clock, before applying capacity. */
+  readonly at: number;
+  /** The wall-clock frame grid line a moving tree requested, when any. */
+  readonly armedLine: number | undefined;
+}
 
 /**
  * How a deck is hosted.
@@ -285,6 +305,9 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
   const devices = new Map<string, DevicePage>();
   /** Deadline cancellation for the current request on each device. */
   const pageDeadlines = new Map<string, () => void>();
+  /** Each live binding owns its latest attempt, including any trial still waiting for a redraw. */
+  const imageAttempts = new Map<string, ImageAttempt>();
+  let frameWake: FrameWake | undefined;
   let cancel: (() => void) | undefined;
   let stopped = false;
   /** An elapsed-time deadline: a complete physical frame drains before another can start, regardless of wall-clock steps. */
@@ -310,16 +333,28 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
   const blankSliceImage = svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="${String(sliceWidth)}" height="${String(sliceHeight)}" viewBox="0 0 ${String(sliceWidth)} ${String(sliceHeight)}"><rect width="100%" height="100%" fill="#000000"/></svg>`);
 
   /**
-   * Coalesce changes until the next frame fits the shared image budget. Drawing
-   * is deferred as a whole, so a page or slot invalidated during that wait can
-   * never leak an obsolete picture from a separate per-image queue.
+   * Request a frame for deck work, with its grid line when an animation moves.
    *
    * @param ms - The requested delay before applying the image budget.
    * @param armedLine - The frame grid line that moving animations requested, when any.
    */
   function schedule(ms: number, armedLine?: number): void {
     if (stopped) return;
+    frameWake = { at: timer.elapsed() + ms, armedLine };
+    armDraw();
+  }
+
+  /** Keep the moving frame's grid line authoritative; a still deck can wake at its earliest retry. */
+  function armDraw(): void {
     cancel?.();
+    cancel = undefined;
+    if (stopped) return;
+    let at = frameWake?.at ?? Infinity;
+    const armedLine = frameWake?.armedLine;
+    if (armedLine === undefined) {
+      for (const { retryAt } of imageAttempts.values()) at = Math.min(at, retryAt ?? Infinity);
+    }
+    if (at === Infinity) return;
     // Native timers truncate fractional delays; round budget debt upward so
     // successive small frames cannot transmit faster than the shared rate.
     // Retain the requested frame line independently of the wall clock a
@@ -327,7 +362,28 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     // Long deadlines need intermediate wake-ups: the timer contract only
     // supports signed 32-bit delays. Drawing rechecks the deck's wall time
     // and schedules whatever remains, including after a clock adjustment.
-    cancel = timer.schedule(() => { draw(armedLine); }, Math.min(MAX_TIMER_DELAY_MS, Math.max(ms, Math.ceil(nextDrawAt - timer.elapsed()))));
+    const delay = Math.max(0, Math.ceil(Math.max(at, nextDrawAt) - timer.elapsed()));
+    cancel = timer.schedule(() => { draw(armedLine); }, Math.min(MAX_TIMER_DELAY_MS, delay));
+  }
+
+  /** Send the current picture. A late rejection shares its failure history, while only the latest attempt controls redraws. */
+  function sendImage(slot: string, image: string, control?: Control): void {
+    const reportedFailures = imageAttempts.get(slot)?.reportedFailures ?? new Set<unknown>();
+    const attempt: ImageAttempt = { reportedFailures };
+    imageAttempts.set(slot, attempt);
+    const sent = control?.kind === "key" ? app.setKeyImage(slot, image) : app.setSliceImage(slot, image);
+    void sent.then(() => {
+      if (imageAttempts.get(slot) === attempt) imageAttempts.delete(slot);
+    }, (error: unknown) => {
+      const reason = error instanceof Error ? error.message : error;
+      if (!reportedFailures.has(reason)) {
+        reportedFailures.add(reason);
+        options.log(control === undefined ? "Failed to clear an unused physical slice" : `Failed to set the image of ${controlId(control)}`, error);
+      }
+      if (imageAttempts.get(slot) !== attempt) return;
+      attempt.retryAt = timer.elapsed() + IMAGE_RETRY_MS;
+      if (frameWake?.armedLine === undefined) armDraw();
+    });
   }
 
   /** Move the deck clock to the wall clock. */
@@ -342,6 +398,7 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
    */
   function draw(armedLine?: number): void {
     cancel = undefined;
+    frameWake = undefined;
     if (stopped) return;
     // A small early arrival still owes its armed line, so beat-snapped
     // changes must wait for it. A line more than a frame ahead means the
@@ -353,18 +410,30 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     }
     sync();
     showOnDevices();
+    const elapsed = timer.elapsed();
+    for (const [slot, attempt] of imageAttempts) {
+      const { retryAt } = attempt;
+      if (retryAt === undefined || retryAt > elapsed) continue;
+      // Consume the wake and carry the slot's failure history into its next send.
+      delete attempt.retryAt;
+      const control = controls.get(slot);
+      if (control === undefined) continue;
+      // Request the current drawing through core's resend path. A retry
+      // shares the same sample as new work, even if a change lands at its deadline.
+      if (!drawsStrip && control.kind === "slice") blankSlices.add(slot);
+      else if (slots.get(controlId(control)) === slot) running.appeared(control);
+    }
     const frame = running.frame();
     let sentImages = 0;
     for (const { control, image } of frame.changed) {
       const slot = slots.get(controlId(control));
       if (slot === undefined) continue;
       sentImages += 1;
-      const sent = control.kind === "key" ? app.setKeyImage(slot, image) : app.setSliceImage(slot, image);
-      sent.catch((error: unknown) => { options.log(`Failed to set the image of ${controlId(control)}`, error); });
+      sendImage(slot, image, control);
     }
     for (const slot of blankSlices) {
       sentImages += 1;
-      app.setSliceImage(slot, blankSliceImage).catch((error: unknown) => { options.log("Failed to clear an unused physical slice", error); });
+      sendImage(slot, blankSliceImage);
     }
     blankSlices.clear();
     // Blank physical slices cost the same queue capacity as the key pictures.
@@ -380,6 +449,7 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     // Node truncates fractional delays; round upward so a grid line is
     // reached once instead of drawing immediately before and after it.
     if (next !== undefined) schedule(Math.max(0, Math.ceil(next - now())), frame.moving ? next : undefined);
+    else armDraw();
   }
 
   /**
@@ -488,12 +558,15 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     }, outcome);
   }
 
-  /** Revoke the slot's previous binding and any not-yet-drawn physical blank. */
+  /** Revoke the binding, its pending image result or retry, and any not-yet-drawn physical blank. */
   function forget(slot: string): void {
     const control = controls.get(slot);
     slotPages.delete(slot);
     controls.delete(slot);
     blankSlices.delete(slot);
+    const retryAt = imageAttempts.get(slot)?.retryAt;
+    imageAttempts.delete(slot);
+    if (retryAt !== undefined && frameWake?.armedLine === undefined) armDraw();
     if (control === undefined || slots.get(controlId(control)) !== slot) return;
     slots.delete(controlId(control));
     running.disappeared(control);
@@ -513,9 +586,14 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
       }
       const control = controlOf(appearance);
       if (control === undefined) return;
+      const id = controlId(control);
+      const previous = slots.get(id);
+      // A rendered control has one current slot. Physical blanks instead
+      // belong to each visible dial, even when their coordinates coincide.
+      if (previous !== undefined && (drawsStrip || control.kind === "key")) imageAttempts.delete(previous);
       controls.set(appearance.slot, control);
       slotPages.set(appearance.slot, appearance.deviceId);
-      slots.set(controlId(control), appearance.slot);
+      slots.set(id, appearance.slot);
       running.appeared(control);
       if (!drawsStrip && control.kind === "slice") blankSlices.add(appearance.slot);
       input(`Showing the page ${JSON.stringify(page)}`, () => {
@@ -581,6 +659,7 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
       for (const cancelPage of pageDeadlines.values()) cancelPage();
       pageDeadlines.clear();
       cancel = undefined;
+      imageAttempts.clear();
       running.stop();
     },
   };

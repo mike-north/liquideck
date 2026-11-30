@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { withLock } from "./build-lock.ts";
 import { ensureBuilt, focusedBuild, prepareTestRun } from "./ensure-built.ts";
+import { buildInventory } from "./needs-build.ts";
 import { TemporaryDirectories } from "./temp-dirs.ts";
 
 const temporary = new TemporaryDirectories();
@@ -120,6 +121,18 @@ it("builds only once for concurrent starters", async () => {
   };
   await Promise.all([ensureBuilt(packages, [], lock, record, build), ensureBuilt(packages, [], lock, record, build)]);
   expect(builds).toBe(1);
+});
+
+it("rebuilds output recorded by a gate that could skip input validation", async () => {
+  const output = join(packages, "a/dist/index.js");
+  emit();
+  // The old gate could pair output from edited source with the restored source's inventory.
+  writeFileSync(output, "built from edited source");
+  writeFileSync(record, JSON.stringify(buildInventory(packages, [])));
+
+  await ensureBuilt(packages, [], lock, record, emit);
+
+  expect(readFileSync(output, "utf8")).toBe("built");
 });
 
 it("starts with an ignored output directory left by a removed package", async () => {

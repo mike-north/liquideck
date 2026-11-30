@@ -10,8 +10,9 @@
  * recording mode:
  *
  * - {@link liveWorld} performs runs, fetches and connects for real, reading
- *   the secrets a group or source declares from a secret store, and keeps
- *   kept sources where its {@link KeptStore} says, in memory without one.
+ *   the secrets a group or source declares from a secret store. It bounds
+ *   the wait for each polled fetch and keeps kept sources where its
+ *   {@link KeptStore} says, in memory without one.
  * - The test deck mounts a recording world (`@liquideck/testing`), which
  *   records each run and settles it when the test says, answers each fetch
  *   with the data the test last served, delivers over each connection
@@ -295,15 +296,22 @@ async function secretsFor(store: SecretStore, names: readonly string[], who: str
   return secrets;
 }
 
+/** How long a live poll may keep the deck waiting for I/O, in elapsed milliseconds. */
+const LIVE_FETCH_TIMEOUT_MS = 60_000;
+
 /**
  * The world as it is: runs are performed, polled sources are fetched and
  * feeds connected, each with the secrets it declares read from the
  * store, and kept sources' data is kept in the options' `KeptStore`, or in
  * memory for the world's life without one.
  *
- * When a polled source's fetch fails, the world's `fetch` rejects and the
- * world logs nothing itself; the deck reports the failure once per reason,
- * and once more when the source recovers.
+ * The live world starts a 60-second timer for each polled fetch. If the
+ * timer fires first, the deck keeps its last value marked stale and polls
+ * again on the source's cadence. The timer runs independently of the deck
+ * clock and the event loop can delay it. The refresh can continue and
+ * overlap a later poll. Its outcome is discarded, and secret reads still
+ * contribute to log redaction.
+ * The deck logs the first failure, changes in its reason, and recovery.
  *
  * @param options - The secret store, and where kept sources' data is kept.
  * @returns A world for `mountDeck`.
@@ -348,13 +356,26 @@ export function liveWorld(options: LiveWorldOptions): World {
         });
         lives.set(source, live);
       }
-      const event = await live.refresh(reads);
-      if (event.type === "failure") {
-        const diagnostic = sourceDiagnostic(event);
-        if (diagnostic !== undefined) throw diagnosticError(diagnostic.value, diagnostic.protect);
-        throw event.missingSecret === undefined ? new Error(event.message) : new MissingSecretError(source.name, event.missingSecret);
+      const { promise: deadline, reject } = Promise.withResolvers<never>();
+      const timer = setTimeout(() => {
+        reject(new Error(`fetch timed out after ${String(LIVE_FETCH_TIMEOUT_MS / 1_000)} seconds`));
+      }, LIVE_FETCH_TIMEOUT_MS);
+      // The deadline never keeps a Node host alive on its own, so a stopped
+      // mount leaves nothing holding the process however its poll was reached.
+      // Browser timers are numbers and have no such hold.
+      (timer as { unref?: () => void }).unref?.();
+      try {
+        // Only the wait is bounded. The source continues its normal refresh.
+        const event = await Promise.race([live.refresh(reads), deadline]);
+        if (event.type === "failure") {
+          const diagnostic = sourceDiagnostic(event);
+          if (diagnostic !== undefined) throw diagnosticError(diagnostic.value, diagnostic.protect);
+          throw event.missingSecret === undefined ? new Error(event.message) : new MissingSecretError(source.name, event.missingSecret);
+        }
+        return event.data;
+      } finally {
+        clearTimeout(timer);
       }
-      return event.data;
     },
     async connect(source, connection) {
       const internals = sourceInternals(source);
