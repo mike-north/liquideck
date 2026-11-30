@@ -25,15 +25,15 @@ in this document:
 | Current repository contracts and teaching | `origin/main`, `fbd2432b9f74c48dd6dbafeab6e93db501586239`, also this work's starting HEAD |
 | jsx-13–15 kept code and recorded classifications | `origin/baseline-4`, `16b5d119d022a65f02f8bab0b6b96cd8d7b0d6fb`, under `scenarios/omnifocus-counts/results/` ([tree](https://github.com/mike-north/liquideck/tree/16b5d119d022a65f02f8bab0b6b96cd8d7b0d6fb/scenarios/omnifocus-counts/results)) |
 | jsx-16–17 kept code and recorded classifications | `origin/baseline-5`, `11d0fcdc116fba27638abfd6affc3c3f87e98409`, under the same directory ([tree](https://github.com/mike-north/liquideck/tree/11d0fcdc116fba27638abfd6affc3c3f87e98409/scenarios/omnifocus-counts/results)) |
-| Baseline interpretation and limitations | `/Users/mnorth/.herdr/worktrees/liquideck/baseline-5/scratch/report-baseline-5.md`, especially lines 9–35, 117–153, 192–229; local supporting report, not a repository dependency |
+| Baseline interpretation and limitations | An unpublished baseline report |
 
 To recover a historical file, use `git show <revision>:<path>`, then number
 its physical lines from 1. Paths in the ledger below are relative to
 `scenarios/omnifocus-counts/results/code/jsx-N/` at the revision above.
 Links point to those revisions so later result-PR merges cannot move the
-evidence. The local report's relevant conclusions are restated here and
-checked against kept code and result JSON; a reviewer need not have that
-other worktree.
+evidence. The baseline report's relevant conclusions are restated here and
+checked against kept code and result JSON; the report is not needed to review
+them.
 
 This is a **cause audit of the saved plumbing ledger**, not another scoring
 pass. For each `results/jsx-N.json`, take `intentShare.intentLines` and
@@ -303,7 +303,7 @@ An upstream correction to the typed client is compatible with A and is a
 separate client project decision. It is not permission to modify that
 package, install a different version, or assume a newer release fixes the
 contract. None of B–F should enter implementation just because it appears
-in this table. Each needs Mike's product choice on the stated question,
+in this table. Each needs a product decision on the stated question,
 then an exact proposed contract and the normal public API review described
 in [the process](../process.md#changing-a-public-api). Pre-1.0 changes should
 make the chosen pivot directly, without aliases, shims or deprecated forms.

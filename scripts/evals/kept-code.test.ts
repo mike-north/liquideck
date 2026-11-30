@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { MAX_KEPT_BYTES, MAX_KEPT_FILE_BYTES, keepCode, keptCodeDir } from "./kept-code.ts";
 import { runPaths } from "./run-dir.ts";
+import { recordSyntheticTurn } from "./synthetic-turn.ts";
 
 import { TemporaryDirectories } from "../vitest/temp-dirs.ts";
 
@@ -65,7 +66,7 @@ describe("keeping a run's code", () => {
       "src/dist/out.js": "nested build output\n",
     });
     const results = join(dir, "scenarios", "s", "results", "jsx-01.json");
-    const { dir: kept, kept: names } = await keepCode(paths, results);
+    const { dir: kept, kept: names } = await keepCode(paths, await recordSyntheticTurn(paths), results);
     expect(kept).toBe(join(dir, "scenarios", "s", "results", "code", "jsx-01"));
     expect(names).toEqual(["src", "test"]);
     expect(await listed(kept)).toEqual(["src/deck.tsx", "src/keys/count.tsx", "test/count.test.tsx"]);
@@ -77,9 +78,9 @@ describe("keeping a run's code", () => {
     const paths = runPaths(join(dir, "run"));
     const results = join(dir, "results", "r.json");
     await write(paths.project, { "src/old.tsx": "old\n", "test/t.test.tsx": "t\n" });
-    await keepCode(paths, results);
+    await keepCode(paths, await recordSyntheticTurn(paths), results);
     await rmAndWrite(paths.project, { "src/new.tsx": "new\n" });
-    const { kept } = await keepCode(paths, results);
+    const { kept } = await keepCode(paths, await recordSyntheticTurn(paths), results);
     expect(await listed(keptCodeDir(results))).toEqual(["src/new.tsx"]);
     expect(kept).toEqual(["src"]);
   });
@@ -92,7 +93,7 @@ describe("keeping a run's code", () => {
     await symlink(join(dir, "outside", "sentinel.txt"), join(paths.project, "src", "linked.ts"));
     await symlink(join(dir, "outside"), join(paths.project, "src", "linked-dir"));
     const results = join(dir, "results", "r.json");
-    const { leftOut } = await keepCode(paths, results);
+    const { leftOut } = await keepCode(paths, await recordSyntheticTurn(paths), results);
     expect(await listed(keptCodeDir(results))).toEqual(["src/deck.tsx", "test/t.test.tsx"]);
     await expect(lstat(join(keptCodeDir(results), "src", "linked.ts"))).rejects.toThrow(/ENOENT/);
     await expect(lstat(join(keptCodeDir(results), "src", "linked-dir"))).rejects.toThrow(/ENOENT/);
@@ -109,7 +110,7 @@ describe("keeping a run's code", () => {
     await write(paths.project, { "src/deck.tsx": "export const deck = 1;\n" });
     await link(join(dir, "outside", "sentinel.txt"), join(paths.project, "src", "hard.ts"));
     const results = join(dir, "results", "r.json");
-    const { leftOut } = await keepCode(paths, results);
+    const { leftOut } = await keepCode(paths, await recordSyntheticTurn(paths), results);
     expect(await listed(keptCodeDir(results))).toEqual(["src/deck.tsx"]);
     expect(leftOut).toEqual([{ path: "src/hard.ts", why: "a file with 2 links, whose contents are another path's too" }]);
   });
@@ -127,7 +128,7 @@ describe("keeping a run's code", () => {
     await write(paths.project, files);
     expect(MAX_KEPT_BYTES).toBe(8 * MAX_KEPT_FILE_BYTES);
     const results = join(dir, "results", "r.json");
-    const { leftOut } = await keepCode(paths, results);
+    const { leftOut } = await keepCode(paths, await recordSyntheticTurn(paths), results);
     const kept = await listed(keptCodeDir(results));
     expect(kept.filter((file) => file.startsWith("test/"))).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((index) => `test/part-${String(index)}.ts`));
     expect(kept).not.toContain("src/big.ts");
@@ -141,7 +142,7 @@ describe("keeping a run's code", () => {
     const dir = await temporary.make(join(tmpdir(), "kept-"));
     const paths = runPaths(join(dir, "run"));
     await write(paths.project, { "package.json": "{}\n" });
-    await expect(keepCode(paths, join(dir, "results", "r.json"))).rejects.toThrow("no code to keep");
+    await expect(keepCode(paths, await recordSyntheticTurn(paths), join(dir, "results", "r.json"))).rejects.toThrow("no code to keep");
   });
 });
 

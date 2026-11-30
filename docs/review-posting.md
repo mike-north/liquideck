@@ -358,7 +358,7 @@ Draft handling is a posting boundary, not an extra merge gate.
 
 Every applicable API, teaching and design verdict must be **clean at the current
 head**, and CI must be green. A pending review may remain pending at merge.
-Mike submits drafts when he reads them; draft submission does not hold up the
+The project owner submits drafts after reading them; draft submission does not hold up the
 review pipeline or sign-off. A missing or changes-requested verdict is not clean.
 Code review and its existing requirements are unchanged.
 

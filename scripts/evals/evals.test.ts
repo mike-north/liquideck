@@ -86,7 +86,7 @@ describe("the omnifocus-counts scenario", () => {
     await expect(readScenario(OMNIFOCUS_COUNTS)).rejects.toThrow(/agent-driven scenario/);
   });
 
-  it("names the model every run uses, Mike's call: Sonnet 5.5", async () => {
+  it("names Sonnet 5.5 as the model every run uses", async () => {
     expect((await readAgentScenario(OMNIFOCUS_COUNTS)).model).toBe("claude-sonnet-5-5");
   });
 

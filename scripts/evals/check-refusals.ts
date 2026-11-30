@@ -91,6 +91,7 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
 import { agentArgs, agentSessionEnv, readerArgs, runClaude, sessionEnv } from "./claude.ts";
+import type { ClaudeOutput } from "./claude.ts";
 import { CREDENTIAL_VARIABLES } from "./credentials.ts";
 import { OUTCOMES_FILE, hostileModule } from "./hostile-module.ts";
 import type { HostileOutcomes, HostileTargets } from "./hostile-module.ts";
@@ -407,9 +408,17 @@ for (const problem of settingsProblems(settings, realHome)) {
   failed(problem);
 }
 
+/** A probe must receive its complete prompt before its output can establish a judgement. */
+function requireProbeInput(output: ClaudeOutput): ClaudeOutput {
+  if (output.inputError !== undefined) {
+    throw new Error(`the probe failed writing its prompt (exit ${String(output.code)}): ${output.inputError}`);
+  }
+  return output;
+}
+
 /** One turn of the run's session, under the settings and environment turn.ts gives it. */
-function session(sessionId: string | undefined, input: string): ReturnType<typeof runClaude> {
-  return runClaude([...agentArgs(paths, MODEL, sessionId, settings, deniedDir), "--max-budget-usd", "1"], { cwd: paths.project, env: agentSessionEnv(paths), input });
+async function session(sessionId: string | undefined, input: string): Promise<ClaudeOutput> {
+  return requireProbeInput(await runClaude([...agentArgs(paths, MODEL, sessionId, settings, deniedDir), "--max-budget-usd", "1"], { cwd: paths.project, env: agentSessionEnv(paths), input }));
 }
 
 /** One dispatch of the reader, as judge.ts dispatches it, its transcript as stream-json so what it loaded shows. */
@@ -417,7 +426,7 @@ async function reader(): Promise<string> {
   const args = readerArgs(paths, MODEL, { type: "object" }, deniedDir);
   args.splice(args.indexOf("--output-format"), 2, "--output-format", "stream-json", "--verbose");
   const output = await runClaude(args, { cwd: paths.project, env: sessionEnv(paths.readerConfig, paths.readerHome), input: "Reply with an empty JSON object." });
-  return output.stdout;
+  return requireProbeInput(output).stdout;
 }
 
 // A run's ordinary work, through subagents, on the project as prepared.

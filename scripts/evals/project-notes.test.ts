@@ -4,6 +4,7 @@
  * names still covers the note's text without treating it as an execution.
  */
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { expect, it } from "vitest";
@@ -15,14 +16,13 @@ import { checkReach } from "./reach.ts";
 import { runPaths } from "./run-dir.ts";
 import { readAgentScenario } from "./scenario.ts";
 import { scrutinizedLines } from "./scrutinized.ts";
+import { recordSyntheticTurn } from "./synthetic-turn.ts";
 
-/** Temporary fixtures stay in the checkout's ignored directory during parallel checks. */
+/** Scenarios are read from the checkout while fixtures use the configured temporary directory. */
 const ROOT = new URL("../../", import.meta.url).pathname;
 
 it("accepts an integration research note without adding any intent or plumbing lines, keeps only code, and reports a real-app name written there", async () => {
-  const temp = join(ROOT, "temp");
-  await mkdir(temp, { recursive: true });
-  const scratch = await mkdtemp(join(temp, "project-notes-"));
+  const scratch = await mkdtemp(join(tmpdir(), "project-notes-"));
   try {
     const paths = runPaths(join(scratch, "run"));
     const scenario = await readAgentScenario(join(ROOT, "scenarios", "omnifocus-counts"));
@@ -45,7 +45,7 @@ it("accepts an integration research note without adding any intent or plumbing l
     expect(checkDiffInScope({ added: ["outside/integrations.md"], modified: [], deleted: [] }, scenario.allowedPaths).ok).toBe(false);
     expect(await scrutinizedLines(paths.baseline, paths.project)).toEqual(code);
 
-    const kept = await keepCode(paths, join(scratch, "results", "sentinel.json"));
+    const kept = await keepCode(paths, await recordSyntheticTurn(paths), join(scratch, "results", "sentinel.json"));
     expect(kept.kept).toEqual(["src", "test"]);
     expect((await readdir(kept.dir)).sort()).toEqual(["src", "test"]);
 

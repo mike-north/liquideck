@@ -1,8 +1,8 @@
 # Live reload: a deck change reaches the device without a reinstall
 
 Design for issue #31, written 2026-11-03 against `main` at 14e1fca. The original design below used documentary evidence; the dated owner observation
-in §5 supersedes its U1–U7 unknowns where explicitly stated. The repair author
-performed no hardware or app access. Evidence comes from
+in §5 supersedes its U1–U7 unknowns where explicitly stated. The repair was
+made without hardware or app access. Evidence comes from
 `docs/process.md`, `docs/research/elgato-hardware-and-prior-art.md`, `findings/02`
 and `findings/04`, finding 08 (`findings/08-device-checks.md`, which lives on the
 `worktree-device-checks` branch and is not yet on `main`), the plugin package, the
@@ -98,7 +98,7 @@ folder.
   (finding 08, with `AutoInstall: false`). With `AutoInstall: true` after a
   relink: **unknown**.
 - **What it needs.** `@elgato/cli` in every user project (a new package, needing
-  Mike's approval). Removing the installed copy first with `streamdeck unlink
+  the project owner's approval). Removing the installed copy first with `streamdeck unlink
 -d`, which orphans its profile with "?" keys (finding 04); whether a relink then
   adds a second "copy" is **unknown**, as is whether `link` needs developer mode.
   Linked plugins start with `--inspect` (finding 04), so end users would run with
@@ -420,13 +420,13 @@ deep-link fallback (tickets 2 to 4).
   and environment per finding 04.
 - `pnpm run check` and `pnpm run build:docs` exit 0.
 
-**A widening Mike accepted on 2026-11-05:** the shell runs whatever JavaScript
+**Accepted on 2026-11-05:** the shell runs whatever JavaScript
 appears in the project's `dist/live/`, with no click. It is the same user and the
 same trust as the project's code, which already runs in the plugin, but it is a
 deliberate change.
 
-**`push` is the last step of an agent's change once the deck is installed.** Mike
-settled this on 2026-11-05 too. Teaching it in deck-kit and the starter follows
+**`push` is the last step of an agent's change once the deck is installed.**
+This was settled on 2026-11-05. Teaching it in deck-kit and the starter follows
 ticket 1, because the command has to exist first.
 
 **Later tickets:**
@@ -617,12 +617,12 @@ unknowns (whether `link` needs developer mode, how a relink treats an
 
 ### Owner observation, 2026-11-09; retained-profile repair
 
-Source: the product lead's full `scratch/answers/hw-sitting-2026-11-09.md` in the
-operator worktree. Base: `9dfc307b6b2f2937430418755566027dbb9ffb45`.
-App: Stream Deck 7.6.0 (23012); Mike's spare Stream Deck + XL;
-`~/Documents/liquideck-hw-sitting`, label/counter/toggle only. The product lead
-observed the camera and `dist/live/status.json`; the local repair author did not
-access hardware, the app or its state.
+The observations below summarize the hardware sitting; its full record is
+unpublished. Base: `9dfc307b6b2f2937430418755566027dbb9ffb45`.
+App: Stream Deck 7.6.0 (23012); a spare Stream Deck + XL;
+`~/Documents/liquideck-hw-sitting`, label/counter/toggle only. Observations used
+the camera and `dist/live/status.json`; the repair involved no access to the
+hardware, app or its state.
 
 | Check | Owner's observation                                                                                                                                                                                                 |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

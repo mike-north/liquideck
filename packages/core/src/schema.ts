@@ -26,7 +26,8 @@
 
 import { listSlots } from "./list-slots.js";
 import { diagnostic, renderDiagnostic, type Diagnostic } from "./diagnostic.js";
-import type { DataShape, ListShape, OneOf, ScalarKind } from "./shape.js";
+import { isOneOf } from "./one-of-shape.js";
+import type { DataShape, ListShape, ScalarKind } from "./shape.js";
 
 /**
  * A JSON Schema for one scalar value.
@@ -144,11 +145,6 @@ export function schemaFor(shape: DataShape): ObjectSchema {
   // fromEntries defines own properties, so a field named like an inherited
   // name (`toString`, `__proto__`) is a field, not a prototype write.
   return { type: "object", properties: Object.fromEntries(properties), required, additionalProperties: false };
-}
-
-/** Whether a field restricts a string to a declared set of values. */
-function isOneOf(kind: DataShape | ListShape | OneOf<string>): kind is OneOf<string> {
-  return "oneOf" in kind && Array.isArray(kind.oneOf);
 }
 
 /** The schema one field's kind compiles to. */

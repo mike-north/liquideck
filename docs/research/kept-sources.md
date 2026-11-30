@@ -1265,7 +1265,7 @@ separates these storage receipts from retirement's reaction frontier.
   expected change being the write, the path for other tools, and that a pid or
   liveness check stays in a fetch.
 
-## 10. Open questions for the product lead
+## 10. Open questions
 
 These questions retain the original alternatives and recommendations.
 Sections 1–7 describe the implemented choices, including their **As built**

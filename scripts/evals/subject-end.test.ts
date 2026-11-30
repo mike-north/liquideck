@@ -4,22 +4,23 @@
  */
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { afterEach, expect, it } from "vitest";
 
 import { emptyResults } from "./results.ts";
 import { readAgentScenario } from "./scenario.ts";
-import { runPaths } from "./run-dir.ts";
+import { readRunRecord, runPaths, TURN_CLAIM_PROTOCOL, writeRunRecord } from "./run-dir.ts";
 import { assertObserverCwd, assertScored, beginScoring, assertSubjectUnchanged, freezeSubject, recordScored } from "./subject-end.ts";
+import { syntheticTurn } from "./synthetic-turn.ts";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const temporary: string[] = [];
 
 /** A wholly synthetic subject; no real session, secret or network exists. */
 async function subject(): Promise<ReturnType<typeof runPaths>> {
-  await mkdir(join(ROOT, "temp"), { recursive: true });
-  const dir = await mkdtemp(join(ROOT, "temp", "subject-end-"));
+  const dir = await mkdtemp(join(tmpdir(), "subject-end-"));
   temporary.push(dir);
   const paths = runPaths(dir);
   await mkdir(paths.project);
@@ -96,22 +97,29 @@ it("requires the worktree cwd rather than the study project or any other directo
 
 it("requires sealed scoring before final grading and invalidates its receipt after another subject turn", async () => {
   const paths = await subject();
-  const end = await freezeSubject(paths, new Date().toISOString());
+  const turn = await syntheticTurn(paths);
+  const { subjectEnd: end } = turn;
+  await writeFile(paths.record, JSON.stringify({ commit: "source", ...turn }));
   await expect(assertScored(paths, end)).rejects.toThrow(/sealed scoring must finish/);
   await recordScored(paths, end);
   await expect(assertScored(paths, end)).resolves.toBeUndefined();
-  await writeFile(paths.record, '{"commit":"another source"}');
+  await writeRunRecord(paths, { ...await readRunRecord(paths), commit: "another source" });
   await expect(assertScored(paths, end)).rejects.toThrow(/sealed scoring must finish/);
   await recordScored(paths, end);
   await writeFile(join(paths.project, "source.ts"), "another subject turn");
-  const next = await freezeSubject(paths, new Date().toISOString());
+  const published = await readRunRecord(paths);
+  const nextTurn = await syntheticTurn(paths);
+  const next = { ...nextTurn.subjectEnd, turnNumber: 2 };
+  await writeRunRecord(paths, { ...published, subjectEnd: next, turns: [...published.turns, ...nextTurn.turns] });
   await expect(assertScored(paths, next)).rejects.toThrow(/sealed scoring must finish/);
 });
 
 
 it("invalidates a preceding receipt when a new pass is explicitly admitted", async () => {
   const paths = await subject();
-  const end = await freezeSubject(paths, new Date().toISOString());
+  const turn = await syntheticTurn(paths);
+  const { subjectEnd: end } = turn;
+  await writeFile(paths.record, JSON.stringify(turn));
   await recordScored(paths, end);
   await beginScoring(paths);
   await expect(assertScored(paths, end)).rejects.toThrow(/sealed scoring must finish/);
@@ -121,8 +129,8 @@ it("refuses a contaminated run before sealed execution or a reader and preserves
   const paths = await subject();
   await mkdir(join(paths.project, "src"));
   await writeFile(join(paths.project, "src", "deck.ts"), "export const deck = {};\n");
-  const end = await freezeSubject(paths, new Date().toISOString());
-  await writeFile(paths.record, JSON.stringify({ scenario: "omnifocus-counts", arm: "jsx", turns: [], subjectEnd: end }));
+  const turn = await syntheticTurn(paths);
+  await writeFile(paths.record, JSON.stringify({ scenario: "omnifocus-counts", arm: "jsx", ...turn }));
   const results = join(paths.dir, "results.json");
   const scenario = await readAgentScenario(join(ROOT, "scenarios", "omnifocus-counts"));
   const original = JSON.stringify(emptyResults(scenario));
@@ -130,7 +138,7 @@ it("refuses a contaminated run before sealed execution or a reader and preserves
   // This is the observer-era empty hidden file that contaminated the earlier run.
   await mkdir(join(paths.project, ".claude"));
   await writeFile(join(paths.project, ".claude", "history"), "");
-  const output = spawnSync(process.execPath, [join(ROOT, "scripts/evals/score.ts"), paths.dir, results], { cwd: ROOT, env: { HOME: paths.dir, PATH: dirname(process.execPath) }, encoding: "utf8", timeout: 10_000 });
+  const output = spawnSync(process.execPath, [join(ROOT, "scripts/evals/score.ts"), paths.dir, results], { cwd: ROOT, env: { HOME: paths.dir, PATH: dirname(process.execPath), TMPDIR: tmpdir() }, encoding: "utf8", timeout: 10_000 });
   expect(output.error).toBeUndefined();
   expect(output.status).toBe(1);
   expect(output.stderr).toContain("changed after the subject ended");
@@ -139,6 +147,37 @@ it("refuses a contaminated run before sealed execution or a reader and preserves
   expect(files).not.toContain("reader");
   expect(files).not.toContain("scoring");
   expect(files).not.toContain("sealed-scored.json");
+});
+
+/** Both scoring routes reject a matching inventory before retaining code or admitting an observer. */
+it.each([
+  { scenario: "omnifocus-counts", kind: "unrecorded" },
+  { scenario: "omnifocus-counts", kind: "bound by the earlier runner" },
+  { scenario: "omnifocus-counts", kind: "claimed" },
+  { scenario: "whole-deck", kind: "bound by the earlier runner" },
+  { scenario: "whole-deck", kind: "claimed" },
+])("refuses $scenario scoring of a matching project that is $kind", async ({ scenario, kind }) => {
+  const paths = await subject();
+  await mkdir(join(paths.project, "src"));
+  await writeFile(join(paths.project, "src", "failed.txt"), "unaccounted project output");
+  const end = await freezeSubject(paths, new Date().toISOString());
+  const earlierTurn = { line: "earlier prompt", startedAt: end.at, durationMs: 0, costUsd: 1, modelTurns: 1, isError: false };
+  const record = { scenario, arm: "jsx", turns: kind === "unrecorded" ? [] : [earlierTurn], subjectEnd: kind === "unrecorded" ? end : { ...end, turnNumber: 1 }, ...(kind === "claimed" ? { turnClaimProtocol: TURN_CLAIM_PROTOCOL } : {}) };
+  await writeFile(paths.record, JSON.stringify(record));
+  if (kind === "claimed") await mkdir(join(paths.dir, "turn.lock"));
+  const results = join(paths.dir, "results.json");
+
+  const output = spawnSync(process.execPath, [join(ROOT, "scripts/evals/score.ts"), paths.dir, results], { cwd: ROOT, env: { HOME: paths.dir, PATH: dirname(process.execPath), TMPDIR: tmpdir() }, encoding: "utf8", timeout: 10_000 });
+  const artifacts = await readdir(paths.dir);
+
+  expect(output.error).toBeUndefined();
+  expect(artifacts).not.toContain("code");
+  expect(artifacts).not.toContain("scoring");
+  expect(artifacts).not.toContain("whole-deck-attempt.json");
+  expect(artifacts).not.toContain("results.json");
+  expect(output.status).toBe(1);
+  expect(output.stderr).toMatch(/prepare\.ts[\s\S]*replay/i);
+  expect(await readFile(paths.record, "utf8")).toBe(JSON.stringify(record));
 });
 
 /** Retained code, truth and receipts must survive refused grading attempts byte for byte. */
@@ -152,8 +191,9 @@ it.each([false, true])("preserves all prior evidence on a refused repeat (post-e
   await mkdir(join(paths.baseline, "src"), { recursive: true });
   await writeFile(join(paths.baseline, "src", "deck.ts"), source);
   await writeFile(join(paths.baseline, "source.ts"), "the subject's code");
-  const end = await freezeSubject(paths, new Date().toISOString());
-  await writeFile(paths.record, JSON.stringify({ scenario: "omnifocus-counts", arm: "jsx", turns: [], subjectEnd: end }));
+  const turn = await syntheticTurn(paths);
+  const { subjectEnd: end } = turn;
+  await writeFile(paths.record, JSON.stringify({ scenario: "omnifocus-counts", arm: "jsx", ...turn }));
   const results = join(paths.dir, "results.json");
   const scenario = await readAgentScenario(join(ROOT, "scenarios", "omnifocus-counts"));
   const original = JSON.stringify(emptyResults(scenario));
@@ -171,7 +211,7 @@ it.each([false, true])("preserves all prior evidence on a refused repeat (post-e
   const retained = async () => Promise.all(files.map((file) => readFile(file, "utf8").catch(() => "MISSING RETAINED FILE")));
   const before = await retained();
   if (contaminated) await writeFile(join(paths.project, "src", "deck.ts"), "export const deck = { contaminated: true };\n");
-  const env = { HOME: paths.dir, PATH: dirname(process.execPath) };
+  const env = { HOME: paths.dir, PATH: dirname(process.execPath), TMPDIR: tmpdir() };
   const refused = spawnSync(process.execPath, [join(ROOT, "scripts/evals/score.ts"), paths.dir, results], { cwd: ROOT, env, encoding: "utf8", timeout: 10_000 });
   expect(refused.error).toBeUndefined();
   expect(refused.status).toBe(1);
@@ -185,6 +225,12 @@ it.each([false, true])("preserves all prior evidence on a refused repeat (post-e
     const scrutiny = spawnSync(process.execPath, [join(ROOT, "scripts/evals/scrutinize.ts"), paths.dir], { cwd: ROOT, env, encoding: "utf8", timeout: 10_000 });
     expect(scrutiny.error).toBeUndefined();
     expect(scrutiny.status, scrutiny.stderr).toBe(0);
+    await mkdir(join(paths.dir, "turn.lock"));
+    const claimed = spawnSync(process.execPath, [join(ROOT, "scripts/evals/scrutinize.ts"), paths.dir], { cwd: ROOT, env, encoding: "utf8", timeout: 10_000 });
+    expect(claimed.error).toBeUndefined();
+    expect(claimed.status).toBe(1);
+    expect(claimed.stdout).toBe("");
+    expect(claimed.stderr).toMatch(/prepare\.ts[\s\S]*replay/i);
     expect(await retained()).toEqual(before);
   }
 });

@@ -26,6 +26,8 @@ it("reports the missing build and exits not established on an unbuilt checkout",
         filter: (path) => !path.endsWith(".test.ts"),
       });
     }
+    // An unbuilt checkout still has core's source, which the graders import for shape rules.
+    await cp(join(ROOT, "packages", "core", "src"), join(checkout, "packages", "core", "src"), { recursive: true });
     const testing = join(checkout, "node_modules", "@liquideck", "testing");
     await mkdir(testing, { recursive: true });
     await cp(join(ROOT, "packages", "testing", "package.json"), join(testing, "package.json"));

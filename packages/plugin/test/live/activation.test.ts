@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { Worker } from "node:worker_threads";
 import { BEAT_MS, IMAGES_PER_SECOND } from "@liquideck/core";
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "@liquideck/stream-deck-app";
@@ -76,7 +77,7 @@ function command(root: string, args: string[]): Promise<{ code: number | null; s
 }
 
 /** The recording seam has no SDK, hardware, app installation or source access. */
-async function installed(beforeShell?: (path: string, root: string) => Promise<void>, prepare?: (root: string) => Promise<void>, packFixture?: (deckModule: string, outDir: string) => Promise<unknown>, mountFirst = true) {
+async function installed(beforeShell?: (path: string, root: string) => Promise<void>, prepare?: (root: string) => Promise<void>, packFixture?: (deckModule: string, outDir: string) => Promise<unknown>, mountFirst = true, now?: () => number) {
   // Retain generated project sources inside the worktree's ignored test area.
   const temporary = new URL("../../../../temp/", import.meta.url).pathname;
   await mkdir(temporary, { recursive: true });
@@ -115,7 +116,7 @@ async function installed(beforeShell?: (path: string, root: string) => Promise<v
     showDevicePage(deviceId, pageIndex) { pageRequests.push({ deviceId, pageIndex }); return onPage(deviceId, pageIndex); },
     alertSlot(slot) { alerts.push(slot); return onAlert(); },
   };
-  const shell = await startShell(app, { ...config, env: { HOME: join(root, "home") }, log(line) { logs.push(line); onLog(line); } });
+  const shell = await startShell(app, { ...config, ...(now === undefined ? {} : { now }), env: { HOME: join(root, "home") }, log(line) { logs.push(line); onLog(line); } });
   cleanup.push(() => shell.stop());
   const events = listeners;
   if (events === undefined) throw new Error("Shell must listen before mounting.");
@@ -390,10 +391,97 @@ async function observeCommands(worker: string): Promise<void> {
     observedPort.postMessage = message => {
       observedPost(message);
       if (message.type === 'command' && message.method === 'setKeyImage') observedPost({type:'log',level:'info',line:'FRAME_PRODUCED'});
+      if (message.type === 'command' && message.method === 'setSliceImage') observedPost({type:'log',level:'info',line:'SLICE_PRODUCED'});
       if (message.type === 'command' && message.method === 'showDevicePage') observedPost({type:'log',level:'info',line:'NAVIGATION_STAGED'});
     };
     ${await readFile(worker, "utf8")}`);
 }
+
+it.each(["key", "slice", "newer", "disappeared", "replaced", "stopped"] as const)("owns rejected images released after activation (%s)", async scenario => {
+  const slice = scenario === "slice";
+  const start = Date.parse("2026-11-02T10:40:00Z");
+  let now = start;
+  // The worker has just one time-driven change, followed by a still image.
+  const p = await installed(observeCommands, root => writeFile(join(root, "src/deck.ts"), `
+    import { at, defineDeck, key, page, state, stripLayer, STREAM_DECK_PLUS_XL } from '@liquideck/core';
+    const changed = state({ initial: false, on: { replace: () => true } });
+    const picture = { type: 'animate', start: new Date(${String(start + BEAT_MS)}), duration: 0,
+      translate: [[0, 0], [0, 20]], children: [{ type: 'text', x: 72, y: 72, children: ['buffered'] }] };
+    const control = key({ read: view => view.state(changed), tap: changed.replace(),
+      show: newer => newer ? { type: 'text', x: 72, y: 72, children: ['newer'] } : picture });
+    export default defineDeck({ device: STREAM_DECK_PLUS_XL,
+      ${slice ? "pages: [page('Home', [])], strip: stripLayer({ show: () => picture })," : "pages: [page('Home', [at(0, 0, control)])],"}
+    });`), undefined, false, () => now);
+
+  const slot: SlotAppearance = slice ? { ...p.slot, slot: "owned-slice", kind: "dial" } : p.slot;
+  const first = barrier();
+  const staged = barrier();
+  cleanup.push(() => { first.release(); staged.release(); return Promise.resolve(); });
+  const attempts: { picture: string; at: number }[] = [];
+  let visible: string | undefined;
+  /** Only a successful SDK result changes the picture observed by the test. */
+  async function send(image: string): Promise<void> {
+    const art = svg(image);
+    const picture = art.includes(">newer<") ? "newer" : art.includes("translate(0 20)") ? "settled" : "initial";
+    attempts.push({ picture, at: performance.now() });
+    if (attempts.length === 1) await first.ready;
+    if (attempts.length === 2) await staged.ready;
+    if (scenario === "key" || slice) {
+      if (attempts.length === 3 || attempts.length === 5) throw new Error("released SDK image rejected");
+      if (attempts.length === 4) throw new Error("released SDK disconnected");
+    }
+    visible = picture;
+  }
+  if (slice) p.onSliceImage((_slot, image) => send(image));
+  else p.onImage(send);
+  p.events.slotAppeared(slot);
+  await until(() => { expect(attempts.map(attempt => attempt.picture)).toEqual(["initial"]); });
+  now += BEAT_MS;
+  const produced = slice ? "SLICE_PRODUCED" : "FRAME_PRODUCED";
+  await until(() => { expect(p.logs.filter(line => line.includes(produced))).toHaveLength(2); });
+  expect(attempts).toHaveLength(1);
+
+  first.release();
+  await until(async () => { expect((await readStatus(p.config.folder))?.state).toBe("running"); });
+  await until(() => { expect(attempts.map(attempt => attempt.picture)).toEqual(["initial", "settled"]); });
+  expect(visible).toBe("initial");
+  if (scenario === "replaced") {
+    // A held SDK result can arrive after the active generation has changed.
+    await writeFile(p.module, `
+      import { at, defineDeck, key, page, STREAM_DECK_PLUS_XL } from '@liquideck/core';
+      export default defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page('Home', [at(0, 0,
+        key({ show: () => ({ type: 'text', x: 72, y: 72, children: ['newer'] }) }),
+      )])] });`);
+    const pushed = command(p.root, ["push", p.module, "--out", p.out]);
+    cleanup.push(() => pushed);
+    expect((await pushed).code).toBe(0);
+    expect(visible).toBe("newer");
+    expect((await readStatus(p.config.folder))?.id).not.toBe(p.oldId);
+  }
+  const rejectedAt = performance.now();
+  staged.fail(new Error("released SDK image rejected"));
+  await until(() => { expect(p.logs.some(line => line.includes("released SDK image rejected"))).toBe(true); });
+
+  if (scenario === "key" || slice) {
+    await expect.poll(() => visible, { timeout: 3_000 }).toBe("settled");
+    expect(attempts.map(attempt => attempt.picture)).toEqual(["initial", "settled", "settled", "settled", "settled", "settled"]);
+    expect((attempts[2]?.at ?? 0) - rejectedAt).toBeGreaterThanOrEqual(250);
+    for (const [index, attempt] of attempts.slice(3).entries()) {
+      expect(attempt.at - (attempts[index + 2]?.at ?? 0)).toBeGreaterThanOrEqual(250);
+    }
+    expect(p.logs.filter(line => line.includes("released SDK image rejected"))).toHaveLength(1);
+    expect(p.logs.filter(line => line.includes("released SDK disconnected"))).toHaveLength(1);
+    return;
+  }
+  if (scenario === "newer") {
+    p.events.keyDown(slot.slot);
+    p.events.keyUp(slot.slot);
+    await until(() => { expect(visible).toBe("newer"); });
+  } else if (scenario === "disappeared") p.events.slotDisappeared(slot.slot);
+  else if (scenario === "stopped") await p.shell.stop();
+  await sleep(350);
+  expect(attempts.map(attempt => attempt.picture)).toEqual(scenario === "newer" || scenario === "replaced" ? ["initial", "settled", "newer"] : ["initial", "settled"]);
+}, 30_000);
 
 it("commits a continuing animation after its finite initial SDK replay, and later push and shutdown progress with later frames still unacknowledged", async () => {
   const p = await installed();

@@ -13,6 +13,8 @@
  * @see ../../docs/legibility-phase.md, "Measurement", for finding keys by
  * what they show.
  */
+import { runInNewContext } from "node:vm";
+
 import { describe, expect, it } from "vitest";
 
 import { observeQuestions } from "./judge.ts";
@@ -193,6 +195,31 @@ describe("data from a source's shape", () => {
       { path: ["counts", "today"], by: "value" },
       { path: ["tasks"], by: "length" },
     ]);
+  });
+
+  it("discovers probes and builds base data for a nested list named oneOf and its sibling count", () => {
+    const shape = { choice: { oneOf: [{ label: "string" }], total: "integer" }, mode: { oneOf: ["idle", "busy"] } } as const;
+    expect.soft(countFields(shape)).toEqual([
+      { path: ["choice", "oneOf"], by: "length" },
+      { path: ["choice", "total"], by: "value" },
+    ]);
+    expect(baseData(shape)).toEqual({ choice: { oneOf: [], total: 0 }, mode: "idle" });
+  });
+
+  it("follows a count path through an optional record named like an inherited object property", () => {
+    const shape = { "toString?": { oneOf: [{ label: "string" }] } } as const;
+    expect(withCount(shape, { toString: { oneOf: [] } }, ["toString", "oneOf"], 1)).toEqual({ toString: { oneOf: [{ label: "" }] } });
+  });
+
+  it("rejects a count path through a closed string choice", () => {
+    const shape = { mode: { oneOf: ["idle", "busy"] } } as const;
+    expect(() => withCount(shape, baseData(shape), ["mode", "oneOf"], 0)).toThrow(/mode\.oneOf holds no count/);
+  });
+
+  it("builds items for a oneOf list declared with a record from another realm", () => {
+    const item: unknown = runInNewContext('({ label: "string" })');
+    const shape = { choice: { oneOf: [item] } };
+    expect(withCount(shape, { choice: { oneOf: [] } }, ["choice", "oneOf"], 1)).toEqual({ choice: { oneOf: [{ label: "" }] } });
   });
 
   it("tells a list whose items say when they are due from one whose items carry no date, and from one whose due date cannot be told", () => {

@@ -11,6 +11,8 @@
  * one budget across staged and direct output, independently of worker frames.
  * Pictures retain their receipt-time appearance through staging and queueing;
  * finite replay admission follows that budget independently of SDK settlement.
+ * The shell retries released images it already acknowledged at staging, while
+ * the worker owns rejections it receives from direct transmission.
  * Obsolete pictures complete without transmission; withheld navigation and
  * alerts receive a logged failure, including requests from settling old runs.
  */
@@ -18,6 +20,7 @@ import { randomUUID } from "node:crypto";
 import { renameSync, watch } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { Worker } from "node:worker_threads";
 import type { KeptReceipt, ReactionHistoryUnavailableCause, ReactionHistory } from "@liquideck/core";
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "@liquideck/stream-deck-app";
@@ -64,6 +67,9 @@ interface Preparation {
 
 /** Retry slowly while a project is missing or its directory watcher is unavailable. */
 const WATCH_RETRY_MS = 5_000;
+
+/** Match the surface's rejection cooldown for pictures whose settlement only the fixed shell sees. */
+const IMAGE_RETRY_MS = 250;
 
 /**
  * Milliseconds a committed replacement permits its retired predecessor's
@@ -487,6 +493,8 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   });
   /** Actual image capacity belongs to this shell, including buffered release and worker replacement. */
   const transmission = new Transmission(app);
+  /** Only released pictures need shell recovery. Each owns its slot until a newer image, appearance or deck takes over. */
+  const releasedImages = new Map<string, AbortController>();
   /** A changed cache must cross a fresh replay barrier, even when every new index is valid. */
   let appearanceVersion = 0;
   /** A committed generated layout remains known while hidden; an incompatible appearance revokes that evidence. */
@@ -559,6 +567,20 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   /** An unanswered predecessor retains automatic authority until its native join is confirmed, even across another push. */
   let unconfirmedTermination: DeckWorker | undefined;
 
+  /** Revoke retries on a binding and cancel its cooldown if one is pending. */
+  function forgetReleasedImage(slot: string): void {
+    releasedImages.get(slot)?.abort();
+    releasedImages.delete(slot);
+  }
+
+  /** Revoke the previous generation's output even if rollback later restores that worker. */
+  function setActive(worker: DeckWorker | undefined): void {
+    if (worker !== active) {
+      for (const slot of releasedImages.keys()) forgetReleasedImage(slot);
+      active = worker;
+    }
+  }
+
   /** A request belongs to the build that accepted it; refusal never replays it into a later build. */
   const refuseInput = (event: AppEvent, reason: string): void => {
     options.log(`The queued ${event.method} was not delivered because the reaction hand-over failed: ${reason}`);
@@ -589,6 +611,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   };
   const listeners: AppListeners = {
     slotAppeared(appearance) {
+      forgetReleasedImage(appearance.slot);
       appearances.set(appearance.slot, appearance);
       if (!validIndex(appearance)) profileConfirmed = false;
       appearanceVersion += 1;
@@ -613,6 +636,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       } else forward({ type: "event", method: "slotAppeared", args: [appearance] });
     },
     slotDisappeared(slot) {
+      forgetReleasedImage(slot);
       appearances.delete(slot);
       appearanceVersion += 1;
       // The last incompatible context may disappear after compatible slots
@@ -643,6 +667,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   function take(message: FromWorker, source: DeckWorker): void {
     if (message.type === "log") { options.log(`[${message.level}] ${message.line}`); return; }
     if (message.type !== "command") return;
+    if (source === active && (message.method === "setKeyImage" || message.method === "setSliceImage")) forgetReleasedImage(message.args[0]);
     const output = stamp(message);
     if (source === preparing?.worker && !stopped) {
       preparing.commands.set(`${message.method}:${message.args[0]}`, output);
@@ -667,7 +692,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
    * invalid reappearances, worker failure and handoff can revoke that authority
    * while capacity is occupied, so admission alone never authorizes a later send.
    */
-  function transmit(staged: StampedCommand, worker: DeckWorker): Promise<void> {
+  function transmit(staged: StampedCommand, worker: DeckWorker, current: () => boolean = () => true): Promise<void> {
     const { command: output, appearance } = staged;
     const image = output.method === "setKeyImage" || output.method === "setSliceImage";
     return Promise.resolve().then(() => transmission.send(output, () => {
@@ -676,7 +701,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       // presses. Until acknowledgement the accepted deck can still navigate
       // or alert; those requests must not be discarded with its old pictures.
       const acceptedInput = !image && worker === accepted && stage?.worker !== undefined && stage.worker === active;
-      const allowed = (worker === active || acceptedInput) && worker.healthy && (!stopped || worker === restoring)
+      const allowed = current() && (worker === active || acceptedInput) && worker.healthy && (!stopped || worker === restoring)
         && (!image || (appearance !== undefined && appearances.get(output.args[0]) === appearance && validIndex(appearance)));
       if (!allowed && !image) {
         const why = `${output.method} was not sent because its deck retired or stopped.`;
@@ -781,7 +806,49 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     const outputs = [...stage.commands.values()];
     stage.commands.clear();
     for (const output of outputs) {
+      if (output.command.method === "setKeyImage" || output.command.method === "setSliceImage") {
+        void sendReleasedImage(output, worker, output.command.args[0]);
+        continue;
+      }
       void transmit(output, worker).catch((error: unknown) => { options.log(`Failed to send queued ${output.command.method}: ${String(error)}`); });
+    }
+  }
+
+  /**
+   * Recover an image already acknowledged to the worker. Recheck its ownership
+   * inside the paced queue as well as during the cooldown so late settlements
+   * and newer buffered images cannot bring back a superseded picture. Report
+   * each reason once for the slot while this released image owns its retries.
+   */
+  async function sendReleasedImage(output: StampedCommand, worker: DeckWorker, slot: string): Promise<void> {
+    forgetReleasedImage(slot);
+    const retry = new AbortController();
+    const { signal } = retry;
+    const reportedFailures = new Set<string>();
+    releasedImages.set(slot, retry);
+    try {
+      while (!signal.aborted) {
+        try {
+          await transmit(output, worker, () => !signal.aborted);
+          return;
+        } catch (error) {
+          const reason = String(error);
+          if (!reportedFailures.has(reason)) {
+            reportedFailures.add(reason);
+            options.log(`Failed to send queued ${output.command.method}: ${reason}`);
+          }
+        }
+        const due = performance.now() + IMAGE_RETRY_MS;
+        try {
+          // Native timers may arrive slightly early. The elapsed deadline limits
+          // repeated rejection even when the deck's wall clock steps.
+          for (let remaining = IMAGE_RETRY_MS; remaining > 0; remaining = due - performance.now()) {
+            await delay(Math.ceil(remaining), undefined, { signal });
+          }
+        } catch { return; } // A revoked binding cancels its cooldown.
+      }
+    } finally {
+      if (releasedImages.get(slot) === retry) releasedImages.delete(slot);
     }
   }
 
@@ -911,7 +978,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     retiring.add(source);
     failedGeneration = { source, id: activeId, reason: error.message };
     waitingFor = "push";
-    active = undefined;
+    setActive(undefined);
     accepted = undefined;
     activeId = undefined;
     enqueue();
@@ -947,7 +1014,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     // Register cleanup ownership before clearing the last surface reference;
     // a bounded join may fail without settling the native termination result.
     const retirement = old === undefined ? undefined : retire(old);
-    active = undefined;
+    setActive(undefined);
     accepted = undefined;
     activeId = undefined;
     await retirement;
@@ -1048,7 +1115,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       validateAppearances();
       // Replay stages candidate output. Until acknowledgement the accepted
       // predecessor still owns inputs and reactions, with a current slot cache.
-      active = candidate;
+      setActive(candidate);
       predecessorRetired = true;
       if (previous !== undefined && previousId !== undefined) retired = { worker: previous, id: previousId };
       while (!isCommitted()) {
@@ -1144,7 +1211,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         let reason = error instanceof Error ? error.message : String(error);
         for (const event of stage.inputs) options.log(`The queued ${event.method} was not delivered because the prepared deck was refused: ${reason}`);
         preparing = undefined;
-        active = previous?.healthy === true ? previous : undefined;
+        setActive(previous?.healthy === true ? previous : undefined);
         accepted = active;
         activeId = active === undefined ? undefined : previousId;
         // Only refused slot evidence may be retried by later slot changes.
@@ -1174,7 +1241,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
             reason = `${reason} ${diagnostic}`;
             waitingFor = "push";
             if (active === predecessor) {
-              active = undefined;
+              setActive(undefined);
               accepted = undefined;
               activeId = undefined;
             }
@@ -1393,6 +1460,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   return {
     async stop() {
       stopped = true;
+      for (const slot of releasedImages.keys()) forgetReleasedImage(slot);
       shutdown.abort();
       if (retry !== undefined) clearTimeout(retry);
       retry = undefined;
@@ -1402,7 +1470,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       // Transfer the last surface owner before retirement; only a successful
       // native join may remove a worker from this shutdown-owned set.
       if (old !== undefined) retiring.add(old);
-      active = undefined;
+      setActive(undefined);
       transmission.stop();
       const failures: unknown[] = [];
       for (const worker of retiring) {

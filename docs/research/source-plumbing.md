@@ -28,13 +28,13 @@ The short answer:
   deck's own clients, which goes when the clients do.
 
 Every proposed public API or concept is collected in
-[its own section](#proposed-new-public-api-and-concepts). Those go to the
-product lead before any ticket.
+[its own section](#proposed-new-public-api-and-concepts). Those require a
+product decision before any ticket.
 
 ## Evidence and method
 
-All evidence is local to the operator's worktree and unpublished. Paths below
-are relative to `/Users/mnorth/.herdr/worktrees/liquideck/operator/scratch/reports/`.
+Except for the framework surface, evidence locations below are relative to an
+unpublished evidence directory. The framework surface is in the repository.
 Code locations (`src/…`, `test/…`) are relative to the frozen project,
 `whole-deck-032-evidence/project/`.
 
@@ -214,8 +214,8 @@ field mapping sits nearest to intent of anything here (the audit puts about
 | **LiquiDeck ships app clients** (Govee, Music…) | a package per app, kept current with each app. Outside the phase's goals ("shipping OmniFocus support as a product" is a non-goal) | up to ≈150 source, ≈150 test | Best for the reader, but it makes LiquiDeck an integrations vendor |
 | **The guide records vetted routes and their gaps** | guide entries only, held by `check:integrations-guide` | 0 lines now; saves the next agent's search | Better research, same code |
 
-Recommendation: the gap list above goes to the product lead as upstream work
-for `macts`, not as a framework ticket. The guide gains entries for what 032
+Recommendation: the gap list above is upstream work for `macts`, not a
+framework ticket. The guide gains entries for what 032
 learned (Music, System Events, Govee). LiquiDeck ships no app clients.
 
 ### E, the framework's share: the plugin's `PATH` and bundling (24 and 9 lines)
@@ -487,7 +487,7 @@ a second deck shows the same pattern.
 
 ## Proposed new public API and concepts
 
-**For the product lead, before any ticket.** None of these is accepted by
+**For a product decision before any ticket.** None of these is accepted by
 this document. Each needs its name chosen through API review and a
 deliberate pre-1.0 pivot: no aliases, no "v2", and no second spelling left
 behind.
@@ -523,7 +523,7 @@ behind.
    now with two consumers in 032. `DataOf` keeps its meaning.
 
 Not API, but decisions all the same: item 2's `PATH` (fixed list or captured
-login `PATH`), and item 5's `macts` work, which lives in Mike's own package.
+login `PATH`), and item 5's `macts` work, which lives in the project owner's package.
 
 ## Limits
 

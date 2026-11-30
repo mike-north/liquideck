@@ -4,6 +4,7 @@
  * logic returns. Only nullish values mean no date; calendar dates belong
  * to the same local day that `days` and `within` use.
  */
+import { isRealCalendarDay } from "./calendar-day.js";
 
 /**
  * The ISO calendar forms accepted at the boundary: YYYY-MM-DD, optionally
@@ -59,11 +60,7 @@ export function parseDate(value: unknown): Date | undefined {
   }
   if (typeof value !== "string") throw new TypeError("parseDate needs a Date, an ISO calendar string, null or undefined.");
   if (!ISO_CALENDAR.test(value)) throw new RangeError("parseDate needs an ISO calendar date or date-time.");
-  const calendarDay = value.slice(0, 10);
-  // Check the written calendar day independently of its time zone. Date's
-  // overflow normalization must not turn February 30 into a different day.
-  const calendar = new Date(`${calendarDay}T00:00:00Z`);
-  if (calendar.toISOString().slice(0, 10) !== calendarDay) throw new RangeError("parseDate needs a real calendar day.");
+  if (!isRealCalendarDay(value.slice(0, 10))) throw new RangeError("parseDate needs a real calendar day.");
   const date = new Date(value.length === 10 ? `${value}T00:00:00` : value);
   if (Number.isNaN(date.getTime())) throw new RangeError("parseDate needs a valid ISO date.");
   return date;

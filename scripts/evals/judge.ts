@@ -204,6 +204,9 @@ export async function dispatchReader(paths: RunPaths, model: string, prompt: str
     await installPublicationFile(join(paths.reader, "result.json"), output.stdout);
     await installPublicationFile(join(paths.reader, "stderr.txt"), output.stderr);
   }
+  if (output.inputError !== undefined) {
+    throw new Error(`the reader's dispatch failed writing its prompt (exit ${String(output.code)}): ${output.inputError}\n${output.stderr || output.stdout}`);
+  }
   if (output.code !== 0) {
     throw new Error(`the reader's dispatch exited ${String(output.code)}:\n${output.stderr || output.stdout}`);
   }

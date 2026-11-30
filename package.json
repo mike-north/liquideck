@@ -24,8 +24,8 @@
   "scripts": {
     "build": "pnpm -r build",
     "build:docs": "node scripts/docs/build.ts",
-    "check": "pnpm run build && concurrently --success all --names packages,workspace,test --prefix \"[{name}]\" \"pnpm run check:packages\" \"pnpm run check:workspace\" \"pnpm run test\"",
-    "check:packages": "pnpm -r --parallel --aggregate-output check",
+    "check": "exec node scripts/vitest/check-gate.ts",
+    "check:packages": "concurrently --success all --names framework,projects --prefix \"[{name}]\" \"pnpm -r --parallel --aggregate-output --filter './packages/*' run '/^check:(lint|types)$/'\" \"pnpm -r --parallel --aggregate-output --filter './examples/*' --filter './fixtures/*' check\"",
     "check:workspace": "concurrently --success all --names lint,types,depcruise,syncpack,publint,attw,rollup,no-major,fixtures,evals,integrations,deck-kit,starter,md-format,sdk-only --prefix \"[{name}]\" \"pnpm run check:lint:workspace\" \"pnpm run check:types\" \"pnpm run check:depcruise\" \"pnpm run check:syncpack\" \"pnpm run check:publint\" \"pnpm run check:attw\" \"pnpm run check:declaration-rollup\" \"pnpm run check:no-major-changeset\" \"pnpm run check:fixtures\" \"pnpm run check:evals\" \"pnpm run check:integrations-guide\" \"pnpm run check:deck-kit\" \"pnpm run check:starter\" \"pnpm run check:md-format\" \"pnpm run check:sdk-only\"",
     "check:md-format": "prettier --check --config .prettierrc.json --ignore-path .prettierignore README.md \"deck-kit/**/*.md\" \"docs/*.md\" docs/research/live-reload.md examples/sample-deck/README.md",
     "check:lint": "pnpm run check:lint:workspace && pnpm -r --workspace-concurrency=1 --filter \"./packages/*\" run check:lint",

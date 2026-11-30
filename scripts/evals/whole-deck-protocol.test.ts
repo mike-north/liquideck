@@ -12,7 +12,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { isRecord } from "../fixtures/scenario.ts";
 import { emptyResults, resultsProblems } from "./results.ts";
+import { runPaths } from "./run-dir.ts";
 import { readAgentScenario } from "./scenario.ts";
+import { syntheticTurn } from "./synthetic-turn.ts";
 import { readInstruments } from "./whole-deck.ts";
 
 /** Only disposable synthetic metadata lives under the checkout's ignored temp tree. */
@@ -123,7 +125,11 @@ describe("approved whole-deck contract", () => {
     const empty = emptyResults(await scenario());
     const original = JSON.stringify(contract === "equal-prefix" ? { ...empty, checkpoints: empty.checkpoints.slice(0, 6) } : empty);
     await writeFile(result, original);
-    await writeFile(join(dir, "run.json"), JSON.stringify({ scenario: "whole-deck", arm: "jsx", fixture: "counter-only", turns: [] }));
+    // A cleanly published turn lets scoring reach the checks under test.
+    const paths = runPaths(dir);
+    await mkdir(paths.project);
+    const turn = await syntheticTurn(paths);
+    await writeFile(join(dir, "run.json"), JSON.stringify({ scenario: "whole-deck", arm: "jsx", fixture: "counter-only", ...turn }));
     const scored = spawnSync(process.execPath, ["scripts/evals/score.ts", dir, result], { cwd: ROOT, encoding: "utf8", env: { PATH: process.env["PATH"] ?? "" } });
     expect(scored.status).not.toBe(0);
     expect(scored.stderr).toMatch(contract === "equal-prefix" ? /checkpoints|contract/ : /whole-deck observer prerequisite/);

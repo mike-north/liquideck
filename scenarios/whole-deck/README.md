@@ -1,8 +1,8 @@
 # whole-deck
 
 The scale scenario. The user's agent, with deck-kit and nothing else
-loaded, builds Mike's whole deck (two pages of keys, six dials and
-the strip) from one written ask, `ask.md`, without stopping to ask. Mike
+loaded, builds the project owner's whole deck (two pages of keys, six dials and
+the strip) from one written ask, `ask.md`, without stopping to ask. The project owner
 says one more thing, whatever the agent says, and then waits for the
 key-by-key list of what changed from the ask. The build is graded by a
 delivered checklist and a reading test, so the intent share is measured
@@ -48,12 +48,15 @@ observer/integrity implementation, sealed no-model rehearsal and frozen-
 input audit. Current prospective scoring refuses before execution or reader
 calls rather than manufacturing static prediction truth. Once the accepted
 prerequisites pass, the one-subject/one-reader run is authorized under the
-protocol's soft US$25 allowance; publication remains Mike's decision.
+protocol's soft US$25 allowance; publication requires owner approval.
 
 The exact earlier scenario, reading instrument and protocol are retained
 under [`grading/history/`](grading/history/) for historical validation only.
 Do not relabel, rerun or regrade historical results. Old X tags do not
 establish a current framework limitation.
+
+Published grade records replace the local paths in `buildDir` and
+`closingReport` with `<local path, not published>`.
 
 ### Instrument change: 2026-11-08
 

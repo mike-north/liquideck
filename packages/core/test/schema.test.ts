@@ -7,6 +7,8 @@
  * keywords used: `type`, `properties`, `required`, `additionalProperties`,
  * `items`.
  */
+import { runInNewContext } from "node:vm";
+
 import { describe, expect, it } from "vitest";
 
 import { schemaFor, schemaViolations } from "../src/schema.js";
@@ -81,6 +83,16 @@ describe("compileSource's published schema", () => {
     expect(source.schema.properties["name"]).toEqual({ type: "string" });
     expect(source.schema.properties["ok"]).toEqual({ type: "boolean" });
     expect(source.schema.properties["load"]).toEqual({ type: "number" });
+  });
+
+  it("compiles a list item declared in another realm the same way under either field name", () => {
+    // The literal item has the same declaration fields but a different Object.prototype.
+    const foreignItem = runInNewContext('({ label: "string" })') as DataShape;
+    const localItem = { label: "string" } as const;
+    const schema = schemaFor({ choice: { oneOf: [foreignItem], other: [foreignItem] } });
+
+    expect(schema).toEqual(schemaFor({ choice: { oneOf: [localItem], other: [localItem] } }));
+    expect(schemaViolations(schema, { choice: { oneOf: [{ label: "example" }], other: [] } })).toEqual([]);
   });
 
   it("compiles a list shape into an array schema of closed objects", () => {

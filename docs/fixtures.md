@@ -271,7 +271,7 @@ runner's checks (the `reach` report among them), the intent share with every plu
 prediction with each question's answer and observed truth (for a
 whole-deck scenario, the delivered count and the reading test in its
 place), the checkpoints with the transcript line that shows each, and the
-distance findings put to Mike's test. A run not yet driven is committed
+distance findings put to the project owner's test. A run not yet driven is committed
 empty, every value `null`. `pnpm run check:evals`, part of `pnpm run check`
 and CI, holds every results file to the shape, empty or filled.
 
@@ -315,6 +315,25 @@ shell must hold `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) or
 
 `turn.ts` takes the user's line in quotes, or `--sentence <n>` to send the
 scenario's `n`th sentence word for word.
+
+An invocation claims the run with `turn.lock` before launch. It releases
+the claim and prints a successful reply only after the child exits zero on
+its own, the final result reports success with a valid cumulative cost and
+model-turn count, and the runner publishes the transcript, project snapshot,
+and turn record. A reported failure remains a failure even when a later
+result updates its accounting.
+
+Continuation and grading both require a released claim and an unchanged
+project snapshot bound to the last recorded turn. Let an active turn finish.
+If it fails, is stopped, or cannot publish its evidence, leave the claim and
+evidence in place. A surviving writer can still change the old project, even
+when no changes are visible yet. For a spent run or a run prepared by an older
+runner without clean publication evidence, use `prepare.ts` with a new run
+name and replay the scenario.
+
+After a session is refused, the runner still collects stdout for
+`transcript.jsonl`. A prompt write or stdout parsing failure leaves that
+transcript available and reports the failure with the child's stderr.
 
 ### What keeps a run off the supervisor's machine
 

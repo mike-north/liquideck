@@ -142,7 +142,7 @@ describe("superseded checkpoint words", () => {
     await writeFile(file, JSON.stringify(emptyResults(scenario)));
     const current = run();
     expect(current.error).toBeUndefined();
-    expect(current.stderr).toContain("no subject-end snapshot");
+    expect(current.stderr).toContain("lacks a clean subject-end snapshot");
     expect(current.stderr).not.toContain("superseded checkpoint words");
   });
 });

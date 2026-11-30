@@ -323,6 +323,9 @@ importers:
       '@liquideck/plugin':
         specifier: workspace:^
         version: link:../../packages/plugin
+      '@liquideck/secrets':
+        specifier: workspace:^
+        version: link:../../packages/secrets
       '@liquideck/simulator':
         specifier: workspace:^
         version: link:../../packages/simulator
