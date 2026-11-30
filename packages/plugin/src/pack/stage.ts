@@ -16,7 +16,7 @@ import { join, relative } from "node:path";
 import { STREAM_DECK_PLUS_XL, deviceFacts } from "@liquideck/core";
 import { zipSync } from "fflate";
 
-import { IMAGES, PLUGIN_UUID, PROFILES_DIR, SLICE_LAYOUT_PATH, buildSliceLayout, manifestVersion } from "../manifest.js";
+import { IMAGES, PLUGIN_ARCHIVE_NAME, PLUGIN_UUID, PROFILES_DIR, SLICE_LAYOUT_PATH, buildSliceLayout, manifestVersion } from "../manifest.js";
 import { KEY_ICON_SVG, pluginIconPng } from "./images.js";
 
 /** This package's own manifest, read at pack time so the version is never stale. */
@@ -95,7 +95,7 @@ export async function zipStage(stage: Stage, outDir: string): Promise<string> {
   for (const path of await filesUnder(stage.dir)) {
     entries[`${PLUGIN_UUID}.sdPlugin/${path}`] = new Uint8Array(await readFile(join(stage.dir, path)));
   }
-  const pluginFile = join(outDir, `${PLUGIN_UUID}.streamDeckPlugin`);
+  const pluginFile = join(outDir, PLUGIN_ARCHIVE_NAME);
   await writeFile(pluginFile, zipSync(entries));
   return pluginFile;
 }

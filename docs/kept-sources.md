@@ -229,9 +229,10 @@ and the plugin logs
 that is blocked in a call that stopping cannot cut short gives up the data
 two seconds after the push is accepted, though it has not yet exited; it
 runs no more deck code. A save cut short that way is lost: the new build loads the value kept before
-it, and removes the save's leftover temporary file before it loads. A
-refused push changes nothing: the old build keeps the data, and its writes
-still save.
+it, and removes the save's leftover temporary file before it loads. If the
+plugin restores the previous deck after a refused push, that deck keeps its
+data and its writes still save. If the previous deck's redraw also fails, the
+plugin logs the failure, stops the previous worker, and waits for another push.
 
 ## When the shape changes
 

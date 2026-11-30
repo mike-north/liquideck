@@ -84,8 +84,8 @@ and due soon") becomes keys in four steps, each with its skill:
    not possible. For an installed deck, the designer finishes the tested
    change with `pnpm run push:deck` and the orchestrating agent reports its
    exit code and message with what was built. Only exit 0 confirms the change
-   is on the device; exit 1 hands the user the reason and reinstall command,
-   exit 2 leaves it unconfirmed, and exit 3 means another push holds the
+   is on the device. Exit 1 means the push was refused. Follow the advice
+   that push prints. Exit 2 leaves it unconfirmed, and exit 3 means another push holds the
    folder or a claim was left behind. The other push delivers only its own build;
    the designer hands back the message at once, and the orchestrating agent
    follows [tell-the-user](skills/tell-the-user/SKILL.md) for the next step.

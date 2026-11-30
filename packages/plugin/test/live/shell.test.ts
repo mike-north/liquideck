@@ -9,7 +9,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { packDeck } from "../../src/pack/pack-deck.js";
 import { buildDeck } from "../../src/live/build-deck.js";
-import { PROTOCOL, readCurrent, readStatus, writeCurrent, writeJson, type ProfileKey } from "../../src/live/live-folder.js";
+import { PROTOCOL, readCurrent, readJson, readStatus, writeCurrent, writeJson, type ProfileKey, type PushResponse } from "../../src/live/live-folder.js";
 import { startShell, type ShellOptions } from "../../src/live/shell.js";
 import { pushDeck } from "../../src/live/push.js";
 import { ownDeadlines } from "./owned-deadlines.js";
@@ -185,17 +185,157 @@ it("refuses an added page on both sides, prints the reinstall command and leaves
   const p = await project();
   const before = [...p.app.imageCommands];
   await writeFile(p.deckModule, (await readFile(p.deckModule, "utf8")).replace("pages: [home]", 'pages: [home, page("tasks", [])]'));
-  const result = await pushDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: "sample-deck", timeoutMs: 10_000 });
-  expect(result.code).toBe(1);
-  expect(result.message).toContain('adds profile pages');
-  expect(result.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
-  expect(result.message).toContain(`open "${p.packed.pluginFile}"`);
+  const printed = await command([cli, "push", p.deckModule, "--out", p.outDir], p.root);
+  expect(printed.code).toBe(1);
+  expect(printed.stderr).toContain("adds profile pages");
+  expect(printed.stderr).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
+  expect(printed.stderr).toContain(`open "${p.packed.pluginFile}"`);
+  expect(printed.stderr.split("install fresh.")).toHaveLength(2);
+  expect(printed.stderr.split(`open "${p.packed.pluginFile}"`)).toHaveLength(2);
+  expect(printed.stderr).not.toContain(pushClosingStep);
   expect(await readCurrent(p.options.folder)).toBe(p.oldId);
   expect(p.app.imageCommands).toEqual(before);
   expect(p.app.alerts.map((alert) => alert.slot).sort()).toEqual(before.filter((command) => command.kind === "key").map((command) => command.slot).sort());
   expect(p.app.pluginOperations).toEqual(["install"]);
   expect(p.app.pageRequests).toEqual([]);
 }, 30_000);
+
+/** All ordinary refusals end with the same next step, after any diagnostic. */
+const pushClosingStep = "Check the LiquiDeck plugin log, fix the cause, then push again.";
+/** Deleting the hash folder lets publication recreate a missing generated file. */
+const generatedFileAdvice = "If the error names a missing generated file under live/, delete that build's folder so push can write it again.";
+
+it.each([
+  ['throw new Error("  broken in installed worker\\t  after reinstall  ");', "  broken in installed worker\t  after reinstall  "],
+  ['{ const dependency = "missing-runtime-dependency"; await import(dependency); }', "missing-runtime-dependency"],
+] as const)("prints the installed worker diagnostic unchanged for %s and verifies the previous deck remains usable", async (failure, reason) => {
+  const p = await project();
+  const slot = p.app.slotAt({ kind: "key", row: 0, column: 0 });
+  p.app.tap({ row: 0, column: 0 });
+  await until(() => { expect(image(p.app, slot)).toContain(">1<"); });
+
+  const source = await readFile(p.deckModule, "utf8");
+  // Description never sees the installed worker's HOME, so only the installed
+  // worker sees the authored throw or attempts the runtime package import.
+  await writeFile(p.deckModule, `if (process.env.HOME === ${JSON.stringify(p.home)}) ${failure}\n${source}`);
+  const result = await command([cli, "push", p.deckModule, "--out", p.outDir], p.root);
+  expect(result.code).toBe(1);
+  const response = await readJson<PushResponse>(join(p.options.folder, "response.json"));
+  expect(response?.reason).toContain(reason);
+  if (failure.startsWith("throw")) expect(response?.reason).toBe(reason);
+  expect(result.stderr).toBe(`${response?.reason ?? ""}\n${generatedFileAdvice}\n${pushClosingStep}\n`);
+  expect(result.stderr).not.toMatch(/uninstall|open ".*\.streamDeckPlugin"/i);
+  expect(await readCurrent(p.options.folder)).toBe(p.oldId);
+  expect(image(p.app, slot)).toContain(">1<");
+  p.app.tap({ row: 0, column: 0 });
+  await until(() => { expect(image(p.app, slot)).toContain(">2<"); });
+}, 30_000);
+
+it("prints the installed worker diagnostic before repair advice when metadata disappears during load", async () => {
+  const p = await project();
+  const reason = "  installed worker refused: independent diagnostic\t ";
+  const source = await readFile(p.deckModule, "utf8");
+  // The shell validates the file before launching the worker. Remove it only
+  // from the installed worker so the CLI's later observation is a separate failure.
+  await writeFile(p.deckModule, `
+import { readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+if (process.env.HOME === ${JSON.stringify(p.home)}) {
+  const folder = ${JSON.stringify(p.options.folder)};
+  const { id } = JSON.parse(readFileSync(join(folder, "request.json"), "utf8"));
+  rmSync(join(folder, id, "build.json"));
+  throw new Error(${JSON.stringify(reason)});
+}
+${source}`);
+  const result = await command([cli, "push", p.deckModule, "--out", p.outDir], p.root);
+  const response = await readJson<PushResponse>(join(p.options.folder, "response.json"));
+  expect(response).toMatchObject({ state: "refused", reason });
+  expect(result).toEqual({
+    code: 1,
+    stdout: "",
+    stderr: `${reason}\nThe deck build is missing build.json. Restore the complete build.\n${generatedFileAdvice}\n${pushClosingStep}\n`,
+  });
+  expect(await readCurrent(p.options.folder)).toBe(p.oldId);
+}, 30_000);
+
+it.each([
+  { failure: "an empty error message", code: 'throw new Error("");', reason: "" },
+  { failure: "a whitespace diagnostic", code: 'throw new Error(" \\t \\n");', reason: " \t \n" },
+  { failure: "a rejection without a value", code: "await Promise.reject();", reason: "" },
+  { failure: "a worker exit before mount", code: "process.exit(0);", reason: "The deck worker exited 0." },
+  { failure: "a mount timeout", code: "await new Promise(() => {});", reason: "The deck worker did not answer mounted." },
+])("finishes a refusal after $failure with a single closing step", async ({ code, reason }) => {
+  const p = await project();
+  const source = await readFile(p.deckModule, "utf8");
+  // The authoring CLI can describe each candidate. Only its installed worker fails.
+  await writeFile(p.deckModule, `if (process.env.HOME === ${JSON.stringify(p.home)}) ${code}\n${source}`);
+  const result = await command([cli, "push", p.deckModule, "--out", p.outDir, "--timeout", "18"], p.root);
+  expect(result.code).toBe(1);
+  const response = await readJson<PushResponse>(join(p.options.folder, "response.json"));
+  // The diagnostic belongs to the shell response. Recovery is printed by the CLI.
+  const diagnostic = reason === "" ? "The shell refused this build." : `${reason}\n${generatedFileAdvice}`;
+  expect({ stderr: result.stderr, reason: response?.reason, state: response?.state }).toEqual({
+    stderr: `${diagnostic}\n${pushClosingStep}\n`, reason, state: "refused",
+  });
+  expect(await readCurrent(p.options.folder)).toBe(p.oldId);
+}, 30_000);
+
+it.each(["deck.js", "runtime chunk", "worker.js"] as const)("rewrites a build after its folder is deleted and push is retried for missing %s", async kind => {
+  const p = await project(undefined, { prepare: root => writeFile(join(root, "src/deck.ts"), routeDeck(["Home"])) });
+  const slot = p.app.slotAt({ kind: "key", row: 0, column: 0 });
+  const before = image(p.app, slot);
+  const updated = routeDeck(["Updated"]);
+  if (kind === "runtime chunk") {
+    await writeFile(join(dirname(p.deckModule), "runtime.mjs"), 'export const pageName = "Updated";');
+    await writeFile(p.deckModule, `const { pageName } = await import("./runtime.mjs");\n${updated.replace('["Updated"]', '[pageName]')}`);
+  } else {
+    await writeFile(p.deckModule, updated);
+  }
+
+  // Pack and push must use the same CLI and working directory to address the
+  // same immutable build. Retain the rest of the published build on purpose.
+  const candidateOut = join(p.root, "candidate");
+  const packed = await command([cli, "pack", p.deckModule, "--out", candidateOut], p.root);
+  expect(packed.code).toBe(0);
+  const candidateId = await readCurrent(join(candidateOut, "live"));
+  if (candidateId === undefined) throw new Error("Pack must select its build.");
+  const candidate = join(p.options.folder, candidateId);
+  await cp(join(candidateOut, "live", candidateId), candidate, { recursive: true });
+  const name = kind === "runtime chunk" ? (await readdir(candidate)).find(file => /^runtime-.+\.js$/.test(file)) : kind;
+  if (name === undefined) throw new Error("The split build must include its generated runtime chunk.");
+  const entry = join(candidate, name);
+  const bytes = await readFile(entry);
+  await rm(entry);
+
+  const push = [cli, "push", p.deckModule, "--out", p.outDir];
+  const refused = await command(push, p.root);
+  expect(refused.code).toBe(1);
+  expect(refused.stderr).toContain(entry);
+  expect(refused.stderr).not.toMatch(/reinstall|uninstall|open "/i);
+  const response = await readJson<PushResponse>(join(p.options.folder, "response.json"));
+  expect(await readCurrent(p.options.folder)).toBe(p.oldId);
+  expect(image(p.app, slot)).toBe(before);
+
+  // A surviving partial hash directory is reused. Removing the whole folder
+  // lets publication recreate that same hash from the author's unchanged input.
+  await rm(candidate, { recursive: true });
+  const repaired = await command(push, p.root);
+  expect(repaired.code, repaired.stderr).toBe(0);
+  expect(await readCurrent(p.options.folder)).toBe(candidateId);
+  expect(await readFile(entry)).toEqual(bytes);
+  expect(image(p.app, slot)).toContain("Updated:0");
+  expect(response?.reason).toContain(entry);
+  expect(refused.stderr).toBe(`${response?.reason ?? ""}\n${generatedFileAdvice}\n${pushClosingStep}\n`);
+  expect(refused.stderr.split(generatedFileAdvice)).toHaveLength(2);
+}, 30_000);
+
+it("points authors reading push usage to the advice printed on refusal", async () => {
+  const root = await mkdtemp(join(tmpdir(), "push-usage-"));
+  cleanup.push(() => rm(root, { recursive: true, force: true }));
+  const result = await command([cli, "push"], root);
+  expect(result.code).toBe(2);
+  expect(result.stderr).toMatch(/1 refused \(follow the printed advice\)/i);
+});
 
 it.each([
   ["profile key", undefined, { pageCount: 2 }, /page/],
@@ -663,7 +803,7 @@ it("mounts the selected deck after a legacy refusal without watcher notification
   expect(app.imageCommands.length).toBeGreaterThan(0);
 }, 30_000);
 
-it.each(["device", "protocol"] as const)("the CLI reports a shell-side %s mismatch and retains the old deck", async mismatch => {
+it.each(["device", "protocol"] as const)("the CLI reports altered build %s metadata and retains the old deck", async mismatch => {
   const p = await project(undefined, { prepare: root => writeFile(join(root, "src/deck.ts"), routeDeck(["Home"])) });
   const before = [...p.app.imageCommands];
   await writeFile(p.deckModule, routeDeck(["Home"], "dial"));
@@ -681,13 +821,42 @@ it.each(["device", "protocol"] as const)("the CLI reports a shell-side %s mismat
   });
   const result = await command([cli, "push", p.deckModule, "--out", p.outDir], p.root);
   expect(result.code).toBe(1);
-  expect(result.stderr).toContain(mismatch);
-  expect(result.stderr).toContain('open "');
+  const response = await readJson<PushResponse>(join(p.options.folder, "response.json"));
+  const reason = mismatch === "protocol" ? "This build uses another protocol." : "this change targets another device.";
+  expect(response).toMatchObject({ id: candidateId, state: "refused", reason });
+  expect(result.stderr.startsWith(`${reason}\nThe published deck build has different `)).toBe(true);
+  expect(result.stderr).toContain("Restore the complete build.");
+  expect(result.stderr).toContain(`\n${pushClosingStep}\n`);
+  expect(result.stderr).not.toMatch(/reinstall|uninstall|open "/i);
   expect(await readCurrent(p.options.folder)).toBe(p.oldId);
   expect(p.app.imageCommands).toEqual(before);
   expect([...new Set(p.app.alerts.map(alert => alert.slot))].sort()).toEqual(before.filter(command => command.kind === "key").map(command => command.slot).sort());
   p.app.tap({ row: 0, column: 0 });
   await until(() => { expect(image(p.app, p.app.slotAt({ kind: "key", row: 0, column: 0 }))).toContain("Home:1"); });
+}, 30_000);
+
+it.each([
+  [undefined, "missing build.json"],
+  [{ protocol: "unknown", profileKey: {} }, "invalid protocol metadata"],
+  [{ protocol: PROTOCOL, profileKey: { deviceType: 13, name: "sample-deck" } }, "invalid profile metadata"],
+] as const)("uses build repair for missing or invalid metadata (%j)", async (metadata, error) => {
+  const p = await project();
+  await writeFile(p.deckModule, routeDeck(["Home"], "dial"));
+  const candidate = await buildDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: "sample-deck" });
+  try {
+    // Damage a published candidate so the test reaches the shell's metadata checks.
+    const file = join(candidate.folder, candidate.id, "build.json");
+    if (metadata === undefined) await rm(file);
+    else await writeJson(file, metadata);
+    const result = await pushDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: "sample-deck", timeoutMs: 10_000 });
+    expect(result.code).toBe(1);
+    expect(result.message).toContain(error);
+    expect(result.message).toContain("Restore the complete build.");
+    expect(result.message).not.toMatch(/reinstall|uninstall|open "/i);
+    expect(await readCurrent(p.options.folder)).toBe(p.oldId);
+  } finally {
+    await candidate.release();
+  }
 }, 30_000);
 
 it("never acknowledges a name-based cached profile under the index contract", async () => {
@@ -711,6 +880,7 @@ it("never acknowledges a name-based cached profile under the index contract", as
   expect(result.code).toBe(1);
   expect(result.stderr).toMatch(/page index.*reinstall/);
   expect(result.stderr).toContain('open "');
+  expect(result.stderr).not.toContain(pushClosingStep);
   expect(app.imageCommands).toEqual([]);
   expect(new Set(app.alerts.map(alert => alert.slot)).size).toBe(36);
 }, 30_000);

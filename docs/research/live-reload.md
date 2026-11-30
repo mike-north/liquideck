@@ -29,9 +29,9 @@ project last built.
 - **Use accepted route C. Refuse a build whose profile no longer matches**
   (a page added or removed, a different device or profile name, or an
   incompatible shell protocol). Same-count page renames/reorders and adding
-  the first or removing the last dial/strip layer reload. The shell keeps the
-  old deck and flashes the SDK's alert on its keys; `push` exits non-zero, names the change, packs the
-  installable and prints its `open`. No change can leave a deck silently stale.
+  the first or removing the last dial/strip layer reload. A profile change that
+  the shell confirms makes `push` exit 1, name the change and print the
+  installable's `open` command. Follow the advice that `push` prints.
 
 Only the official SDK and Node built-ins; no new package, no developer mode. The
 project folder becomes the deck's home: the installed plugin carries no deck of
@@ -277,14 +277,13 @@ name changes, or when the deck build speaks another protocol than the shell
 installed slot settings).
 
 - **The agent.** `push` compares the build's profile key and protocol with what
-  the running shell reported (§4). On a mismatch it writes nothing to `current`,
-  names the change ("this change adds profile pages; the deck needs a
-  reinstall"), packs the installable, prints its `open` and exits 1.
+  the installed shell reported (§4). On a mismatch it writes nothing to `current`.
+  A refusal exits 1. Follow the advice that `push` prints. A confirmed profile
+  or shell change gets fresh-install steps and the installable's `open` command.
 - **The deck.** The shell checks too, so a build that skipped `push` is caught.
-  It keeps the old deck running, calls the SDK's `showAlert()` on every visible
-  key, writes the refusal to the status file and logs it. A broken build gets the
-  same: a module that throws, an export that isn't a deck, a deck `mountDeck`
-  refuses.
+  The shell logs the reason, calls the SDK's `showAlert()` for any visible keys
+  it knows about and records the refusal. This also covers a module that throws,
+  an export that isn't a deck, and a deck `mountDeck` refuses.
 - **No shell answers** (not installed, installed from another project or before
   this change, or not running). `push` times out saying so and exits 2. It never
   reports success without the shell saying the deck runs.
@@ -317,7 +316,7 @@ visible key, and the old deck's images are still on the device.
 - **Live folder** (`packages/plugin/src/live/live-folder.ts`, shared by `pack`,
   `push` and the shell). `<out>/live/<id>/` holds one deck build, `id` being its
   content hash, with `build.json` `{ protocol, profileKey }`. `current` names the
-  running id, written to a temp name and renamed into place. `status.json`, written
+  selected id, written to a temp name and renamed into place. `status.json`, written
   by the shell, is `{ id, state: "running" | "refused", reason?, protocol,
 profileKey, at }` and describes the latest mount result. `request.json` is
   `{ id, requestId, select, at }`; the one private `response.json` preserves its
@@ -339,12 +338,12 @@ profileKey, at }` and describes the latest mount result. `request.json` is
   appearance, starts the build `current` names in a new worker and replays the
   appearances to it. It validates the changing cache through mount/replay and
   real image acknowledgements, then atomically publishes the successful running
-  acknowledgement as its commit point. Before commit, refusal restores the old
-  worker's state and images; afterward, bounded retirement of that detached
-  worker is immediately initiated and owned by the serialized lifecycle and
-  shutdown. A later slot fault belongs to the accepted generation and cannot
-  restore the predecessor. It writes `status.json` and refuses as §3 says. Bundle it
-  without core: the SDK and the relay are all it holds.
+  acknowledgement as its commit point. Before commit, a successful predecessor
+  replay after refusal restores its state and images. After commit, the
+  serialized lifecycle and shutdown immediately start and own bounded
+  retirement of the detached worker. A later slot fault belongs to the accepted
+  generation and cannot restore the predecessor. The shell writes `status.json`
+  and refuses as §3 says. Bundle it without core: the SDK and the relay are all it holds.
 - **Seam.** Add `alertSlot(slot)` to `StreamDeckApp`; `connectElgatoSdk` calls
   `showAlert()`, the emulated app records it. That changes stream-deck-app's
   public API: update the report, add a changeset, run the API review.
@@ -448,8 +447,9 @@ gets a fixed one-second opportunity for its already-open action executions to
 settle. That same second starts with the first retire request and includes
 history waiting and the core's covering-save drain. Zero open executions is
 insufficient while an accepted press, held write or queued/coalesced save
-remains. A new report, commit or serial successor never restarts the deadline. Refusal before commitment restores the previous
-deck's state and images without treating it as retired.
+remains. A new report, commit or serial successor never restarts the deadline.
+Before commitment, a successful rollback replay restores the predecessor's
+state and images without treating it as retired.
 
 `MountedDeck.openRuns` reports unsettled action executions, as the world reports
 their outcomes. `HostedDeck.openRuns` relays that same read-only scalar. It
@@ -555,18 +555,18 @@ concept.
 device's page untouched, so everything ticket 1 adds sits behind the
 `StreamDeckApp` seam, where the emulated app proves it: the replay keeps the
 device's page, each visible slot is redrawn exactly once, the old worker's
-commands are dropped once it is detached, each refusal keeps the old deck and
-records the alerts, `push` exits as specified, `current` swaps atomically, and the
-worker runs under the app's Node flags and bare `PATH`.
+commands are dropped once it is detached, the refusal cases check which worker
+runs and which alerts are recorded, `push` exits as specified, `current` swaps
+atomically, and the worker runs under the app's Node flags and bare `PATH`.
 
 Settling adds software-only proof through deferred real action executions,
 controlled port ordering, fake-clock deadline assertions and native worker-exit
 evidence. Success and rejection before the deadline avoid early abort; hung work
 hits the fixed grace bound; idle or completed-expectation predecessors add no
-grace delay. Detached commands and input remain isolated, refusal preserves the
-old deck, shutdown/crash owns disposal, and a later push still progresses. These
-tests do not establish app-launched watching, physical latency or any new
-hardware observation.
+grace delay. Detached commands and input remain isolated, a successful rollback
+replay restores the predecessor, shutdown/crash owns disposal, and a later push
+still progresses. These tests do not establish app-launched watching, physical
+latency or any new hardware observation.
 
 Publication/pruning regressions use a real unsettled predecessor, consumed CLI
 pushes, native worker exit, and controlled publish-before-select/removal-I/O
@@ -648,7 +648,6 @@ borrow compatibility from the new shell's configuration. Startup cannot claim
 running from an empty cache. A compatible active page attests to the generated
 layout without requiring hidden pages to appear. The shell reconsiders actual
 appearances and serializes refusal/recovery with current mount acknowledgement.
-A refused push preserves its previous working deck.
 
 This is evidence of generated settings, not a query of all actual installed
 pages. Manual edits that leave settings unchanged are not detectable through

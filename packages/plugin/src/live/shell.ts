@@ -17,11 +17,12 @@
 import { randomUUID } from "node:crypto";
 import { renameSync, watch } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Worker } from "node:worker_threads";
 import type { KeptReceipt, ReactionHistoryUnavailableCause, ReactionHistory } from "@liquideck/core";
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "@liquideck/stream-deck-app";
-import { PROTOCOL, PROFILE_RECOVERY, buildId, profileDifference, readCurrent, readJson, writeCurrent, writeJson, type BuildInfo, type LiveStatus, type PushRequest, type PushResponse, type ShellConfig } from "./live-folder.js";
+import { PLUGIN_ARCHIVE_NAME } from "../manifest.js";
+import { BUILD_RECOVERY, PROTOCOL, buildId, isProfileKey, profileDifference, profileRecovery, readCurrent, readJson, refusalDiagnostic, writeCurrent, writeJson, type BuildInfo, type LiveStatus, type PushRequest, type PushResponse, type ShellConfig } from "./live-folder.js";
 import { BuildPruner } from "./build-storage.js";
 import { isWorkerAnswer, type AppCommand, type AppEvent, type FromWorker, type ToWorker, type WorkerAnswer, type WorkerStart } from "./protocol.js";
 import { deckEnvironment } from "./deck-path.js";
@@ -84,12 +85,6 @@ const RUN_REPORT_MS = 10;
  * failed predecessor instead uses its ten-second native join bound.
  */
 const RELEASE_MS = 2_000;
-
-/** An index is routable only after the SDK adapter confirms its generated layout. */
-const PROFILE_REFUSAL = `The installed slot has no valid physical page index or matching profile layout; the deck needs a reinstall. ${PROFILE_RECOVERY}`;
-
-/** A live shell can refuse a request before installation evidence arrives, but cannot acknowledge running. */
-const NO_APPEARANCES = `No installed slots have appeared; the installed profile cannot be confirmed. Select the LiquiDeck profile. If it is missing or retained from an older install: ${PROFILE_RECOVERY}`;
 
 /**
  * A refusal caused by the installed slots themselves: none have appeared, or
@@ -417,7 +412,8 @@ export class DeckWorker {
         () => { end(); },
         (error: unknown) => {
           if (finished) this.log(`A retired replay output failed: ${String(error)}`);
-          else end(error instanceof Error ? error : new Error(String(error)));
+          // Even a rejection without a value fails replay.
+          else end(error instanceof Error ? error : new Error(refusalDiagnostic(error)));
         },
       );
     });
@@ -468,6 +464,12 @@ export class DeckWorker {
  * @internal
  */
 export async function startShell(app: StreamDeckApp, options: ShellOptions): Promise<{ stop(): Promise<void> }> {
+  /** Pack and push put the fresh installable beside this installed project's live folder. */
+  const reinstall = profileRecovery(join(dirname(options.folder), PLUGIN_ARCHIVE_NAME));
+  /** An index is routable only after the SDK adapter confirms its generated layout. */
+  const invalidProfile = `The installed slot has no valid physical page index or matching profile layout; the deck needs a reinstall.\n${reinstall}`;
+  /** With no slot evidence, selecting the existing profile is the first recovery step. */
+  const noAppearances = `No installed slots have appeared; the installed profile cannot be confirmed. Select the LiquiDeck profile. If it is missing or retained from an older install:\n${reinstall}`;
   const appearances = new Map<string, SlotAppearance>();
   /** Only acknowledged builds can become obsolete; an unknown complete directory may still belong to a producer. */
   const acceptedBuilds = new Set<string>();
@@ -597,7 +599,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         if (!validIndex(appearance)) preparing.invalid = true;
         if (preparing.worker !== active) preparing.worker?.send(event);
       } else if ((!validIndex(appearance) || refusedProfile === active) && active !== undefined && active === accepted && activeId !== undefined) {
-        profileFault = { worker: active, id: activeId, reason: PROFILE_REFUSAL };
+        profileFault = { worker: active, id: activeId, reason: invalidProfile };
         enqueue();
       }
       // Startup can precede the first installed appearance. Reconsider the
@@ -622,7 +624,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         enqueue();
       }
       if (active !== undefined && active === accepted && activeId !== undefined && refusedProfile === active) {
-        profileFault = { worker: active, id: activeId, reason: PROFILE_REFUSAL };
+        profileFault = { worker: active, id: activeId, reason: invalidProfile };
         enqueue();
       }
       const event: AppEvent = { type: "event", method: "slotDisappeared", args: [slot] };
@@ -968,20 +970,29 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   /** A transient invalid arrival cannot be erased by a later disappear during an asynchronous handoff. */
   function validateAppearances(): void {
     if (appearances.size === 0 && !profileConfirmed) {
-      throw new ProfileEvidenceError(NO_APPEARANCES);
+      throw new ProfileEvidenceError(noAppearances);
     }
     if (preparing?.invalid === true || [...appearances.values()].some(appearance => !validIndex(appearance))) {
-      throw new ProfileEvidenceError(PROFILE_REFUSAL);
+      throw new ProfileEvidenceError(invalidProfile);
     }
   }
 
   /** Metadata incompatibility is independent of whether installed slots have appeared; a refusal never makes that build current. */
   async function validateBuild(id: string): Promise<void> {
-    const info = await readJson<BuildInfo>(join(options.folder, id, "build.json"));
-    if (info === undefined) throw new Error("The deck build is missing build.json.");
-    if (info.protocol !== PROTOCOL) throw new Error("This build uses another protocol; the deck needs a reinstall.");
+    const info = await readJson<unknown>(join(options.folder, id, "build.json")).catch((error: unknown) => {
+      if (!(error instanceof SyntaxError)) throw error;
+      throw new Error(`The deck build has invalid JSON in build.json. ${BUILD_RECOVERY}\n${error.message}`, { cause: error });
+    });
+    if (info === undefined) throw new Error(`The deck build is missing build.json. ${BUILD_RECOVERY}`);
+    if (typeof info !== "object" || info === null || !("protocol" in info) || !Number.isInteger(info.protocol)) {
+      throw new Error(`The deck build has invalid protocol metadata. ${BUILD_RECOVERY}`);
+    }
+    if (info.protocol !== PROTOCOL) throw new Error("This build uses another protocol.");
+    if (!("profileKey" in info) || !isProfileKey(info.profileKey)) {
+      throw new Error(`The deck build has invalid profile metadata. ${BUILD_RECOVERY}`);
+    }
     const difference = profileDifference(options.profileKey, info.profileKey);
-    if (difference !== undefined) throw new Error(`${difference}; the deck needs a reinstall.`);
+    if (difference !== undefined) throw new Error(`${difference}.`);
   }
 
   /**
@@ -1141,7 +1152,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       // must never restore a predecessor after that generation was accepted.
       if (isCommitted()) { options.log(`Accepted deck cleanup failed: ${String(error)}`); }
       else {
-        let reason = error instanceof Error ? error.message : String(error);
+        let reason = refusalDiagnostic(error);
         for (const event of stage.inputs) options.log(`The queued ${event.method} was not delivered because the prepared deck was refused: ${reason}`);
         preparing = undefined;
         active = previous?.healthy === true ? previous : undefined;
@@ -1171,7 +1182,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
             // failures without claiming the predecessor's pixels returned.
             const diagnostic = `The previous deck's redraw could not be confirmed: ${restorationError instanceof Error ? restorationError.message : String(restorationError)}`;
             options.log(diagnostic);
-            reason = `${reason} ${diagnostic}`;
+            reason = [reason, diagnostic].filter(Boolean).join("\n");
             waitingFor = "push";
             if (active === predecessor) {
               active = undefined;
@@ -1210,7 +1221,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         if (active !== undefined && activeId !== undefined && !profileConfirmed) {
           refusedProfile = reacknowledging && !evidence ? undefined : active;
           if (evidence && appearances.size > 0 && [...appearances.values()].every(validIndex)) {
-            profileFault = { worker: active, id: activeId, reason: PROFILE_REFUSAL };
+            profileFault = { worker: active, id: activeId, reason: invalidProfile };
             enqueue();
           }
         }
@@ -1278,6 +1289,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         const info = await readJson<BuildInfo>(join(options.folder, id, "build.json"));
         if (info !== undefined && info.protocol !== PROTOCOL) {
           observedRequest = legacyKey;
+          // The older producer supplies its own installable and command.
           await announceRefusal(id, "This build uses another protocol; the deck needs a reinstall.");
           // Continue selection even if our status publication produces no watch event.
           enqueue();
@@ -1300,7 +1312,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         // Keep a legacy producer's refusal readable while the selected build
         // waits for its first slots; slot arrival will reconsider selection.
         const legacyRefused = request !== undefined && observedRequest === `protocol:${request.id}:${request.at}`;
-        if (changed && !legacyRefused) await refuse(current, NO_APPEARANCES);
+        if (changed && !legacyRefused) await refuse(current, noAppearances);
       } else if (request.requestId !== observedRequest) {
         const requested = buildId(request.id);
         if (request.select && requested !== current) return;
@@ -1308,7 +1320,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         // shell's own answer, authorizes another refusal publication.
         if (noSlotsRequest !== request.requestId) {
           answeringRequestId = request.requestId;
-          let reason = NO_APPEARANCES;
+          let reason = noAppearances;
           try {
             await validateBuild(requested);
             // A compatible push for the selection is pending only installed
