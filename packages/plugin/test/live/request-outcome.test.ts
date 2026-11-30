@@ -331,24 +331,58 @@ it.each(["Deck $HOME", `Deck 'single" double`])("opens the exact archive from th
   expect(recorded).toBe(`${archive}\0`);
 });
 
-/** Protocol 12 formerly included UI instructions in the diagnostic itself. */
+/** The installed shell on origin/main emits the complete sentence and appends a failed redraw with one space. */
 const legacySlotDiagnostic = "The installed slot has no valid physical page index or matching profile layout; the deck needs a reinstall.";
 const legacyInstallInstructions = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
+const legacySlotRefusal = `${legacySlotDiagnostic} ${legacyInstallInstructions}`;
+const legacyRedrawDiagnostic = "The previous deck's redraw could not be confirmed:  sentinel\t ";
 
-it.each(["instructions only", "with a guessed command"] as const)("supplies one verified archive command for older slot advice %s", async format => {
+it.each(["on its own", "with the space-joined redraw failure"] as const)("supplies one verified archive command for the origin/main slot refusal %s", async format => {
   const p = await project("Deck $HOME");
   const archive = join(p.options.outDir, "com.liquideck.plugin.streamDeckPlugin");
-  const reason = format === "instructions only"
-    ? `${legacySlotDiagnostic} ${legacyInstallInstructions}`
-    : `${legacySlotDiagnostic}\n${legacyInstallInstructions}\n  open "/previous project/com.liquideck.plugin.streamDeckPlugin"`;
-  const secondary = "The previous deck's redraw could not be confirmed:  sentinel\t ";
+  const redraw = format === "on its own" ? "" : legacyRedrawDiagnostic;
+  const reason = [legacySlotRefusal, redraw].filter(Boolean).join(" ");
   outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
-    ...request, state: "refused", protocol: PROTOCOL, profileKey: p.built.profileKey, reason: `${reason}\n${secondary}`,
+    ...request, state: "refused", protocol: PROTOCOL, profileKey: p.built.profileKey, reason,
   });
   const result = await pushDeck(p.options);
   expect(result.code).toBe(1);
-  expect(result.message).toBe(`${legacySlotDiagnostic}\n${secondary}\n${legacyInstallInstructions}\n  open '${archive}'`);
+  expect(result.message).toBe([legacySlotDiagnostic, redraw, legacyInstallInstructions, `  open '${archive}'`].filter(Boolean).join("\n"));
   expect((await readFile(archive)).subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+});
+
+it("keeps fresh install conditional for the origin/main missing-slots refusal", async () => {
+  const p = await project();
+  const diagnostic = "No installed slots have appeared; the installed profile cannot be confirmed. Select the LiquiDeck profile.";
+  const reason = `${diagnostic} If it is missing or retained from an older install: ${legacyInstallInstructions}`;
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    ...request, state: "refused", protocol: PROTOCOL, profileKey: p.built.profileKey, reason,
+  });
+  const archive = join(p.options.outDir, "com.liquideck.plugin.streamDeckPlugin");
+  expect(await pushDeck(p.options)).toEqual({
+    code: 1, hasInstallAdvice: true,
+    message: `${diagnostic}\nIf the LiquiDeck profile is missing or retained from an older install:\n${legacyInstallInstructions}\n  open '${archive}'`,
+  });
+});
+
+it.each([
+  ["the bare slot diagnostic", legacySlotDiagnostic],
+  ["a quoted slot diagnostic", `${legacySlotDiagnostic}\nThe worker was reading an archived profile report.`],
+  ["the complete wording followed by an unrelated diagnostic", `${legacySlotRefusal}\nThe worker was reading an archived profile report.`],
+] as const)("relays %s without adding install advice when the reply has no decision", async (_format, reason) => {
+  const p = await project();
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    ...request, state: "refused", protocol: PROTOCOL, profileKey: p.built.profileKey, reason,
+  });
+  expect(await pushDeck(p.options)).toEqual({ code: 1, message: reason });
+});
+
+it("relays even the exact legacy wording when the reply explicitly carries no install advice", async () => {
+  const p = await project();
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    ...request, state: "refused", protocol: PROTOCOL, profileKey: p.built.profileKey, reason: legacySlotRefusal, installAdvice: "none",
+  });
+  expect(await pushDeck(p.options)).toEqual({ code: 1, message: legacySlotRefusal });
 });
 
 it.each(["exact response", "legacy mount status"] as const)("keeps both failures and withholds uninstall when packing fails after %s", async outcome => {
@@ -358,11 +392,11 @@ it.each(["exact response", "legacy mount status"] as const)("keeps both failures
   const protocol = outcome === "exact response" ? PROTOCOL : PROTOCOL - 1;
   await writeJson(join(p.built.folder, "status.json"), { id: p.built.id, state: "running", protocol, profileKey: p.built.profileKey, at: new Date(0).toISOString() });
   outcomeGate.publish = (folder, request) => writeJson(join(folder, outcome === "exact response" ? "response.json" : "status.json"), {
-    ...request, state: "refused", protocol, profileKey: p.built.profileKey, reason: `${legacySlotDiagnostic} ${legacyInstallInstructions}`,
+    ...request, state: "refused", protocol, profileKey: p.built.profileKey, reason: `${legacySlotRefusal} ${legacyRedrawDiagnostic}`,
   });
   const result = await pushDeck(p.options);
   expect(result.code).toBe(1);
-  expect(result.message).toMatch(/^The installed slot has no valid physical page index or matching profile layout;/);
+  expect(result.message.startsWith(`${legacySlotDiagnostic}\n${legacyRedrawDiagnostic}\n`)).toBe(true);
   expect(result.message).toContain("EISDIR");
   expect(result.message).toContain(archive);
   expect(result.message).not.toMatch(/uninstall|^\s*open /im);

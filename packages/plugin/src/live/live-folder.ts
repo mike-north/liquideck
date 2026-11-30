@@ -21,12 +21,6 @@ import type { DeckDescription } from "@liquideck/core";
  */
 export const PROTOCOL = 12;
 
-/** Incompatible slot evidence requires a fresh profile, even when the configured key matches. @internal */
-export const INVALID_INSTALLED_PROFILE = "The installed slot has no valid physical page index or matching profile layout; the deck needs a reinstall.";
-
-/** Missing slot evidence can be resolved by selecting an already installed profile. @internal */
-export const NO_INSTALLED_SLOTS = "No installed slots have appeared; the installed profile cannot be confirmed. Select the LiquiDeck profile.";
-
 /** A damaged immutable build must be restored before retrying its selection. @internal */
 export const BUILD_RECOVERY = "Restore the complete build.";
 
@@ -157,6 +151,9 @@ export interface PushRequest {
   readonly at: string;
 }
 
+/** The shell's install decision for a refusal. Without slot evidence, selecting the existing profile may suffice. @internal */
+export type InstallAdvice = "none" | "required" | "if-missing";
+
 /**
  * The first outcome for one exact push request, independent of later mount
  * recovery. One fixed response file is replaced by the next request's answer;
@@ -167,6 +164,8 @@ export interface PushRequest {
 export interface PushResponse extends LiveStatus {
   /** The producer attempt whose first outcome this records. */
   readonly requestId: string;
+  /** Present on every new shell refusal, including those that advise no install. Older shells omit it. */
+  readonly installAdvice?: InstallAdvice;
 }
 
 /** An absent file is normal before the first pack or acknowledgement; other I/O failures remain failures.

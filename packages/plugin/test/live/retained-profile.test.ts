@@ -339,6 +339,7 @@ it.each(["unchanged", "incompatible"] as const)("freshly refuses each %s push be
     expect(pushed.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
     expect(pushed.message).toContain(`open '${packed.pluginFile}'`);
     const request = await readJson<PushRequest>(join(current.config.folder, "request.json"));
+    expect(await readJson(join(current.config.folder, "response.json"))).toMatchObject({ requestId: request?.requestId, installAdvice: kind === "unchanged" ? "if-missing" : "required" });
     const answer = await readStatus(current.config.folder);
     expect(request).toBeDefined();
     expect(answer?.id).toBe(request?.id);

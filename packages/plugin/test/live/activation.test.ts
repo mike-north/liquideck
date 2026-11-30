@@ -906,11 +906,15 @@ it.each(["reject", "timeout", "double-sdk"] as const)("completes candidate refus
   await stopping;
 }, 30_000);
 
+/** An SDK error can quote slot evidence without observing the installed profile. */
+const quotedSlotEvidence = "The installed slot has no valid physical page index or matching profile layout; the deck needs a reinstall.\nThe SDK was reading an archived profile report.";
+
 it.each([
   { kind: "empty diagnostic", candidateError: new Error(""), expected: "" },
   { kind: "absent diagnostic", candidateError: undefined, expected: "" },
   { kind: "whitespace diagnostic", candidateError: new Error("\t \n"), expected: "\t \n\n" },
   { kind: "authored diagnostic", candidateError: new Error("  candidate image rejected \t "), expected: "  candidate image rejected \t \n" },
+  { kind: "quoted slot evidence", candidateError: new Error(quotedSlotEvidence), expected: `${quotedSlotEvidence}\n` },
 ])("preserves shell diagnostics for a candidate refusal with $kind when the predecessor redraw also fails", async ({ candidateError, expected }) => {
   const p = await installed();
   const counter = join(p.root, "src/keys/counter.tsx");
@@ -941,6 +945,7 @@ it.each([
   const reason = `${expected}${redraw ?? ""}`;
   expect(response?.reason, diagnostics).toBe(reason);
   expect(result.stderr, diagnostics).toBe(`${reason}\nIf the error names a missing generated file under live/, delete that build's folder so push can write it again.\nCheck the LiquiDeck plugin log, fix the cause, then push again.\n`);
+  expect(response, diagnostics).toHaveProperty("installAdvice", "none");
 }, 30_000);
 
 /** A real 30-second source cadence remains live independently of input and replacement. */
@@ -1738,7 +1743,7 @@ it.each(["changed", "unchanged"] as const)("preserves a %s push refusal when aut
   const result = await pushed;
   expect(result.code, JSON.stringify({ result, mounting, refusals, logs: p.logs })).toBe(1);
   expect(result.message).toMatch(/page index.*reinstall/);
-  expect(await readJson<PushResponse>(join(p.config.folder, "response.json"))).toMatchObject({ id: attemptedId, requestId: request?.requestId, at: refusals[0]?.at, state: "refused" });
+  expect(await readJson<PushResponse>(join(p.config.folder, "response.json"))).toMatchObject({ id: attemptedId, requestId: request?.requestId, at: refusals[0]?.at, state: "refused", installAdvice: "required" });
   expect(result.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
   expect(result.message).toContain(`open '${join(p.out, "com.liquideck.plugin.streamDeckPlugin")}'`);
   expect((await readFile(join(p.out, "com.liquideck.plugin.streamDeckPlugin"))).byteLength).toBeGreaterThan(0);

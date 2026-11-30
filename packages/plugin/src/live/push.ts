@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { packInstallable } from "../pack/pack-deck.js";
 import { buildDeck, type DeckBuild, type DeckBuildOptions } from "./build-deck.js";
-import { BUILD_RECOVERY, INVALID_INSTALLED_PROFILE, NO_INSTALLED_SLOTS, PROTOCOL, isProfileKey, profileDifference, readJson, readStatus, refusalDiagnostic, writeCurrent, writeJson, type LiveStatus, type PushResponse } from "./live-folder.js";
+import { BUILD_RECOVERY, PROTOCOL, isProfileKey, profileDifference, readJson, readStatus, refusalDiagnostic, writeCurrent, writeJson, type InstallAdvice, type PushResponse } from "./live-folder.js";
 
 /** Push has only the timeout in addition to the shared pack inputs.
  *
@@ -104,42 +104,39 @@ function claimPush(folder: string): { readonly release: () => void } | { readonl
   };
 }
 
-/** Updating in place can retain a cached profile. Older shells embedded this instruction in their reply. */
+/** Updating in place can retain a cached profile. This is also the exact instruction embedded by the older shell. */
 const FRESH_INSTALL = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
 
-/** Older shells appended this condition to the missing-slots diagnostic. */
-const LEGACY_INSTALL_IF_MISSING = " If it is missing or retained from an older install:";
+/** The slot refusal wording shipped before replies had an install decision. Match the full old instruction. */
+const LEGACY_SLOT_REFUSALS = [
+  ["The installed slot has no valid physical page index or matching profile layout; the deck needs a reinstall.", FRESH_INSTALL, "required"],
+  ["No installed slots have appeared; the installed profile cannot be confirmed. Select the LiquiDeck profile.", `If it is missing or retained from an older install: ${FRESH_INSTALL}`, "if-missing"],
+] as const;
+
+/** The old shell appended its independent redraw diagnostic with a single space. */
+const LEGACY_REDRAW_PREFIX = "The previous deck's redraw could not be confirmed: ";
 
 /** The cause of refusal and the strength of the evidence for installing a fresh profile. */
 interface Refusal {
   /** The shell diagnostic and any independently observed publication damage. */
   readonly message: string;
-  /** Installation is conditional when the shell saw no slots to validate. */
-  readonly install?: "required" | "if-missing";
+  /** The recovery supported by the shell reply and the state of the published build. */
+  readonly install: InstallAdvice;
 }
 
 /**
- * Preserve shell diagnostics and take ownership of the known slot recovery
- * instructions. Older shells embedded those instructions after the slot
- * diagnostic, sometimes with a guessed path. A later redraw diagnostic still
- * belongs to the shell and is retained verbatim.
+ * Transfer the shipped legacy instruction to the archive writer while keeping
+ * both causes. Installed shells with explicit decisions bypass text matching.
  */
-function shellRefusal(reason: string): Refusal {
-  for (const [diagnostic, install, legacyCondition] of [
-    [INVALID_INSTALLED_PROFILE, "required", ""],
-    [NO_INSTALLED_SLOTS, "if-missing", LEGACY_INSTALL_IF_MISSING],
-  ] as const) {
-    if (!reason.startsWith(diagnostic)) continue;
-    const tail = reason.slice(diagnostic.length);
-    for (const separator of [" ", "\n"]) {
-      const legacyAdvice = `${legacyCondition}${separator}${FRESH_INSTALL}`;
-      if (tail !== legacyAdvice && !tail.startsWith(`${legacyAdvice}\n`)) continue;
-      const details = tail.slice(legacyAdvice.length).replace(/^\n {2}open "[\s\S]*?\.streamDeckPlugin"(?=\n|$)/, "");
-      return { message: `${diagnostic}${details}`, install };
+function legacyShellRefusal(reason: string): Refusal {
+  for (const [diagnostic, instruction, install] of LEGACY_SLOT_REFUSALS) {
+    const complete = `${diagnostic} ${instruction}`;
+    if (reason === complete) return { message: diagnostic, install };
+    if (reason.startsWith(`${complete} ${LEGACY_REDRAW_PREFIX}`)) {
+      return { message: `${diagnostic}\n${reason.slice(complete.length + 1)}`, install };
     }
-    if (tail === "" || tail.startsWith("\n")) return { message: reason, install };
   }
-  return { message: reason };
+  return { message: reason, install: "none" };
 }
 
 /** Keep a shell diagnostic first and avoid repeating an identical metadata observation. */
@@ -148,13 +145,15 @@ function withDiagnostic(reason: string, detail: string): string {
 }
 
 /** Publication damage takes precedence over replacing the installed shell or profile. */
-async function refusalDetails(answer: PushResponse | LiveStatus, built: DeckBuild): Promise<Refusal> {
-  const refusal = shellRefusal(typeof answer.reason === "string" ? answer.reason : "");
-  const unsupported = answer.protocol !== PROTOCOL;
+async function refusalDetails(answer: Omit<PushResponse, "requestId">, built: DeckBuild): Promise<Refusal> {
+  const reason = typeof answer.reason === "string" ? answer.reason : "";
+  const legacy = answer.installAdvice === undefined;
+  const refusal = legacy ? legacyShellRefusal(reason) : { message: reason, install: answer.installAdvice };
+  const unsupported = legacy && answer.protocol !== PROTOCOL;
   const protocolRefusal: Refusal = {
     message: refusal.message || "This build uses another protocol; the deck needs a reinstall.", install: "required",
   };
-  const repair = (detail: string): Refusal => ({ message: withDiagnostic(refusal.message, detail) });
+  const repair = (detail: string): Refusal => ({ message: withDiagnostic(refusal.message, detail), install: "none" });
   let info: unknown;
   try {
     info = await readJson(join(built.folder, built.id, "build.json"));
@@ -174,7 +173,7 @@ async function refusalDetails(answer: PushResponse | LiveStatus, built: DeckBuil
   const changed = profileDifference(built.profileKey, info.profileKey);
   if (changed !== undefined) return repair(`The published deck build has different profile metadata from this push (${changed}). ${BUILD_RECOVERY}`);
   if (unsupported) return protocolRefusal;
-  if (isProfileKey(answer.profileKey) && profileDifference(answer.profileKey, built.profileKey) !== undefined) {
+  if (legacy && isProfileKey(answer.profileKey) && profileDifference(answer.profileKey, built.profileKey) !== undefined) {
     return { ...refusal, install: "required" };
   }
   return refusal;
@@ -184,7 +183,7 @@ async function refusalDetails(answer: PushResponse | LiveStatus, built: DeckBuil
  * Both wire formats reach the same recovery path. The producer owns the
  * archive, so only its successful write can authorize uninstall advice.
  */
-async function finishRefusal(answer: PushResponse | LiveStatus, built: DeckBuild, options: PushOptions): Promise<PushResult> {
+async function finishRefusal(answer: Omit<PushResponse, "requestId">, built: DeckBuild, options: PushOptions): Promise<PushResult> {
   const refusal = await refusalDetails(answer, built);
   let pluginFile: string;
   try {
@@ -193,7 +192,7 @@ async function finishRefusal(answer: PushResponse | LiveStatus, built: DeckBuild
     const reason = refusal.message || "The shell refused this build.";
     return { code: 1, message: `${reason}\nCould not write the replacement plugin archive. ${refusalDiagnostic(error)}` };
   }
-  if (refusal.install === undefined) return { code: 1, message: refusal.message };
+  if (refusal.install !== "required" && refusal.install !== "if-missing") return { code: 1, message: refusal.message };
 
   // Single quotes preserve all path characters except an apostrophe, which
   // is entered as an escaped literal between two quoted segments.
