@@ -1,6 +1,6 @@
 /** Replacement compares reported data across independently scheduled connections. */
 import { expect, it } from "vitest";
-import { STREAM_DECK_PLUS_XL, action, defineActions, defineDeck, defineFeed, defineKeptSource, defineSource, mountDeck, page, reaction, state, type Connection, type World, type View, type ReactionHistory } from "../../src/index.js";
+import { STREAM_DECK_PLUS_XL, action, defineActions, defineDeck, defineFeed, defineKeptSource, defineSource, mountDeck, page, reaction, state, type View, type ReactionHistory } from "../../src/index.js";
 import { snapshotOf } from "../../src/reaction-history.js";
 import { MONDAY, flush, recordingWorld } from "./helpers.js";
 
@@ -171,26 +171,25 @@ it.each(["candidate first", "predecessor first", "repeat event"] as const)("comp
   const { mark } = defineActions({ mark: action<string>(() => undefined) });
   const read = (view: View) => { const events = view.data(presence).value; const last = events?.at(-1); if (last === undefined) return undefined; return (view.state(dim) ? "dim-" : "") + last.where; };
   const deck = (label: string) => defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [])], reactions: [reaction({ name: "presence", read, enter: item => mark(`${label}:${item}`) })] });
-  const feedWorld = () => { const r = recordingWorld(); const conns: Connection[] = []; const world: World = { ...r.world, connect: (_s, c) => { conns.push(c); return new Promise(() => undefined); } }; return { ...r, world, conns }; };
-  const a = feedWorld();
+  const a = recordingWorld();
   const old = mountDeck(deck("old"), {  at: MONDAY, world: a.world, now: () => now, log: () => undefined });
   await flush();
   now = T0 + 5_000;
-  const b = feedWorld(); const logs: string[] = [];
+  const b = recordingWorld(); const logs: string[] = [];
   const candidate = mountDeck(deck("new"), {  at: new Date(now), committed: false, world: b.world, now: () => now, log: line => { logs.push(line); } });
   await flush();
   // Receipt timestamps and local feed counters do not identify the event data.
   if (order === "predecessor first") {
-    now = T0 + 10_000; a.conns[0]?.emit({ where: "office" }); await flush();
-    now = T0 + 10_001; b.conns[0]?.emit({ where: "office" }); await flush();
+    now = T0 + 10_000; a.connected[0]?.port.emit({ where: "office" }); await flush();
+    now = T0 + 10_001; b.connected[0]?.port.emit({ where: "office" }); await flush();
   } else {
-    now = T0 + 10_000; b.conns[0]?.emit({ where: "office" }); await flush();
-    now = T0 + 10_001; a.conns[0]?.emit({ where: "office" }); await flush();
+    now = T0 + 10_000; b.connected[0]?.port.emit({ where: "office" }); await flush();
+    now = T0 + 10_001; a.connected[0]?.port.emit({ where: "office" }); await flush();
   }
   now = T0 + 12_000; candidate.commit(old.retire()); await flush();
   now = T0 + 20_000; candidate.perform(dim.toggle()); await flush();
   expect(marks(a, b)).toEqual(["old:office", "new:dim-office"]);
-  if (order === "repeat event") { now = T0 + 601_000; b.conns[0]?.emit({ where: "office" }); await flush(); }
+  if (order === "repeat event") { now = T0 + 601_000; b.connected[0]?.port.emit({ where: "office" }); await flush(); }
   now = T0 + 600_000; candidate.advanceTo(new Date(now)); await flush();
   const performed = marks(a, b);
   expect(performed).toEqual(["old:office", "new:dim-office"]);
