@@ -6,7 +6,7 @@
  * Published records and pointers are atomic; a reader sees no partial build.
  */
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { DeckDescription } from "@liquideck/core";
@@ -247,13 +247,18 @@ export async function writeJson(path: string, value: unknown): Promise<void> {
  *
  * @param path - The file to replace or create; its folder must exist.
  * @param contents - The file's complete text or bytes.
+ * @param mode - Exact access permissions when the caller needs to retain them. Otherwise the creation mask applies.
  *
  * @internal
  */
-export async function atomicWrite(path: string, contents: string | Uint8Array): Promise<void> {
+export async function atomicWrite(path: string, contents: string | Uint8Array, mode?: number): Promise<void> {
   const temporary = `${path}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temporary, contents);
+    // Create the sibling with at most the requested access, then restore any bits the umask filtered out before publication.
+    await writeFile(temporary, contents, { mode });
+    if (mode !== undefined) {
+      await chmod(temporary, mode);
+    }
     await rename(temporary, path);
   } finally { await rm(temporary, { force: true }); }
 }

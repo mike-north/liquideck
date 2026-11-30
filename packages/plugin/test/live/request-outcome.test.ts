@@ -1,6 +1,7 @@
 /** Push responses belong to one exact request; mounted status cannot answer a different producer attempt. */
 import { execFile, execFileSync, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { once } from "node:events";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { unzipSync } from "fflate";
 import { afterEach, expect, it, vi } from "vitest";
@@ -89,8 +90,7 @@ it("reports an overlapping push as busy while the first producer has not read it
     await ready;
     const second = await pushDeck(p.options);
     expect(second.code).toBe(3);
-    expect(second.message).toMatch(/busy/i);
-    expect(second.message).toContain(String(process.pid));
+    expect(second.message).toContain(`busy with producer process ${String(process.pid)} (pack or push)`);
     expect(second.message).toContain(join(p.built.folder, ".push-claim"));
     expect(second.message).toMatch(/if no pack or push is running.*remove.*retry/i);
   } finally { release(); }
@@ -184,6 +184,27 @@ it("keeps the complete previous archive visible until the new archive is ready",
   expect(await readFile(pluginFile)).toEqual(replacement);
 });
 
+it.each([
+  { mode: 0o600, umask: 0o022 },
+  { mode: 0o660, umask: 0o077 },
+])("preserves an existing regular archive's mode $mode under umask $umask", async ({ mode, umask }) => {
+  const p = await project();
+  const archive = join(p.root, PLUGIN_ARCHIVE_NAME);
+  await writeFile(archive, "previous archive");
+  await chmod(archive, mode);
+
+  // Isolate the creation mask to the CLI so the test runner's mask cannot determine the result.
+  const setMask = join(p.root, "archive-umask.mjs");
+  await writeFile(setMask, `
+    import { isMainThread } from "node:worker_threads";
+    if (isMainThread) process.umask(${String(umask)});
+  `);
+  const result = await command(p.root, ["pack", p.options.deckModule, "--out", p.root], ["--import", setMask]);
+  expect(result, JSON.stringify(result)).toMatchObject({ code: 0, stderr: "" });
+  expect(Object.keys(unzipSync(await readFile(archive)))).toContain("com.liquideck.plugin.sdPlugin/profiles/Counter.streamDeckProfile");
+  expect((await stat(archive)).mode & 0o777).toBe(mode);
+}, 30_000);
+
 it("lets a new pack reclaim the claim after a pack exits during archive creation", async () => {
   const p = await project();
   const interrupt = join(p.root, "interrupt-pack.mjs");
@@ -225,6 +246,42 @@ it("reclaims the claim of a terminated producer", async () => {
   outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), { ...request, state: "running", protocol: PROTOCOL, profileKey: p.built.profileKey });
   expect((await pushDeck(p.options)).code).toBe(0);
 });
+
+it.each(["pack", "push"] as const)("exits 3 when %s cannot reclaim a dead producer's readable claim", async producer => {
+  const p = await project();
+  const child = spawn("/usr/bin/true", [], { stdio: "ignore" });
+  await once(child, "exit");
+  if (child.pid === undefined) throw new Error("The claim fixture process did not start.");
+  expect(child.exitCode).toBe(0);
+  const deadPid = child.pid;
+  expect(() => process.kill(deadPid, 0)).toThrow(expect.objectContaining({ code: "ESRCH" }));
+
+  const claim = join(p.built.folder, ".push-claim");
+  const marker = `owner-${String(deadPid)}-sentinel`;
+  await mkdir(claim);
+  await writeFile(join(claim, marker), "");
+  // Some filesystems deny renaming onto a non-writable directory before inspection.
+  // Deny only the stale marker rename so both CLIs reach the takeover branch.
+  const denyTakeover = join(p.root, "deny-takeover.mjs");
+  await writeFile(denyTakeover, `
+    import fs from "node:fs";
+    import { syncBuiltinESMExports } from "node:module";
+    const rename = fs.renameSync;
+    fs.renameSync = (source, destination) => {
+      if (source === ${JSON.stringify(join(claim, marker))}) {
+        throw Object.assign(new Error("fixture denied stale marker rename"), { code: "EACCES" });
+      }
+      return rename(source, destination);
+    };
+    syncBuiltinESMExports();
+  `);
+  const result = await command(p.root, [producer, p.options.deckModule, "--out", p.root], ["--import", denyTakeover]);
+  expect(await readdir(claim)).toEqual([marker]);
+  expect(await readdir(p.built.folder)).not.toContainEqual(expect.stringMatching(/^\.push-claim\./));
+  expect(result, JSON.stringify(result)).toMatchObject({ code: 3, stdout: "" });
+  expect(result.stderr).toContain(`The owner of "${claim}" cannot be checked.`);
+  expect(result.stderr).toMatch(/if no pack or push is running, remove it and retry/i);
+}, 30_000);
 
 it("treats a producer that cannot be signalled as alive", async () => {
   const p = await project();

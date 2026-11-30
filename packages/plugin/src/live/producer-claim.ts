@@ -8,6 +8,11 @@ function hasCode(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
 }
 
+/** Filesystem authorization failures leave the claim unusable at inspection, publication or takeover. */
+function isClaimAccessDenied(error: unknown): boolean {
+  return hasCode(error, "EACCES") || hasCode(error, "EPERM");
+}
+
 /**
  * One live-folder producer owns selection, the active push request and any
  * shared installable staging and archive writes until release. Keep the
@@ -37,7 +42,7 @@ export function claimProducer(folder: string): { readonly release: () => void } 
       if (attempt === 2) return { busy: `The producer claim at "${claim}" changed while acquiring it. Retry the command.` };
       try { renameSync(prepared, claim); break; }
       catch (error) {
-        if (hasCode(error, "EACCES") || hasCode(error, "EPERM")) return uncheckable;
+        if (isClaimAccessDenied(error)) return uncheckable;
         if (!hasCode(error, "EEXIST") && !hasCode(error, "ENOTEMPTY") && !hasCode(error, "ENOTDIR") && !hasCode(error, "EISDIR")) throw error;
       }
       let entries: Dirent[];
@@ -50,7 +55,7 @@ export function claimProducer(folder: string): { readonly release: () => void } 
         entries = readdirSync(claim, { withFileTypes: true });
       } catch (error) {
         if (hasCode(error, "ENOENT")) continue;
-        if (hasCode(error, "ENOTDIR") || hasCode(error, "EACCES") || hasCode(error, "EPERM")) return uncheckable;
+        if (hasCode(error, "ENOTDIR") || isClaimAccessDenied(error)) return uncheckable;
         throw error;
       }
       if (entries.length === 0) continue;
@@ -69,7 +74,11 @@ export function claimProducer(folder: string): { readonly release: () => void } 
         if (!hasCode(error, "ESRCH")) return uncheckable;
       }
       try { renameSync(join(claim, match[0]), join(claim, owner)); break; }
-      catch (error) { if (hasCode(error, "ENOENT")) continue; throw error; }
+      catch (error) {
+        if (hasCode(error, "ENOENT")) continue;
+        if (isClaimAccessDenied(error)) return uncheckable;
+        throw error;
+      }
     }
   } finally { rmSync(prepared, { recursive: true, force: true }); }
   return {

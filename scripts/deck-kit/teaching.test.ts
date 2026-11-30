@@ -95,13 +95,13 @@ describe("finishing a change on an installed deck", () => {
     expect(text).not.toMatch(/(?:old|previous) (?:working )?deck keeps running|exit (?:\*\*)?1(?:\*\*)? keeps the old deck running|a refused push preserves the old/i);
   });
 
-  it("gives the orchestrating agent the one retry after exit 3", async () => {
+  it("gives the orchestrating agent one retry for a PID-bearing exit 3", async () => {
     const text = await prose("deck-kit/skills/tell-the-user/SKILL.md");
     expect(text).toMatch(/exit (?:\*\*)?3(?:\*\*)?.{0,120}(another push|push holds).{0,100}claim.{0,50}left behind/i);
-    expect(text).toMatch(/message.{0,60}names.{0,30}push process.{0,100}wait.{0,50}(ten|10)[ -]second.{0,80}ask.{0,60}(one more push|push once more)/i);
+    expect(text).toMatch(/message.{0,60}busy with producer process <PID> \(pack or push\).{0,100}wait.{0,50}(ten|10)[ -]second.{0,80}ask.{0,60}(one more push|push once more)/i);
     expect(text).toMatch(/delivers only its own build/i);
     expect(text).toMatch(/exit 3.{0,60}again.{0,120}tell the user.{0,40}message/i);
-    expect(text).toMatch(/claim.{0,30}left behind.{0,120}tell the user.{0,40}message/i);
+    expect(text).toMatch(/claim recovery advice without.{0,60}PID.{0,120}tell the user.{0,40}message/i);
     expect(text).toMatch(/(never|do not).{0,30}remove.{0,40}\.push-claim/i);
     expect(text).not.toMatch(/if the named push is running/i);
   });
