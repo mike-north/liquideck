@@ -370,6 +370,46 @@ describe("presses", () => {
     expect(fired).toEqual(['fire "live"', 'fire "mic cancelled"', 'fire "dial cancelled"']);
   });
 
+  it("follows a swipe that withdraws a held key before an action's page request is sent", async () => {
+    const result = Promise.withResolvers<ReturnType<typeof showPage>>();
+    const { navigate } = defineActions({ navigate: action(() => result.promise) });
+    const deck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [
+      page("work", [
+        at(0, 0, key({ show: () => label("mic"), down: fire("live"), end: reason => fire(`mic ${reason}`) })),
+        at(0, 1, key({ show: () => label("home"), tap: navigate() })),
+      ]),
+      page("home", []),
+      page("tasks", []),
+    ] });
+    const { world, fired } = recording();
+    const switchDelayMs = 100;
+    const { app, time, hosted } = host(deck, { switchDelayMs, world: {
+      ...world,
+      perform: request => request.action === "navigate" ? result.promise : world.perform(request),
+    } });
+    app.keyDown(KEY_0_0);
+    app.tap({ row: 0, column: 1 });
+    expect(fired).toEqual(['fire "live"']);
+
+    // Settle the action while the app still shows work and the scheduled frame has yet to run.
+    result.resolve(showPage("home"));
+    await result.promise;
+    expect(hosted.deck.page).toBe("home");
+    expect(app.shownPage()).toBe(0);
+    expect(app.pageRequests).toEqual([]);
+
+    app.swipe("previous");
+    expect(app.shownPage()).toBe(2);
+    expect(fired).toEqual(['fire "live"', 'fire "mic cancelled"']);
+
+    // Give any request sent during the swipe time to override the device's page.
+    time.advance(switchDelayMs + BEAT_MS);
+    expect(app.shownPage()).toBe(2);
+    expect(hosted.deck.page).toBe("tasks");
+    expect(app.pageRequests).toEqual([]);
+    expect(fired).toEqual(['fire "live"', 'fire "mic cancelled"']);
+  });
+
   it("resumes ticks from a held turn-only dial once a refused request returns core to its page", async () => {
     const deck = defineDeck({
       device: STREAM_DECK_PLUS_XL,

@@ -467,18 +467,14 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     }
   }
 
-  /** Ordinary input requires the clock to be current before delivery. */
+  /**
+   * Bring the ordinary input clock current, give the deck the input, keep
+   * devices on its page, then draw. A key's own down can fail while leaving
+   * the key pressed.
+   */
   function input(what: string, deliver: () => void, outcome = "was refused"): void {
     if (stopped) return;
     sync();
-    deliverInput(what, deliver, outcome);
-  }
-
-  /**
-   * Give the deck an input, logging what it refuses, keep the devices on its
-   * page, then draw. A key's own down can fail while leaving the key pressed.
-   */
-  function deliverInput(what: string, deliver: () => void, outcome = "was refused"): void {
     reconcilePressPage();
     try {
       deliver();
@@ -572,7 +568,10 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
         // A withdrawn slot owes cleanup even if an unrelated clock callback fails.
         try { sync(); }
         catch (error) { options.log("Failed to update the clock for a disappearing held slot", error); }
-        deliverInput("A held slot disappearing", () => { running.cancelPress(control); });
+        // The arriving slots establish which page the device now shows.
+        // Leave page requests to the normal input or frame path.
+        try { running.cancelPress(control); }
+        catch (error) { options.log("A held slot disappearing was refused", error); }
       }
     },
     keyDown(slot) {
