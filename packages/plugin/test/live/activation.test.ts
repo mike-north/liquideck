@@ -906,6 +906,43 @@ it.each(["reject", "timeout", "double-sdk"] as const)("completes candidate refus
   await stopping;
 }, 30_000);
 
+it.each([
+  { kind: "empty diagnostic", candidateError: new Error(""), expected: "" },
+  { kind: "absent diagnostic", candidateError: undefined, expected: "" },
+  { kind: "whitespace diagnostic", candidateError: new Error("\t \n"), expected: "\t \n\n" },
+  { kind: "authored diagnostic", candidateError: new Error("  candidate image rejected \t "), expected: "  candidate image rejected \t \n" },
+])("preserves shell diagnostics for a candidate refusal with $kind when the predecessor redraw also fails", async ({ candidateError, expected }) => {
+  const p = await installed();
+  const counter = join(p.root, "src/keys/counter.tsx");
+  const original = await readFile(counter, "utf8");
+  await writeFile(counter, original.replace("String(taps)", '"CANDIDATE"'));
+
+  // Reject the candidate independently of the predecessor. The visible redraw
+  // diagnostic must not stand in for the cause of the original refusal.
+  let candidateRejected = false;
+  p.onImage(image => {
+    if (svg(image).includes(">CANDIDATE<")) {
+      candidateRejected = true;
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- The absent rejection value exercises the SDK boundary.
+      return Promise.reject(candidateError);
+    }
+    return candidateRejected ? Promise.reject(new Error("predecessor redraw rejected")) : Promise.resolve();
+  });
+
+  const result = await command(p.root, ["push", p.module, "--out", p.out]);
+  const request = await readJson<PushRequest>(join(p.config.folder, "request.json"));
+  const response = await readJson<PushResponse>(join(p.config.folder, "response.json"));
+  const diagnostics = JSON.stringify({ result, request, response, logs: p.logs.slice(-12) });
+  expect(result.code, diagnostics).toBe(1);
+  expect(response, diagnostics).toMatchObject({ id: request?.id, requestId: request?.requestId, state: "refused" });
+  expect(await readCurrent(p.config.folder), diagnostics).toBe(p.oldId);
+  const redraw = p.logs.find(line => line.startsWith("The previous deck's redraw could not be confirmed:"));
+  expect(redraw, diagnostics).toMatch(/predecessor redraw rejected$/);
+  const reason = `${expected}${redraw ?? ""}`;
+  expect(response?.reason, diagnostics).toBe(reason);
+  expect(result.stderr, diagnostics).toBe(`${reason}\nIf the error names a missing generated file under live/, delete that build's folder so push can write it again.\nCheck the LiquiDeck plugin log, fix the cause, then push again.\n`);
+}, 30_000);
+
 /** A real 30-second source cadence remains live independently of input and replacement. */
 async function pollingCounter(root: string, deferred = false): Promise<void> {
   await writeFile(join(root, "src/keys/counter.tsx"), `

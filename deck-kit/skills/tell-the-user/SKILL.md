@@ -20,9 +20,9 @@ Before the first install, do not push. Keep the existing handoff: give the user 
 Report what the command says:
 
 - Exit **0**: the deck is running. Only this outcome lets you say the change is on the device.
-- Exit **1**: the change needs a reinstall, for example because it adds a page; a broken module or refused mount can also be refused. The old deck keeps running. Pass the printed reason and the exact `open` command to the user, because only the user can confirm the install. Do not say the change is on the device.
+- Exit **1**: the push was refused. Pass along the reason and follow the advice that push prints. If push prints an `open` command, give it to the user to confirm the install.
 - Exit **2**: no shell answered. Say the deck isn't confirmed running and name the likely causes the command prints: the plugin may not be installed, may belong to another project, or may not be running. Never report success, retry in a loop, or try to start anything yourself.
-- Exit **3**: another push holds the folder, or a claim was left behind. Report the printed message and say the change is not confirmed running. If the message names a push process, wait about ten seconds and ask the designer for one more push; the other push delivers only its own build. If exit 3 occurs again, or the message names a claim left behind without naming a push process, tell the user the message. Never remove `.push-claim` yourself or retry in a loop.
+- Exit **3**: another pack or push holds the folder, or a claim was left behind or otherwise needs attention. Report the printed message and say the change is unconfirmed on the device. If the message says `busy with producer process <PID> (pack or push)`, wait about ten seconds and ask the designer for one more push to deliver this change. The other producer delivers only its own build. A running shell can pick up a compatible build selected by a pack. If exit 3 occurs again, or the message gives claim recovery advice without identifying a live producer PID, tell the user the message. Never remove `.push-claim` yourself or retry in a loop.
 
 If the command fails before giving one of these outcomes, report the failure and leave the change unconfirmed on the device.
 
@@ -42,14 +42,10 @@ The lines the roles wrote to satisfy the framework are a report for LiquiDeck, n
 
 ## Recovery clarification — 2026-11-09
 
-For a profile page-count, device, profile-name or shell-protocol refusal, pass the
-reason and exact printed `open` command together with this recovery: in Stream
-Deck **Preferences → Plugins, uninstall LiquiDeck** (removes its profiles), then
-install the newly packed plugin fresh. The owner observed Stream Deck 7.6.0
-(23012) retaining existing profiles/page counts on update install; a renamed
+When push advises replacing the installed profile or shell, have the user
+uninstall LiquiDeck in Stream Deck **Preferences → Plugins** (removes its
+profiles), then install the newly packed plugin fresh. The owner observed
+Stream Deck 7.6.0 (23012) retaining existing profiles/page counts on update install; a renamed
 build added no profile and did not switch. Never promise that a simple reinstall
-replaces a profile or activates a renamed one. A refused push preserves the old
-working deck; after uninstall it must be installed fresh. Missing installed-slot
-evidence is a refusal, not proof the new deck is running. Only the shell's fresh
-successful mount acknowledges running. These instructions supplement the exit
-codes above; all worked examples remain unchanged.
+replaces a profile or activates a renamed one. Missing installed-slot evidence
+can cause a refusal. The shell acknowledges running after a successful mount.

@@ -17,6 +17,7 @@ import { hostDeck, type AppListeners, type HostedDeck, type StreamDeckApp } from
 import { routeConsole } from "../deck-console.js";
 import { loadDeckModule } from "../deck-module.js";
 import { keptFiles, keptFolder, type KeptFiles } from "./kept-files.js";
+import { refusalDiagnostic } from "./live-folder.js";
 import { deliver, isWorkerStart, type AppCommand, type FromWorker, type ToWorker } from "./protocol.js";
 import { replayTimer } from "./replay-timer.js";
 import { userHome } from "./user-home.js";
@@ -147,6 +148,7 @@ try {
   catch (error) { folder = error instanceof Error ? error : new Error(String(error)); }
   const files = keptFiles(folder, home === undefined ? undefined : { home, profileName });
   kept = files;
+  // Describing a deck in the CLI cannot establish that it loads in the installed worker.
   const deck = await loadDeckModule(new URL("./deck.js", import.meta.url));
   const secrets = userSecrets;
   hosted = hostDeck(app, deck, {
@@ -156,4 +158,4 @@ try {
     world: liveWorld({ secrets, kept: files.storage }), log: (line, cause) => { send({ type: "log", level: cause === undefined ? "warn" : "error", line: cause === undefined ? line : `${line}: ${inspect(cause)}` }); } });
   if (receiptEvidence.invalidated) hosted.invalidateKeptReceipt();
   send({ type: "mounted" });
-} catch (error) { send({ type: "failed", reason: error instanceof Error ? error.message : String(error) }); }
+} catch (error) { send({ type: "failed", reason: refusalDiagnostic(error) }); }

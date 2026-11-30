@@ -75,18 +75,33 @@ describe("finishing a change on an installed deck", () => {
   it("reports each CLI outcome without turning a refusal or silence into success", async () => {
     const text = await prose("deck-kit/skills/tell-the-user/SKILL.md");
     expect(text).toMatch(/Exit \*\*0\*\*.{0,220}only.{0,120}on the device/i);
-    expect(text).toMatch(/Exit \*\*1\*\*.{0,150}reinstall.{0,180}old deck keeps running.{0,220}reason.{0,100}open.{0,140}user/);
+    const refusal = /Exit \*\*1\*\*.*?(?=Exit \*\*2\*\*)/.exec(text)?.[0];
+    expect(refusal).toMatch(/refused.*reason.*advice.*push prints/i);
+    expect(refusal).toMatch(/if push prints an `open` command.*user/i);
     expect(text).toMatch(/Exit \*\*2\*\*.{0,180}isn't confirmed running.{0,180}not be installed.{0,100}another project.{0,100}not be running/);
     expect(text).toMatch(/never.{0,60}success.{0,100}(retry|loop).{0,100}start/i);
   });
 
-  it("gives the orchestrating agent the one retry after exit 3", async () => {
+  it.each([
+    "deck-kit/agents/designer.md",
+    "deck-kit/skills/start-a-project/starter/README.md",
+    "deck-kit/skills/tell-the-user/SKILL.md",
+    "docs/process.md",
+    "fixtures/counter-only/README.md",
+  ])("limits exit 1 to the refusal and printed advice in %s", async path => {
+    const text = await prose(path);
+    expect(text).toMatch(/exit (?:\*\*)?1(?:\*\*)?.{0,50}refused/i);
+    expect(text).toMatch(/follow the advice that `?push`? prints/i);
+    expect(text).not.toMatch(/(?:old|previous) (?:working )?deck keeps running|exit (?:\*\*)?1(?:\*\*)? keeps the old deck running|a refused push preserves the old/i);
+  });
+
+  it("gives the orchestrating agent one retry for a PID-bearing exit 3", async () => {
     const text = await prose("deck-kit/skills/tell-the-user/SKILL.md");
     expect(text).toMatch(/exit (?:\*\*)?3(?:\*\*)?.{0,120}(another push|push holds).{0,100}claim.{0,50}left behind/i);
-    expect(text).toMatch(/message.{0,60}names.{0,30}push process.{0,100}wait.{0,50}(ten|10)[ -]second.{0,80}ask.{0,60}(one more push|push once more)/i);
+    expect(text).toMatch(/message.{0,60}busy with producer process <PID> \(pack or push\).{0,100}wait.{0,50}(ten|10)[ -]second.{0,80}ask.{0,60}(one more push|push once more)/i);
     expect(text).toMatch(/delivers only its own build/i);
     expect(text).toMatch(/exit 3.{0,60}again.{0,120}tell the user.{0,40}message/i);
-    expect(text).toMatch(/claim.{0,30}left behind.{0,120}tell the user.{0,40}message/i);
+    expect(text).toMatch(/claim recovery advice without.{0,60}PID.{0,120}tell the user.{0,40}message/i);
     expect(text).toMatch(/(never|do not).{0,30}remove.{0,40}\.push-claim/i);
     expect(text).not.toMatch(/if the named push is running/i);
   });

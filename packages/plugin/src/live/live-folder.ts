@@ -6,10 +6,12 @@
  * Published records and pointers are atomic; a reader sees no partial build.
  */
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { DeckDescription } from "@liquideck/core";
+
+import { PLUGIN_ARCHIVE_NAME } from "../manifest.js";
 
 /** The shell/worker contract, including installed slot settings. Changing it requires a shell reinstall.
  * Installed appearances must carry their generated profile key as well as a
@@ -21,11 +23,54 @@ import type { DeckDescription } from "@liquideck/core";
  */
 export const PROTOCOL = 12;
 
-/** Recovery for a retained generated profile; an update install cannot establish replacement.
+/** Fresh-install advice shared with earlier shells, including those that omit the archive command. @internal */
+export const PROFILE_INSTALL_INSTRUCTIONS = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
+
+/** The archive command uses the path verbatim in shell diagnostics, including embedded newlines. */
+const PROFILE_INSTALL_OPEN = `${PROFILE_INSTALL_INSTRUCTIONS}\n  open "`;
+const PROFILE_INSTALL_CLOSE = '"';
+
+/** Guide a fresh installation when the current shell or profile cannot run the build.
+ * An update install can retain a cached profile, so replacement begins with uninstalling.
  *
+ * @param pluginFile - The project's installable archive.
+ * @returns The steps to replace the shell and its installed profiles.
  * @internal
  */
-export const PROFILE_RECOVERY = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
+export function profileRecovery(pluginFile: string): string {
+  return `${PROFILE_INSTALL_OPEN}${pluginFile}${PROFILE_INSTALL_CLOSE}`;
+}
+
+/** Remove shell-supplied install steps so the producer can supply its own archive path.
+ *
+ * @param reason - The shell's refusal, which may include diagnostics before and after the steps.
+ * @param pluginFile - The intended archive path, which can itself contain the command's closing delimiter.
+ * @returns The refusal with the generated steps removed, including instructions from shells that omit the command.
+ * @internal
+ */
+export function withoutProfileRecovery(reason: string, pluginFile: string): string {
+  const escape = (literal: string): string => literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const recovery = [
+    escape(profileRecovery(pluginFile)),
+    // If the shell and producer spell the same folder differently, this fallback can stop inside a directory name containing the archive filename, a quote and a newline.
+    `${escape(PROFILE_INSTALL_OPEN)}[\\s\\S]*?${escape(`/${PLUGIN_ARCHIVE_NAME}${PROFILE_INSTALL_CLOSE}`)}`,
+    escape(PROFILE_INSTALL_INSTRUCTIONS),
+  ].join("|");
+  // Treat the first line like every other line, leaving surrounding text and its original spacing intact.
+  return `\n${reason}`.replace(new RegExp(`\\n(?:${recovery})(?=\\n|$)`, "g"), "").slice(1);
+}
+
+/** A damaged immutable build must be restored before retrying its selection. @internal */
+export const BUILD_RECOVERY = "Restore the complete build.";
+
+/**
+ * Preserve the diagnostic carried by a failure. A rejection without a value
+ * supplies an empty diagnostic rather than the text of an absent value.
+ * @internal
+ */
+export function refusalDiagnostic(error: unknown = ""): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
 /** The installed profile's fixed layout: physical page count and device, independent of logical page names or dial/strip use.
  *
@@ -122,9 +167,9 @@ export interface BuildInfo {
 export interface LiveStatus extends BuildInfo {
   /** The build accepted or refused. */
   readonly id: string;
-  /** Whether the named build runs or was refused; a previous healthy deck continues when available. */
+  /** The latest observed mount outcome for this build. A refusal describes the attempt that failed. */
   readonly state: "running" | "refused";
-  /** Why the candidate was refused, when applicable. */
+  /** Human-readable cause and any recovery steps the shell can recommend. */
   readonly reason?: string;
   /** ISO time of this acknowledgement, used to reject stale status files. */
   readonly at: string;
@@ -197,18 +242,23 @@ export async function writeJson(path: string, value: unknown): Promise<void> {
 }
 
 /** Write through an unguessable sibling, cleaning it even when publication fails.
- * The rename is atomic within one folder, so a reader sees the old file or
- * the new one, never a partial one.
+ * The destination is never opened for writing. The same-directory rename
+ * lets readers see either complete file, even while its replacement is written.
  *
  * @param path - The file to replace or create; its folder must exist.
- * @param contents - The file's whole text.
+ * @param contents - The file's complete text or bytes.
+ * @param mode - Exact access permissions when the caller needs to retain them. Otherwise the creation mask applies.
  *
  * @internal
  */
-export async function atomicWrite(path: string, contents: string): Promise<void> {
+export async function atomicWrite(path: string, contents: string | Uint8Array, mode?: number): Promise<void> {
   const temporary = `${path}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temporary, contents);
+    // Create the sibling with at most the requested access, then restore any bits the umask filtered out before publication.
+    await writeFile(temporary, contents, { mode });
+    if (mode !== undefined) {
+      await chmod(temporary, mode);
+    }
     await rename(temporary, path);
   } finally { await rm(temporary, { force: true }); }
 }
