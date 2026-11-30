@@ -204,10 +204,9 @@ beneath:
 From [`src/keys/cascade.tsx`](../../examples/src/keys/cascade.tsx):
 
 ```tsx
-        choice: key({
-          read: (view) => ({ task: readTask(view), now: view.now }),
-          show: ({ task, now }) => task === undefined ? null : <Words text={task.title} maxLines={2} label={dueLabel(task.due, now)} />,
-          tap: touching(chosen.choose(id)),
+        key({
+          show: () => <Words text={each.title} maxLines={2} label={dueLabel(each.due, view.now)} />,
+          tap: touching(chosen.choose(each.id)),
         }),
 ```
 

@@ -3,6 +3,6 @@
 "@liquideck/stream-deck-app": patch
 ---
 
-Keys and dials can define `end` for a matching release or cancellation when the page changes. Closing or changing a container also ends presses of keys it hides or replaces. The handler belongs to the original control and receives its down reading. Releases without a matching down do nothing.
+Keys and dials can define `end` for a matching release or cancellation when the page changes or the pressed slot disappears. Closing a container or changing its showing ends its held presses. Within one showing, replacing or removing a key cancels its press if it defines `end`. The handler belongs to the original control and receives its down reading. Releases without a matching down do nothing.
 
-The mic example mutes when its held key leaves view and queues the mute behind any earlier unmute. Compatible installed shells receive the change through the usual deck push.
+When its held key leaves view, the mic example queues a mute behind any earlier unmute. If the mute command fails, the mic stays live and the failure is logged without a retry. Update the deck project's own `@liquideck` packages before pushing to a compatible installed shell.

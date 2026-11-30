@@ -271,11 +271,12 @@ hold, down, up, end })`:
   live does; anything that can wait belongs in `tap` or `hold`.
 - `end` runs once for the control that accepted the down. It receives the
   reason, the reading at down and the current view. On a matching release
-  it receives `released` after the release handlers. A page change or a
-  container hiding the key ends the press with `cancelled` while it is
-  still held. An up without a matching down does nothing. The mic uses
-  `cancelled` to mute when the key leaves view. Its source queues volume
-  writes so the mute follows any unmute already underway.
+  it receives `released` after the release handlers. A page change,
+  physical slot loss, or a container closing or changing what it shows
+  ends the press with `cancelled`. An up without a matching down does
+  nothing. The mic uses `cancelled` to queue a mute behind any unmute
+  already underway. If the mute command fails, the mic stays live and
+  the failure is logged without a retry.
 - **Which gesture opens an app.** A key that shows something opens its app
   on a `hold`, and keeps its `tap` for the deck: a ring's tap opens its list
   in the cascade, and its hold opens OmniFocus. A key whose only job is to
@@ -320,7 +321,7 @@ From [`test/mic.test.tsx`](../../examples/test/mic.test.tsx):
 A dial is `dial({ read, role, show, turn, press, hold, tap, end })`. `turn` is
 handed the ticks, and `step(value, ticks, range)` keeps a number within a
 range. Like a key's release, `press`, `hold` and `end` are handed what the dial
-read when it went down. A page change ends a held dial too.
+read when it went down. A page change or physical slot loss ends a held dial too.
 `show` draws the dial's own 200 × 100 slice of the strip, and `tap` is a tap on it. A strip layer is
 `stripLayer({ read, show, tap })`. While `show` returns a tree, it covers
 the strip and takes every tap on it.
@@ -335,8 +336,10 @@ made").
 `container({ area, shows, content })` in `src/keys/`: an area of rows and
 columns, the item it shows for (or `undefined` while closed), and the keys
 for an item. It is keyed by the item, and state made in `content` is its own.
-Keep the same key object in a cell while it represents the same control.
-Let the key's `read` follow changes to what it displays.
+Inside one showing, replacing or removing a key with `end` cancels its press.
+Keep that key object in its cell and use `read` for changes to what it displays
+when its press should survive a redraw. A key without `end` can finish its
+press across a redraw of the same showing.
 
 ## 5. The deck (the designer)
 
@@ -704,12 +707,6 @@ import { test } from "./world.js";
 const words = (texts: readonly string[]) => texts.join(" ");
 
 describe("the cascade", () => {
-  test("keeps the same task pressed across clock redraws", async ({ live }) => {
-    await live.key(0, 0).tap();
-    await live.key(1, 0).hold();
-    expect(words(live.key(1, 1).texts)).toContain("Done");
-  });
-
   test("hides a task at once on Done, and shows it again when OmniFocus refuses", async ({ live }) => {
     await live.key(0, 0).tap();
     expect(words(live.key(1, 0).texts)).toContain("Send the invoice");

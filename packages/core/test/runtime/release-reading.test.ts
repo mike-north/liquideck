@@ -20,7 +20,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { HOLD_MS, STREAM_DECK_PLUS_XL, action, at, container, defineActions, defineDeck, defineSource, dial, key, mountDeck, page, showPage, state, type Deck, type Message, type Reading } from "../../src/index.js";
+import { HOLD_MS, STREAM_DECK_PLUS_XL, action, at, container, defineActions, defineDeck, defineSource, dial, key, mountDeck, page, showPage, state, type Deck, type Key, type Message, type Reading } from "../../src/index.js";
 import { MONDAY, flush, label, recordingWorld, type RecordingWorld } from "./helpers.js";
 
 /** A polled source: one number, fetched every 30 s by default. */
@@ -444,15 +444,17 @@ describe("a key with no down, whose data did not change between its down and its
 });
 
 
-describe("a key in a view-dependent container", () => {
-  /** One showing owns one key while its layout and drawing follow the data. */
-  const levelRow = () => container({ area: { rows: 1, columns: 1 }, shows: () => "level", content: () => {
-    const control = key({ read: (view) => view.data(level), show: (it) => label(word(it)), tap: (it) => saw(`tap ${word(it)}`), up: (it) => saw(`up ${word(it)}`) });
-    return (view) => word(view.data(level)) === "0" ? [] : [control];
-  } });
+describe("a key a container builds from the view, whose keys are built anew when what they read changes", () => {
+  /** A container over 0,0 that always shows one item, and builds its key from the level each time the level changes. */
+  const levelRow = (keyFor: (reading: Reading<{ readonly n: number }>) => Key) =>
+    container({ area: { rows: 1, columns: 1 }, shows: () => "level", content: () => (view) => [keyFor(view.data(level))] });
 
-  it("gives tap and up the down reading when a fetch redraws the same key", async () => {
-    const { running, world } = mount(defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [at(0, 0, levelRow())])] }));
+  /** A key built from a reading the container took, as a list's keys are built from their items. */
+  const builtFrom = (reading: Reading<{ readonly n: number }>) =>
+    key({ read: () => reading, show: (it) => label(word(it)), tap: (it) => saw(`tap ${word(it)}`), up: (it) => saw(`up ${word(it)}`) });
+
+  it("gives tap and up what the key read at down, though a fetch landing before the release built the key anew", async () => {
+    const { running, world } = mount(defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [at(0, 0, levelRow(builtFrom))])] }));
     running.keyDown(0, 0);
     world.answer(level, { n: 3 });
     await flush();
@@ -466,7 +468,10 @@ describe("a key in a view-dependent container", () => {
     const talk = container({
       area: { rows: 1, columns: 1 },
       shows: () => "mic",
-      content: () => [key({ read: (view) => view.state(live), show: (it) => label(it ? "live" : "muted"), down: (it) => (it ? [] : live.goLive()), tap: (it) => saw(`tap ${it ? "live" : "muted"}`) })],
+      content: () => (view) => {
+        const now = view.state(live);
+        return [key({ read: () => now, show: (it) => label(it ? "live" : "muted"), down: (it) => (it ? [] : live.goLive()), tap: (it) => saw(`tap ${it ? "live" : "muted"}`) })];
+      },
     });
     const { running, world } = mount(defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [at(0, 0, talk)])] }));
     running.keyDown(0, 0);
@@ -493,7 +498,7 @@ describe("a key in a view-dependent container", () => {
     expect(seen(world)).toEqual(["cancelled muted"]);
   });
 
-  it("discards a tap if the content laid another key at the cell", () => {
+  it("gives the pressed key's tap what its read of the view returned at down, though the content laid another key there since", () => {
     const editing = state({ initial: false, on: { edit: () => true } });
     const viewing = key({ read: (view) => view.state(editing), show: () => label("view"), down: editing.edit(), tap: (it) => saw(`view tap ${it ? "editing" : "viewing"}`) });
     const edit = key({ read: () => "edit's reading", show: () => label("edit"), tap: (it) => saw(it) });
@@ -502,7 +507,7 @@ describe("a key in a view-dependent container", () => {
     running.keyDown(0, 0);
     expect(running.key(0, 0).texts).toEqual(["edit"]);
     running.keyUp(0, 0);
-    expect(seen(world)).toEqual([]);
+    expect(seen(world)).toEqual(["view tap viewing"]);
   });
 
   it("performs nothing when the container shows another item by the release, since that is another showing", () => {
@@ -519,7 +524,7 @@ describe("a key in a view-dependent container", () => {
     expect(seen(world)).toEqual([]);
   });
 
-  it("requires a fresh down for a different key at the cell", () => {
+  it("finishes the press of the key pressed, on its own reading, when its down made the content lay another key there", () => {
     const editing = state({ initial: false, on: { edit: () => true } });
     const viewing = key({ read: () => 42, show: () => label("view"), down: editing.edit(), tap: (n) => saw(`view tap ${String(n)}`), up: (n) => saw(`view up ${String(n)}`) });
     const edit = key({ read: () => ({ title: "draft" }), show: () => label("edit"), tap: (it) => saw(`edit tap ${it.title.toUpperCase()}`), up: (it) => saw(`edit up ${it.title}`) });
@@ -528,14 +533,14 @@ describe("a key in a view-dependent container", () => {
     running.keyDown(0, 0);
     expect(running.key(0, 0).texts).toEqual(["edit"]);
     running.keyUp(0, 0);
-    expect(seen(world)).toEqual([]);
+    expect(seen(world)).toEqual(["view tap 42", "view up 42"]);
     // The next press is the key the container lays now, on its own reading.
     running.keyDown(0, 0);
     running.keyUp(0, 0);
-    expect(seen(world)).toEqual(["edit tap DRAFT", "edit up draft"]);
+    expect(seen(world)).toEqual(["view tap 42", "view up 42", "edit tap DRAFT", "edit up draft"]);
   });
 
-  it("discards a release when the key's down emptied the cell", () => {
+  it("finishes the press of the key pressed when its down left the content no key at that place", () => {
     const gone = state({ initial: false, on: { go: () => true } });
     const leaving = key({ read: () => "leaving's reading", show: () => label("leaving"), down: gone.go(), tap: (it) => saw(it) });
     const shrinking = container({ area: { rows: 1, columns: 1 }, shows: () => "list", content: () => (view) => (view.state(gone) ? [] : [leaving]) });
@@ -543,7 +548,7 @@ describe("a key in a view-dependent container", () => {
     running.keyDown(0, 0);
     expect(running.key(0, 0).texts).toEqual([]);
     running.keyUp(0, 0);
-    expect(seen(world)).toEqual([]);
+    expect(seen(world)).toEqual(["leaving's reading"]);
   });
 
   it("does nothing at the release when the key pressed has nothing to press, though the content laid a key with a tap there since", () => {
@@ -576,7 +581,7 @@ describe("a key in a view-dependent container", () => {
   });
 
   it("performs nothing when another page's container, showing the same item, sits there by the release", async () => {
-    const twoPages = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("first", [at(0, 0, levelRow())]), page("second", [at(0, 0, levelRow())])] });
+    const twoPages = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("first", [at(0, 0, levelRow(builtFrom))]), page("second", [at(0, 0, levelRow(builtFrom))])] });
     const { running, world } = mount(twoPages);
     running.keyDown(0, 0);
     world.answer(level, { n: 3 });
@@ -587,7 +592,7 @@ describe("a key in a view-dependent container", () => {
   });
 
   it("counts one container placed on two pages as two controls, so a release on the other page performs nothing", async () => {
-    const row = levelRow();
+    const row = levelRow(builtFrom);
     const { running, world } = mount(defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("first", [at(0, 0, row)]), page("second", [at(0, 0, row)])] }));
     running.keyDown(0, 0);
     world.answer(level, { n: 3 });

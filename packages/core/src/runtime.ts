@@ -54,8 +54,8 @@
  * - **UI state.** One value per state definition (each definition belongs
  *   to the deck or to one showing of a container), with its lifetime:
  *   until changed, until it expires, or until its container closes.
- * - **Presses.** A down owns its original control and reading. Page and
- *   layout changes consume a press and dispatch its ending before drawing.
+ * - **Presses.** A down owns its original control and reading. Page,
+ *   showing and physical slot changes can end the press before release.
  * - **Runs**, while they matter: a run is held until its execution settles,
  *   even if aborted, or while an expected change still lies over the data.
  *   A surface can count unsettled executions without inspecting their work.
@@ -586,8 +586,9 @@ export interface MountedDeck {
   /**
    * The key came up. A matching press runs `tap` before `HOLD_MS` on the
    * deck clock or `hold` otherwise, then `up` and `end`. Each uses the
-   * reading captured at down. A page change or container that hides the
-   * original key ends its press early. An up without a matching down does nothing.
+   * reading captured at down. A page change, physical slot loss or change
+   * of showing ends the press early. Within a showing, replacing or removing
+   * its key ends a press with `end`. An up without a matching down does nothing.
    *
    * @param row - The key's row, from 0 at the top.
    * @param column - The key's column, from 0 at the left.
@@ -605,7 +606,8 @@ export interface MountedDeck {
   /**
    * A dial came up. A matching down gets `press` before `HOLD_MS` or `hold`
    * otherwise, then `end`, using what the dial read at down. Page changes
-   * end dial presses early. An up without a matching down does nothing.
+   * and physical slot loss end dial presses early. An up without a matching
+   * down does nothing.
    *
    * @param number - The dial, 1 to 6 from the left.
    * @throws Error if a release effect is refused, including after `stop`. A failed gesture still attempts `end`.
@@ -685,6 +687,16 @@ export interface MountedDeck {
    * @param control - The key or slice.
    */
   disappeared(control: Control): void;
+  /**
+   * End the accepted press at a control whose physical slot was withdrawn.
+   * The surface calls this for the slot that supplied the down, independently
+   * of which page is reported next. A live press is consumed without a
+   * release gesture and its original `end`, if present, receives `cancelled`.
+   * A missing or already ended press has no effects.
+   *
+   * @param control - The key or dial position of the withdrawn slot.
+   */
+  cancelPress(control: Control): void;
   /**
    * The device was replugged: every polled source is fetched again now,
    * every feed connected again, and every control's image is in the next
@@ -1229,7 +1241,7 @@ interface KeyDown extends Down {
   readonly column: number;
 }
 
-/** A dial's press snapshot. Its fixed placement can only leave view on a page change. */
+/** A dial's press snapshot. Its fixed placement stays outside container layout. */
 interface DialDown extends Down {
   readonly spec: DialSpec<unknown>;
 }
@@ -1771,8 +1783,9 @@ class Running {
     };
     // A reaction's beat wakes the surface, but is never a step of a clock walk.
     if (reactionWake && !this.stopped && !this.retired && this.reactions.some((entry) => entry.tracked?.deps.now === true)) consider(this.beat() + BEAT_MS);
+    const watchesContent = this.keyDowns.size > 0 && [...this.keyDowns.values()].some(down => down.end !== undefined);
     if ((this.containers.get(this.page) ?? []).some((instance) => instance.shown?.deps.now === true ||
-        (this.keyDowns.size > 0 && instance.keys?.deps.now === true))) consider(this.beat() + BEAT_MS);
+        (watchesContent && instance.keys?.deps.now === true))) consider(this.beat() + BEAT_MS);
     for (const entry of this.values.values()) consider(entry.expiresAt);
     for (const timer of this.timers) consider(timer.at);
     if (reactionWake && this.committed && !this.retired && !this.stopped) {
@@ -4391,13 +4404,15 @@ class Running {
     return cell?.key === undefined ? undefined : { key: cell.key, showing: undefined };
   }
 
-  /** The original key object must still occupy the original cell in the same showing. */
+  /** A showing owns the gesture. Only a press that owes `end` tracks the key object within it. */
   private keyStillThere(down: KeyDown): boolean {
     const cell = this.cells.get(this.page)?.get(`${String(down.row)},${String(down.column)}`);
     // Resolve only the owner of this cell. An unrelated layout error must not prevent its cleanup.
     for (const instance of cell?.containers ?? []) this.resolveContainer(instance);
-    const current = this.findControl(this.page, down.row, down.column);
-    return current?.key === down.placement.key && current.showing === down.placement.showing;
+    const showing = cell?.containers.find(instance => instance.scope !== undefined);
+    if (showing?.scope !== down.placement.showing) return false;
+    if (showing === undefined) return cell?.key === down.placement.key;
+    return down.end === undefined || this.findControl(this.page, down.row, down.column)?.key === down.placement.key;
   }
 
   // ------------------------------------------------------------ drawing
@@ -4585,6 +4600,13 @@ class Running {
 
   // ------------------------------------------------------------ inputs
 
+  /** Slot loss consumes the down even when core has yet to change pages. */
+  private cancelControlPress(control: Control): void {
+    const down = control.kind === "key" ? this.takeDown(this.keyDowns, controlId(control)) : this.takeDown(this.dialDowns, control.dial);
+    if (down?.end === undefined) return;
+    this.event(() => { this.cancelPress(down); }, undefined, false);
+  }
+
   /** Capture the control before its down effects can change what the cell shows. */
   private keyDown(row: number, column: number): void {
     const id = controlId({ kind: "key", row, column });
@@ -4747,6 +4769,7 @@ class Running {
       disappeared: (control) => {
         self.hidden.add(controlId(control));
       },
+      cancelPress: (control) => { self.cancelControlPress(control); },
       replugged: () => { self.event(() => { self.replugged(); }); },
       advanceTo: (moment) => { self.event(() => { self.advanceTo(moment); }, undefined, false); },
       nextDue: () => {

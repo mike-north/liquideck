@@ -24,9 +24,9 @@ export type Press<It> = Effects | ((it: It, view: View) => Effects);
 
 /**
  * Effects when an accepted press ends. `released` is a matching physical
- * release. `cancelled` means a page change, a different key at the cell,
- * or another down superseded the press. The callback receives the reading
- * captured at down and the view at the end.
+ * release. `cancelled` means a page change, a physical slot disappearing, a
+ * container closing or replacing the key, or another down superseding the
+ * press. The callback receives the reading at down and the view at the end.
  *
  * @typeParam It - What the control read at down.
  * @public
@@ -46,13 +46,11 @@ export type PressEnd<It> = Effects | ((reason: "released" | "cancelled", it: It,
  * data can still tell at release what it showed: a push-to-talk mic goes
  * live on `down`, and its `tap` mutes only a mic that was already live.
  *
- * A page change ends the press, even when the next page uses the same key.
- * A container ends the press when it closes, changes its showing, or
- * replaces the key in the cell. A redraw of the same key in the same
- * showing keeps its press. To redraw a key in view-dependent content, keep
- * the key object and let its `read` follow the view. Each call to {@link key}
- * creates a different key. A release with no matching down does nothing,
- * including when finding or reading the control refused its down.
+ * A page change, physical slot loss, or change of container showing ends the
+ * press. Within a showing, a press with `end` ends when its key object leaves
+ * the cell. A press without `end` can finish on its original key and reading
+ * through redraws of the same showing. A release with no matching down does
+ * nothing, including when finding or reading the control refused its down.
  *
  * A key whose presses send a message to UI state, or give a follow-on that
  * does, or are functions (which may), can be placed only once: placed
@@ -129,9 +127,9 @@ export interface Key {
  * (a fetch that landed, a message, the clock). `turn` and `tap` are given
  * what it reads as they happen.
  *
- * A page change ends a dial's press, even though the dial is shared across
- * pages. A release without a matching down does nothing, including when
- * finding or reading the dial refused its down.
+ * A page change or physical slot loss ends a dial's press, even though the
+ * dial is shared across pages. A release without a matching down does nothing,
+ * including when finding or reading the dial refused its down.
  *
  * @typeParam It - What `read` returns: `show`, `turn` and the presses are
  * given it. Without `read`, it is `undefined`.
@@ -257,8 +255,9 @@ export interface Area {
  *
  * `content` returns its keys in reading order (left to right, then down);
  * the rest of the area is blank. It may return a function of the view, for
- * keys that follow the data. Keep a key object across recalculations when
- * it represents the same control, and put its changing data in `read`.
+ * keys that follow the data. For a key with `end` that should stay held
+ * through a recalculation, keep its key object in the cell and put its
+ * changing data in `read`.
  *
  * @typeParam Item - What the container shows, compared by value: a
  * different item closes it and shows it afresh.

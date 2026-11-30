@@ -541,6 +541,7 @@ export function mountDeck(deck: Deck, options: MountOptions): MountedDeck;
 export interface MountedDeck {
     advanceTo(moment: Date): void;
     appeared(control: Control): void;
+    cancelPress(control: Control): void;
     readonly clock: Date;
     commit(history?: ReactionHistory): void;
     commitWithoutHistory(cause: ReactionHistoryUnavailableCause): void;

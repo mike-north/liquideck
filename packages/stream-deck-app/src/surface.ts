@@ -8,7 +8,9 @@
  * deck by its coordinates: a key's row and column, a dial's number. A key
  * or dial going down can select the device's observed page. Its up belongs
  * to that down and has no authority to select a page. The deck measures the
- * press on its own clock and decides tap or hold. A device connecting is a replug.
+ * press on its own clock and decides tap or hold. A slot's disappearance
+ * ends the press it supplied, even while page tracking waits for an answer.
+ * A device connecting is a replug.
  *
  * The deck's page and the device's page are kept in step both ways. A
  * slot's settings identify the physical page by index, which this deck maps
@@ -279,7 +281,7 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
   const controls = new Map<string, Control>();
   /** The device from which each visible slot reports input. */
   const slotPages = new Map<string, string>();
-  /** Whether each down's slot can still release or turn on the page where it pressed. */
+  /** Physical downs by slot, and whether their logical press can still end there. */
   const pressedSlots = new Map<string, boolean>();
   /** The visible slot showing each control, by control id. */
   const slots = new Map<string, string>();
@@ -484,17 +486,22 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     schedule(0);
   }
 
-  /** Keep cancelled slots until up so a dial still physically held cannot steer navigation. */
+  /** A page change irrevocably consumes the press, while its slot can remain physically held. */
   function reconcilePressPage(): void {
     if (pressPage === running.page) return;
     pressPage = running.page;
     for (const slot of pressedSlots.keys()) pressedSlots.set(slot, false);
   }
 
+  /** The page last reported by the device that owns this slot. */
+  function observedSlotPage(slot: string): string | undefined {
+    const deviceId = slotPages.get(slot);
+    return deviceId === undefined ? undefined : devices.get(deviceId)?.shows;
+  }
+
   /** Select the last reported page of the device that supplied a new gesture. */
   function showSlotPage(slot: string): void {
-    const deviceId = slotPages.get(slot);
-    const shown = deviceId === undefined ? undefined : devices.get(deviceId)?.shows;
+    const shown = observedSlotPage(slot);
     if (shown !== undefined && shown !== running.page) running.pageShown(shown);
     reconcilePressPage();
   }
@@ -518,15 +525,16 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     });
   }
 
-  /** Revoke the slot's previous binding and any not-yet-drawn physical blank. */
-  function forget(slot: string): void {
+  /** Drop the slot and report the control if this was its current binding. */
+  function forget(slot: string): Control | undefined {
     const control = controls.get(slot);
     slotPages.delete(slot);
     controls.delete(slot);
     blankSlices.delete(slot);
-    if (control === undefined || slots.get(controlId(control)) !== slot) return;
+    if (control === undefined || slots.get(controlId(control)) !== slot) return undefined;
     slots.delete(controlId(control));
     running.disappeared(control);
+    return control;
   }
 
   const listeners: AppListeners = {
@@ -554,8 +562,12 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     },
     slotDisappeared(slot) {
       if (stopped) return;
+      const pressed = pressedSlots.get(slot) === true;
       pressedSlots.delete(slot);
-      forget(slot);
+      const control = forget(slot);
+      if (pressed && control !== undefined) {
+        input("A held slot disappearing", () => { running.cancelPress(control); });
+      }
     },
     keyDown(slot) {
       const control = controls.get(slot);
@@ -568,8 +580,13 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     dialTurned(slot, ticks) {
       const control = controls.get(slot);
       if (control?.kind === "slice") input("A dial turning", () => {
-        if (pressedSlots.get(slot) === false) return;
-        showSlotPage(slot);
+        if (pressedSlots.has(slot)) {
+          // A held dial cannot steer a pending page change. Its ticks can
+          // resume independently of its consumed press when the pages agree.
+          if (observedSlotPage(slot) !== running.page) return;
+        } else {
+          showSlotPage(slot);
+        }
         running.dialTurn(control.dial, ticks);
       });
     },

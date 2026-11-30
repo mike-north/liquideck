@@ -275,17 +275,22 @@ recovery does not turn the refused attempt into success.
 
 ### Held controls
 
-A deck-side page change or an observed swipe ends the running deck's held
-keys and dials. Closing a container, changing its showing, or replacing a
-key in its cell ends that key's press. Its optional `end` handler gets
-`cancelled` and the reading from the original down. A matching release runs
-the ordinary gesture and `end` with `released`. An up without a matching
-down does nothing.
+A deck-side page change or a swipe that withdraws a held slot ends the
+press. Closing a container or changing its showing also ends its held
+presses. Within one showing, replacing or removing a key ends its press
+if it defines `end`. A key without `end` can finish its press across a
+redraw of the same showing. The original `end` handler gets `cancelled`
+and the reading from the original down. A matching release runs the
+ordinary gesture and `end` with `released`. An up without a matching down
+does nothing.
 
-An ordinary `push` activates this behavior on a compatible installed shell.
-The core and app surface are bundled into the pushed worker, using the
-existing page and input events. The mic example queues volume writes in the
-worker so that a cancellation mute follows an earlier unmute.
+Update the deck project's own `@liquideck` packages to versions that include
+this change before running `push`. The core and app surface are bundled into
+the pushed worker and use the existing page and input events, so a compatible
+installed shell can run the new worker without a reinstall. The mic example
+queues volume writes in the worker so that a cancellation mute follows an
+earlier unmute. If the mute command fails, the mic stays live. The failure
+is logged and the example does not retry.
 
 Known gaps are replacement of a running build by a push while a press is
 held, device disconnects, and unusual or displaced app slot reports.
