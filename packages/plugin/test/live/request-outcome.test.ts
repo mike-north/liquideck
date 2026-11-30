@@ -1,16 +1,28 @@
 /** Push responses belong to one exact request; mounted status cannot answer a different producer attempt. */
-import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { execFile, spawn } from "node:child_process";
+import { mkdir, mkdtemp, readdir, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { buildDeck } from "../../src/live/build-deck.js";
-import { PROTOCOL, readCurrent, readJson, writeJson, type PushRequest } from "../../src/live/live-folder.js";
+import { PROTOCOL, profileRecovery, readCurrent, readJson, writeJson, type PushRequest } from "../../src/live/live-folder.js";
 import { pushDeck } from "../../src/live/push.js";
+import { PLUGIN_ARCHIVE_NAME } from "../../src/manifest.js";
 import { useTemporaryHome } from "../temporary-home.js";
 
 // Workers, plugin processes and children started here never see the home folder of whoever runs the tests.
-useTemporaryHome();
+const testHome = useTemporaryHome();
+
+const cli = new URL("../../dist/cli.js", import.meta.url).pathname;
+
+/** Keep both terminal streams and the actual exit status of the published command. */
+function command(root: string, args: readonly string[], nodeArgs: readonly string[] = []): Promise<{ code: number | string | null; stdout: string; stderr: string }> {
+  return new Promise(resolve => {
+    execFile(process.execPath, [...nodeArgs, cli, ...args], { cwd: root, env: { HOME: testHome.folder(), PATH: "/usr/bin:/bin:/usr/sbin:/sbin" }, timeout: 20_000 }, (error, stdout, stderr) => {
+      resolve({ code: error === null ? 0 : error.code ?? null, stdout, stderr });
+    });
+  });
+}
 
 /** Publish synthetic shell records after request publication, before the producer starts polling. */
 const outcomeGate = vi.hoisted<{ publish: (folder: string, request: PushRequest) => Promise<void>; selected?: (folder: string) => Promise<void>; read?: () => void }>(() => ({ publish: () => Promise.resolve() }));
@@ -74,7 +86,6 @@ it("reclaims the claim of a terminated producer", async () => {
   const p = await project();
   const home = join(p.root, "home");
   await mkdir(home);
-  const cli = new URL("../../dist/cli.js", import.meta.url).pathname;
   const child = spawn(process.execPath, [cli, "push", p.options.deckModule, "--out", p.root, "--timeout", "30"], {
     cwd: p.root, env: { HOME: home, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" }, stdio: "ignore",
   });
@@ -223,11 +234,13 @@ it("returns an already published response when selection finishes after the budg
 });
 
 /** The producer builds real code and recovery artifacts; its shell replies remain controlled data. */
-async function project() {
+async function project(outputPath = "") {
   const temporary = new URL("../../../../temp/", import.meta.url).pathname;
   await mkdir(temporary, { recursive: true });
-  const root = await mkdtemp(join(temporary, "request-outcome-"));
-  cleanup.push(() => rm(root, { recursive: true, force: true }));
+  const projectFolder = await mkdtemp(join(temporary, "request-outcome-"));
+  cleanup.push(() => rm(projectFolder, { recursive: true, force: true }));
+  const root = join(projectFolder, outputPath);
+  await mkdir(root, { recursive: true });
   await writeFile(join(root, "package.json"), JSON.stringify({ name: "Counter", type: "module" }));
   const deckModule = new URL("../../../../fixtures/counter-only/src/deck.ts", import.meta.url).pathname;
   const options = { deckModule, outDir: root, profileName: "Counter", timeoutMs: 100 };
@@ -310,6 +323,139 @@ it("prints the fresh-install command for a confirmed profile change from an alre
   expect(result.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
   expect(result.message).toContain(`open "${join(p.root, "com.liquideck.plugin.streamDeckPlugin")}"`);
 });
+
+it.each([
+  [PROTOCOL, ""],
+  [PROTOCOL - 1, ""],
+  // A path segment may itself end with the archive name and a quote before the newline.
+  [PROTOCOL, 'com.liquideck.plugin.streamDeckPlugin"\nwith newline/and "quotes"'],
+] as const)("reports a refusal and archive failure at the command line with shell protocol %i and output subpath %j", async (protocol, outputPath) => {
+  const p = await project(outputPath);
+  const archive = join(p.root, "com.liquideck.plugin.streamDeckPlugin");
+  // A directory at the destination blocks the archive write even after staging succeeds.
+  await mkdir(archive);
+  const profileKey = { ...p.built.profileKey, pageCount: p.built.profileKey.pageCount + 1 };
+  const status = join(p.built.folder, "status.json");
+  await writeJson(status, { id: p.built.id, state: "running", protocol, profileKey, at: new Date(0).toISOString() });
+  const pushed = command(p.root, ["push", p.options.deckModule, "--out", p.root]);
+  const requestFile = join(p.built.folder, "request.json");
+  await expect.poll(() => readJson(requestFile), { timeout: 10_000 }).toBeDefined();
+  const request = await readJson<PushRequest>(requestFile);
+  const reason = "  The installed shell refused the candidate profile.\t ";
+  const detail = "The previous deck's redraw could not be confirmed.";
+  const answer = protocol === PROTOCOL ? join(p.built.folder, "response.json") : status;
+  // Some installed shells include their own open command before push has written anything.
+  const shellMessage = protocol === PROTOCOL ? `${reason}\n${profileRecovery(archive)}\n${detail}` : reason;
+  await writeJson(answer, { ...request, state: "refused", protocol, profileKey, reason: shellMessage });
+
+  const result = await pushed;
+  expect(result, JSON.stringify(result)).toMatchObject({ code: 1, stdout: "" });
+  expect(result.stderr).toContain(`${reason}\n`);
+  expect(result.stderr).toMatch(/could not write.*installable archive/i);
+  expect(result.stderr).toContain(`EISDIR: illegal operation on a directory, open '${archive}'`);
+  expect(result.stderr).not.toMatch(/uninstall LiquiDeck|\bopen "/i);
+  if (protocol === PROTOCOL) expect(result.stderr).toContain(`${reason}\n${detail}\n`);
+}, 30_000);
+
+it("fails pack visibly when the archive cannot be written", async () => {
+  const p = await project();
+  await mkdir(join(p.root, "com.liquideck.plugin.streamDeckPlugin"));
+  const result = await command(p.root, ["pack", p.options.deckModule, "--out", p.root]);
+  expect(result, JSON.stringify(result)).toMatchObject({ code: 1, stdout: "" });
+  expect(result.stderr).toMatch(/EISDIR.*com\.liquideck\.plugin\.streamDeckPlugin/);
+}, 30_000);
+
+it("exits with failure when a preloaded SDK intercepts an unexpected CLI error", async () => {
+  // The installed SDK registers an uncaught-exception listener on import.
+  const home = testHome.folder();
+  const result = await command(home, ["push", "missing-deck.ts"], ["--import", import.meta.resolve("@elgato/streamdeck")]);
+  expect(result, JSON.stringify(result)).toMatchObject({ code: 1, stdout: "" });
+});
+
+it("keeps the refusal and archive error when build ownership also fails to release", async () => {
+  const p = await project();
+  const reason = "The installed shell refused the candidate build.";
+  const owners = join(p.built.folder, ".build-owners", p.built.id);
+  const savedOwners = `${owners}.saved`;
+  await mkdir(join(p.root, "com.liquideck.plugin.streamDeckPlugin"));
+  outcomeGate.publish = async (folder, request) => {
+    // An obstruction introduced after publication prevents the producer from releasing its pin.
+    await rename(owners, savedOwners);
+    cleanup.push(async () => { await rm(owners, { force: true }); await rename(savedOwners, owners); });
+    await writeFile(owners, "obstructed ownership directory");
+    await writeJson(join(folder, "response.json"), { ...request, state: "refused", protocol: PROTOCOL, profileKey: p.built.profileKey, reason });
+  };
+  const result = await pushDeck(p.options);
+  expect(result.code).toBe(1);
+  expect(result.message).toContain(`${reason}\n`);
+  expect(result.message).toMatch(/could not write.*installable archive.*EISDIR/i);
+  expect(result.message).toMatch(/could not release.*build.*(EEXIST|ENOTDIR)/i);
+  expect(result.message).not.toMatch(/\bopen "/i);
+});
+
+it("prints the usage error and exits 2 for an unknown option", async () => {
+  const result = await command(testHome.folder(), ["push", "deck.ts", "--unknown"]);
+  expect(result, JSON.stringify(result)).toMatchObject({ code: 2, stdout: "" });
+  expect(result.stderr).toContain("--unknown");
+});
+
+it.each([PROTOCOL, PROTOCOL - 1])("reports an unreadable build record with a refusal from shell protocol %i", async shellProtocol => {
+  const p = await project();
+  const reason = "The installed shell refused the candidate build.";
+  const archive = join(p.root, "com.liquideck.plugin.streamDeckPlugin");
+  const metadata = join(p.built.folder, p.built.id, "build.json");
+  const status = join(p.built.folder, "status.json");
+  await writeJson(status, { id: p.built.id, state: "running", protocol: shellProtocol, profileKey: p.built.profileKey, at: new Date(0).toISOString() });
+  outcomeGate.publish = async (folder, request) => {
+    // A directory in place of the published record makes the read fail before parsing.
+    await rename(metadata, `${metadata}.saved`);
+    await mkdir(metadata);
+    await writeJson(shellProtocol === PROTOCOL ? join(folder, "response.json") : status, {
+      ...request, state: "refused", protocol: shellProtocol, profileKey: p.built.profileKey, reason,
+    });
+  };
+
+  const result = await pushDeck(p.options);
+  expect(result.code).toBe(1);
+  expect(result.message.startsWith(`${reason}\n`)).toBe(true);
+  expect((await stat(archive)).isFile()).toBe(true);
+  if (shellProtocol !== PROTOCOL) expect(result.message).toContain(profileRecovery(archive));
+  else expect(result.message).not.toContain('open "');
+  expect(result.message).toContain(`Could not determine recovery advice: Cannot read "${metadata}": EISDIR: illegal operation on a directory, read`);
+});
+
+it("prints only the archive this push wrote when the shell asks to reinstall and the build record is unreadable", async () => {
+  const p = await project();
+  const out = join(p.root, "current output");
+  const shellArchive = join(p.root, PLUGIN_ARCHIVE_NAME);
+  const archive = join(out, PLUGIN_ARCHIVE_NAME);
+  // The shell and producer share live records but have separate archive destinations.
+  await mkdir(out);
+  await symlink(p.built.folder, join(out, "live"));
+  const pushed = command(p.root, ["push", p.options.deckModule, "--out", out]);
+  const requestFile = join(p.built.folder, "request.json");
+  await expect.poll(() => readJson(requestFile), { timeout: 10_000 }).toBeDefined();
+  const request = await readJson<PushRequest>(requestFile);
+  if (request === undefined) throw new Error("Push must publish a request before the shell can refuse it.");
+  const metadata = join(p.built.folder, request.id, "build.json");
+  await rename(metadata, `${metadata}.saved`);
+  await mkdir(metadata);
+  const reason = "The installed slot has no valid physical page index; the deck needs a reinstall.";
+  const detail = "The previous deck's redraw could not be confirmed.";
+  await writeJson(join(p.built.folder, "response.json"), {
+    ...request, state: "refused", protocol: PROTOCOL, profileKey: p.built.profileKey,
+    reason: `${reason}\n${profileRecovery(shellArchive)}\n${detail}`,
+  });
+
+  const result = await pushed;
+  expect(result, JSON.stringify(result)).toMatchObject({ code: 1, stdout: "" });
+  expect((await stat(archive)).isFile()).toBe(true);
+  await expect(stat(shellArchive)).rejects.toMatchObject({ code: "ENOENT" });
+  expect(result.stderr).toContain("Could not determine recovery advice:");
+  expect(result.stderr).toMatch(/build\.json.*EISDIR/);
+  expect(result.stderr.split("\n").filter(line => line.startsWith('  open "'))).toEqual([`  open "${archive}"`]);
+  expect(result.stderr).toContain(`${reason}\n${detail}\n`);
+}, 30_000);
 
 it.each([
   ["malformed protocol", PROTOCOL, "invalid protocol metadata"],

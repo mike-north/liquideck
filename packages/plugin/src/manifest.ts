@@ -12,8 +12,10 @@
  * writes the files the names point at.
  */
 
-import { DeviceType as AppDeviceType, type Manifest } from "@elgato/streamdeck";
-import { STREAM_DECK_PLUS_XL, type DeviceType } from "@liquideck/core";
+// Manifest generation also runs in the CLI, where uncaught exceptions must
+// reach Node's fatal error handler. The SDK runtime owns the installed log.
+import type { Manifest } from "@elgato/streamdeck";
+import type { DeviceType } from "@liquideck/core";
 
 /** The plugin's UUID, in the reverse-DNS form the app requires. */
 export const PLUGIN_UUID = "com.liquideck.plugin";
@@ -88,19 +90,9 @@ export interface DeclaredProfile {
    * `switchToProfile` both take it; from {@link profilePath}.
    */
   readonly path: string;
-  /** The type number of the device the profile is laid out for. */
+  /** The app's own device type number, as accepted by `Profiles[].DeviceType`. */
   readonly deviceType: DeviceType;
 }
-
-/**
- * The app's device type for each device core knows, as a manifest's
- * `Profiles[].DeviceType` takes it. Core's numbers are the app's own, so
- * this only carries them into the SDK's enum; a device added to core needs
- * its entry here.
- */
-const APP_DEVICE_TYPES: Readonly<Record<DeviceType, AppDeviceType>> = {
-  [STREAM_DECK_PLUS_XL]: AppDeviceType.StreamDeckPlusXL,
-};
 
 /**
  * The path, inside the `.sdPlugin` folder and without its extension, of the
@@ -217,6 +209,12 @@ export function buildManifest(version: string, profile: DeclaredProfile): Manife
         UserTitleEnabled: false,
       },
     ],
-    Profiles: [{ Name: profile.path, DeviceType: APP_DEVICE_TYPES[profile.deviceType], AutoInstall: true, DontAutoSwitchWhenInstalled: false }],
+    Profiles: [{
+      Name: profile.path,
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-assignment -- TypeScript checks the app's numeric literals against the SDK enum without loading the SDK.
+      DeviceType: profile.deviceType,
+      AutoInstall: true,
+      DontAutoSwitchWhenInstalled: false,
+    }],
   };
 }

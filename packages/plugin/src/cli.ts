@@ -9,11 +9,11 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { PROFILE_INSTALL_INSTRUCTIONS } from "./live/live-folder.js";
-import { pushDeck } from "./live/push.js";
+// Keep failure as the default before loading command code. A process-level
+// exception listener can suppress Node's usual failure exit on a rejected command.
+process.exitCode = 1;
 
-import { packDeck } from "./pack/pack-deck.js";
-
+/** The accepted command lines and the exit codes callers can act on. */
 const USAGE = [
   "Usage: liquideck-plugin pack <deck-module> [--out <dir>] [--name <profile>]",
   "       liquideck-plugin push <deck-module> [--out <dir>] [--timeout <s>]",
@@ -39,16 +39,23 @@ async function projectName(): Promise<string | undefined> {
   }
 }
 
-const { values, positionals } = parseArgs({
-  args: process.argv.slice(2),
-  allowPositionals: true,
-  options: {
-    out: { type: "string", default: "dist" },
-    name: { type: "string" },
-    timeout: { type: "string" },
-  },
-});
+let parsed;
+try {
+  parsed = parseArgs({
+    args: process.argv.slice(2),
+    allowPositionals: true,
+    options: {
+      out: { type: "string", default: "dist" },
+      name: { type: "string" },
+      timeout: { type: "string" },
+    },
+  });
+} catch (error) {
+  console.error(`${error instanceof Error ? error.message : String(error)}\n${USAGE}`);
+  process.exit(2);
+}
 
+const { values, positionals } = parsed;
 const [command, deckModule] = positionals;
 if ((command !== "pack" && command !== "push") || deckModule === undefined || (command === "push" && values.name !== undefined) || (command === "pack" && values.timeout !== undefined)) {
   console.error(USAGE);
@@ -65,6 +72,8 @@ if (command === "push") {
     console.error("--timeout must be a positive number of seconds.");
     process.exit(2);
   }
+  const { pushDeck } = await import("./live/push.js");
+  const { PROFILE_INSTALL_INSTRUCTIONS } = await import("./live/live-folder.js");
   const result = await pushDeck({ deckModule: modulePath, outDir, profileName, timeoutMs: timeout * 1000 });
   if (result.code === 0) {
     console.log(result.message);
@@ -78,10 +87,12 @@ if (command === "push") {
   }
   process.exitCode = result.code;
 } else {
+  const { packDeck } = await import("./pack/pack-deck.js");
   const result = await packDeck({ deckModule: modulePath, outDir, profileName });
   console.log(`Plugin:  ${result.pluginFile}`);
   console.log(`Profile: ${profileName} (installs with the plugin)`);
   console.log("");
   console.log("To put it on the deck:");
   console.log(`  open "${result.pluginFile}"    # then click Install`);
+  process.exitCode = 0;
 }

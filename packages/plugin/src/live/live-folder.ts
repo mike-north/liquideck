@@ -11,6 +11,8 @@ import { join } from "node:path";
 
 import type { DeckDescription } from "@liquideck/core";
 
+import { PLUGIN_ARCHIVE_NAME } from "../manifest.js";
+
 /** The shell/worker contract, including installed slot settings. Changing it requires a shell reinstall.
  * Installed appearances must carry their generated profile key as well as a
  * physical page index. Earlier fixed shells cannot learn this validation, fresh
@@ -24,6 +26,10 @@ export const PROTOCOL = 12;
 /** Fresh-install advice shared with earlier shells, including those that omit the archive command. @internal */
 export const PROFILE_INSTALL_INSTRUCTIONS = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
 
+/** The archive command uses the path verbatim in shell diagnostics, including embedded newlines. */
+const PROFILE_INSTALL_OPEN = `${PROFILE_INSTALL_INSTRUCTIONS}\n  open "`;
+const PROFILE_INSTALL_CLOSE = '"';
+
 /** Guide a fresh installation when the current shell or profile cannot run the build.
  * An update install can retain a cached profile, so replacement begins with uninstalling.
  *
@@ -32,7 +38,26 @@ export const PROFILE_INSTALL_INSTRUCTIONS = "In Stream Deck Preferences → Plug
  * @internal
  */
 export function profileRecovery(pluginFile: string): string {
-  return `${PROFILE_INSTALL_INSTRUCTIONS}\n  open "${pluginFile}"`;
+  return `${PROFILE_INSTALL_OPEN}${pluginFile}${PROFILE_INSTALL_CLOSE}`;
+}
+
+/** Remove shell-supplied install steps so the producer can supply its own archive path.
+ *
+ * @param reason - The shell's refusal, which may include diagnostics before and after the steps.
+ * @param pluginFile - The intended archive path, which can itself contain the command's closing delimiter.
+ * @returns The refusal with the generated steps removed, including instructions from shells that omit the command.
+ * @internal
+ */
+export function withoutProfileRecovery(reason: string, pluginFile: string): string {
+  const escape = (literal: string): string => literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const recovery = [
+    escape(profileRecovery(pluginFile)),
+    // If the shell and producer spell the same folder differently, this fallback can stop inside a directory name containing the archive filename, a quote and a newline.
+    `${escape(PROFILE_INSTALL_OPEN)}[\\s\\S]*?${escape(`/${PLUGIN_ARCHIVE_NAME}${PROFILE_INSTALL_CLOSE}`)}`,
+    escape(PROFILE_INSTALL_INSTRUCTIONS),
+  ].join("|");
+  // Treat the first line like every other line, leaving surrounding text and its original spacing intact.
+  return `\n${reason}`.replace(new RegExp(`\\n(?:${recovery})(?=\\n|$)`, "g"), "").slice(1);
 }
 
 /** A damaged immutable build must be restored before retrying its selection. @internal */
