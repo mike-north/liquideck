@@ -210,6 +210,15 @@ describe("scrolling Words", () => {
 });
 
 describe("scrolling Lines", () => {
+  it("keeps a whitespace-only row between visible lines and drops authored empty strings", () => {
+    const tree = Lines({ lines: ["", "top", " \t\n", "bottom", ""], scroll: true });
+    // Three rows share 80 px at size 23. Their centres are 27.6 px apart, with the middle row blank.
+    expect(nodes(tree).filter(node => node.type === "text")).toMatchObject([
+      { children: ["top"], fontSize: 23, y: 30.45 },
+      { children: ["bottom"], fontSize: 23, y: 85.65 },
+    ]);
+  });
+
   it("moves only a line too wide at the shared size, preserving every complete line", () => {
     // Width 176; ten Ws at 20 are 188.8, overflow 12.8. Travel rounds 256 ms up to 375.
     const tree = Lines({
