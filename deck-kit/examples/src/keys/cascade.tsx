@@ -8,9 +8,10 @@
  * UI state, made in `content`: opening another list starts afresh, and the
  * choice is dropped when the row closes. A finished task leaves the row at
  * once because `completeTask` expects it gone, and comes back if OmniFocus
- * refuses; nothing here remembers it.
+ * refuses. Keys keep their identities across redraws of the same task;
+ * the source still owns which tasks appear and what they say.
  */
-import { Words, container, days, key, state, within, type Color, type Do, type Message, type View } from "@liquideck/core";
+import { Words, container, days, key, state, within, type Color, type Do, type Key, type Message, type View } from "@liquideck/core";
 import { completeTask, omnifocus, openTask, type List } from "../sources/omnifocus.js";
 import { cascade, openList } from "../state/cascade.js";
 
@@ -51,23 +52,35 @@ export const cascadeRow = container({
       initial: undefined as string | undefined,
       on: { choose: (_, { payload: id }: Message<string>) => id, back: () => undefined },
     });
+    /** One identity per task and gesture for a showing, while the task stays in the list. */
+    const keys = new Map<string, { readonly choice: Key; readonly details: readonly Key[] }>();
+    const forTask = (id: string) => {
+      const existing = keys.get(id);
+      if (existing !== undefined) return existing;
+      const readTask = (view: View) => tasksIn(view, list).find((task) => task.id === id);
+      const made = {
+        choice: key({
+          read: (view) => ({ task: readTask(view), now: view.now }),
+          show: ({ task, now }) => task === undefined ? null : <Words text={task.title} maxLines={2} label={dueLabel(task.due, now)} />,
+          tap: touching(chosen.choose(id)),
+        }),
+        details: [
+          key({ read: readTask, show: (task) => task === undefined ? null : <Words text={task.title} /> }),
+          key({ show: () => word("Done", "#34c759"), tap: touching(completeTask(id), chosen.back()) }),
+          key({ show: () => word("Open", GREY), tap: openTask(id).whenWorked(cascade.close()) }),
+          key({ show: () => word("Back", GREY), tap: touching(chosen.back()) }),
+        ],
+      };
+      keys.set(id, made);
+      return made;
+    };
     return (view) => {
       const tasks = tasksIn(view, list);
-      const task = tasks.find((each) => each.id === view.state(chosen));
-      if (task !== undefined) {
-        return [
-          key({ show: () => <Words text={task.title} /> }),
-          key({ show: () => word("Done", "#34c759"), tap: touching(completeTask(task.id), chosen.back()) }),
-          key({ show: () => word("Open", GREY), tap: openTask(task.id).whenWorked(cascade.close()) }),
-          key({ show: () => word("Back", GREY), tap: touching(chosen.back()) }),
-        ];
-      }
-      return tasks.slice(0, 9).map((each) =>
-        key({
-          show: () => <Words text={each.title} maxLines={2} label={dueLabel(each.due, view.now)} />,
-          tap: touching(chosen.choose(each.id)),
-        }),
-      );
+      const ids = new Set(tasks.map((task) => task.id));
+      for (const id of keys.keys()) if (!ids.has(id)) keys.delete(id);
+      const selected = view.state(chosen);
+      if (selected !== undefined && ids.has(selected)) return forTask(selected).details;
+      return tasks.slice(0, 9).map((task) => forTask(task.id).choice);
     };
   },
 });

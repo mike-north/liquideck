@@ -23,6 +23,7 @@ it.each(["resolve", "reject"] as const)("reports real %s settlement after stop, 
   try {
     expect(hosted.openRuns).toBe(0);
     listeners?.slotAppeared({ slot: "key", kind: "key", deviceId: "sentinel", pageIndex: 0, coordinates: { row: 0, column: 0 } });
+    listeners?.keyDown("key");
     listeners?.keyUp("key");
     await setImmediate();
     expect(hosted.openRuns).toBe(1);
@@ -34,6 +35,8 @@ it.each(["resolve", "reject"] as const)("reports real %s settlement after stop, 
     await setImmediate();
     expect(hosted.openRuns).toBe(0);
     expect(time.pending()).toBe(0);
+    // Try a complete gesture to prove that stop fences further input.
+    listeners?.keyDown("key");
     listeners?.keyUp("key");
     await setImmediate();
     expect(hosted.openRuns).toBe(0);
@@ -61,6 +64,7 @@ it("reports zero while a successful execution's expected change still awaits sou
   try {
     await setImmediate();
     listeners?.slotAppeared({ slot: "key", kind: "key", deviceId: "sentinel", pageIndex: 0, coordinates: { row: 0, column: 0 } });
+    listeners?.keyDown("key");
     listeners?.keyUp("key");
     time.advance(125);
     expect(hosted.openRuns).toBe(1);
@@ -95,6 +99,7 @@ it("requests a settled run's page before stopping without drawing a new frame", 
   try {
     listeners?.slotAppeared({ slot: "key", kind: "key", deviceId: "sentinel", pageIndex: 0, coordinates: { row: 0, column: 0 } });
     time.flush();
+    listeners?.keyDown("key");
     listeners?.keyUp("key");
     await setImmediate();
     hosted.retire();

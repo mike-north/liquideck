@@ -15,6 +15,12 @@ import { test } from "./world.js";
 const words = (texts: readonly string[]) => texts.join(" ");
 
 describe("the cascade", () => {
+  test("keeps the same task pressed across clock redraws", async ({ live }) => {
+    await live.key(0, 0).tap();
+    await live.key(1, 0).hold();
+    expect(words(live.key(1, 1).texts)).toContain("Done");
+  });
+
   test("hides a task at once on Done, and shows it again when OmniFocus refuses", async ({ live }) => {
     await live.key(0, 0).tap();
     expect(words(live.key(1, 0).texts)).toContain("Send the invoice");

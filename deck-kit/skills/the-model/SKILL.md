@@ -357,8 +357,11 @@ except a container over keys. A container has an identity, the object
 placed with `at(...)`, so its UI state survives redraws. It is keyed by its
 item: when `shows` returns a different string or number, it closes and
 shows again, fresh. `content(item)` returns its keys in reading order, or a
-function of the view for keys that follow the data. Keys may be made in
-that function; state may not.
+function of the view for keys that follow the data. A held key keeps its
+press while the same key object stays at that cell in the same showing.
+For a task list, keep each task's keys by task id for the life of the
+showing, and read the task's latest display data in the key. State belongs
+outside the function of the view, in `content` itself.
 
 From [`src/keys/cascade.tsx`](../../examples/src/keys/cascade.tsx):
 
@@ -371,23 +374,35 @@ export const cascadeRow = container({
       initial: undefined as string | undefined,
       on: { choose: (_, { payload: id }: Message<string>) => id, back: () => undefined },
     });
+    /** One identity per task and gesture for a showing, while the task stays in the list. */
+    const keys = new Map<string, { readonly choice: Key; readonly details: readonly Key[] }>();
+    const forTask = (id: string) => {
+      const existing = keys.get(id);
+      if (existing !== undefined) return existing;
+      const readTask = (view: View) => tasksIn(view, list).find((task) => task.id === id);
+      const made = {
+        choice: key({
+          read: (view) => ({ task: readTask(view), now: view.now }),
+          show: ({ task, now }) => task === undefined ? null : <Words text={task.title} maxLines={2} label={dueLabel(task.due, now)} />,
+          tap: touching(chosen.choose(id)),
+        }),
+        details: [
+          key({ read: readTask, show: (task) => task === undefined ? null : <Words text={task.title} /> }),
+          key({ show: () => word("Done", "#34c759"), tap: touching(completeTask(id), chosen.back()) }),
+          key({ show: () => word("Open", GREY), tap: openTask(id).whenWorked(cascade.close()) }),
+          key({ show: () => word("Back", GREY), tap: touching(chosen.back()) }),
+        ],
+      };
+      keys.set(id, made);
+      return made;
+    };
     return (view) => {
       const tasks = tasksIn(view, list);
-      const task = tasks.find((each) => each.id === view.state(chosen));
-      if (task !== undefined) {
-        return [
-          key({ show: () => <Words text={task.title} /> }),
-          key({ show: () => word("Done", "#34c759"), tap: touching(completeTask(task.id), chosen.back()) }),
-          key({ show: () => word("Open", GREY), tap: openTask(task.id).whenWorked(cascade.close()) }),
-          key({ show: () => word("Back", GREY), tap: touching(chosen.back()) }),
-        ];
-      }
-      return tasks.slice(0, 9).map((each) =>
-        key({
-          show: () => <Words text={each.title} maxLines={2} label={dueLabel(each.due, view.now)} />,
-          tap: touching(chosen.choose(each.id)),
-        }),
-      );
+      const ids = new Set(tasks.map((task) => task.id));
+      for (const id of keys.keys()) if (!ids.has(id)) keys.delete(id);
+      const selected = view.state(chosen);
+      if (selected !== undefined && ids.has(selected)) return forTask(selected).details;
+      return tasks.slice(0, 9).map((task) => forTask(task.id).choice);
     };
   },
 });
@@ -422,7 +437,7 @@ OmniFocus cannot open it:
 From [`src/keys/cascade.tsx`](../../examples/src/keys/cascade.tsx):
 
 ```tsx
-          key({ show: () => word("Open", GREY), tap: openTask(task.id).whenWorked(cascade.close()) }),
+          key({ show: () => word("Open", GREY), tap: openTask(id).whenWorked(cascade.close()) }),
 ```
 
 The follow-on is performed once the run has worked, after what the run

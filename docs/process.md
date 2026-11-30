@@ -273,6 +273,26 @@ Each push retains its own outcome even when the shell has already recovered
 its previous worker and the current mount status says running again. That
 recovery does not turn the refused attempt into success.
 
+### Held controls
+
+A deck-side page change or an observed swipe ends the running deck's held
+keys and dials. Closing a container, changing its showing, or replacing a
+key in its cell ends that key's press. Its optional `end` handler gets
+`cancelled` and the reading from the original down. A matching release runs
+the ordinary gesture and `end` with `released`. An up without a matching
+down does nothing.
+
+An ordinary `push` activates this behavior on a compatible installed shell.
+The core and app surface are bundled into the pushed worker, using the
+existing page and input events. The mic example queues volume writes in the
+worker so that a cancellation mute follows an earlier unmute.
+
+Known gaps are replacement of a running build by a push while a press is
+held, device disconnects, and unusual or displaced app slot reports.
+Cleanup across those boundaries is outside the held-press guarantee.
+
+### Worker replacement
+
 A replacement starts with initial UI state and fetches its sources again.
 The shell validates the actual slots through mount, replay, image acknowledgements
 and status preparation. The acknowledgement covers a finite initial replay;

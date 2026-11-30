@@ -21,7 +21,7 @@
  *
  * @see https://docs.elgato.com/streamdeck/sdk/references/events-received
  */
-import { BEAT_MS, FRAME_MS, HOLD_MS, IMAGES_PER_SECOND, Lines, STREAM_DECK_PLUS_XL, Words, action, at, defineActions, defineDeck, defineSource, describeDeck, dial, key, noSecrets, openUrl, page, showPage, state, stripLayer, type Deck, type Node, type World } from "@liquideck/core";
+import { BEAT_MS, FRAME_MS, HOLD_MS, IMAGES_PER_SECOND, Lines, STREAM_DECK_PLUS_XL, Words, action, at, container, defineActions, defineDeck, defineSource, describeDeck, dial, key, noSecrets, openUrl, page, showPage, state, stripLayer, type Deck, type Node, type World } from "@liquideck/core";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -270,6 +270,65 @@ describe("slots", () => {
 
 describe("presses", () => {
   const pressable = () => oneKey(key({ show: () => label("k"), down: fire("down"), up: fire("up"), tap: fire("tap"), hold: fire("hold") }));
+
+  it.each(["deck request", "swipe"])("ends the old key and dial on a %s before their physical ups", (route) => {
+    const deck = defineDeck({
+      device: STREAM_DECK_PLUS_XL,
+      pages: [page("home", [
+        at(0, 0, key({ show: () => label("mic"), down: fire("live"), tap: fire("old tap"), end: (reason: string) => fire(`mic ${reason}`) })),
+        at(0, 1, key({ show: () => label("next"), tap: showPage("away") })),
+      ]), page("away", [at(0, 0, key({ show: () => label("other"), tap: fire("new tap"), end: (reason: string) => fire(`new ${reason}`) }))])],
+      dials: { 1: dial({ show: () => label("dial"), press: fire("press"), turn: () => fire("turn"), end: (reason: string) => fire(`dial ${reason}`) }) },
+    });
+    const { app, time, hosted, fired } = host(deck, { switchDelayMs: 100 });
+    app.keyDown(KEY_0_0);
+    app.dialDown(1);
+    app.turn(1, 1);
+    if (route === "swipe") {
+      app.swipe("next");
+    } else {
+      app.tap({ row: 0, column: 1 });
+      expect(hosted.deck.page).toBe("away");
+      expect(app.shownPage()).toBe(0);
+    }
+    expect(fired).toEqual(['fire "live"', 'fire "turn"', 'fire "mic cancelled"', 'fire "dial cancelled"']);
+    if (route === "deck request") {
+      app.turn(1, 1);
+      app.keyUp(KEY_0_0);
+      app.dialUp(1);
+    } else {
+      // The emulator delivers the observed flip and supplies no up for the withdrawn slots.
+      expect(app.shownPage()).toBe(1);
+    }
+    expect(hosted.deck.page).toBe("away");
+    expect(fired).toEqual(['fire "live"', 'fire "turn"', 'fire "mic cancelled"', 'fire "dial cancelled"']);
+    time.advance(100);
+    app.tap(KEY_0_0);
+    app.dialDown(1);
+    app.dialUp(1);
+    expect(fired.slice(4)).toEqual(['fire "new tap"', 'fire "new released"', 'fire "press"', 'fire "dial released"']);
+  });
+
+  it("ends the held key when another press closes its container on the device's current page", () => {
+    const open = state({ initial: true, on: { close: () => false } });
+    const menu = container({
+      area: { rows: 1, columns: 1 },
+      shows: view => view.state(open) ? "mic" : undefined,
+      content: () => [key({ show: () => label("mic"), down: fire("live"), end: (reason: string) => fire(`mic ${reason}`) })],
+    });
+    const deck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [
+      at(0, 0, key({ show: () => label("beneath"), tap: fire("beneath") })), at(0, 0, menu),
+      at(0, 1, key({ show: () => label("close"), tap: open.close() })),
+    ])] });
+    const { app, fired } = host(deck);
+    app.keyDown(KEY_0_0);
+    app.tap({ row: 0, column: 1 });
+    expect(fired).toEqual(['fire "live"', 'fire "mic cancelled"']);
+    app.keyUp(KEY_0_0);
+    expect(fired).toEqual(['fire "live"', 'fire "mic cancelled"']);
+    app.tap(KEY_0_0);
+    expect(fired.at(-1)).toBe('fire "beneath"');
+  });
 
   it("reach the deck as down and up, a tap when released before HOLD_MS on the wall clock", () => {
     const { time, app, fired } = host(pressable());

@@ -224,7 +224,7 @@ value is an `expires`.
 ## 3. The key (the designer)
 
 `src/keys/<design>.tsx`, one design per file. `key({ read, role, show, tap,
-hold, down, up })`:
+hold, down, up, end })`:
 
 - **App actions belong to the source.** Import named action helpers from
   `src/sources/`; never import or call `openUrl` or construct an app URL in
@@ -259,8 +259,8 @@ hold, down, up })`:
   task has opened (`the-model` says more). It
   may be a function of what `read` returned and the view: `tap: ({ task }) => task && completeTask(task.id)`.
 - `down` and `up` return effects too. `down` happens as the key goes down,
-  before the release says whether it is a tap or a hold; `up` happens on
-  every release, after the `tap` or `hold`. Every press of one push is handed
+  before the release says whether it is a tap or a hold. On a matching release,
+  `up` follows `tap` or `hold`. Every handler for that press is handed
   what `read` returned at the down, the picture the user pressed, even when
   the data has changed since: by the `down`'s own action, a fetch that
   landed, or the clock. So a key whose `down` changes its own data still
@@ -269,8 +269,13 @@ hold, down, up })`:
   mutes only a mic that was already live, and a hold mutes. Use `down` only
   when something must happen before the release can be told apart, as going
   live does; anything that can wait belongs in `tap` or `hold`.
-  A release belongs to the key that went down: if another control sits there
-  by then (a `down` showed another page, say), the release does nothing.
+- `end` runs once for the control that accepted the down. It receives the
+  reason, the reading at down and the current view. On a matching release
+  it receives `released` after the release handlers. A page change or a
+  container hiding the key ends the press with `cancelled` while it is
+  still held. An up without a matching down does nothing. The mic uses
+  `cancelled` to mute when the key leaves view. Its source queues volume
+  writes so the mute follows any unmute already underway.
 - **Which gesture opens an app.** A key that shows something opens its app
   on a `hold`, and keeps its `tap` for the deck: a ring's tap opens its list
   in the cascade, and its hold opens OmniFocus. A key whose only job is to
@@ -294,6 +299,7 @@ export const micKey = key({
   down: ({ value }) => (value?.live === true ? [] : goLive()),
   tap: ({ value }) => (value?.live === true ? mute() : []),
   hold: mute(),
+  end: (reason) => (reason === "cancelled" ? mute() : []),
 });
 ```
 
@@ -311,10 +317,11 @@ From [`test/mic.test.tsx`](../../examples/test/mic.test.tsx):
   });
 ```
 
-A dial is `dial({ read, role, show, turn, press, hold, tap })`. `turn` is
+A dial is `dial({ read, role, show, turn, press, hold, tap, end })`. `turn` is
 handed the ticks, and `step(value, ticks, range)` keeps a number within a
-range. Like a key's release, `press` and `hold` are handed what the dial
-read when it went down. `show` draws the dial's own 200 × 100 slice of the strip, and `tap` is a tap on it. A strip layer is
+range. Like a key's release, `press`, `hold` and `end` are handed what the dial
+read when it went down. A page change ends a held dial too.
+`show` draws the dial's own 200 × 100 slice of the strip, and `tap` is a tap on it. A strip layer is
 `stripLayer({ read, show, tap })`. While `show` returns a tree, it covers
 the strip and takes every tap on it.
 
@@ -328,6 +335,8 @@ made").
 `container({ area, shows, content })` in `src/keys/`: an area of rows and
 columns, the item it shows for (or `undefined` while closed), and the keys
 for an item. It is keyed by the item, and state made in `content` is its own.
+Keep the same key object in a cell while it represents the same control.
+Let the key's `read` follow changes to what it displays.
 
 ## 5. The deck (the designer)
 
@@ -695,6 +704,12 @@ import { test } from "./world.js";
 const words = (texts: readonly string[]) => texts.join(" ");
 
 describe("the cascade", () => {
+  test("keeps the same task pressed across clock redraws", async ({ live }) => {
+    await live.key(0, 0).tap();
+    await live.key(1, 0).hold();
+    expect(words(live.key(1, 1).texts)).toContain("Done");
+  });
+
   test("hides a task at once on Done, and shows it again when OmniFocus refuses", async ({ live }) => {
     await live.key(0, 0).tap();
     expect(words(live.key(1, 0).texts)).toContain("Send the invoice");

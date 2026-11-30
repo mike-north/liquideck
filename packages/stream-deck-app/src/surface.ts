@@ -6,9 +6,9 @@
  * and its frames back, through the {@link StreamDeckApp} seam, and keeps the
  * two clocks together. Each slot the app shows is matched to a control of the
  * deck by its coordinates: a key's row and column, a dial's number. A key
- * or dial going down and coming up is passed on as it happens; the deck
- * measures the press on its own clock and decides tap or hold, so a press
- * means the same here as in a test. A device connecting is a replug.
+ * or dial going down can select the device's observed page. Its up belongs
+ * to that down and has no authority to select a page. The deck measures the
+ * press on its own clock and decides tap or hold. A device connecting is a replug.
  *
  * The deck's page and the device's page are kept in step both ways. A
  * slot's settings identify the physical page by index, which this deck maps
@@ -279,6 +279,8 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
   const controls = new Map<string, Control>();
   /** The device from which each visible slot reports input. */
   const slotPages = new Map<string, string>();
+  /** Whether each down's slot can still release or turn on the page where it pressed. */
+  const pressedSlots = new Map<string, boolean>();
   /** The visible slot showing each control, by control id. */
   const slots = new Map<string, string>();
   /** The page each device that has shown a deck page shows, by the app's device id. */
@@ -298,6 +300,8 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     log: (line) => { options.log(line); },
     changed: () => { schedule(0); },
   });
+  /** The logical page most recently observed at the input boundary. */
+  let pressPage = running.page;
   /** The deck's pages in order: a page's place here is its place in the profile. */
   const description = describeDeck(deck);
   const pages = description.pages;
@@ -410,6 +414,7 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
 
   /** Ask every device that shows another page of the deck to show the deck's page. */
   function showOnDevices(): void {
+    reconcilePressPage();
     const page = running.page;
     for (const [deviceId, known] of devices) {
       if (known.asked !== undefined && known.shows === page) continue;
@@ -469,6 +474,7 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
   function input(what: string, deliver: () => void, outcome = "was refused"): void {
     if (stopped) return;
     sync();
+    reconcilePressPage();
     try {
       deliver();
     } catch (error: unknown) {
@@ -478,14 +484,38 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     schedule(0);
   }
 
-  /** Resolve physical input against the last page reported by its device. */
-  function slotInput(slot: string, what: string, deliver: () => void, outcome?: string): void {
+  /** Keep cancelled slots until up so a dial still physically held cannot steer navigation. */
+  function reconcilePressPage(): void {
+    if (pressPage === running.page) return;
+    pressPage = running.page;
+    for (const slot of pressedSlots.keys()) pressedSlots.set(slot, false);
+  }
+
+  /** Select the last reported page of the device that supplied a new gesture. */
+  function showSlotPage(slot: string): void {
+    const deviceId = slotPages.get(slot);
+    const shown = deviceId === undefined ? undefined : devices.get(deviceId)?.shows;
+    if (shown !== undefined && shown !== running.page) running.pageShown(shown);
+    reconcilePressPage();
+  }
+
+  /** A down chooses the observed page and gives its own slot authority to release. */
+  function slotDown(slot: string, what: string, deliver: () => void, outcome?: string): void {
     input(what, () => {
-      const deviceId = slotPages.get(slot);
-      const shown = deviceId === undefined ? undefined : devices.get(deviceId)?.shows;
-      if (shown !== undefined && shown !== running.page) running.pageShown(shown);
+      showSlotPage(slot);
+      pressedSlots.set(slot, true);
       deliver();
     }, outcome);
+  }
+
+  /** Deliver only a paired up, without letting it reconcile a physical page. */
+  function slotUp(slot: string, what: string, deliver: () => void): void {
+    if (!pressedSlots.has(slot)) return;
+    input(what, () => {
+      const pressed = pressedSlots.get(slot);
+      pressedSlots.delete(slot);
+      if (pressed === true) deliver();
+    });
   }
 
   /** Revoke the slot's previous binding and any not-yet-drawn physical blank. */
@@ -524,31 +554,39 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     },
     slotDisappeared(slot) {
       if (stopped) return;
+      pressedSlots.delete(slot);
       forget(slot);
     },
     keyDown(slot) {
       const control = controls.get(slot);
-      if (control?.kind === "key") slotInput(slot, "A key going down", () => { running.keyDown(control.row, control.column); }, "failed");
+      if (control?.kind === "key") slotDown(slot, "A key going down", () => { running.keyDown(control.row, control.column); }, "failed");
     },
     keyUp(slot) {
       const control = controls.get(slot);
-      if (control?.kind === "key") slotInput(slot, "A key coming up", () => { running.keyUp(control.row, control.column); });
+      if (control?.kind === "key") slotUp(slot, "A key coming up", () => { running.keyUp(control.row, control.column); });
     },
     dialTurned(slot, ticks) {
       const control = controls.get(slot);
-      if (control?.kind === "slice") slotInput(slot, "A dial turning", () => { running.dialTurn(control.dial, ticks); });
+      if (control?.kind === "slice") input("A dial turning", () => {
+        if (pressedSlots.get(slot) === false) return;
+        showSlotPage(slot);
+        running.dialTurn(control.dial, ticks);
+      });
     },
     dialDown(slot) {
       const control = controls.get(slot);
-      if (control?.kind === "slice") slotInput(slot, "A dial going down", () => { running.dialDown(control.dial); });
+      if (control?.kind === "slice") slotDown(slot, "A dial going down", () => { running.dialDown(control.dial); });
     },
     dialUp(slot) {
       const control = controls.get(slot);
-      if (control?.kind === "slice") slotInput(slot, "A dial coming up", () => { running.dialUp(control.dial); });
+      if (control?.kind === "slice") slotUp(slot, "A dial coming up", () => { running.dialUp(control.dial); });
     },
     touched(slot) {
       const control = controls.get(slot);
-      if (control?.kind === "slice") slotInput(slot, "A touch on the strip", () => { running.touch(control.dial); });
+      if (control?.kind === "slice") input("A touch on the strip", () => {
+        showSlotPage(slot);
+        running.touch(control.dial);
+      });
     },
     deviceConnected() {
       input("A device connecting", () => {
