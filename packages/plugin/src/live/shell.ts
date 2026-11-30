@@ -23,6 +23,7 @@ import type { KeptReceipt, ReactionHistoryUnavailableCause, ReactionHistory } fr
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "@liquideck/stream-deck-app";
 import { PROTOCOL, PROFILE_RECOVERY, buildId, profileDifference, readCurrent, readJson, writeCurrent, writeJson, type BuildInfo, type LiveStatus, type PushRequest, type PushResponse, type ShellConfig } from "./live-folder.js";
 import { BuildPruner } from "./build-storage.js";
+import { asError } from "./as-error.js";
 import { isWorkerAnswer, type AppCommand, type AppEvent, type FromWorker, type ToWorker, type WorkerAnswer, type WorkerStart } from "./protocol.js";
 import { deckEnvironment } from "./deck-path.js";
 import { Transmission } from "./transmission.js";
@@ -205,7 +206,7 @@ export class DeckWorker {
   commit(history?: ReactionHistory): void {
     if (!this.healthy) return;
     try { this.send({ type: "commit", history }); }
-    catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
+    catch (error) { this.fail(asError(error)); }
   }
 
   /** Start fresh after an unavailable predecessor.
@@ -215,7 +216,7 @@ export class DeckWorker {
   commitWithoutHistory(cause: ReactionHistoryUnavailableCause): void {
     if (!this.healthy) return;
     try { this.send({ type: "commitWithoutHistory", cause }); }
-    catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
+    catch (error) { this.fail(asError(error)); }
   }
 
   /**
@@ -246,7 +247,7 @@ export class DeckWorker {
       shutdown.addEventListener("abort", cancelled, { once: true });
       if (shutdown.aborted) { cancelled(); return; }
       try { this.send({ type: "retire" }); }
-      catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
+      catch (error) { this.fail(asError(error)); }
     });
     return this.history;
   }
@@ -255,7 +256,7 @@ export class DeckWorker {
   hold(receipt: KeptReceipt | "unknown", inherited: boolean, confirmed: boolean): void {
     if (!this.healthy) return;
     try { this.send({ type: "hold", receipt, inherited, confirmed }); }
-    catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
+    catch (error) { this.fail(asError(error)); }
   }
 
   /**
@@ -284,7 +285,7 @@ export class DeckWorker {
         this.releaseReply = { take: receipt => { finish(receipt); }, fail: error => { refusal = error; } };
         void this.revocation.then(() => { finish("unknown", refusal); });
         try { this.send({ type: "release" }); }
-        catch (error) { refusal = error instanceof Error ? error : new Error(String(error)); }
+        catch (error) { refusal = asError(error); }
       });
     } catch (error) {
       this.log(`The replaced deck did not confirm it let go of its kept data: ${error instanceof Error ? error.message : String(error)}`);
@@ -299,7 +300,7 @@ export class DeckWorker {
   invalidateKeptReceipt(): void {
     if (!this.healthy) return;
     try { this.send({ type: "invalidateKeptReceipt" }); }
-    catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
+    catch (error) { this.fail(asError(error)); }
   }
 
   /** Notify late-confirmation owners once, independently of bounded lifecycle waiters. */
@@ -369,7 +370,7 @@ export class DeckWorker {
           else poll = setTimeout(sample, RUN_REPORT_MS);
         } };
         try { this.send({ type: "openRuns", id }); }
-        catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
+        catch (error) { this.fail(asError(error)); }
       };
       this.lifecycle.signal.addEventListener("abort", cancelled, { once: true });
       shutdown.addEventListener("abort", cancelled, { once: true });
@@ -417,7 +418,7 @@ export class DeckWorker {
         () => { end(); },
         (error: unknown) => {
           if (finished) this.log(`A retired replay output failed: ${String(error)}`);
-          else end(error instanceof Error ? error : new Error(String(error)));
+          else end(asError(error));
         },
       );
     });
@@ -451,7 +452,7 @@ export class DeckWorker {
       const timer = setTimeout(() => { reject(new Error("The retired deck worker did not terminate within 10 seconds.")); }, 10_000);
       void termination.then(
         () => { clearTimeout(timer); resolve(); },
-        (error: unknown) => { clearTimeout(timer); reject(error instanceof Error ? error : new Error(String(error))); },
+        (error: unknown) => { clearTimeout(timer); reject(asError(error)); },
       );
     });
   }
