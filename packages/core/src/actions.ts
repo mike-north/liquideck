@@ -392,6 +392,12 @@ export const isNothing = (value: unknown): value is Nothing => value === undefin
 const isList = (effects: Do | readonly Do[]): effects is readonly Do[] => Array.isArray(effects);
 
 /**
+ * A press's effects as a list. Besides `undefined`, the nothing a condition
+ * yields (`session && focusSession(id)`) is no effect too.
+ */
+export const effectsOf = (effects: Effects | Nothing): readonly Do[] => (isNothing(effects) ? [] : isList(effects) ? effects : [effects]);
+
+/**
  * What the runtime performs for a `Do`.
  *
  * @param effect - A `Do` a press returned.

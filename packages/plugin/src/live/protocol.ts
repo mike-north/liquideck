@@ -28,23 +28,21 @@ export function isImageCommand(output: AppCommand): output is Extract<AppCommand
   return output.method === "setKeyImage" || output.method === "setSliceImage";
 }
 
-/** Standalone hand-over calls. Receipt delivery is part of granting file access;
- * the retirement report is sampled with the run count and again after release.
- */
-type HandoverMethod = Exclude<keyof Handover, "receiveKeptReceipt" | "retirement">;
-
-/** The ordered hand-over calls retain core's argument tuples. A read of
- * `openRuns` carries a query id instead of arguments, to correlate a fresh
- * sample of both the count and the drain behind previously forwarded input.
+/** The hand-over requests understood by the installed shell and its worker.
+ * Named payload fields preserve the installed wire format while using core's
+ * types for history and its absence.
  *
  * @internal
  */
-export type HandoverCall = {
-  [K in HandoverMethod]: { readonly type: "handover"; readonly method: K }
-    & (Handover[K] extends (...args: infer Args) => unknown ? { readonly args: Args } : { readonly id: number });
-}[HandoverMethod];
+export type HandoverCall =
+  | { readonly type: "openRuns"; readonly id: number }
+  | { readonly type: "commit"; readonly history: Parameters<Handover["commit"]>[0] }
+  | { readonly type: "commitWithoutHistory"; readonly cause: Parameters<Handover["commitWithoutHistory"]>[0] }
+  | { readonly type: "retire" | "invalidateKeptReceipt" };
 
 /** Shell-to-worker messages, including the activation barrier and graceful stop.
+ * An open-run query is ordered behind previously forwarded input on the same
+ * port; its id identifies that fresh sample rather than a cached idle report.
  * `hold` hands the committed build the deck's kept-data files, and `release`
  * takes them from its retired predecessor, which answers `released` once its
  * issued saves have settled. Before release, fresh `openRuns` replies include

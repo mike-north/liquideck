@@ -159,9 +159,8 @@ if (parentPort) {
     for (const handler of handlers) { parentPort.removeListener("message", handler); }
     parentPort.on("message", message => {
       const deliver = () => { for (const handler of handlers) handler.call(parentPort, message); };
-      const lifecycle = message?.type === "handover" ? message.method : message?.type;
-      if (lifecycle !== "retire" && lifecycle !== "stop") { deliver(); return; }
-      console.info("LIFECYCLE-WAIT:" + lifecycle);
+      if (message?.type !== "retire" && message?.type !== "stop") { deliver(); return; }
+      console.info("LIFECYCLE-WAIT:" + message.type);
       // This queued data callback resumes before the lifecycle message.
       // Native termination can dispose the worker without releasing either.
       void (async () => {
@@ -173,7 +172,7 @@ if (parentPort) {
   }
   parentPort.on("message", message => {
     if (message.type === "hold") console.info("HOLD:" + ${JSON.stringify(label)});
-    if (message.type === "handover" && (message.method === "commit" || message.method === "commitWithoutHistory")) console.info("COMMIT:" + ${JSON.stringify(label)});
+    if (message.type === "commit" || message.type === "commitWithoutHistory") console.info("COMMIT:" + ${JSON.stringify(label)});
     if (message.type === "event" && message.method === "keyUp") console.info("INPUT:" + ${JSON.stringify(label)});
     if (message.type === "event" && message.method === "slotDisappeared" && message.args[0] === "receipt-probe") console.info("RECEIPT:" + ${JSON.stringify(label)});
   });
@@ -654,7 +653,7 @@ it("starts each successor reaction fresh when its predecessor withholds the reti
   expect(current.logs).not.toContain("[info] COMMIT:candidate");
   expect(current.logs.filter(line => line.includes("starting fresh"))).toEqual([]);
   const request = sends.mock.calls.findIndex(([message]: readonly [unknown, ...unknown[]]) =>
-    message !== null && typeof message === "object" && "type" in message && message.type === "handover" && "method" in message && message.method === "retire");
+    message !== null && typeof message === "object" && "type" in message && message.type === "retire");
   const previous = sends.mock.contexts[request];
   if (!(previous instanceof Worker)) throw new Error("Expected the predecessor retirement request.");
   // Preserve the shell's receiver so the late queued reply can be delivered

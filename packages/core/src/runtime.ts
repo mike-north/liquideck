@@ -71,9 +71,9 @@
  * from what it returned before.
  */
 import { keptReceiptOf, decodeKeptReceipt, type KeptReceipt, historyOf, decodeHistory, type SourceReport, type ReactionHistory, type ReactionHistoryUnavailableCause, type ReactionReading, type KeptRevision, type KeptRevisionReport } from "./reaction-history.js";
-import { doFollowOn, doPayload, doTarget, isNothing, type ActionTarget, type DoTarget, type GroupInternals, type Nothing, type RunContext } from "./actions.js";
+import { doFollowOn, doPayload, doTarget, effectsOf, type ActionTarget, type DoTarget, type GroupInternals, type RunContext } from "./actions.js";
 import { BEAT_MS, FRAME_MS, beatAtOrAfter, beatAtOrBefore, snapToBeat } from "./clock.js";
-import { controlSpec, type ContainerSpec, type Dial, type DialSpec, type Key, type KeySpec, type Press, type StripLayerSpec } from "./controls.js";
+import { controlSpec, type Dial, type DialSpec, type Key, type KeySpec, type Press, type StripLayerSpec } from "./controls.js";
 import { isMoving, nextMotionStart, poseSignature } from "./draw/motion.js";
 import { styleFunctions, type StyleFunctions } from "./draw/style.js";
 import { keySvg, stripSliceSvg, svgDataUrl } from "./draw/svg.js";
@@ -81,7 +81,9 @@ import { textsOf } from "./draw/texts.js";
 import type { Node } from "./draw/tree.js";
 import type { Handover } from "./handover.js";
 import { assertListedDue } from "./due-registration.js";
-import { DEVICE, deckSpec, pagePlacements, placementsOf, type Deck, type DeckSpec, type DialNumber } from "./layout.js";
+import { DEVICE, deckSpec, type Deck, type DeckSpec, type DialNumber } from "./layout.js";
+import { DeckLayout, type ClaimedAction, type ControlAt } from "./runtime-layout.js";
+import { newDeps, type Deps, type Tracked } from "./runtime-view.js";
 import { reactionDefinition, type ReactionSpec } from "./reaction.js";
 import { keptDiagnostics, keptJson, normalizeKept, readKeptDiagnostics } from "./kept-data.js";
 import { isPlainRecord } from "./plain-record.js";
@@ -93,7 +95,7 @@ import { logSecretReads } from "./log-secret-reads.js";
 import { diagnosticOf } from "./diagnostic-error.js";
 import { isRefusalError, logRefusal, prefixRefusal, refusal, refusalError, refusalForLog, refusalMessage, refusalText, refusalValue, thrownRefusal, type Refusal } from "./refusal.js";
 import { expectedChangeInternals, sourceInternals, type DueWork, type ExpectedChangeInternals, type FeedInternals, type KeptInternals } from "./source.js";
-import { inPhase, stateDefinition, type ContentScope, type StateDefinition } from "./state.js";
+import { inPhase, stateDefinition, type StateDefinition } from "./state.js";
 import { HOLD_MS, IMAGES_PER_SECOND, controlId, type Control, type ControlImage, type Frame } from "./surface.js";
 import type { Do, Effects, Feed, KeptSource, MissingSecret, Reading, Source, StateRef, View } from "./types.js";
 import { pendingUndo } from "./undo.js";
@@ -155,7 +157,7 @@ export interface MountOptions {
    * - kept data that no longer fits its kept source's shape, which the deck
    *   resets:
    *   `<kept source>: what was kept does not fit its shape (<violations>); starting from its initial value`;
-   * - each kept source this deck holds, when the host confirms that an
+   * - each ordinary kept source known to this deck, when the host confirms that an
    *   unconfirmed predecessor has released its files
    *   ({@link Handover.invalidateKeptReceipt}):
    *   `<kept source>: a previous build may have overwritten this source's saved data; held data was not resaved; check the saved value and redo the change if needed`;
@@ -676,23 +678,6 @@ export interface MountedDeck {
  */
 const MOVING_PER_FRAME = Math.floor(IMAGES_PER_SECOND / (1000 / FRAME_MS));
 
-/** What a read touched, with the versions it saw. */
-interface Deps {
-  now: boolean;
-  page: boolean;
-  readonly sources: Map<Source<unknown>, number>;
-  readonly states: Map<StateDefinition, number>;
-}
-
-const newDeps = (): Deps => ({ now: false, page: false, sources: new Map(), states: new Map() });
-
-/** Something computed from a view, with what it read and when, so it can be told stale. */
-interface Tracked {
-  readonly deps: Deps;
-  readonly beat: number;
-  readonly page: string;
-}
-
 /** A reaction's entry history and tracked reading, private to one mount. */
 interface ReactionEntry {
   readonly name: string;
@@ -1075,41 +1060,6 @@ interface Timer {
   readonly reject: (reason: unknown) => void;
 }
 
-/** A container placed on a page, and its showing. */
-interface ContainerInstance {
-  readonly page: string;
-  readonly row: number;
-  readonly column: number;
-  readonly spec: ContainerSpec<string | number>;
-  item: string | number | undefined;
-  /** What its `shows` last read, so it is asked again only when that changed. */
-  shown: Tracked | undefined;
-  scope: ContentScope | undefined;
-  content: readonly Key[] | ((view: View) => readonly Key[]) | undefined;
-  /** The keys its content gave for this frame, when content is a function of the view. */
-  keys: (Tracked & { readonly value: readonly Key[] }) | undefined;
-}
-
-/**
- * Which control sits at a key's place, so a release can tell the control
- * pressed from another that sits there now. "The same control" is:
- *
- * - for a key placed on a page, that key, whichever page shows it;
- * - for a place a container covers, the same showing of that container: one
- *   opening of it, from its content running for an item to its closing
- *   (the place, kept with the down, fixes the cell of its area). A container
- *   that closes and shows the same item again is another showing only if a
- *   draw saw it closed in between; with none, it is the same showing. One
- *   container placed on two pages is two. The key the content lays there
- *   does not decide it: content that is a function of the view builds new
- *   keys whenever what it read changes, or lays another key, and the place
- *   is still the control the user pressed.
- *
- * A dial needs no such record: the dial of a number is one control for the
- * whole run.
- */
-type ControlAt = { readonly kind: "placed"; readonly key: Key } | { readonly kind: "contained"; readonly showing: ContentScope };
-
 /** The earlier of two optional moments; `undefined` when neither is set. */
 function earliest(a: number | undefined, b: number | undefined): number | undefined {
   if (a === undefined) return b;
@@ -1130,14 +1080,6 @@ function sameControl(a: ControlAt, b: ControlAt): boolean {
 function nothingToPress(presses: readonly (Press<unknown> | undefined)[]): boolean {
   return presses.every((press) => press === undefined);
 }
-
-/**
- * The control at a key's place, and the key it lays there now: a placed key
- * is its own control; a container's showing may lay no key at a cell.
- */
-type FoundControl =
-  | { readonly at: Extract<ControlAt, { readonly kind: "placed" }>; readonly key: Key }
-  | { readonly at: Extract<ControlAt, { readonly kind: "contained" }>; readonly key: Key | undefined };
 
 /**
  * A key's down that had something to press: the control at the place, and
@@ -1184,12 +1126,6 @@ interface Drawing extends Tracked {
   styled: { readonly lookVersion: number; readonly tree: Node | null } | undefined;
 }
 
-/** What is placed at one cell of a page. */
-interface Cell {
-  readonly key: Key | undefined;
-  readonly containers: readonly ContainerInstance[];
-}
-
 /** The image a control was last given, and what it was made from. */
 interface Rendered {
   readonly styled: Node | null;
@@ -1201,51 +1137,14 @@ interface Rendered {
   readonly image: string;
 }
 
-/** The refusal of one key placed twice whose presses change, or may change, UI state. */
-const PRESS_REFUSAL = (first: string, second: string, why: string) =>
-  `The key at ${first} is also at ${second}, and ${why}, which the two would share. Call its factory once for each place, or make the state outside and pass it to each.`;
-
-/**
- * The refusal of two different actions with one name. The deck tells actions
- * apart by name (`fired`, `failRun` and its log all do), so two with one name
- * could not be told apart; `first` and `second` say where each is fired.
- */
-const ACTION_NAME_REFUSAL = (name: string, first: string, second: string) =>
-  `${first.charAt(0).toUpperCase()}${first.slice(1)} fires an action named ${JSON.stringify(name)}, and ${second} fires a different action with that name. The deck tells actions apart by name, in what a test sees fired, in failRun and in its log, so give one of them another name where it is made with defineActions.${
-    name === "openUrl" ? " If one of them is the built-in openUrl, name the deck's own action something else, or use the built-in." : ""
-  }`;
-
 /** An effect `admit` has passed, with the expected changes its action's `expect` gave (none for an effect that is not an action). Kept as a pair so performing can only use what was checked for that effect. */
 interface AdmittedEffect {
   readonly effect: Do;
   readonly expected: readonly ExpectedChangeInternals[];
 }
 
-/** The action the deck first saw fire under a name, and where, so a different action under that name is refused and says who fired the first. */
-interface ClaimedAction {
-  readonly target: ActionTarget;
-  readonly where: string;
-}
-
-/** Whether effects are a list rather than one `Do`. */
-const isList = (effects: Do | readonly Do[]): effects is readonly Do[] => Array.isArray(effects);
-
-/**
- * A press's effects as a list. Besides `undefined`, the nothing a condition
- * yields (`session && focusSession(id)`) is no effect too.
- */
-const effectsOf = (effects: Effects | Nothing): readonly Do[] => (isNothing(effects) ? [] : isList(effects) ? effects : [effects]);
-
 /** An abort's reason as the error `after` rejects with. */
 const abortError = (signal: AbortSignal) => (signal.reason instanceof Error ? signal.reason : new Error("The run was aborted."));
-
-const isMessage = (effect: Do) => doTarget(effect).kind === "message";
-
-/** Each effect, then every effect in its follow-on, at any depth: everything a set can come to perform. */
-const withFollowOns = (effects: readonly Do[]): readonly Do[] => effects.flatMap((effect) => [effect, ...withFollowOns(doFollowOn(effect))]);
-
-/** Every `Do` a press holds when it is a value, not a function, its follow-ons' included. */
-const valueEffects = (press: Press<unknown>): readonly Do[] => (typeof press === "function" ? [] : withFollowOns(effectsOf(press)));
 
 /** The six dials, in order. */
 const DIALS: readonly DialNumber[] = [1, 2, 3, 4, 5, 6];
@@ -1388,18 +1287,14 @@ class Running {
   /** Reports callback failures through the same protected output boundary. */
   private readonly reportLogFailure: (error: unknown) => void;
   private readonly changed: () => void;
-  private readonly pageNames: ReadonlySet<string>;
-  private readonly cells = new Map<string, Map<string, Cell>>();
-  private readonly containers = new Map<string, readonly ContainerInstance[]>();
-  /** Where each placed key sits, as `page row,column`, in page order. */
-  private readonly places = new Map<Key, string[]>();
+  /** The placements, open showings, and page and action name checks for this mount. */
+  private readonly layout: DeckLayout;
   private readonly sourceStates = new Map<Source<unknown>, SourceState>();
   /** The source or feed each name has been read as, so two with one name are refused. */
   private readonly sourceNames = new Map<string, Source<unknown>>();
   private readonly overlays = new Map<Source<unknown>, Overlay[]>();
   private readonly values = new Map<StateDefinition, StateEntry>();
   private readonly stateVersions = new Map<StateDefinition, number>();
-  private readonly openScopes = new Set<ContentScope>();
   /** Executions still unsettled (including aborted ones), or runs with a held expected change. */
   private readonly held = new Set<Run>();
   /** Presses waiting to start, in input order. */
@@ -1428,7 +1323,6 @@ class Running {
    * (resolving containers and settling reactions) can tell it has been done.
    */
   private revision = 0;
-  private resolvedAt = -1;
   /**
    * The deck's order of events: a run finishing and a fetch starting each
    * take the next number, so "fetched after the run finished" is decided by
@@ -1494,13 +1388,20 @@ class Running {
     this.clock = options.at.getTime();
     this.world = options.world;
     this.changed = options.changed ?? (() => undefined);
-    this.pageNames = this.checkPages();
+    this.layout = new DeckLayout(spec, {
+      page: () => this.page,
+      revision: () => this.revision,
+      beat: () => this.beat(),
+      view: (deps) => this.view(deps),
+      fresh: (read) => this.fresh(read),
+      resetState: (definition) => { this.resetState(definition); },
+    });
     const startPage = spec.start === undefined ? spec.pages[0]?.name : spec.start(new Date(this.beat()));
     if (startPage === undefined) throw new Error("A deck needs at least one page.");
-    this.refuseUnknownPage(startPage, "The deck's start");
+    this.layout.refuseUnknownPage(startPage, "The deck's start");
     this.page = startPage;
     this.checkDueSources();
-    this.checkPresses();
+    this.layout.checkPresses();
     const sink = logSink(options);
     const secretReads = logSecretReads(options.world.secrets, sink);
     this.refreshLogSecrets = () => { secretReads.refresh(); };
@@ -1535,157 +1436,6 @@ class Running {
     return this.dueEntries.get(source)?.holds.length ?? 0;
   }
 
-  // ------------------------------------------------------------ checks
-
-  /** Place every control, refusing what the grid and the pages forbid. */
-  private checkPages(): ReadonlySet<string> {
-    const names = new Set<string>();
-    for (const page of this.spec.pages) {
-      if (names.has(page.name)) throw new Error(`Two pages are named ${JSON.stringify(page.name)}. Give each page its own name.`);
-      names.add(page.name);
-      const cells = new Map<string, { key: Key | undefined; containers: ContainerInstance[] }>();
-      const instances: ContainerInstance[] = [];
-      const cellAt = (row: number, column: number) => {
-        const id = `${String(row)},${String(column)}`;
-        let cell = cells.get(id);
-        if (cell === undefined) {
-          cell = { key: undefined, containers: [] };
-          cells.set(id, cell);
-        }
-        return cell;
-      };
-      for (const placement of pagePlacements(page)) {
-        for (const { row, column, control } of placementsOf(placement)) {
-          const where = `${page.name} ${String(row)},${String(column)}`;
-          const kind = controlSpec(control);
-          const rows = kind.kind === "container" ? kind.spec.area.rows : 1;
-          const columnsWide = kind.kind === "container" ? kind.spec.area.columns : 1;
-          if (!Number.isInteger(row) || !Number.isInteger(column) || row < 0 || column < 0 || row + rows > DEVICE.keys.rows || column + columnsWide > DEVICE.keys.columns) {
-            throw new Error(
-              `The ${kind.kind} at ${where} does not fit on the deck, which has ${String(DEVICE.keys.rows)} rows and ${String(DEVICE.keys.columns)} columns of keys, numbered from 0.`,
-            );
-          }
-          if (kind.kind === "key") {
-            const cell = cellAt(row, column);
-            if (cell.key !== undefined) throw new Error(`Two keys are placed at ${where}. Place one key at each place; a container may cover keys.`);
-            cell.key = control as Key;
-            const placesOfKey = this.places.get(control as Key) ?? [];
-            placesOfKey.push(where);
-            this.places.set(control as Key, placesOfKey);
-          } else if (kind.kind === "container") {
-            const instance: ContainerInstance = { page: page.name, row, column, spec: kind.spec, item: undefined, shown: undefined, scope: undefined, content: undefined, keys: undefined };
-            for (let down = 0; down < rows; down += 1) {
-              for (let across = 0; across < columnsWide; across += 1) {
-                const cell = cellAt(row + down, column + across);
-                const other = cell.containers[0];
-                if (other !== undefined) {
-                  throw new Error(`The container at ${where} overlaps the container at ${page.name} ${String(other.row)},${String(other.column)}. Containers may cover keys, not each other.`);
-                }
-                cell.containers.push(instance);
-              }
-            }
-            instances.push(instance);
-          } else {
-            throw new Error(`Only keys and containers are placed on a page; the ${kind.kind} at ${where} belongs in defineDeck.`);
-          }
-        }
-      }
-      this.cells.set(page.name, cells);
-      this.containers.set(page.name, instances);
-    }
-    return names;
-  }
-
-  /** The action each name stands for, and where it was first seen fired. */
-  private readonly actionsByName = new Map<string, ClaimedAction>();
-
-  /**
-   * Check that `target`, an action fired at `where`, may stand for its name:
-   * a name stands for one action, so a different action under a name already
-   * claimed (in the deck or in `pending`) is refused, whereas the same action
-   * again is fine. A name not yet claimed is recorded in `pending`. This is the
-   * one copy of that rule: `admit` and `checkPresses` both call it.
-   */
-  private claimActionName(target: ActionTarget, where: string, pending: Map<string, ClaimedAction>): void {
-    const known = this.actionsByName.get(target.name) ?? pending.get(target.name);
-    if (known === undefined) pending.set(target.name, { target, where });
-    else if (known.target !== target) throw new Error(ACTION_NAME_REFUSAL(target.name, known.where, where));
-  }
-
-  private refuseUnknownPage(name: string, who: string): void {
-    if (!this.pageNames.has(name)) {
-      throw new Error(`${who} shows the page ${JSON.stringify(name)}, but no page has that name. The pages are ${[...this.pageNames].map((each) => JSON.stringify(each)).join(", ")}.`);
-    }
-  }
-
-  /**
-   * Check follow-ons, at any depth, for what can be decided before the run
-   * they wait on has worked: the pages they show, and the action names they
-   * fire against the names the deck already fires and those in `seen`. The
-   * names are checked, never claimed: a follow-on claims its names only when
-   * it is admitted, once its run has worked and after what the run resolved
-   * to, so what the run resolves to never loses a name to it.
-   *
-   * @param followOns - The follow-ons a set or a press holds.
-   * @param who - How a refusal names them: "a follow-on in" the set or press.
-   * @param seen - Names already met in this check, the set's own included; the follow-ons' names are added to it, so a clash among them is refused too.
-   * @throws Error naming the refusal, worded as the follow-on's.
-   */
-  private checkFollowOns(followOns: readonly Do[], who: string, seen: Map<string, ClaimedAction>): void {
-    for (const later of withFollowOns(followOns)) {
-      const target = doTarget(later);
-      if (target.kind === "page") this.refuseUnknownPage(target.page, `${who.charAt(0).toUpperCase()}${who.slice(1)}`);
-      else if (target.kind === "action") this.claimActionName(target, who, seen);
-    }
-  }
-
-  /**
-   * What can be decided before anything runs: a value press naming an
-   * unknown page, and one key placed twice whose presses could change UI
-   * state. A press that is a value is read, the follow-ons of its actions
-   * too: it is refused when it, or a follow-on in it, sends a message. Its
-   * own pages and action names are checked, and its names claimed; its
-   * follow-ons' pages and names are checked, against every value press's
-   * names and each other's, but not claimed (see `checkFollowOns`).
-   * A press that is a function cannot be read, so a key placed
-   * twice may not have one: the refusal is decided here, at mount, never on
-   * the device at press time.
-   */
-  private checkPresses(): void {
-    // Follow-ons are checked once every value press has claimed its own names, so a follow-on meets them whichever control is read first; their own names are only seen, never claimed (see checkFollowOns).
-    const followOns: { readonly effects: readonly Do[]; readonly who: string }[] = [];
-    const check = (presses: readonly (Press<unknown> | undefined)[], who: string) => {
-      for (const press of presses) {
-        if (press === undefined || typeof press === "function") continue;
-        const effects = effectsOf(press);
-        for (const effect of effects) {
-          const target = doTarget(effect);
-          if (target.kind === "action") this.claimActionName(target, `${who.charAt(0).toLowerCase()}${who.slice(1)}`, this.actionsByName);
-          if (target.kind === "page") this.refuseUnknownPage(target.page, who);
-        }
-        followOns.push({ effects: effects.flatMap((effect) => doFollowOn(effect)), who: `a follow-on in ${who.charAt(0).toLowerCase()}${who.slice(1)}` });
-      }
-    };
-    for (const [placed, where] of this.places) {
-      const { spec } = controlSpec(placed);
-      const presses = [spec.tap, spec.hold, spec.down, spec.up].filter((press) => press !== undefined);
-      check(presses, `The key at ${where[0] ?? ""}`);
-      const [first, second] = where;
-      if (first === undefined || second === undefined) continue;
-      if (presses.some((press) => valueEffects(press).some(isMessage))) throw new Error(PRESS_REFUSAL(first, second, "its presses change UI state"));
-      if (presses.some((press) => typeof press === "function")) {
-        throw new Error(PRESS_REFUSAL(first, second, "its presses are functions, so they may change UI state"));
-      }
-    }
-    for (const [number, dialControl] of Object.entries(this.spec.dials ?? {})) {
-      const { spec } = controlSpec(dialControl);
-      check([spec.press, spec.hold, spec.tap], `Dial ${number}`);
-    }
-    if (this.spec.strip !== undefined) check([controlSpec(this.spec.strip).spec.tap], "The strip layer");
-    const seen = new Map<string, ClaimedAction>();
-    for (const { effects, who } of followOns) this.checkFollowOns(effects, who, seen);
-  }
-
   // ------------------------------------------------------------ the clock
 
   /** The deck clock on the beat: the beat the exact clock is in. */
@@ -1710,7 +1460,7 @@ class Running {
     };
     // A reaction's beat wakes the surface, but is never a step of a clock walk.
     if (reactionWake && !this.stopped && !this.retired && this.reactions.some((entry) => entry.tracked?.deps.now === true)) consider(this.beat() + BEAT_MS);
-    if ((this.containers.get(this.page) ?? []).some((instance) => instance.shown?.deps.now === true)) consider(this.beat() + BEAT_MS);
+    if (this.layout.containerReadsClock()) consider(this.beat() + BEAT_MS);
     for (const entry of this.values.values()) consider(entry.expiresAt);
     for (const timer of this.timers) consider(timer.at);
     if (reactionWake && this.committed && !this.retired && !this.stopped) {
@@ -1743,7 +1493,7 @@ class Running {
 
   /** Perform what is due at the clock: expiries, timers, polls and connections, and containers whose answer may have changed. */
   private fireDue(): void {
-    this.resolveContainers();
+    this.layout.resolveContainers();
     for (const [definition, entry] of this.values) {
       if (entry.expiresAt !== undefined && entry.expiresAt <= this.clock) this.resetState(definition);
     }
@@ -2288,7 +2038,7 @@ class Running {
       let before: number;
       do {
         before = this.revision;
-        if (this.reactions.length > 0) this.resolveContainers();
+        if (this.reactions.length > 0) this.layout.resolveContainers();
         for (const entry of this.reactions) {
           // Reports elsewhere on the deck do not authorize work for this reaction.
           // Its latest dependency set defines which reports can recover another read.
@@ -2497,7 +2247,7 @@ class Running {
   // ------------------------------------------------------------ UI state
 
   private valueOf(definition: StateDefinition): unknown {
-    if (definition.scope !== undefined && !this.openScopes.has(definition.scope)) return definition.initial;
+    if (definition.scope !== undefined && !this.layout.hasOpenScope(definition.scope)) return definition.initial;
     const entry = this.values.get(definition);
     return entry === undefined ? definition.initial : entry.value;
   }
@@ -2513,7 +2263,7 @@ class Running {
 
   private sendMessage(definition: StateDefinition, handler: string, effect: Do): void {
     // A message for a container showing that has closed has no owner left to change.
-    if (definition.scope !== undefined && !this.openScopes.has(definition.scope)) return;
+    if (definition.scope !== undefined && !this.layout.hasOpenScope(definition.scope)) return;
     const handle = definition.on[handler];
     if (handle === undefined) throw new Error(`${definition.name} has no message ${JSON.stringify(handler)}.`);
     const value = handle(this.valueOf(definition), { now: this.now(), payload: doPayload(effect).payload });
@@ -3051,9 +2801,9 @@ class Running {
       const fresh = new Map<string, ClaimedAction>();
       for (const { effect } of admitted) {
         const target = doTarget(effect);
-        if (target.kind === "action") this.claimActionName(target, `what ${piece.entry.source.name} has due`, fresh);
+        if (target.kind === "action") this.layout.claimActionName(target, `what ${piece.entry.source.name} has due`, fresh);
       }
-      for (const [name, claim] of fresh) this.actionsByName.set(name, claim);
+      this.layout.recordActionNames(fresh);
       for (let index = 0; index < admitted.length; index += 1) {
         const item = admitted[index];
         if (item === undefined) continue;
@@ -4318,11 +4068,11 @@ class Running {
     const admitted = effects.map((effect): AdmittedEffect => {
       const target = doTarget(effect);
       if (target.kind === "page") {
-        this.refuseUnknownPage(target.page, `${what.charAt(0).toUpperCase()}${what.slice(1)}`);
+        this.layout.refuseUnknownPage(target.page, `${what.charAt(0).toUpperCase()}${what.slice(1)}`);
         return { effect, expected: [] };
       }
       if (target.kind !== "action") return { effect, expected: [] };
-      this.claimActionName(target, what, fresh);
+      this.layout.claimActionName(target, what, fresh);
       const changes = expectedChangesOf(target.expect?.(doPayload(effect).payload)).map(expectedChangeInternals);
       for (const { source } of changes) {
         this.refuseClashingName(source, namedHere);
@@ -4330,71 +4080,9 @@ class Running {
       }
       return { effect, expected: changes };
     });
-    this.checkFollowOns(effects.flatMap((effect) => doFollowOn(effect)), `a follow-on in ${what}`, new Map(fresh));
-    if (claim) for (const [name, named] of fresh) this.actionsByName.set(name, { ...named, where: claimedAs });
+    this.layout.checkFollowOns(effects.flatMap((effect) => doFollowOn(effect)), `a follow-on in ${what}`, new Map(fresh));
+    if (claim) this.layout.recordActionNames(fresh, claimedAs);
     return admitted;
-  }
-
-  // ------------------------------------------------------------ containers
-
-  /** Open, close or re-key every container on the page showing, once per state of the deck. */
-  private resolveContainers(): void {
-    if (this.resolvedAt === this.revision) return;
-    for (const instance of this.containers.get(this.page) ?? []) this.resolveContainer(instance);
-    this.resolvedAt = this.revision;
-  }
-
-  private resolveContainer(instance: ContainerInstance): void {
-    if (instance.shown !== undefined && this.fresh(instance.shown)) return;
-    const where = `the container at ${instance.page} ${String(instance.row)},${String(instance.column)}`;
-    const deps = newDeps();
-    const item = inPhase({ kind: "drawing", what: where }, () => instance.spec.shows(this.view(deps)));
-    instance.shown = { deps, beat: this.beat(), page: this.page };
-    if (item === instance.item) return;
-    if (instance.scope !== undefined) {
-      this.openScopes.delete(instance.scope);
-      for (const definition of instance.scope.made) this.resetState(definition);
-    }
-    instance.item = item;
-    instance.scope = undefined;
-    instance.content = undefined;
-    instance.keys = undefined;
-    if (item === undefined) return;
-    const scope: ContentScope = { made: [] };
-    instance.scope = scope;
-    this.openScopes.add(scope);
-    instance.content = inPhase({ kind: "content", scope }, () => instance.spec.content(item));
-  }
-
-  /** The keys a showing container lays over its area, in reading order; content that is a function of the view runs once per state of the deck. */
-  private containerKeys(instance: ContainerInstance): readonly Key[] {
-    const content = instance.content;
-    if (content === undefined) return [];
-    if (typeof content !== "function") return content;
-    if (instance.keys !== undefined && this.fresh(instance.keys)) return instance.keys.value;
-    const where = `the container at ${instance.page} ${String(instance.row)},${String(instance.column)}`;
-    const deps = newDeps();
-    const value = inPhase({ kind: "drawing", what: where }, () => content(this.view(deps)));
-    instance.keys = { deps, beat: this.beat(), page: this.page, value };
-    return value;
-  }
-
-  /** The key at a cell of a page: a showing container's, else the one placed there. Containers show only on the page showing. */
-  private keyAt(page: string, row: number, column: number): Key | undefined {
-    return this.findControl(page, row, column)?.key;
-  }
-
-  /** The control at a cell of a page, and the key it lays there now, as {@link keyAt} finds it; `undefined` where nothing sits. */
-  private findControl(page: string, row: number, column: number): FoundControl | undefined {
-    const cell = this.cells.get(page)?.get(`${String(row)},${String(column)}`);
-    if (page === this.page) {
-      const showing = cell?.containers.find((instance) => instance.scope !== undefined);
-      if (showing?.scope !== undefined) {
-        const index = (row - showing.row) * showing.spec.area.columns + (column - showing.column);
-        return { at: { kind: "contained", showing: showing.scope }, key: this.containerKeys(showing)[index] };
-      }
-    }
-    return cell?.key === undefined ? undefined : { at: { kind: "placed", key: cell.key }, key: cell.key };
   }
 
   // ------------------------------------------------------------ drawing
@@ -4465,8 +4153,8 @@ class Running {
 
   /** The styled tree of the key at a cell of a page, or `null` for an empty cell. */
   private keyTree(page: string, row: number, column: number): Node | null {
-    this.resolveContainers();
-    const found = this.keyAt(page, row, column);
+    this.layout.resolveContainers();
+    const found = this.layout.keyAt(page, row, column);
     if (found === undefined) return null;
     const spec: KeySpec<unknown> = controlSpec(found).spec;
     const drawing = this.draw(
@@ -4487,7 +4175,7 @@ class Running {
 
   /** The styled tree of a dial's slice, or `null` for a dial not placed. */
   private dialTree(number: DialNumber): Node | null {
-    this.resolveContainers();
+    this.layout.resolveContainers();
     const spec = this.dialSpec(number);
     if (spec === undefined) return null;
     const drawing = this.draw(this.dialDrawings.get(number), `the dial ${String(number)}`, spec.read?.bind(spec), (it) => spec.show(it), () => spec.role?.name);
@@ -4501,7 +4189,7 @@ class Running {
 
   /** The styled tree of the strip layer, or `null` while it draws nothing. */
   private layerTree(): Node | null {
-    this.resolveContainers();
+    this.layout.resolveContainers();
     const spec = this.layerSpec();
     if (spec === undefined) return null;
     const drawing = this.draw(this.layerDrawing, "the strip layer", spec.read?.bind(spec), (it) => spec.show(it), () => undefined);
@@ -4585,8 +4273,8 @@ class Running {
   private keyDown(row: number, column: number): void {
     const down: Down<KeyPressed> = { at: this.clock, pressed: undefined };
     this.keyDowns.set(controlId({ kind: "key", row, column }), down);
-    this.resolveContainers();
-    const found = this.findControl(this.page, row, column);
+    this.layout.resolveContainers();
+    const found = this.layout.findControl(this.page, row, column);
     if (found?.key === undefined) return;
     const key = found.key;
     const spec: KeySpec<unknown> = controlSpec(key).spec;
@@ -4602,16 +4290,16 @@ class Running {
     const what = `the key at ${this.page} ${String(row)},${String(column)}`;
     if (down === undefined) {
       // Its down came before the deck started: the release is a tap of the key here now, read now.
-      this.resolveContainers();
-      const key = this.findControl(this.page, row, column)?.key;
+      this.layout.resolveContainers();
+      const key = this.layout.findControl(this.page, row, column)?.key;
       if (key !== undefined) this.releaseKey(key, false, undefined, what);
       return;
     }
     // The release belongs to the control that went down: it performs the press the down found, while that control sits here, and nothing otherwise.
     const pressed = down.pressed;
     if (pressed === undefined) return;
-    this.resolveContainers();
-    const found = this.findControl(this.page, row, column);
+    this.layout.resolveContainers();
+    const found = this.layout.findControl(this.page, row, column);
     if (found === undefined || !sameControl(pressed.control, found.at)) return;
     this.releaseKey(pressed.key, this.wasHeld(down), pressed, what);
   }
@@ -4633,7 +4321,7 @@ class Running {
   private dialDown(number: DialNumber): void {
     const down: Down<DialPressed> = { at: this.clock, pressed: undefined };
     this.dialDowns.set(number, down);
-    this.resolveContainers();
+    this.layout.resolveContainers();
     const spec = this.dialSpec(number);
     if (spec === undefined || nothingToPress([spec.press, spec.hold])) return;
     down.pressed = { it: this.readForPress(spec.read?.bind(spec), `the dial ${String(number)}`) };
@@ -4643,7 +4331,7 @@ class Running {
     const down = this.takeDown(this.dialDowns, number);
     // The release belongs to the dial's down: one that found nothing to press, or whose read threw, performs nothing.
     if (down !== undefined && down.pressed === undefined) return;
-    this.resolveContainers();
+    this.layout.resolveContainers();
     const spec = this.dialSpec(number);
     if (spec === undefined) return;
     const release = down !== undefined && this.wasHeld(down) ? (spec.hold ?? spec.press) : spec.press;
@@ -4653,7 +4341,7 @@ class Running {
   }
 
   private dialTurn(number: DialNumber, ticks: number): void {
-    this.resolveContainers();
+    this.layout.resolveContainers();
     const spec = this.dialSpec(number);
     const turn = spec?.turn?.bind(spec);
     if (spec === undefined || turn === undefined) return;
@@ -4661,7 +4349,7 @@ class Running {
   }
 
   private touch(slice: DialNumber): void {
-    this.resolveContainers();
+    this.layout.resolveContainers();
     const layer = this.layerSpec();
     if (layer !== undefined && this.layerTree() !== null) {
       this.press(layer.read?.bind(layer), layer.tap, "the strip layer");
@@ -4673,7 +4361,7 @@ class Running {
   }
 
   private pageShown(name: string): void {
-    this.refuseUnknownPage(name, "The device");
+    this.layout.refuseUnknownPage(name, "The device");
     this.showPage(name);
   }
 

@@ -240,7 +240,7 @@ export class DeckWorker {
       this.retired = { take: history => { end(history); }, fail: cancelled };
       shutdown.addEventListener("abort", cancelled, { once: true });
       if (shutdown.aborted) { cancelled(); return; }
-      this.handover({ type: "handover", method: "retire", args: [] });
+      this.handover({ type: "retire" });
     });
     return this.history;
   }
@@ -355,7 +355,7 @@ export class DeckWorker {
           if (count === 0 && !pending && !saving) end(true);
           else poll = setTimeout(sample, RUN_REPORT_MS);
         } };
-        this.handover({ type: "handover", method: "openRuns", id });
+        this.handover({ type: "openRuns", id });
       };
       this.lifecycle.signal.addEventListener("abort", cancelled, { once: true });
       shutdown.addEventListener("abort", cancelled, { once: true });
@@ -888,7 +888,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         // its predecessor. Both must discard pre-confirmation evidence; an
         // already-captured receipt must not revalidate the candidate on hold.
         for (const generation of new Set([active, accepted, preparing?.worker, committing?.worker])) {
-          generation?.handover({ type: "handover", method: "invalidateKeptReceipt", args: [] });
+          generation?.handover({ type: "invalidateKeptReceipt" });
         }
       });
     }
@@ -1173,8 +1173,8 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
                 if (committing === pending) committing = undefined;
                 return;
               }
-              if (typeof handover === "string") mounting.handover({ type: "handover", method: "commitWithoutHistory", args: [handover] });
-              else mounting.handover({ type: "handover", method: "commit", args: [handover] });
+              if (typeof handover === "string") mounting.handover({ type: "commitWithoutHistory", cause: handover });
+              else mounting.handover({ type: "commit", history: handover });
               for (const event of pending.inputs) mounting.send(event);
               if (committing === pending) committing = undefined;
             };

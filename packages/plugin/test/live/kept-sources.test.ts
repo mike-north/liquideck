@@ -955,7 +955,7 @@ it("forwards unknown profile evidence across pushes until a late old save finall
     // held memory or issue a false receipt for the overwritten successor save.
     await writeFile(saved, "");
     await until(async () => { expect(await text(join(p.state, "kept-deck/count.json"))).toBe('{"n":1}'); });
-    await until(() => { expect(messages.mock.calls.some(([message]: readonly [unknown, ...unknown[]]) => isMessage(message, "handover", "invalidateKeptReceipt"))).toBe(true); });
+    await until(() => { expect(messages.mock.calls.some(([message]: readonly [unknown, ...unknown[]]) => isMessage(message, "invalidateKeptReceipt"))).toBe(true); });
     expect(image(running.app, 0)).toContain(">again 2<");
     if (oldWorker !== undefined) nativeJoin.resolve(await terminate.call(oldWorker));
     vi.restoreAllMocks(); vi.useRealTimers();
@@ -1036,10 +1036,9 @@ function posted(messages: { readonly mock: { readonly calls: readonly (readonly 
   return messages.mock.calls.map(([message]) => message);
 }
 
-/** Match the envelope and, when supplied, the call within it. */
-function isMessage(message: unknown, type: string, method?: string): boolean {
-  return typeof message === "object" && message !== null && "type" in message && message.type === type
-    && (method === undefined || ("method" in message && message.method === method));
+/** Whether a posted message is of `type`. */
+function isMessage(message: unknown, type: string): boolean {
+  return typeof message === "object" && message !== null && "type" in message && message.type === type;
 }
 
 /** What a save or a load would change: the kept file's identity and time, the files beside it and this build's trace. */
@@ -1103,14 +1102,14 @@ it("keeps held data, unknown provenance and the old save across a replug while a
     // No load, no save and no new hand-over or evidence message: provenance
     // stays unknown and the old temporary save is still there.
     expect(await storageAt(folder, trace)).toEqual(beforeReplug);
-    expect(posted(messages).filter(message => isMessage(message, "hold") || isMessage(message, "handover", "invalidateKeptReceipt"))).toEqual([]);
+    expect(posted(messages).filter(message => isMessage(message, "hold") || isMessage(message, "invalidateKeptReceipt"))).toEqual([]);
     expect(running.logs).not.toContain(CONFIRMED_LATE);
     // Permit the old rename, so the old build confirms its release.
     await writeFile(saved, "");
     await until(async () => { expect(await text(file)).toBe('{"n":1}'); });
     await until(() => { expect(running.logs).toContain(CONFIRMED_LATE); });
     expect(running.logs.filter(line => line === CONFIRMED_LATE)).toHaveLength(1);
-    expect(posted(messages).filter(message => isMessage(message, "handover", "invalidateKeptReceipt"))).toHaveLength(1);
+    expect(posted(messages).filter(message => isMessage(message, "invalidateKeptReceipt"))).toEqual([{ type: "invalidateKeptReceipt" }]);
     // Held data is not resaved: the picture stays 2 and disk stays 1.
     expect(image(running.app, 0)).toContain(">pushed 2<");
     expect(await text(trace)).toBe(beforeReplug.trace);
@@ -1186,7 +1185,7 @@ it("starts a reinstalled shell from the stored value, with no inherited uncertai
     expect(image(reinstalled.app, 0)).toContain(">reinstalled 2<");
     // No pending invalidation reached the fresh shell, and reinstall caused no
     // action or repair save: this build only loaded.
-    expect(posted(messages).filter(message => isMessage(message, "handover", "invalidateKeptReceipt"))).toEqual([]);
+    expect(posted(messages).filter(message => isMessage(message, "invalidateKeptReceipt"))).toEqual([]);
     expect(reinstalled.logs.filter(line => line.includes("may have overwritten"))).toEqual([]);
     expect(await text(trace)).toBe("read count.json\n");
   } finally {

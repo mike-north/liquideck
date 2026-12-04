@@ -1240,9 +1240,8 @@ sampled `KeptReceipt`, and `handover.receiveKeptReceipt` and
 `handover.invalidateKeptReceipt` to pass and invalidate evidence. The worker
 passes `kept: keptFiles(profileName)`, an internal `KeptStore` over the folder
 above, to `liveWorld`. The shell carries the holder hand-over (§3) through the
-worker protocol, which is internal.
-Protocol 13 requires reinstalling an older shell to use the `handover` worker
-message. The storage behavior dates from protocol 11.
+worker protocol, which is internal. Protocol 12 retains the storage messages
+introduced in protocol 11.
 
 Protocol 11 adds ordered accepted-work/save-pending reports to `openRuns`,
 the required `receipt` field on `released`, and required `receipt`, `inherited`

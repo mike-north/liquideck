@@ -123,7 +123,8 @@ export interface HostOptions {
  */
 export interface HostedDeck {
   /**
-   * Use this deck's {@link @liquideck/core#Handover} to commit or retire it,
+   * The running deck's own {@link @liquideck/core#Handover}, for the life of
+   * this host, including after stop. Use it to commit or retire the deck,
    * read its open runs and retirement report, and deliver or invalidate
    * kept-data evidence. Call {@link HostedDeck.stop} to stop the deck and its
    * frame timer. The outgoing and successor hosts need the same

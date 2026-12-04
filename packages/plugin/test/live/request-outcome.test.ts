@@ -138,13 +138,26 @@ it.each(["replaced", "removed"] as const)("preserves a successful result when th
 });
 
 it("requires the current wire version", () => {
-  expect(PROTOCOL).toBe(13);
+  expect(PROTOCOL).toBe(12);
 });
 
-it.each([11, 12])("diagnoses a protocol %i shell that answers through mount status", async protocol => {
+it("selects a build for an installed protocol 12 shell and accepts its matching answer", async () => {
   const p = await project();
-  await writeJson(join(p.built.folder, "status.json"), { id: p.built.id, state: "running", protocol, profileKey: p.built.profileKey, at: new Date(0).toISOString() });
-  outcomeGate.publish = (folder, request) => writeJson(join(folder, "status.json"), { id: request.id, state: "refused", protocol, profileKey: p.built.profileKey, at: request.at });
+  const { folder, id, profileKey } = p.built;
+  await writeJson(join(folder, "status.json"), { id, state: "running", protocol: 12, profileKey, at: new Date(0).toISOString() });
+  outcomeGate.selected = async selectedFolder => {
+    const request = await readJson<PushRequest>(join(selectedFolder, "request.json"));
+    if (!request?.select) throw new Error("The shell needs a selecting request.");
+    await writeJson(join(selectedFolder, "response.json"), { id: request.id, requestId: request.requestId, at: request.at, state: "running", protocol: 12, profileKey });
+  };
+  expect(await pushDeck(p.options)).toEqual({ code: 0, message: `Running deck ${id}.` });
+  expect(await readCurrent(folder)).toBe(id);
+});
+
+it("diagnoses a protocol 11 shell that answers through mount status", async () => {
+  const p = await project();
+  await writeJson(join(p.built.folder, "status.json"), { id: p.built.id, state: "running", protocol: 11, profileKey: p.built.profileKey, at: new Date(0).toISOString() });
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "status.json"), { id: request.id, state: "refused", protocol: 11, profileKey: p.built.profileKey, at: request.at });
   const result = await pushDeck(p.options);
   expect(result.code).toBe(1);
   expect(result.message).toMatch(/protocol.*reinstall/i);

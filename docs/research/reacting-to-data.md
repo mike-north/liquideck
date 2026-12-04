@@ -763,26 +763,27 @@ members for commitment, retirement, kept receipts and open runs.
 `hostInspectableDeck` and `hostDeck` each forwarded all seven. The shell and
 worker also spelled out the calls and their arguments at the message boundary.
 
-- **Keep the separate members.** Existing host calls and the installed
-  protocol would carry on as they were. Each change to the hand-over contract
-  would still have to be carried through the two host wrappers and checked
-  against the worker calls.
+- **Keep the separate members.** Existing host calls would carry on as they
+  were. Each change to the hand-over contract would still have to go through
+  the two host wrappers.
 - **Have `HostedDeck` extend a shared `Pick<MountedDeck, ...>`.** This shares
   the TypeScript signatures and keeps existing host calls. Each wrapper still
-  has to forward the methods and live property reads, and the worker calls
-  still need their own mapping.
+  has to forward the methods and live property reads.
 - **Pass through one `Handover`.** The mounted and hosted decks expose the same
-  object, including its live retirement and open-run reads. The worker calls
-  derive from that interface. Hosts move their calls under `handover`, and the
-  changed worker protocol requires a fresh plugin install.
+  object, including its live retirement and open-run reads. Hosts move their
+  calls under `handover`.
 
 The single object gives hosts one place to learn the order of commitment,
-retirement and file release. It removes both copies of the forwarding code
-and lets the worker message types follow the same contract. That is worth a
-one-time change to host calls and a reinstall. Removing the old members keeps
-the contract in one place. Both host entry points are tested for object
+retirement and file release. Removing both copies of the forwarding code is
+worth a one-time change to host calls. Removing the old members keeps the
+contract in one place. Both host entry points are tested for object
 identity. [Hosted reaction tests](../../packages/stream-deck-app/test/reactions.test.ts#L20).
-The lifecycle tests cover the runtime outcomes. [Live-reload tests](live-reload.md#protocol-13).
+
+The installed protocol is a separate decision. Protocol 12 already delivers
+the history, missing-history cause, retirement and file evidence in order.
+Grouping those messages would change the installed shell's contract and
+force a reinstall for an API change used by hosts. The shell keeps sending
+the same messages and the worker calls the shared object behind them. [Wire and lifecycle evidence](live-reload.md#hand-over-on-protocol-12).
 
 ### `@liquideck/core`
 
@@ -849,10 +850,9 @@ kept-save ordering while the surface routes slots, pages and timers.
 
 ### `@liquideck/plugin` and `@liquideck/simulator`
 
-The plugin's shell/worker protocol carries commitment, retirement, open-run
-queries and receipt invalidation as `handover` calls. History and settlement
-replies, file release and release receipts retain their own messages.
-Protocol 13 requires reinstalling a shell from an older protocol. The shell
+The protocol 12 shell sends commitment, retirement, open-run queries and
+receipt invalidation in their existing messages. The worker delegates to
+`HostedDeck.handover`. The shell
 serializes activations and retires the outgoing deck's reaction authority. It
 allows accepted work and covering saves to settle within one second of the
 first retire request. The predecessor

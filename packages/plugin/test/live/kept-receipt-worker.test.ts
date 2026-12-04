@@ -43,19 +43,12 @@ vi.mock("@liquideck/stream-deck-app", async importOriginal => ({ ...await import
   },
 }) }));
 
-/** Observe iterator lookup on one fixture while preserving ordinary iteration. */
-function observeIterator(args: readonly unknown[]) {
-  const lookup = vi.fn(() => () => args.values());
-  Object.defineProperty(args, Symbol.iterator, { get: lookup });
-  return lookup;
-}
-
-it("honors pre-mount invalidation and forwards hand-over calls without looking up tuple iterators", async () => {
+it("honors pre-mount invalidation and forwards the installed shell's hand-over messages", async () => {
   const importing = import("../../src/live/deck-worker.js");
   await control.entered.promise;
   const port = control.port;
   if (port === undefined) throw new Error("The worker must listen before loading its deck module.");
-  port.emit("message", { type: "handover", method: "invalidateKeptReceipt", args: [] } satisfies ToWorker);
+  port.emit("message", { type: "invalidateKeptReceipt" } satisfies ToWorker);
   expect(control.invalidate).not.toHaveBeenCalled();
   const deck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [])] });
   control.loaded.resolve(deck);
@@ -72,25 +65,19 @@ it("honors pre-mount invalidation and forwards hand-over calls without looking u
 
     control.retire.mockReturnValue(history);
     const calls = [
-      { type: "handover", method: "commit", args: [history] },
-      { type: "handover", method: "commit", args: [undefined] },
-      { type: "handover", method: "commit", args: [] },
-      { type: "handover", method: "commitWithoutHistory", args: ["timeout"] },
-      { type: "handover", method: "retire", args: [] },
-      { type: "handover", method: "invalidateKeptReceipt", args: [] },
+      { type: "commit", history },
+      { type: "commit", history: undefined },
+      { type: "commitWithoutHistory", cause: "timeout" },
+      { type: "retire" },
+      { type: "invalidateKeptReceipt" },
     ] satisfies ToWorker[];
-    const lookups = calls.map(call => {
-      const lookup = observeIterator(call.args);
-      port.emit("message", call);
-      return lookup.mock.calls.length;
-    });
+    for (const call of calls) port.emit("message", call);
     expect(control.commit.mock.calls[0]?.[0]).toBe(history);
     expect(control.commit).toHaveBeenNthCalledWith(2, undefined);
-    expect(control.commit).toHaveBeenNthCalledWith(3, undefined);
+    expect(control.commit).toHaveBeenCalledTimes(2);
     expect(control.commitWithoutHistory).toHaveBeenCalledExactlyOnceWith("timeout");
     expect(control.retire).toHaveBeenCalledExactlyOnceWith();
     expect(control.sent).toContainEqual({ type: "retired", history });
     expect(control.invalidate).toHaveBeenCalledTimes(2);
-    expect(lookups).toEqual([0, 0, 0, 0, 0, 0]);
   } finally { predecessor.stop(); }
 });

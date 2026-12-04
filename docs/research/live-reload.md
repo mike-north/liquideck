@@ -437,8 +437,7 @@ ticket 1, because the command has to exist first.
 3. Let the old deck's open runs settle for up to one second before stopping it,
    using core's scalar open-run report and fresh worker queries as below.
 4. The deep-link trigger, only if U4 fails: **unnecessary** after the owner's
-   2026-11-09 U4 pass. Root searched all 200 GitHub issue bodies and found no
-   dedicated fallback issue. Broader reload issue #31 stays open.
+   2026-11-09 U4 pass. Broader reload issue #31 stays open.
 
 ### Settling a detached predecessor
 
@@ -467,7 +466,7 @@ a false idle interval. The shell never substitutes zero for an absent, malformed
 or stale report: the fixed grace still bounds an unresponsive worker.
 
 When accepted work and covering saves settle, or at the retirement deadline,
-the shell releases the files and stops the old deck. Release stops core before
+the shell asks the old deck to release its files. Release stops core before
 waiting for issued storage operations; stop refuses further core-queued saves.
 The worker reports the final saved revisions and their JSON digests separately
 from the frozen reaction frontier. The successor receives that receipt before
@@ -499,42 +498,83 @@ and owned, including failed joins retained for shutdown. A leaked timer cannot
 extend the grace and is reclaimed by native worker termination. The replacement
 stays usable during this wait, and later pushes retain ownership of any unconfirmed native join.
 
-#### Protocol 13
+#### Hand-over on protocol 12
 
-Protocol 13 groups commitment, retirement, open-run queries and receipt
-invalidation under one `handover` worker message. The shell still sends
-`hold` and `release` to transfer kept-file access, and the reply payloads
-and ordering stay the same.
+The public `Handover` object sits behind the same protocol 12 messages. An
+installed protocol 12 shell can select a compatible build, exchange the
+existing hand-over messages and keep its installed profiles. The producer test
+uses an advertised protocol 12 status and a matching reply after selection.
+The separate emulated-app label test checks changed pictures, the same slot
+and profile, and no added install, page request or error output. [Protocol 12 selection](../../packages/plugin/test/live/request-outcome.test.ts#L144), [changed label push](../../packages/plugin/test/live/shell.test.ts#L162).
 
-On a push to a running protocol 12 shell that has advertised its version,
-`push` publishes the protocol 13 request without selecting it in `current`.
-The shell checks the build's protocol before starting a worker, refuses the
-request and keeps the current deck running. A fresh refusal for that build
-makes `push` return exit 1 and print the install command. Uninstall LiquiDeck
-and install the new package to start a protocol 13 shell. Once the installed
-slots confirm the profile, the new shell can accept the pending protocol 13
-request and select its build.
+**Replug.** At four seconds on the test clock, the successor shows and has
+saved `pushed 2`. The outgoing worker's save of `1` is still held at its
+rename, and release is unconfirmed. Replug redraws `pushed 2`, with no kept
+read, save, receipt message or late-confirmation warning. It leaves the old
+temporary save in place. Once the test lets the rename finish, disk reads
+`1`, the picture stays `pushed 2`, and exactly one overwritten-save warning
+appears. The test tracks file work and messages, with no assertion on the
+number of open action executions at replug. [Replug during unconfirmed release](../../packages/plugin/test/live/kept-sources.test.ts#L1053).
 
-The refactor kept the existing lifecycle assertions in these software tests.
+**Restart.** Three presses put `old 3` on screen while the save of `1` is
+issued and held and the save of `3` remains queued. The push shows
+`pushed loading`. Shutdown starts during that drain, before the test advances
+the retirement clock. The issued save can finish. The queued save is refused
+with `count: could not be kept: the deck stopped before its queued save`, and
+the retirement deadline warning is absent. Starting a fresh shell from the
+same installed bundle shows `pushed 1` and leaves `1` on disk. The test
+checks the saves and warnings. It leaves action-run counts on restart
+unmeasured. [Restart during the drain](../../packages/plugin/test/live/kept-sources.test.ts#L1198).
 
-- Replug keeps the in-memory value even after the stored file changes. The next
-  press saves from that in-memory value. [`kept-sources.test.ts`, “holds kept data in memory across a replug, without reading the file again”](../../packages/plugin/test/live/kept-sources.test.ts#L455).
-- A restart reloads the saved count. A push loads the previous deck's count,
-  and the successor can save a new count. A reinstall reloads the saved count
-  after the test removes and rebuilds `dist/`. [`kept-sources.test.ts`, “survives a plugin restart”](../../packages/plugin/test/live/kept-sources.test.ts#L400), [“survives a push”](../../packages/plugin/test/live/kept-sources.test.ts#L470), and [“survives a reinstall”](../../packages/plugin/test/live/kept-sources.test.ts#L483).
-- Restart and a same-data push leave one entry recorded in the action's output file.
-  After an emulated reinstall, a fresh off-to-on transition performs one more
-  entry. [`reactions.test.ts`, “performs an entry once and leaves an already-on state alone across restart, push and reinstall”](../../packages/plugin/test/live/reactions.test.ts#L294).
-- A protocol 12 status refusal is simulated and checked for the reinstall
-  diagnostic and exit 1. A separate layout-refusal test checks that a fresh
-  shell on the emulated app selects the intended build and reports it running.
-  [`request-outcome.test.ts`, “diagnoses a protocol %i shell that answers through mount status”](../../packages/plugin/test/live/request-outcome.test.ts#L144), and [`shell.test.ts`, “the refused push's installable can start its intended build after a reinstall”](../../packages/plugin/test/live/shell.test.ts#L351).
+**Push.** Three presses show `count 3` while covering saves are held. With
+the retirement clock held, the successor shows `pushed loading`. It accepts
+an independent press and logs `ORDINARY_INPUT` before the files are available.
+Once the test releases the saves, the picture and disk reach `3` without a
+save-failure warning. A separate controlled drain test supplies a zero-run
+report with a pending covering save and verifies that zero alone cannot end
+the drain. [Coalesced saves during push](../../packages/plugin/test/live/kept-sources.test.ts#L838), [drain with zero executions](../../packages/plugin/test/live/retirement.test.ts#L54).
 
-These tests leave physical replug, the actual protocol 12 to 13 install in
-Stream Deck, and exact log and timing parity across all lifecycle cases
-unverified.
+The ordered-run test queues a press on the blocked outgoing worker before
+activation. It expects a stale zero at 100 ms to leave the worker alive, then
+a fresh reply to report one execution and no save. The expected log records
+the old action's start and completion without an abort, while the successor
+shows `NEW0`. The sandbox run hit `EMFILE` on the file watch before selection.
+Rerun with working file watches to verify the fresh reply and worker exit
+order. [Ordered run report](../../packages/plugin/test/live/settling.test.ts#L620).
 
-#### Earlier protocols
+The protected-slot test starts with a saved undo and holds the outgoing deck's
+completion save. After the one-second drain and two-second release wait, the
+successor shows the ordinary count but its undo key still shows
+`undo loading`. When the writer finishes and confirms release, the saved slot
+clears and the key shows `undo ready`. The next press logs `LIGHT_STARTED`
+and records a fresh undo. [Protected slot after release](../../packages/plugin/test/live/kept-sources.test.ts#L864).
+
+**Reinstall.** At four seconds on the test clock the successor has saved `2`
+and the old save of `1` still has a temporary file. Shutdown cannot confirm
+termination within its bounds and logs the incomplete worker join. The test
+removes the installed bundle, packs again for the same profile and home, and
+starts a fresh shell. It shows `reinstalled 2`, reads the saved file once,
+sweeps the temporary file, and performs no repair save or invalidation. The
+new shell emits neither an unconfirmed-save nor an overwritten-save warning.
+When the old rename is released, it fails on the old worker and disk stays
+at `2`. The test traces file operations and logs, with no action-run count
+across the install. [Reinstall after unconfirmed shutdown](../../packages/plugin/test/live/kept-sources.test.ts#L1124).
+
+The reaction test also starts with the input already on and an empty action
+output file. After an off-to-on transition, a restart and same-data push leave
+one recorded entry. After repacking and starting a fresh shell, another
+off-to-on transition produces exactly one more entry. This test observes
+entry effects rather than in-flight runs or kept saves. [Reaction continuity](../../packages/plugin/test/live/reactions.test.ts#L293).
+
+The evidence is from emulated app tests and controlled shell replies. To
+verify the installed case, run the same four events on Stream Deck with an
+existing protocol 12 installation. Record slot identity and pictures, action
+starts, completions and aborts, file contents before and after a held save,
+and timestamped shell logs. On push, also check that the existing profile
+survives without another install. Physical timing and full log parity across
+these events remain unverified.
+
+#### Protocol history
 
 Protocol 12 changes push request and response correlation from a request time to
 an opaque request id and adds the request's selection intent. An older shell

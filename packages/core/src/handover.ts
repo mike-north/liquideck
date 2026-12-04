@@ -18,32 +18,61 @@ import type { KeptReceipt, ReactionHistory, ReactionHistoryUnavailableCause, Ret
  * settles its accepted work. On a first mount or reinstall that starts
  * uncommitted, call `commit()` without history.
  *
- * Before allowing the successor's first kept read, call
+ * Before allowing the successor's first ordinary kept read, call
  * {@link Handover.receiveKeptReceipt} with the release receipt or `"unknown"`.
- * If a predecessor with unconfirmed file ownership is later confirmed released
- * or terminated, call {@link Handover.invalidateKeptReceipt} on the successor.
+ * The protected undo slot stays unread until the host confirms that earlier
+ * writers can no longer write, through file release or termination. If that
+ * confirmation arrives late, call {@link Handover.invalidateKeptReceipt} on
+ * the successor before opening the protected slot.
  *
  * After the host stops a deck, `retirement` and `openRuns` still report its
  * progress, and a repeated `retire()` returns the original history. The stopped
  * deck ignores commitment, receipt delivery, and receipt invalidation.
  *
  * @example
- * The successor is mounted uncommitted, with kept reads held by the host.
- * `waitUntil` polls until the condition holds or the deadline passes.
- * `releaseFiles` confirms release only after issued saves have settled.
+ * The successor is already mounted uncommitted, with the same clock provider
+ * as the outgoing deck and both kinds of kept read gated by the host.
+ * `waitUntil` polls until the drain settles or the retirement deadline passes.
+ * `releaseFiles` makes a bounded wait for file release and issued saves.
+ * When release is unconfirmed, `whenFenced` resolves once all earlier writers
+ * have released the files or terminated.
  * ```ts
- * stopForwardingInput(outgoing);
- * const deadline = Date.now() + 1_000;
- * const history = outgoing.handover.retire();
- * successor.handover.commit(history);
+ * import type { MountedDeck } from "@liquideck/core";
  *
- * await waitUntil(() => !outgoing.handover.retirement.pending, deadline);
- * outgoing.stop();
- * const released = await releaseFiles(outgoing);
- * successor.handover.receiveKeptReceipt(
- *   released ? outgoing.handover.retirement.receipt : "unknown",
- * );
- * allowKeptReads(successor);
+ * type DeckHandle = Pick<MountedDeck, "handover" | "stop">;
+ * type FileRelease =
+ *   | { confirmed: true }
+ *   | { confirmed: false; whenFenced: Promise<void> };
+ *
+ * async function handOver(
+ *   outgoing: DeckHandle,
+ *   successor: DeckHandle,
+ *   host: {
+ *     stopForwardingInput: (deck: DeckHandle) => void;
+ *     waitUntil: (ready: () => boolean, deadline: number) => Promise<void>;
+ *     releaseFiles: (deck: DeckHandle) => Promise<FileRelease>;
+ *     allowOrdinaryKeptReads: (deck: DeckHandle) => void;
+ *     allowProtectedUndoRead: (deck: DeckHandle) => void;
+ *   },
+ * ): Promise<void> {
+ *   host.stopForwardingInput(outgoing);
+ *   const deadline = Date.now() + 1_000;
+ *   const history = outgoing.handover.retire();
+ *   successor.handover.commit(history);
+ *
+ *   await host.waitUntil(() => !outgoing.handover.retirement.pending, deadline);
+ *   outgoing.stop();
+ *   const release = await host.releaseFiles(outgoing);
+ *   successor.handover.receiveKeptReceipt(
+ *     release.confirmed ? outgoing.handover.retirement.receipt : "unknown",
+ *   );
+ *   host.allowOrdinaryKeptReads(successor);
+ *   if (!release.confirmed) {
+ *     await release.whenFenced;
+ *     successor.handover.invalidateKeptReceipt();
+ *   }
+ *   host.allowProtectedUndoRead(successor);
+ * }
  * ```
  *
  * @public
@@ -77,8 +106,13 @@ export interface Handover {
    * Required kept data that cannot be loaded continues to withhold entries.
    *
    * The outgoing and successor decks must share {@link MountOptions.now}.
-   * The host gates the successor's kept reads on file hand-over and supplies
-   * evidence through {@link Handover.receiveKeptReceipt} before allowing them. Requested work follows
+   * The host delays the successor's kept reads while the outgoing deck's
+   * accepted work and covering saves settle, up to the retirement deadline.
+   * The host then stops the outgoing deck and releases its files. After the
+   * bounded wait for release, call {@link Handover.receiveKeptReceipt} before
+   * allowing ordinary kept reads. Pass `"unknown"` if release is unconfirmed
+   * and keep the protected undo slot closed until the host confirms that earlier
+   * writers can no longer write. Requested work follows
    * {@link MountOptions.committed} independently of reaction commitment.
    *
    * History does not restore UI state or the page. A push can still miss or
@@ -123,8 +157,9 @@ export interface Handover {
    * The host can immediately pass the frozen history to the successor's
    * {@link Handover.commit}. It then waits for accepted work and covering saves
    * through {@link Handover.retirement} within the deadline, measured from
-   * this request. Stopping fences new writes before file release supplies a
-   * separate {@link KeptReceipt} for the successor's kept reads.
+   * this request. Stop the outgoing deck before releasing its files. Once
+   * the store confirms release and settlement of issued saves, read
+   * `retirement.receipt` on the stopped deck for the successor's kept reads.
    * Retirement is permanent. Repeated calls, including after stop, return the
    * same token, and commitment cannot resume this deck.
    *
@@ -134,16 +169,16 @@ export interface Handover {
   /**
    * A fresh {@link RetirementReport} for the outgoing deck at each read, showing
    * whether accepted work and covering saves remain and what the deck has
-   * saved so far. The host orders its reads after the last forwarded input.
+   * saved so far. The host must order each read after its last forwarded input.
    * Pending includes accepted queues, unsettled executions and
    * covering saves, including saves still coalesced in core. Save failure settles
    * the drain without promising persistence or retrying.
    *
    * The retirement deadline is one second (1000 ms) from the host's first
    * call to {@link Handover.retire}, including history waiting and the
-   * save drain. It stops forwarding input, then stops this deck when the drain
-   * settles or that deadline passes, before releasing its files. The host
-   * enforces the deadline. Before `retire()` the report only samples current
+   * save drain. The host enforces it outside core. The host stops forwarding
+   * input, then stops the outgoing deck once `pending` is false or the deadline
+   * passes, before releasing its files. Before `retire()` the report only samples current
    * work and saves. The first retirement request starts the deadline and
    * freezes history. After stop the report still reflects issued saves as
    * they settle. Sample its receipt for hand-over after confirming that the
@@ -160,8 +195,8 @@ export interface Handover {
    * Untouched sources forward inherited evidence even when unread or unreadable.
    * An earlier {@link Handover.invalidateKeptReceipt} also invalidates any
    * subsequently delivered predecessor evidence, while retaining its source names.
-   * The deck treats an unreadable receipt as `"unknown"` and ignores calls
-   * after the host calls `stop()` on the mounted or hosted deck. Deliver the
+   * A receipt that cannot be decoded is treated as `"unknown"`. The deck ignores
+   * calls after the host calls `stop()` on the mounted or hosted deck. Deliver the
    * receipt before the first kept read. Any effect on readings already taken
    * is unspecified.
    *
@@ -180,7 +215,7 @@ export interface Handover {
    * The host calls this on the successor once a predecessor whose file ownership
    * was unconfirmed is confirmed released or terminated. That predecessor may
    * have overwritten the successor's saves before confirmation. A warning names
-   * each locally known ordinary kept source so the host can check its saved
+   * each ordinary kept source known to the successor so the host can check its saved
    * value and redo the change if needed. An affected source reports no saved
    * revision in {@link RetirementReport.receipt} until the successor saves it
    * successfully after this call.
