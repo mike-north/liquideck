@@ -21,22 +21,22 @@ it.each(["resolve", "reject"] as const)("reports real %s settlement after stop, 
   };
   const hosted = hostDeck(app, deck, {  world: liveWorld({ secrets: noSecrets }), log: () => undefined, now: time.now, timer: time.timer });
   try {
-    expect(hosted.openRuns).toBe(0);
+    expect(hosted.handover.openRuns).toBe(0);
     listeners?.slotAppeared({ slot: "key", kind: "key", deviceId: "sentinel", pageIndex: 0, coordinates: { row: 0, column: 0 } });
     listeners?.keyUp("key");
     await setImmediate();
-    expect(hosted.openRuns).toBe(1);
+    expect(hosted.handover.openRuns).toBe(1);
     hosted.stop();
     expect(signal?.aborted).toBe(true);
-    expect(hosted.openRuns).toBe(1);
+    expect(hosted.handover.openRuns).toBe(1);
     if (outcome === "resolve") work.resolve(undefined);
     else work.reject(new Error("sentinel rejection"));
     await setImmediate();
-    expect(hosted.openRuns).toBe(0);
+    expect(hosted.handover.openRuns).toBe(0);
     expect(time.pending()).toBe(0);
     listeners?.keyUp("key");
     await setImmediate();
-    expect(hosted.openRuns).toBe(0);
+    expect(hosted.handover.openRuns).toBe(0);
   } finally { hosted.stop(); }
 });
 
@@ -63,12 +63,12 @@ it("reports zero while a successful execution's expected change still awaits sou
     listeners?.slotAppeared({ slot: "key", kind: "key", deviceId: "sentinel", pageIndex: 0, coordinates: { row: 0, column: 0 } });
     listeners?.keyUp("key");
     time.advance(125);
-    expect(hosted.openRuns).toBe(1);
+    expect(hosted.handover.openRuns).toBe(1);
     expect(expected).toBe(true);
     work.resolve(undefined);
     await setImmediate();
     time.advance(125);
-    expect(hosted.openRuns).toBe(0);
+    expect(hosted.handover.openRuns).toBe(0);
     expect(expected).toBe(true);
   } finally { hosted.stop(); }
 });
@@ -97,10 +97,10 @@ it("requests a settled run's page before stopping without drawing a new frame", 
     time.flush();
     listeners?.keyUp("key");
     await setImmediate();
-    hosted.retire();
+    hosted.handover.retire();
     work.resolve(showPage("away"));
     await setImmediate();
-    expect(hosted.openRuns).toBe(0);
+    expect(hosted.handover.openRuns).toBe(0);
     expect(pages).toEqual([]);
     const before = images.length;
     hosted.stop();

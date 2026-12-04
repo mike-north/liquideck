@@ -31,8 +31,10 @@ vi.mock("../../src/deck-module.js", () => ({ loadDeckModule: () => {
   return control.loaded.promise;
 } }));
 vi.mock("@liquideck/stream-deck-app", async importOriginal => ({ ...await importOriginal<typeof import("@liquideck/stream-deck-app")>(), hostDeck: () => ({
-  receiveKeptReceipt: control.receive,
-  invalidateKeptReceipt: () => { control.invalidate(); control.order.push("invalidated"); },
+  handover: {
+    receiveKeptReceipt: control.receive,
+    invalidateKeptReceipt: () => { control.invalidate(); control.order.push("invalidated"); },
+  },
 }) }));
 
 it("applies an invalidation received before mount before delivering the later storage receipt", async () => {
@@ -40,7 +42,7 @@ it("applies an invalidation received before mount before delivering the later st
   await control.entered.promise;
   const port = control.port;
   if (port === undefined) throw new Error("The worker must listen before loading its deck module.");
-  port.emit("message", { type: "invalidateKeptReceipt" } satisfies ToWorker);
+  port.emit("message", { type: "handover", method: "invalidateKeptReceipt", args: [] } satisfies ToWorker);
   expect(control.invalidate).not.toHaveBeenCalled();
   const deck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [])] });
   control.loaded.resolve(deck);
@@ -48,7 +50,7 @@ it("applies an invalidation received before mount before delivering the later st
   expect(control.sent).not.toContainEqual(expect.objectContaining({ type: "failed" }));
   expect(control.order).toEqual(["invalidated", "mounted"]);
   expect(control.invalidate).toHaveBeenCalledTimes(1);
-  const receipt = mountDeck(deck, {  at: new Date(0), world: liveWorld({ secrets: noSecrets }) }).retirement.receipt;
+  const receipt = mountDeck(deck, {  at: new Date(0), world: liveWorld({ secrets: noSecrets }) }).handover.retirement.receipt;
   port.emit("message", { type: "hold", receipt, inherited: true, confirmed: false } satisfies ToWorker);
   expect(control.receive).toHaveBeenCalledWith(receipt);
 });

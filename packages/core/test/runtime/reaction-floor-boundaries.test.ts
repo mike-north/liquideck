@@ -20,7 +20,7 @@ it("allows a nonmatching later feed event to meet a report floor", async () => {
   now = T0 + 5_000; const b = feedWorld(); const logs: string[] = [];
   const candidate = mountDeck(definition("new"), {  at: new Date(now), committed: false, world: b.world, now: () => now, log: line => { logs.push(line); } }); await flush();
   now = T0 + 30_000; a.conns[0]?.emit({ where: "home" }); await flush();
-  now = T0 + 32_000; candidate.commit(old.retire()); await flush();
+  now = T0 + 32_000; candidate.handover.commit(old.handover.retire()); await flush();
   now = T0 + 40_000; b.conns[0]?.emit({ where: "car" }); await flush();
   expect(marks(a, b)).toEqual(["old:home", "new:car"]);
   expect(logs).toEqual(["the reaction presence: waiting on push: presence has not caught up","the reaction presence: on push: presence met the report time but may still lag in events", "the reaction presence: on push: UI state or page may have restarted"]);
@@ -39,7 +39,7 @@ it("accepts a report at the exact time boundary with different data", async () =
   const b = mountDeck(definition("new"), {  at: new Date(now), committed: false, world: bw.world, now: () => now, log: () => undefined }); bw.answer(cal, { busy: false }); await flush();
   now = T0 + 30_000; a.advanceTo(new Date(now)); aw.answer(cal, { busy: true }); await flush();
   b.advanceTo(new Date(T0 + 35_000)); bw.answer(cal, { busy: false }); await flush();
-  now = T0 + 31_000; b.commit(a.retire()); await flush();
+  now = T0 + 31_000; b.handover.commit(a.handover.retire()); await flush();
   now = T0 + 32_000; b.perform(wake.pulse()); await flush();
   expect(marks(aw, bw)).toEqual(["old:busy", "new:free"]);
   a.stop(); b.stop();
@@ -50,7 +50,7 @@ it("serializes the reported value identity in a retired reading",async()=>{
   const source=defineSource({name:"carriedDigest",shape:{n:"integer"},fetch:()=>Promise.resolve({n:1})});
   const world=recordingWorld();const deck=mountDeck(defineDeck({device:STREAM_DECK_PLUS_XL,pages:[page("home",[])],reactions:[reaction({name:"carried",read:view=>view.data(source).value?.n,enter:[]})]}),{ at:MONDAY,world:world.world});
   world.answer(source,{n:1});await flush();
-  expect(snapshotOf(deck.retire()).readings[0]?.sources).toEqual([{name:source.name,at:T0,digest:digest.reportDigest({n:1})}]);
+  expect(snapshotOf(deck.handover.retire()).readings[0]?.sources).toEqual([{name:source.name,at:T0,digest:digest.reportDigest({n:1})}]);
   deck.stop();
 });
 it("memoises a retained window across multiple reaction floors",async()=>{
@@ -63,8 +63,8 @@ it("memoises a retained window across multiple reaction floors",async()=>{
   now=T0+1_000;aw.conns[0]?.emit({where:"home"});bw.conns[0]?.emit({where:"home"});await flush();
   now=T0+2_000;aw.conns[0]?.emit({where:"car"});bw.conns[0]?.emit({where:"car"});await flush();
   now=T0+10_000;aw.conns[0]?.emit({where:"home"});await flush();
-  const history=a.retire();const hashed=vi.spyOn(digest,"reportDigest");
-  try {now+=1;b.commit(history);expect(hashed).toHaveBeenCalledTimes(2);}
+  const history=a.handover.retire();const hashed=vi.spyOn(digest,"reportDigest");
+  try {now+=1;b.handover.commit(history);expect(hashed).toHaveBeenCalledTimes(2);}
   finally {hashed.mockRestore();a.stop();b.stop();}
 });
 it.each([1,2,3])("limit: timestamps can admit an intermediate backlogged event (capacity %i)",async keep=>{
@@ -79,7 +79,7 @@ it.each([1,2,3])("limit: timestamps can admit an intermediate backlogged event (
   now=T0+1_100;bw.conns[0]?.emit({where:"home"});await flush();
   now=T0+2_000;aw.conns[0]?.emit({where:"car"});await flush();
   now=T0+3_000;aw.conns[0]?.emit({where:"office"});await flush();
-  now=T0+12_000;b.commit(a.retire());await flush();
+  now=T0+12_000;b.handover.commit(a.handover.retire());await flush();
   now=T0+13_000;bw.conns[0]?.emit({where:"car"});await flush();
   now=T0+14_000;bw.conns[0]?.emit({where:"office"});await flush();
   expect(marks(bw)).toEqual(["new:car","new:office"]);

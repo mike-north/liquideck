@@ -356,6 +356,17 @@ export const FRAME_MS = 62.5;
 export type Handler<S> = (state: S, message: Message) => S;
 
 // @public
+export interface Handover {
+    commit(history?: ReactionHistory): void;
+    commitWithoutHistory(cause: ReactionHistoryUnavailableCause): void;
+    invalidateKeptReceipt(): void;
+    readonly openRuns: number;
+    receiveKeptReceipt(receipt: KeptReceipt | "unknown"): void;
+    retire(): ReactionHistory;
+    readonly retirement: RetirementReport;
+}
+
+// @public
 export const HOLD_MS = 500;
 
 // @public
@@ -550,29 +561,23 @@ export interface MountedDeck {
     advanceTo(moment: Date): void;
     appeared(control: Control): void;
     readonly clock: Date;
-    commit(history?: ReactionHistory): void;
-    commitWithoutHistory(cause: ReactionHistoryUnavailableCause): void;
     dial(number: DialNumber): ShownControl;
     dialDown(number: DialNumber): void;
     dialTurn(number: DialNumber, ticks: number): void;
     dialUp(number: DialNumber): void;
     disappeared(control: Control): void;
     frame(): Frame;
-    invalidateKeptReceipt(): void;
+    readonly handover: Handover;
     key(row: number, column: number): ShownControl;
     keyDown(row: number, column: number): void;
     keyUp(row: number, column: number): void;
     nextDue(): Date | undefined;
     nextFetch(source: Source<unknown>): Date | undefined;
-    readonly openRuns: number;
     readonly page: string;
     pageShown(name: string): void;
     perform(effects: Effects): void;
     read<Data>(source: Source<Data>): Reading<Data>;
-    receiveKeptReceipt(receipt: KeptReceipt | "unknown"): void;
     replugged(): void;
-    retire(): ReactionHistory;
-    readonly retirement: RetirementReport;
     stop(): void;
     readonly stripLayer: ShownControl;
     touch(slice: DialNumber): void;

@@ -451,8 +451,8 @@ insufficient while an accepted press, held write or queued/coalesced save
 remains. A new report, commit or serial successor never restarts the deadline. Refusal before commitment restores the previous
 deck's state and images without treating it as retired.
 
-`MountedDeck.openRuns` reports unsettled action executions, as the world reports
-their outcomes. `HostedDeck.openRuns` relays that same read-only scalar. It
+`handover.openRuns` reports unsettled action executions on both mounted and
+hosted decks. The hosted deck shares the mounted deck's hand-over object. The count
 includes overlapping and serial executions, including aborted or superseded
 ones that have not settled; an abort signal alone is not an outcome. It excludes
 a completed execution whose optimistic expected change is still held for source
@@ -498,6 +498,12 @@ stop-acknowledgement bound and ten-second native-termination join remain bounded
 and owned, including failed joins retained for shutdown. A leaked timer cannot
 extend the grace and is reclaimed by native worker termination. The replacement
 stays usable during this wait, and later pushes retain ownership of any unconfirmed native join.
+
+Protocol 13 groups commitment, retirement, open-run queries and receipt
+invalidation under one `handover` worker message. The shell still sends
+`hold` and `release` to transfer kept-file access, and the reply payloads
+and ordering stay the same. An installed shell using protocol 12 or earlier
+requires a fresh plugin install before it can run a protocol 13 build.
 
 Protocol 12 changes push request and response correlation from a request time to
 an opaque request id and adds the request's selection intent. An older shell

@@ -290,7 +290,7 @@ function lines(observed: Observation): string[] {
 
 /** One fresh report request is the ordered barrier behind all previously forwarded inputs. */
 function queries(observed: Observation): readonly { readonly value: unknown; readonly at: number }[] {
-  return observed.sent.filter(({ value }) => record(value) && value.type === "openRuns");
+  return observed.sent.filter(({ value }) => record(value) && value.type === "handover" && value.method === "openRuns");
 }
 
 /** Decode what the SDK seam actually received, without snapshots or hardware. */

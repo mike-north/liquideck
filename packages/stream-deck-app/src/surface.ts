@@ -42,7 +42,7 @@
  * Once that deck stops, the surface ignores the app's events.
  */
 
-import { FRAME_MS, IMAGES_PER_SECOND, controlId, describeDeck, mountDeck, svgDataUrl, type Control, type Deck, type MountedDeck, type KeptReceipt, type RetirementReport, type ReactionHistory, type ReactionHistoryUnavailableCause, type World } from "@liquideck/core";
+import { FRAME_MS, IMAGES_PER_SECOND, controlId, describeDeck, mountDeck, svgDataUrl, type Control, type Deck, type Handover, type MountedDeck, type World } from "@liquideck/core";
 
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "./app.js";
 import { MAX_TIMER_DELAY_MS, nativeTimer, type Timer } from "./timer.js";
@@ -81,8 +81,8 @@ export interface HostOptions {
    * Whether to host committed, as
    * {@link @liquideck/core#MountOptions.committed} describes; defaults true.
    * With false it draws on the app's slots, follows page and input events
-   * and fetches data. Entries before {@link HostedDeck.commit} are discarded,
-   * not deferred; commitment starts fresh unless {@link HostedDeck.commit}
+   * and fetches data. Entries before {@link @liquideck/core#Handover.commit} are discarded,
+   * not deferred; commitment starts fresh unless {@link @liquideck/core#Handover.commit}
    * receives the preceding host's {@link @liquideck/core#ReactionHistory}.
    * Requested run results follow core's same documented policy.
    */
@@ -116,93 +116,17 @@ export interface HostOptions {
 }
 
 /**
- * The handle on a deck hosted on the app's slots: commit it if mounted
- * uncommitted, then retire its reactions and observe accepted work and covering
- * saves through `retirement` before stopping it and handing over kept files.
- * Deliver the predecessor's release receipt to the successor through
- * {@link HostedDeck.receiveKeptReceipt} before its kept reads. If a predecessor
- * whose ownership was unconfirmed is later confirmed released, notify the
- * successor through {@link HostedDeck.invalidateKeptReceipt}.
+ * The handle on a deck hosted on the app's slots, to hand over builds or stop
+ * the surface.
  *
  * @public
  */
 export interface HostedDeck {
   /**
-   * Start the hosted deck's reactions, independently of which slots show.
-   * See {@link @liquideck/core#MountedDeck.commit} for history matching, starting
-   * points, storage ordering and repeated-call behavior. Pass both hosts the
-   * same {@link HostOptions.now} provider.
-   *
-   * @param history - An unchanged token from the preceding host, if available.
+   * The mounted deck's {@link @liquideck/core#Handover} for reaction history
+   * and kept-data evidence. Pass both hosts the same {@link HostOptions.now}.
    */
-  commit(history?: ReactionHistory): void;
-  /**
-   * Start reactions after the preceding host failed or did not answer retirement.
-   * Follow {@link @liquideck/core#MountedDeck.commitWithoutHistory}, including
-   * ending the old host's authority before continuing after a timeout.
-   *
-   * @param cause - Why the preceding host supplied no history.
-   */
-  commitWithoutHistory(cause: ReactionHistoryUnavailableCause): void;
-  /**
-   * End this deck's automatic entries while its admitted work, including
-   * `whenWorked` follow-ons, continues until stop.
-   * Stop forwarding input to this host, then stop it at the end of its grace.
-   * {@link @liquideck/core#MountedDeck.retire} owns the history and save-ordering contract.
-   *
-   * @returns The token to forward to the next host's `commit`.
-   */
-  retire(): ReactionHistory;
-  /**
-   * Where this deck's retirement drain stands: a fresh
-   * {@link @liquideck/core#RetirementReport} at each read, saying whether
-   * accepted work and covering saves remain, with what the deck has saved so
-   * far. Stop this host when the drain settles or the retirement deadline
-   * passes, then release its files. The deadline, settlement ordering and
-   * reads before {@link HostedDeck.retire} are as
-   * {@link @liquideck/core#MountedDeck.retirement} states; this property does
-   * not enforce the deadline.
-   */
-  readonly retirement: RetirementReport;
-  /**
-   * The host supplies predecessor file evidence, or explicit `"unknown"`, before
-   * permitting the first kept read. A receipt that cannot be decoded is treated
-   * as `"unknown"`; calls after {@link HostedDeck.stop} are ignored. How a later
-   * delivery affects readings already taken is not part of this contract, so
-   * the host cannot rely on it to correct those readings.
-   * See {@link @liquideck/core#MountedDeck.receiveKeptReceipt} for replacement
-   * and invalidation of predecessor evidence.
-   *
-   * @param receipt - The predecessor's release receipt, or explicit unknown evidence.
-   */
-  receiveKeptReceipt(receipt: KeptReceipt | "unknown"): void;
-  /**
-   * The host calls this once a predecessor whose file ownership was unconfirmed
-   * is confirmed released or terminated. Sources without a successful save by
-   * this deck after this call report no saved revision in
-   * {@link @liquideck/core#RetirementReport.receipt}.
-   *
-   * May be called before any predecessor receipt arrives; saved evidence in later
-   * deliveries is invalidated too. Held data is neither changed nor resaved.
-   * A successful own save after this boundary can establish new evidence.
-   * Calls after {@link HostedDeck.stop} are ignored.
-   */
-  invalidateKeptReceipt(): void;
-  /**
-   * Number of action executions whose world outcomes the deck has not yet
-   * observed. This read-only snapshot has the same meaning as
-   * {@link @liquideck/core#MountedDeck.openRuns}: abort, supersession and stop
-   * do not settle an execution. A completed run held only for an expected
-   * source change is excluded, as are fetches, feeds and user timers that
-   * outlive their action.
-   *
-   * A retiring host can read the count with its own bounded deadline before
-   * calling `stop`. Kept-file hand-over additionally waits for
-   * {@link HostedDeck.retirement} to include accepted queues and covering saves.
-   * Zero reports settled actions, not disposal of every user resource. The
-   * count continues to reflect actual settlement after stop.
-   */
-  readonly openRuns: number;
+  readonly handover: Handover;
   /**
    * Stop the deck and the frame timer.
    *
@@ -270,13 +194,7 @@ function controlOf(slot: SlotAppearance): Control | undefined {
 export function hostDeck(app: StreamDeckApp, deck: Deck, options: HostOptions): HostedDeck {
   const hosted = hostInspectableDeck(app, deck, options);
   return {
-    commit: (history) => { hosted.commit(history); },
-    commitWithoutHistory: (cause) => { hosted.commitWithoutHistory(cause); },
-    retire: () => hosted.retire(),
-    get retirement() { return hosted.retirement; },
-    receiveKeptReceipt: receipt => { hosted.receiveKeptReceipt(receipt); },
-    invalidateKeptReceipt: () => { hosted.invalidateKeptReceipt(); },
-    get openRuns() { return hosted.openRuns; },
+    handover: hosted.handover,
     stop: () => { hosted.stop(); },
   };
 }
@@ -640,14 +558,8 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
   schedule(0);
 
   return {
-    commit: (history) => { running.commit(history); },
-    commitWithoutHistory: (cause) => { running.commitWithoutHistory(cause); },
-    retire: () => running.retire(),
-    get retirement() { return running.retirement; },
-    receiveKeptReceipt: receipt => { running.receiveKeptReceipt(receipt); },
-    invalidateKeptReceipt: () => { running.invalidateKeptReceipt(); },
+    handover: running.handover,
     deck: running,
-    get openRuns() { return running.openRuns; },
     stop() {
       if (stopped) return;
       stopped = true;

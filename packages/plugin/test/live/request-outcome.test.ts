@@ -138,13 +138,13 @@ it.each(["replaced", "removed"] as const)("preserves a successful result when th
 });
 
 it("requires the current wire version", () => {
-  expect(PROTOCOL).toBe(12);
+  expect(PROTOCOL).toBe(13);
 });
 
-it("diagnoses an older shell that answers through mount status", async () => {
+it.each([11, 12])("diagnoses a protocol %i shell that answers through mount status", async protocol => {
   const p = await project();
-  await writeJson(join(p.built.folder, "status.json"), { id: p.built.id, state: "running", protocol: 11, profileKey: p.built.profileKey, at: new Date(0).toISOString() });
-  outcomeGate.publish = (folder, request) => writeJson(join(folder, "status.json"), { id: request.id, state: "refused", protocol: 11, profileKey: p.built.profileKey, at: request.at });
+  await writeJson(join(p.built.folder, "status.json"), { id: p.built.id, state: "running", protocol, profileKey: p.built.profileKey, at: new Date(0).toISOString() });
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "status.json"), { id: request.id, state: "refused", protocol, profileKey: p.built.profileKey, at: request.at });
   const result = await pushDeck(p.options);
   expect(result.code).toBe(1);
   expect(result.message).toMatch(/protocol.*reinstall/i);

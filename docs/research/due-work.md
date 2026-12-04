@@ -1806,14 +1806,15 @@ covering save succeeded, failed, was refused or remained unconfirmed at the
 deadline. B introduces no second counter and has no due API gate. #347 supplies
 its ordinary field semantics; A supplies reporting containment.
 
-**As built in B:** the host observes `MountedDeck.retirement`, a named
-`RetirementReport` including accepted queues and core-coalesced saves, before
-release. `HostedDeck` relays that report and `receiveKeptReceipt`; delivery
-associates a released `KeptReceipt`, or explicit `"unknown"`, with reads
-independently of reaction commitment. `invalidateKeptReceipt` separately clears
-saved evidence, including a receipt delivered afterwards. Protocol 11 carries pending/save flags,
-release receipts and unknown provenance. The host owns the single deadline;
-core owns operation revisions and suppresses queued-save dispatch after stop.
+The host observes `handover.retirement`, a named `RetirementReport` including
+accepted queues and core-coalesced saves, before release. `HostedDeck` shares
+the mounted deck's `handover` object. `handover.receiveKeptReceipt` associates
+a released `KeptReceipt`, or explicit `"unknown"`, with reads independently of
+reaction commitment. `handover.invalidateKeptReceipt` separately clears saved
+evidence, including a receipt delivered afterwards. Protocol 11 introduced
+pending/save flags, release receipts and unknown provenance. The host owns the
+single deadline. Core owns operation revisions and suppresses queued-save
+dispatch after stop.
 
 B's post-drain receipt, bound to the source and loaded data, supersedes the
 reply-time saved figure. A source whose file an intermediate build never wrote

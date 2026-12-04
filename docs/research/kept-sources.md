@@ -1234,14 +1234,15 @@ No new member. The changed meanings:
 
 ### `@liquideck/plugin` and `@liquideck/stream-deck-app`
 
-The plugin adds no public API. `HostedDeck` in stream-deck-app relays core's
-named `RetirementReport`, with its sampled `KeptReceipt`, and the
-`receiveKeptReceipt` and `invalidateKeptReceipt` operations for hosts. The worker
+The plugin adds no public API. `HostedDeck.handover` is core's `Handover`
+object. Hosts use `handover.retirement` for its named `RetirementReport` and
+sampled `KeptReceipt`, and `handover.receiveKeptReceipt` and
+`handover.invalidateKeptReceipt` to pass and invalidate evidence. The worker
 passes `kept: keptFiles(profileName)`, an internal `KeptStore` over the folder
 above, to `liveWorld`. The shell carries the holder hand-over (§3) through the
 worker protocol, which is internal.
-Protocol 11 requires reinstalling the shell: an older shell cannot wait for
-core-queued covering saves or forward the saved-revision receipts.
+Protocol 13 requires reinstalling an older shell to use the `handover` worker
+message. The storage behavior dates from protocol 11.
 
 Protocol 11 adds ordered accepted-work/save-pending reports to `openRuns`,
 the required `receipt` field on `released`, and required `receipt`, `inherited`

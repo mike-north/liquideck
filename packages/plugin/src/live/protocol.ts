@@ -1,6 +1,6 @@
 /** Plain-data messages across the worker boundary. No deck marker or SDK object crosses it. */
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "@liquideck/stream-deck-app";
-import type { KeptReceipt, ReactionHistory, ReactionHistoryUnavailableCause } from "@liquideck/core";
+import type { Handover, KeptReceipt, ReactionHistory } from "@liquideck/core";
 import type { ConsoleLevel } from "../deck-console.js";
 
 /** Event delivery preserves the seam's method-specific arguments.
@@ -16,9 +16,24 @@ export type AppEvent = { [K in keyof AppListeners]: { readonly type: "event"; re
  * @internal
  */
 export type AppCommand = { [K in Exclude<keyof StreamDeckApp, "listen">]: { readonly type: "command"; readonly id: number; readonly method: K; readonly args: Parameters<StreamDeckApp[K]> } }[Exclude<keyof StreamDeckApp, "listen">];
+
+/** Standalone hand-over calls. Receipt delivery is part of granting file access;
+ * the retirement report is sampled with the run count and again after release.
+ */
+type HandoverMethod = Exclude<keyof Handover, "receiveKeptReceipt" | "retirement">;
+
+/** The ordered hand-over calls retain core's argument tuples. A read of
+ * `openRuns` carries a query id instead of arguments, to correlate a fresh
+ * sample of both the count and the drain behind previously forwarded input.
+ *
+ * @internal
+ */
+export type HandoverCall = {
+  [K in HandoverMethod]: { readonly type: "handover"; readonly method: K }
+    & (Handover[K] extends (...args: infer Args) => unknown ? { readonly args: Args } : { readonly id: number });
+}[HandoverMethod];
+
 /** Shell-to-worker messages, including the activation barrier and graceful stop.
- * An open-run query is ordered behind previously forwarded input on the same
- * port; its id identifies that fresh sample rather than a cached idle report.
  * `hold` hands the committed build the deck's kept-data files, and `release`
  * takes them from its retired predecessor, which answers `released` once its
  * issued saves have settled. Before release, fresh `openRuns` replies include
@@ -39,7 +54,11 @@ export type AppCommand = { [K in Exclude<keyof StreamDeckApp, "listen">]: { read
  *
  * @internal
  */
-export type ToWorker = AppEvent | { readonly type: "reply"; readonly id: number; readonly error?: string } | { readonly type: "replay"; readonly appearances: readonly SlotAppearance[] } | { readonly type: "openRuns"; readonly id: number } | { readonly type: "commit"; readonly history: ReactionHistory | undefined } | { readonly type: "commitWithoutHistory"; readonly cause: ReactionHistoryUnavailableCause } | { readonly type: "hold"; readonly receipt: KeptReceipt | "unknown"; readonly inherited: boolean; readonly confirmed: boolean } | { readonly type: "retire" | "release" | "stop" | "invalidateKeptReceipt" };
+export type ToWorker = AppEvent | HandoverCall
+  | { readonly type: "reply"; readonly id: number; readonly error?: string }
+  | { readonly type: "replay"; readonly appearances: readonly SlotAppearance[] }
+  | { readonly type: "hold"; readonly receipt: Parameters<Handover["receiveKeptReceipt"]>[0]; readonly inherited: boolean; readonly confirmed: boolean }
+  | { readonly type: "release" | "stop" };
 /** What the shell starts a deck worker with, as its `workerData`: the profile
  * name the shell checked against the build, which keys the folder the deck's
  * kept data lives in.

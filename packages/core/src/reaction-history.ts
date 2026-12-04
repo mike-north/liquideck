@@ -4,8 +4,8 @@
 declare const historyBrand: unique symbol;
 
 /**
- * Reaction history for a push, returned by {@link MountedDeck.retire}.
- * Forward it unchanged to {@link MountedDeck.commit}. Structured cloning
+ * Reaction history for a push, returned by {@link Handover.retire}.
+ * Forward it unchanged to {@link Handover.commit}. Structured cloning
  * preserves it across workers. It is opaque and is not a persistence format
  * or author-maintained data.
  *
@@ -33,12 +33,12 @@ declare const keptReceiptBrand: unique symbol;
  *   it released the files and its issued saves have settled. Only that sample
  *   is a release receipt; one taken while the predecessor can still write is
  *   not, and waiting does not make it one.
- * - Deliver it unchanged to the successor's {@link MountedDeck.receiveKeptReceipt}
+ * - Deliver it unchanged to the successor's {@link Handover.receiveKeptReceipt}
  *   before the successor's first kept read, and only within the same profile.
  *   Structured cloning preserves it across workers.
  * - When release is unconfirmed, or no receipt arrived, deliver `"unknown"`
  *   instead. A host that later confirms that release calls
- *   {@link MountedDeck.invalidateKeptReceipt} on the successor.
+ *   {@link Handover.invalidateKeptReceipt} on the successor.
  * - Never write it into a kept data file or keep it across shells: a fresh
  *   shell's first deck starts with no receipt.
  *
@@ -51,7 +51,7 @@ declare const keptReceiptBrand: unique symbol;
  *
  * @example
  * A host's release step at a push, once the predecessor's drain has settled
- * or the retirement deadline ({@link MountedDeck.retirement}) has passed:
+ * or the retirement deadline ({@link Handover.retirement}) has passed:
  * ```ts
  * import type { KeptReceipt, MountedDeck } from "@liquideck/core";
  *
@@ -64,8 +64,8 @@ declare const keptReceiptBrand: unique symbol;
  *   // Resolves true once the predecessor's store confirms release, with its
  *   // issued saves settled; false when that confirmation did not arrive.
  *   const released = await releaseFiles();
- *   const receipt: KeptReceipt | "unknown" = released ? predecessor.retirement.receipt : "unknown";
- *   successor.receiveKeptReceipt(receipt);
+ *   const receipt: KeptReceipt | "unknown" = released ? predecessor.handover.retirement.receipt : "unknown";
+ *   successor.handover.receiveKeptReceipt(receipt);
  * }
  * ```
  *
@@ -79,7 +79,7 @@ export interface KeptReceipt {
 /**
  * One sample of a deck's retirement drain: whether accepted work and covering
  * saves remain, and what the deck has saved so far. A host reads it through
- * {@link MountedDeck.retirement} to decide when to stop a retiring deck and
+ * {@link Handover.retirement} to decide when to stop a retiring deck and
  * release its kept files, within the retirement deadline stated there.
  * Zero open runs alone does not mean settled: queued presses, held writes and
  * saves count too. See {@link RetirementReport.pending} and
@@ -120,10 +120,10 @@ export interface RetirementReport {
 
 /**
  * Why expected history was unavailable. `failed` means the predecessor
- * failed before answering {@link MountedDeck.retire}; `timeout` means the host
+ * failed before answering {@link Handover.retire}; `timeout` means the host
  * ended its wait. The host owns that deadline and must end the predecessor's
  * authority before committing another deck. Unknown JavaScript causes are
- * logged and handled as `failed` by {@link MountedDeck.commitWithoutHistory}.
+ * logged and handled as `failed` by {@link Handover.commitWithoutHistory}.
  *
  * @public
  */

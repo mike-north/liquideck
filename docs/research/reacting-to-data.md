@@ -352,9 +352,9 @@ use the single deck clock defined by BRIEF.md. The host dates I/O between those
 clock updates without advancing simulated time. A standalone mount that does
 not exchange history can omit it and use its exact deck clock.
 
-Two commit paths describe different host situations. `commit()` with no token
+Two hand-over calls describe different host situations. `handover.commit()` with no token
 is an initial mount or reinstall with no expected predecessor. The separate
-`commitWithoutHistory(cause)` reports that an expected reply was lost and must
+`handover.commitWithoutHistory(cause)` reports that an expected reply was lost and must
 name why every reaction starts fresh, after its required reads succeed. The
 data comparison starts afresh in both cases; there is no claim of a different
 entry policy. Keeping the cause mandatory on the failure path prevents a host
@@ -374,7 +374,7 @@ entry while a serial result and `whenWorked` both remain performed.
 The plugin waits up to one second for a retirement reply. If it receives no
 reply, it cannot assume the old runtime processed retirement. It stops and
 joins that worker's native termination before sending the new deck
-`commitWithoutHistory("timeout")`. The candidate keeps drawing while its
+`handover.commitWithoutHistory("timeout")`. The candidate keeps drawing while its
 reactions remain held. After the running acknowledgement, control input waits
 for that same hand-over; appearances still reach the mounted surface. A
 successful hand-over sends the waiting input to the build that accepted it.
@@ -763,9 +763,10 @@ or persisting them.
 | `DeckSpec.reactions` | List deck-wide reactions once, in evaluation order |
 | `MountOptions.committed` | Default true; false draws and accepts explicit work while automatic entries are held |
 | `MountOptions.now` | A host observation clock shared by successive mounts. It orders reports across builds, independently of simulated deck-clock walks |
-| `MountedDeck.commit(history?)` | Enable automatic entries. Missing history means an initial mount; valid retired history continues matching items subject to report/kept-data checks |
-| `MountedDeck.commitWithoutHistory(cause)` | Establish fresh starting points after the expected history reply failed or timed out, naming that cause in the log |
-| `MountedDeck.retire()` | Permanently end automatic entries, return cloneable history, and let admitted work, its results and follow-ons settle until stop |
+| `MountedDeck.handover` | The deck's `Handover` for reaction history, retirement and kept-data evidence |
+| `Handover.commit(history?)` | Enable automatic entries. Missing history means an initial mount; valid retired history continues matching items subject to report/kept-data checks |
+| `Handover.commitWithoutHistory(cause)` | Establish fresh starting points after the expected history reply failed or timed out, naming that cause in the log |
+| `Handover.retire()` | Permanently end automatic entries, return cloneable history, and let admitted work, its results and follow-ons settle until stop |
 | `ReactionHistory` | Opaque transient history for a push; received from retire, passed unchanged to commit, safe to structured-clone between workers |
 | `ReactionHistoryUnavailableCause` | `failed` or `timeout` for the host's unavailable-history report |
 | `World.canRetryLoad()` | Optional permission for another failed kept-source load; omission permits it. It performs no load and grants no storage revision evidence |
@@ -813,19 +814,17 @@ not a push. `checkPlaces` permits reactions in `src/keys/` and their list in
 ### `@liquideck/stream-deck-app`
 
 `HostOptions.committed` passes the held-mount choice to core. `HostOptions.now`
-also supplies the observation clock. `HostedDeck.commit(history?)`,
-`commitWithoutHistory(cause)` and `retire()` mirror core while the surface
-routes slots, pages and timers. Both hosts must share the clock and honor
-core's kept-save ordering. These operations are public for callers that host
-prepared decks on app slots.
+also supplies the observation clock. `HostedDeck.handover` is the mounted
+deck's own `Handover` object. Both hosts must share the clock and honor core's
+kept-save ordering while the surface routes slots, pages and timers.
 
 ### `@liquideck/plugin` and `@liquideck/simulator`
 
-The plugin's shell/worker protocol carries retirement requests, history and
-settlement replies, release receipts and receipt invalidation, plus commitment
-with history or an unavailable-history cause. Protocol 11 requires reinstalling
-a shell from an older protocol. The shell serializes activations and retires the
-old reaction authority, then waits for accepted work and covering saves until
+The plugin's shell/worker protocol carries commitment, retirement, open-run
+queries and receipt invalidation as `handover` calls. History and settlement
+replies, file release and release receipts retain their own messages.
+Protocol 13 requires reinstalling a shell from an older protocol. The shell
+serializes activations and retires the old reaction authority, then waits for accepted work and covering saves until
 they settle or one second passes from the first retire request. The predecessor
 stops before releasing its files; the successor receives the receipt before its
 first kept read. Available reactions and ordinary successor input do not wait

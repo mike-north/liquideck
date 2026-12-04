@@ -17,7 +17,7 @@ import { hostDeck, type AppListeners, type HostedDeck, type StreamDeckApp } from
 import { routeConsole } from "../deck-console.js";
 import { loadDeckModule } from "../deck-module.js";
 import { keptFiles, keptFolder, type KeptFiles } from "./kept-files.js";
-import { deliver, isWorkerStart, type AppCommand, type FromWorker, type ToWorker } from "./protocol.js";
+import { deliver, isWorkerStart, type AppCommand, type FromWorker, type HandoverCall, type ToWorker } from "./protocol.js";
 import { replayTimer } from "./replay-timer.js";
 import { userHome } from "./user-home.js";
 
@@ -58,6 +58,40 @@ const app: StreamDeckApp = {
 
 routeConsole(console, (level, data) => { send({ type: "log", level, line: data.map((value) => typeof value === "string" ? value : inspect(value)).join(" ") }); });
 
+/** Apply hand-over on the input port, with file evidence and reply timing owned by this worker. */
+function handOver(message: HandoverCall): void {
+  switch (message.method) {
+    case "openRuns": {
+      // Port ordering puts this sample after every input already forwarded to
+      // this generation. Each action continuation starts its serial successor
+      // before another message can observe the count.
+      if (hosted === undefined) send({ type: "failed", reason: "The deck has not mounted to report its open runs." });
+      else {
+        const report = hosted.handover.retirement;
+        send({ type: "openRuns", id: message.id, count: hosted.handover.openRuns, pending: report.pending, saving: report.saving });
+      }
+      return;
+    }
+    case "commit":
+      hosted?.handover.commit(...message.args);
+      return;
+    case "commitWithoutHistory":
+      hosted?.handover.commitWithoutHistory(...message.args);
+      return;
+    case "retire":
+      if (hosted === undefined) send({ type: "failed", reason: "The deck has not mounted to report its history." });
+      else send({ type: "retired", history: hosted.handover.retire(...message.args) });
+      return;
+    case "invalidateKeptReceipt":
+      receiptEvidence.invalidated = true;
+      hosted?.handover.invalidateKeptReceipt(...message.args);
+      kept?.confirmProtectedAccess();
+      return;
+    default:
+      return message satisfies never;
+  }
+}
+
 port.on("message", (message: ToWorker) => {
   if (message.type === "reply") {
     const reply = pending.get(message.id);
@@ -65,36 +99,16 @@ port.on("message", (message: ToWorker) => {
     if (message.error === undefined) reply?.resolve();
     else reply?.reject(new Error(message.error));
   } else if (message.type === "event" && listeners !== undefined) deliver(listeners, message);
-  else if (message.type === "openRuns") {
-    // Port ordering puts this sample after every input already forwarded to
-    // this generation. Each action continuation starts its serial successor
-    // before another message can observe the count.
-    if (hosted === undefined) send({ type: "failed", reason: "The deck has not mounted to report its open runs." });
-    else {
-      const report = hosted.retirement;
-      send({ type: "openRuns", id: message.id, count: hosted.openRuns, pending: report.pending, saving: report.saving });
-    }
-  }
-  else if (message.type === "commit") hosted?.commit(message.history);
-  else if (message.type === "commitWithoutHistory") hosted?.commitWithoutHistory(message.cause);
-  else if (message.type === "retire") {
-    if (hosted === undefined) send({ type: "failed", reason: "The deck has not mounted to report its history." });
-    else send({ type: "retired", history: hosted.retire() });
-  }
+  else if (message.type === "handover") handOver(message);
   else if (message.type === "hold") {
-    if (message.inherited) hosted?.receiveKeptReceipt(message.receipt);
+    if (message.inherited) hosted?.handover.receiveKeptReceipt(message.receipt);
     kept?.hold(message.confirmed);
-  }
-  else if (message.type === "invalidateKeptReceipt") {
-    receiptEvidence.invalidated = true;
-    hosted?.invalidateKeptReceipt();
-    kept?.confirmProtectedAccess();
   }
   else if (message.type === "release") {
     // The ordered host drain has ended. Stop fences further body writes and
     // core-queued saves before the store waits for issued operations to settle.
     hosted?.stop();
-    void (kept?.release() ?? Promise.resolve()).then(() => { send({ type: "released", receipt: hosted?.retirement.receipt ?? "unknown" }); });
+    void (kept?.release() ?? Promise.resolve()).then(() => { send({ type: "released", receipt: hosted?.handover.retirement.receipt ?? "unknown" }); });
   }
   else if (message.type === "stop") {
     hosted?.stop();
@@ -155,6 +169,6 @@ try {
     now,
     timer: replayTimer(frameWaiters, () => { scheduleVersion += 1; }),
     world: liveWorld({ secrets, kept: files.storage }), log: (line, cause) => { send({ type: "log", level: cause === undefined ? "warn" : "error", line: cause === undefined ? line : `${line}: ${inspect(cause)}` }); } });
-  if (receiptEvidence.invalidated) hosted.invalidateKeptReceipt();
+  if (receiptEvidence.invalidated) hosted.handover.invalidateKeptReceipt();
   send({ type: "mounted" });
 } catch (error) { send({ type: "failed", reason: error instanceof Error ? error.message : String(error) }); }

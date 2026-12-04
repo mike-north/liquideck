@@ -26,7 +26,7 @@ import type { KeptReceipt, ReactionHistoryUnavailableCause, ReactionHistory } fr
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "@liquideck/stream-deck-app";
 import { PROTOCOL, PROFILE_RECOVERY, buildId, profileDifference, readCurrent, readJson, writeCurrent, writeJson, type BuildInfo, type LiveStatus, type PushRequest, type PushResponse, type ShellConfig } from "./live-folder.js";
 import { BuildPruner } from "./build-storage.js";
-import { isWorkerAnswer, type AppCommand, type AppEvent, type FromWorker, type ToWorker, type WorkerAnswer, type WorkerStart } from "./protocol.js";
+import { isWorkerAnswer, type AppCommand, type AppEvent, type FromWorker, type HandoverCall, type ToWorker, type WorkerAnswer, type WorkerStart } from "./protocol.js";
 import { deckEnvironment } from "./deck-path.js";
 import { Transmission } from "./transmission.js";
 
@@ -204,23 +204,12 @@ export class DeckWorker {
   /** Send only seam data, never an SDK object or a core marker. */
   send(message: ToWorker): void { this.worker.postMessage(message); }
 
-  /** Enable entries after the predecessor's frontier arrives, independently of kept-file ownership.
-   * @param history - Retired predecessor token, omitted on a first mount.
-   * @returns Nothing.
+  /** Keep hand-over calls on the input port so retirement samples follow the
+   * last forwarded input and commitment precedes replay of buffered presses.
    */
-  commit(history?: ReactionHistory): void {
+  handover(call: HandoverCall): void {
     if (!this.healthy) return;
-    try { this.send({ type: "commit", history }); }
-    catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
-  }
-
-  /** Start fresh after an unavailable predecessor.
-   * @param cause - Failed predecessor or unanswered retire request.
-   * @returns Nothing.
-   */
-  commitWithoutHistory(cause: ReactionHistoryUnavailableCause): void {
-    if (!this.healthy) return;
-    try { this.send({ type: "commitWithoutHistory", cause }); }
+    try { this.send(call); }
     catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
   }
 
@@ -251,8 +240,7 @@ export class DeckWorker {
       this.retired = { take: history => { end(history); }, fail: cancelled };
       shutdown.addEventListener("abort", cancelled, { once: true });
       if (shutdown.aborted) { cancelled(); return; }
-      try { this.send({ type: "retire" }); }
-      catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
+      this.handover({ type: "handover", method: "retire", args: [] });
     });
     return this.history;
   }
@@ -300,13 +288,6 @@ export class DeckWorker {
 
   /** Confirmed release or successful native termination fences this writer; a timed-out join does neither. */
   get filesRevoked(): boolean { return this.revoked; }
-
-  /** Confirmation opens protected slots and invalidates earlier ordinary file evidence. */
-  invalidateKeptReceipt(): void {
-    if (!this.healthy) return;
-    try { this.send({ type: "invalidateKeptReceipt" }); }
-    catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
-  }
 
   /** Notify late-confirmation owners once, independently of bounded lifecycle waiters. */
   private confirmFilesRevoked(): void {
@@ -374,8 +355,7 @@ export class DeckWorker {
           if (count === 0 && !pending && !saving) end(true);
           else poll = setTimeout(sample, RUN_REPORT_MS);
         } };
-        try { this.send({ type: "openRuns", id }); }
-        catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
+        this.handover({ type: "handover", method: "openRuns", id });
       };
       this.lifecycle.signal.addEventListener("abort", cancelled, { once: true });
       shutdown.addEventListener("abort", cancelled, { once: true });
@@ -908,7 +888,9 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         // During replay active can be the candidate while accepted is still
         // its predecessor. Both must discard pre-confirmation evidence; an
         // already-captured receipt must not revalidate the candidate on hold.
-        for (const generation of new Set([active, accepted, preparing?.worker, committing?.worker])) generation?.invalidateKeptReceipt();
+        for (const generation of new Set([active, accepted, preparing?.worker, committing?.worker])) {
+          generation?.handover({ type: "handover", method: "invalidateKeptReceipt", args: [] });
+        }
       });
     }
     return { receipt: worker.filesRevoked && uncertainWriters.size === 0 ? receipt : "unknown", cleanup };
@@ -1192,8 +1174,8 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
                 if (committing === pending) committing = undefined;
                 return;
               }
-              if (typeof handover === "string") mounting.commitWithoutHistory(handover);
-              else mounting.commit(handover);
+              if (typeof handover === "string") mounting.handover({ type: "handover", method: "commitWithoutHistory", args: [handover] });
+              else mounting.handover({ type: "handover", method: "commit", args: [handover] });
               for (const event of pending.inputs) mounting.send(event);
               if (committing === pending) committing = undefined;
             };

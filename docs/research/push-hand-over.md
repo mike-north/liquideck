@@ -361,7 +361,7 @@ termination bound, not a longer deadline. It avoids replaying an execution or
 making an expectation into truth; the later report is still only what the
 source observed, not proof of an external action's final effect. A settled run
 with an overlay still awaiting a confirming fetch also counts as unresolved:
-`openRuns === 0` is insufficient (`packages/core/src/runtime.ts:327`).
+`handover.openRuns === 0` is insufficient.
 
 Already admitted executions, results and follow-ons retain their existing grace
 and stop behavior (`packages/core/test/runtime/reaction-boundaries.test.ts:120`);
@@ -369,8 +369,8 @@ none is replayed by the successor. UI state must not hold an obligation to
 undo an action. Kept data retains its own load/save/take-back rules and
 `KeptRevision` checks. Retirement freezes observations immediately; the host
 then drains accepted work and covering saves before releasing file access.
-`MountedDeck.retirement` reports those queues separately from reaction history,
-and `receiveKeptReceipt` supplies release-time storage evidence. An unconfirmed writer
+`handover.retirement` reports those queues separately from reaction history,
+and `handover.receiveKeptReceipt` supplies release-time storage evidence. An unconfirmed writer
 can still replace a successor file, so its provenance remains unknown until
 confirmation; late confirmation invalidates earlier save evidence without
 resaving held data. See [kept-file hand-over](kept-sources.md#3-where-it-lives). This choice adds no deadline, new retry
