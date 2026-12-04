@@ -28,17 +28,18 @@ declare const keptReceiptBrand: unique symbol;
  *
  * The host's contract:
  *
- * - Take it from the predecessor's {@link RetirementReport.receipt} only after
- *   {@link MountedDeck.stop}, once the predecessor's store has confirmed that
- *   it released the files and its issued saves have settled. Only that sample
- *   is a release receipt; one taken while the predecessor can still write is
- *   not, and waiting does not make it one.
+ * - Sample the outgoing deck's {@link RetirementReport.receipt} only after
+ *   {@link MountedDeck.stop} and once its store has confirmed release and
+ *   settlement of issued saves. A release receipt must be sampled at that
+ *   point, even if the host already has a sample from the drain.
  * - Deliver it unchanged to the successor's {@link Handover.receiveKeptReceipt}
  *   before the successor's first kept read, and only within the same profile.
  *   Structured cloning preserves it across workers.
- * - When release is unconfirmed, or no receipt arrived, deliver `"unknown"`
- *   instead. A host that later confirms that release calls
- *   {@link Handover.invalidateKeptReceipt} on the successor.
+ * - Deliver `"unknown"` if any earlier writer for the profile may still
+ *   write, or the host lacks a trustworthy release receipt. Once the last
+ *   previously unconfirmed writer releases the files or terminates, call
+ *   {@link Handover.invalidateKeptReceipt} on the successor before enabling
+ *   protected reads. See {@link Handover} for the full read and release rules.
  * - Never write it into a kept data file or keep it across shells: a fresh
  *   shell's first deck starts with no receipt.
  *
@@ -50,23 +51,13 @@ declare const keptReceiptBrand: unique symbol;
  * work in the world succeeded.
  *
  * @example
- * A host's release step at a push, once the predecessor's drain has settled
- * or the retirement deadline ({@link Handover.retirement}) has passed:
+ * One push from A to B, with no earlier writers. The host has stopped the
+ * outgoing deck and completed its bounded wait for release. `releaseConfirmed`
+ * says whether its store confirmed release with its issued saves settled.
+ * Deliver the result before enabling the successor's ordinary kept reads.
  * ```ts
- * import type { KeptReceipt, MountedDeck } from "@liquideck/core";
- *
- * async function handOverKeptData(
- *   predecessor: MountedDeck,
- *   successor: MountedDeck,
- *   releaseFiles: () => Promise<boolean>,
- * ): Promise<void> {
- *   predecessor.stop();
- *   // Resolves true once the predecessor's store confirms release, with its
- *   // issued saves settled; false when that confirmation did not arrive.
- *   const released = await releaseFiles();
- *   const receipt: KeptReceipt | "unknown" = released ? predecessor.handover.retirement.receipt : "unknown";
- *   successor.handover.receiveKeptReceipt(receipt);
- * }
+ * const receipt = releaseConfirmed ? outgoing.handover.retirement.receipt : "unknown";
+ * successor.handover.receiveKeptReceipt(receipt);
  * ```
  *
  * @public
@@ -119,11 +110,12 @@ export interface RetirementReport {
 }
 
 /**
- * Why expected history was unavailable. `failed` means the predecessor
+ * Why expected history was unavailable. `failed` means the outgoing deck
  * failed before answering {@link Handover.retire}; `timeout` means the host
- * ended its wait. The host owns that deadline and must end the predecessor's
- * authority before committing another deck. Unknown JavaScript causes are
- * logged and handled as `failed` by {@link Handover.commitWithoutHistory}.
+ * ended its wait. The host owns that deadline and must end the outgoing
+ * deck's authority before committing the successor. During commitment,
+ * {@link Handover.commitWithoutHistory} logs an unknown JavaScript cause
+ * and treats it as `failed`.
  *
  * @public
  */

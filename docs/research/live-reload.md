@@ -452,10 +452,12 @@ deck's state and images without treating it as retired.
 
 `handover.openRuns` reports unsettled action executions on both mounted and
 hosted decks. The hosted deck shares the mounted deck's hand-over object. The count
-includes overlapping and serial executions, including aborted or superseded
-ones that have not settled; an abort signal alone is not an outcome. It excludes
-a completed execution whose optimistic expected change is still held for source
-confirmation, source fetches, feed connections and timers that outlive a run.
+includes overlapping and serial executions. An ordinary execution that ignores
+abort remains counted until its outcome reaches the deck. An undo attempt
+waiting for its service stops being counted once abort settles the deck's wait,
+even if the service promise remains pending. The count excludes completed runs
+held for source confirmation, fetches, feed connections and timers that outlive
+a run.
 No action, payload, secret or runtime object crosses the report boundary.
 
 Every retirement sample is a query ordered after previously forwarded input on
@@ -500,17 +502,15 @@ stays usable during this wait, and later pushes retain ownership of any unconfir
 
 #### Hand-over on protocol 12
 
-The public `Handover` object sits behind the same protocol 12 messages. An
-installed protocol 12 shell can select a compatible build, exchange the
-existing hand-over messages and keep its installed profiles. The listed tests
-use current code with an emulated app or substitute shell replies. An older
-installed shell remains outside this test coverage. The producer
-test uses an advertised protocol 12 status and a matching reply after selection.
-The separate emulated-app label test checks changed pictures, the same slot
-and profile, and no added install, page request or error output. Compatibility
-with an older installed shell rests on the comparison with protocol 12 on
-`origin/main`. The request kinds and their named fields match, and the replies
-carry the same payloads. [Request comparison](../../packages/plugin/src/live/protocol.ts#L31-L70), [reply comparison](../../packages/plugin/src/live/protocol.ts#L120-L128), [protocol 12 selection](../../packages/plugin/test/live/request-outcome.test.ts#L144), [changed label push](../../packages/plugin/test/live/shell.test.ts#L162).
+The public `Handover` object sits behind the same protocol 12 messages.
+An older installed protocol 12 shell is expected to select a compatible build,
+exchange the existing hand-over messages and keep its installed profiles.
+That compatibility is unverified on an older installation. Compared with
+revision `ab2a7b76`, the request kinds and named fields match, and the
+replies carry the same payloads. The producer test uses an advertised
+protocol 12 status and a matching reply after selection. The separate
+emulated-app label test checks changed pictures, the same slot and profile,
+and no added install, page request or error output. [Request comparison](../../packages/plugin/src/live/protocol.ts#L31-L70), [reply comparison](../../packages/plugin/src/live/protocol.ts#L120-L128), [protocol 12 selection](../../packages/plugin/test/live/request-outcome.test.ts#L144), [changed label push](../../packages/plugin/test/live/shell.test.ts#L162).
 
 **Replug.** At four seconds on the test clock, the successor shows and has
 saved `pushed 2`. The outgoing worker's save of `1` is still held at its
@@ -543,9 +543,10 @@ The ordered-run test queues a press on the blocked outgoing worker before
 activation. It expects a stale zero at 100 ms to leave the worker alive, then
 a fresh reply to report one execution and no save. The expected log records
 the old action's start and completion without an abort, while the successor
-shows `NEW0`. The live ordering remains unverified. Observe a push with old
-input queued ahead of retirement, and capture the fresh reply, the old
-action's settlement and the worker's exit to establish their order.
+shows `NEW0`. The live ordering remains unverified. No design decision for
+the protocol 12 hand-over waits on this observation. To verify it, observe a
+push with old input queued ahead of retirement and capture the fresh reply,
+the old action's settlement and the worker's exit in order.
 [Ordered run report](../../packages/plugin/test/live/settling.test.ts#L620).
 
 The protected-slot test starts with a saved undo and holds the outgoing deck's
