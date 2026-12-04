@@ -360,8 +360,9 @@ post-disposal observation barrier to B. It uses the existing run grace and
 termination bound, not a longer deadline. It avoids replaying an execution or
 making an expectation into truth; the later report is still only what the
 source observed, not proof of an external action's final effect. A settled run
-with an overlay still awaiting a confirming fetch also counts as unresolved:
-`handover.openRuns === 0` is insufficient.
+with an overlay still awaiting a confirming fetch counts as unresolved for this
+barrier, even when `handover.openRuns === 0`. The count excludes settled runs
+still awaiting confirmation. [`Handover.openRuns`](../../packages/core/src/handover.ts#L58-L67).
 
 Already admitted executions, results and follow-ons retain their existing grace
 and stop behavior (`packages/core/test/runtime/reaction-boundaries.test.ts:120`);
@@ -369,8 +370,10 @@ none is replayed by the successor. UI state must not hold an obligation to
 undo an action. Kept data retains its own load/save/take-back rules and
 `KeptRevision` checks. Retirement freezes observations immediately; the host
 then drains accepted work and covering saves before releasing file access.
-`handover.retirement` reports those queues separately from reaction history,
-and `handover.receiveKeptReceipt` supplies release-time storage evidence. An unconfirmed writer
+`handover.retirement` covers accepted queues and covering saves, including
+coalesced saves that can still be pending at zero open runs.
+[`Handover.retirement`](../../packages/core/src/handover.ts#L135-L145).
+`handover.receiveKeptReceipt` supplies release-time storage evidence. An unconfirmed writer
 can still replace a successor file, so its provenance remains unknown until
 confirmation; late confirmation invalidates earlier save evidence without
 resaving held data. See [kept-file hand-over](kept-sources.md#3-where-it-lives). This choice adds no deadline, new retry

@@ -708,6 +708,7 @@ The host names use the existing lifecycle vocabulary:
 
 | Public name | Naming argument |
 | --- | --- |
+| `Handover` | Groups the host's work across builds, including first commitment and the open-run count used to observe an outgoing deck |
 | `committed` and `commit` | The plugin already commits an accepted build; these expose that authority boundary for automatic entries |
 | `retire()` | Permanently withdraws automatic-entry authority while admitted work settles; “detach” suggests a connection change that does not describe that lifetime |
 | `MountOptions.now` | Uses the existing `HostOptions.now` wall-clock name; “readingTime” collides with source `Reading` and obscures that this is a clock provider |
@@ -754,6 +755,34 @@ The reaction and history behavior is selected for #301; names and wording remain
 subject to API review. This is the surface the implementation exposes, without
 aliases. The runtime owns transfer records; hosts carry them without inspecting
 or persisting them.
+
+### One hand-over object
+
+Before #530, `MountedDeck` and `HostedDeck` each declared the same seven
+members for commitment, retirement, kept receipts and open runs.
+`hostInspectableDeck` and `hostDeck` each forwarded all seven. The shell and
+worker also spelled out the calls and their arguments at the message boundary.
+
+- **Keep the separate members.** Existing host calls and the installed
+  protocol would carry on as they were. Each change to the hand-over contract
+  would still have to be carried through the two host wrappers and checked
+  against the worker calls.
+- **Have `HostedDeck` extend a shared `Pick<MountedDeck, ...>`.** This shares
+  the TypeScript signatures and keeps existing host calls. Each wrapper still
+  has to forward the methods and live property reads, and the worker calls
+  still need their own mapping.
+- **Pass through one `Handover`.** The mounted and hosted decks expose the same
+  object, including its live retirement and open-run reads. The worker calls
+  derive from that interface. Hosts move their calls under `handover`, and the
+  changed worker protocol requires a fresh plugin install.
+
+The single object gives hosts one place to learn the order of commitment,
+retirement and file release. It removes both copies of the forwarding code
+and lets the worker message types follow the same contract. That is worth a
+one-time change to host calls and a reinstall. Removing the old members keeps
+the contract in one place. Both host entry points are tested for object
+identity. [Hosted reaction tests](../../packages/stream-deck-app/test/reactions.test.ts#L20).
+The lifecycle tests cover the runtime outcomes. [Live-reload tests](live-reload.md#protocol-13).
 
 ### `@liquideck/core`
 
@@ -824,8 +853,9 @@ The plugin's shell/worker protocol carries commitment, retirement, open-run
 queries and receipt invalidation as `handover` calls. History and settlement
 replies, file release and release receipts retain their own messages.
 Protocol 13 requires reinstalling a shell from an older protocol. The shell
-serializes activations and retires the old reaction authority, then waits for accepted work and covering saves until
-they settle or one second passes from the first retire request. The predecessor
+serializes activations and retires the outgoing deck's reaction authority. It
+allows accepted work and covering saves to settle within one second of the
+first retire request. The predecessor
 stops before releasing its files; the successor receives the receipt before its
 first kept read. Available reactions and ordinary successor input do not wait
 for kept-file access. The public kept-file store supplies the retry query

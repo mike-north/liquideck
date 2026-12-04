@@ -419,7 +419,11 @@ export interface MountedDeck {
   /** The name of the page showing. */
   readonly page: string;
 
-  /** This deck's reaction and kept-data hand-over during a build replacement. */
+  /**
+   * Use this deck's {@link Handover} to commit or retire it, check its open
+   * runs and pending saves, and deliver or invalidate kept-data evidence.
+   * The host gets the same object for the life of the deck, including after stop.
+   */
   readonly handover: Handover;
 
   /**

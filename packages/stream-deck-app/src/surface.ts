@@ -123,8 +123,11 @@ export interface HostOptions {
  */
 export interface HostedDeck {
   /**
-   * The mounted deck's {@link @liquideck/core#Handover} for reaction history
-   * and kept-data evidence. Pass both hosts the same {@link HostOptions.now}.
+   * Use this deck's {@link @liquideck/core#Handover} to commit or retire it,
+   * read its open runs and retirement report, and deliver or invalidate
+   * kept-data evidence. Call {@link HostedDeck.stop} to stop the deck and its
+   * frame timer. The outgoing and successor hosts need the same
+   * {@link HostOptions.now} provider.
    */
   readonly handover: Handover;
   /**

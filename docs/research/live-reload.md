@@ -499,11 +499,42 @@ and owned, including failed joins retained for shutdown. A leaked timer cannot
 extend the grace and is reclaimed by native worker termination. The replacement
 stays usable during this wait, and later pushes retain ownership of any unconfirmed native join.
 
+#### Protocol 13
+
 Protocol 13 groups commitment, retirement, open-run queries and receipt
 invalidation under one `handover` worker message. The shell still sends
 `hold` and `release` to transfer kept-file access, and the reply payloads
-and ordering stay the same. An installed shell using protocol 12 or earlier
-requires a fresh plugin install before it can run a protocol 13 build.
+and ordering stay the same.
+
+On a push to a running protocol 12 shell that has advertised its version,
+`push` publishes the protocol 13 request without selecting it in `current`.
+The shell checks the build's protocol before starting a worker, refuses the
+request and keeps the current deck running. A fresh refusal for that build
+makes `push` return exit 1 and print the install command. Uninstall LiquiDeck
+and install the new package to start a protocol 13 shell. Once the installed
+slots confirm the profile, the new shell can accept the pending protocol 13
+request and select its build.
+
+The refactor kept the existing lifecycle assertions in these software tests.
+
+- Replug keeps the in-memory value even after the stored file changes. The next
+  press saves from that in-memory value. [`kept-sources.test.ts`, “holds kept data in memory across a replug, without reading the file again”](../../packages/plugin/test/live/kept-sources.test.ts#L455).
+- A restart reloads the saved count. A push loads the previous deck's count,
+  and the successor can save a new count. A reinstall reloads the saved count
+  after the test removes and rebuilds `dist/`. [`kept-sources.test.ts`, “survives a plugin restart”](../../packages/plugin/test/live/kept-sources.test.ts#L400), [“survives a push”](../../packages/plugin/test/live/kept-sources.test.ts#L470), and [“survives a reinstall”](../../packages/plugin/test/live/kept-sources.test.ts#L483).
+- Restart and a same-data push leave one entry recorded in the action's output file.
+  After an emulated reinstall, a fresh off-to-on transition performs one more
+  entry. [`reactions.test.ts`, “performs an entry once and leaves an already-on state alone across restart, push and reinstall”](../../packages/plugin/test/live/reactions.test.ts#L294).
+- A protocol 12 status refusal is simulated and checked for the reinstall
+  diagnostic and exit 1. A separate layout-refusal test checks that a fresh
+  shell on the emulated app selects the intended build and reports it running.
+  [`request-outcome.test.ts`, “diagnoses a protocol %i shell that answers through mount status”](../../packages/plugin/test/live/request-outcome.test.ts#L144), and [`shell.test.ts`, “the refused push's installable can start its intended build after a reinstall”](../../packages/plugin/test/live/shell.test.ts#L351).
+
+These tests leave physical replug, the actual protocol 12 to 13 install in
+Stream Deck, and exact log and timing parity across all lifecycle cases
+unverified.
+
+#### Earlier protocols
 
 Protocol 12 changes push request and response correlation from a request time to
 an opaque request id and adds the request's selection intent. An older shell
