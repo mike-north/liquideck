@@ -150,8 +150,11 @@ For `my-deck`, run these commands after steps 1 and 2.
 
 ```sh
 mkdir -p -- "$HOME/.local/state/liquideck-kept"
-mv -n -- "$HOME/.local/state/liquideck/my-deck" "$HOME/.local/state/liquideck-kept/my-deck"
+test ! -e "$HOME/.local/state/liquideck-kept/my-deck" && mv -n -- "$HOME/.local/state/liquideck/my-deck" "$HOME/.local/state/liquideck-kept/my-deck"
 ```
+
+The second command moves nothing if the destination already exists. Without
+that test, `mv` would put the former folder inside it.
 
 For an escaped name such as `@team/a-b`, the former folder normally uses
 the same escape as the destination, `~_0040team_002fa-b`. Some older
@@ -239,8 +242,8 @@ and the plugin logs
 that is blocked in a call that stopping cannot cut short gives up the data
 two seconds after the push is accepted, though it has not yet exited; it
 runs no more deck code. If release is unconfirmed, the incoming build can
-load ordinary kept data while an earlier save can still finish. It skips
-temporary-file cleanup and keeps protected files closed until release is
+load ordinary kept data while an earlier save can still finish. It does not
+clean up temporary files, and keeps protected files closed until release is
 confirmed. If a push is refused, the old build keeps using the files.
 
 ## When the shape changes

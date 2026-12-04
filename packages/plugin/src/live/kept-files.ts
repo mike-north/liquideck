@@ -264,16 +264,11 @@ export function keptFiles(folder: string | Error, profile?: KeptProfile): KeptFi
     return folder;
   };
   const fileOf = (name: string): string => join(located(), `${keptFileStem(name)}.json`);
-  /** A confirmed holder may clear stray saves once its directory has been admitted. */
-  let sweepOnAdmission = false;
   /** Successful admission is permanent for this holder; failed checks retry after manual recovery. */
   let checked: Promise<void> | undefined;
-  /** Concurrent reads and saves share admission, including cleanup only after a successful check. */
+  /** Concurrent reads and saves share one admission. */
   const checkFolder = (): Promise<void> => {
-    checked ??= Promise.resolve().then(async () => {
-      if (profile !== undefined) { await refuseOldFolder(located(), profile); }
-      if (sweepOnAdmission) { await sweep(folder); }
-    }).catch((error: unknown) => {
+    checked ??= (profile === undefined ? Promise.resolve() : refuseOldFolder(located(), profile)).catch((error: unknown) => {
       checked = undefined;
       throw error;
     });
@@ -345,10 +340,10 @@ export function keptFiles(folder: string | Error, profile?: KeptProfile): KeptFi
       if (state !== "waiting") return;
       state = "holding";
       if (confirmed) {
-        sweepOnAdmission = true;
         confirmProtectedAccess();
-        // Release shares this barrier even when admission failed.
-        void checkFolder().then(markReady, markReady);
+        // Stray saves are cleared only inside this barrier, which release waits
+        // for. A refused admission leaves them for a later holder.
+        void checkFolder().then(() => sweep(folder)).then(markReady, markReady);
       } else markReady();
     },
     confirmProtectedAccess,
