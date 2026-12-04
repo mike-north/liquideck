@@ -24,9 +24,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Worker } from "node:worker_threads";
 import type { KeptReceipt, ReactionHistoryUnavailableCause, ReactionHistory } from "@liquideck/core";
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "@liquideck/stream-deck-app";
-import { PROTOCOL, PROFILE_RECOVERY, buildId, profileDifference, readCurrent, readJson, writeCurrent, writeJson, type BuildInfo, type LiveStatus, type PushRequest, type PushResponse, type ShellConfig } from "./live-folder.js";
+import { PROTOCOL, PROFILE_RECOVERY, buildId, parsePushRequest, profileDifference, readCurrent, readJson, writeCurrent, writeJson, type BuildInfo, type LiveStatus, type PushRequest, type PushResponse, type ShellConfig } from "./live-folder.js";
 import { BuildPruner } from "./build-storage.js";
-import { isWorkerAnswer, type AppCommand, type AppEvent, type FromWorker, type HandoverCall, type ToWorker, type WorkerAnswer, type WorkerStart } from "./protocol.js";
+import { isImageCommand, isWorkerAnswer, type AppCommand, type AppEvent, type FromWorker, type HandoverCall, type ToWorker, type WorkerAnswer, type WorkerStart } from "./protocol.js";
 import { deckEnvironment } from "./deck-path.js";
 import { Transmission } from "./transmission.js";
 
@@ -647,7 +647,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   function take(message: FromWorker, source: DeckWorker): void {
     if (message.type === "log") { options.log(`[${message.level}] ${message.line}`); return; }
     if (message.type !== "command") return;
-    if (source === active && (message.method === "setKeyImage" || message.method === "setSliceImage")) forgetReleasedImage(message.args[0]);
+    if (source === active && isImageCommand(message)) forgetReleasedImage(message.args[0]);
     const output = stamp(message);
     if (source === preparing?.worker && !stopped) {
       preparing.commands.set(`${message.method}:${message.args[0]}`, output);
@@ -663,8 +663,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
 
   /** Bind pictures on receipt, before staging or queue latency can replace their addressed appearance. */
   function stamp(command: AppCommand): StampedCommand {
-    const image = command.method === "setKeyImage" || command.method === "setSliceImage";
-    return { command, appearance: image ? appearances.get(command.args[0]) : undefined };
+    return { command, appearance: isImageCommand(command) ? appearances.get(command.args[0]) : undefined };
   }
 
   /**
@@ -674,7 +673,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
    */
   function transmit(staged: StampedCommand, worker: DeckWorker, current: () => boolean = () => true): Promise<void> {
     const { command: output, appearance } = staged;
-    const image = output.method === "setKeyImage" || output.method === "setSliceImage";
+    const image = isImageCommand(output);
     return Promise.resolve().then(() => transmission.send(output, () => {
       const stage = preparing;
       // Replay transfers picture authority, not ownership of the user's
@@ -786,7 +785,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     const outputs = [...stage.commands.values()];
     stage.commands.clear();
     for (const output of outputs) {
-      if (output.command.method === "setKeyImage" || output.command.method === "setSliceImage") {
+      if (isImageCommand(output.command)) {
         void sendReleasedImage(output, worker, output.command.args[0]);
         continue;
       }
@@ -1107,7 +1106,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         // already-issued intent: DevicePage.asked suppresses reconstruction,
         // so retain it until the actual SDK send consumes it.
         for (const [target, { command: output }] of stage.commands) {
-          if (output.method === "setKeyImage" || output.method === "setSliceImage") stage.commands.delete(target);
+          if (isImageCommand(output)) stage.commands.delete(target);
         }
         await candidate.replay([...appearances.values()]);
         validateAppearances();
@@ -1317,10 +1316,14 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     await reportProfileFault();
     const current = await readCurrent(options.folder);
     if (current === undefined) { await missing(); return; }
+    const requestPath = join(options.folder, "request.json");
+    const raw = await readJson<PushRequest | null>(requestPath);
+    // A published JSON null has always failed the scan where it first reads the record.
+    if (raw === null) throw new TypeError("Cannot read properties of null (reading 'id')");
+    const incoming = parsePushRequest(raw);
     // A producer using an older build cannot understand this shell's response.
     // Publish the protocol refusal in mount status, which older producers read.
-    const incoming = await readJson<PushRequest>(join(options.folder, "request.json"));
-    if (incoming !== undefined && typeof incoming.id === "string" && typeof incoming.at === "string" && typeof incoming.requestId !== "string") {
+    if (incoming?.kind === "legacy") {
       const legacyKey = `protocol:${incoming.id}:${incoming.at}`;
       if (legacyKey !== observedRequest) {
         const id = buildId(incoming.id);
@@ -1345,13 +1348,13 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       if (waitingFor !== "push" || changed) waitingFor = "slots";
       observedCurrent = current;
       const request = incoming;
-      if (request === undefined || typeof request.requestId !== "string" || request.requestId.length === 0 || typeof request.select !== "boolean") {
+      if (request?.kind !== "current") {
         // Keep a legacy producer's refusal readable while the selected build
-        // waits for its first slots; slot arrival will reconsider selection.
-        const legacyRefused = request !== undefined && observedRequest === `protocol:${request.id}:${request.at}`;
+        // waits for its first slots, even if the record lost its request shape.
+        const legacyRefused = raw !== undefined && observedRequest === `protocol:${raw.id}:${raw.at}`;
         if (changed && !legacyRefused) await refuse(current, NO_APPEARANCES);
       } else if (request.requestId !== observedRequest) {
-        const requested = buildId(request.id);
+        const requested = buildId(request.id as string);
         if (request.select && requested !== current) return;
         // Status writes wake the watcher too. Only a fresh request, not the
         // shell's own answer, authorizes another refusal publication.
@@ -1383,7 +1386,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       selected = current;
       observedCurrent = current;
       const pending = incoming;
-      if (pending?.id === current && typeof pending.requestId === "string" && pending.requestId.length > 0 && typeof pending.select === "boolean" && pending.requestId !== observedRequest) {
+      if (pending?.kind === "current" && pending.id === current && pending.requestId !== observedRequest) {
         selectionRequestId = pending.requestId;
       }
       answeringRequestId = selectionRequestId;
@@ -1391,9 +1394,15 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       await reportFailure();
     }
     if (isStopped()) return;
-    const request = selected === undefined ? incoming : await readJson<PushRequest>(join(options.folder, "request.json"));
-    if (request !== undefined && typeof request.requestId === "string" && request.requestId.length > 0 && typeof request.select === "boolean" && request.requestId !== observedRequest) {
-      const requested = buildId(request.id);
+    let request = incoming;
+    if (selected !== undefined) {
+      const latest = await readJson<unknown>(join(options.folder, "request.json"));
+      // The scan checks request identity first when it rereads after activation.
+      if (latest === null) throw new TypeError("Cannot read properties of null (reading 'requestId')");
+      request = parsePushRequest(latest);
+    }
+    if (request?.kind === "current" && request.requestId !== observedRequest) {
+      const requested = buildId(request.id as string);
       if (request.select && requested !== current) return;
       observedRequest = request.requestId;
       answeringRequestId = request.requestId;

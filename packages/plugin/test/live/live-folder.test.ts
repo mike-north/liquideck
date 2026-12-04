@@ -1,4 +1,4 @@
-/** Live-folder outcomes from live-reload.md §4: atomic pointers, two generations and content identity. */
+/** Live-folder outcomes: push notification formats, atomic pointers, two generations and content identity. */
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, expect, it } from "vitest";
 
 import { buildDeck } from "../../src/live/build-deck.js";
-import { PROTOCOL, readCurrent, writeCurrent } from "../../src/live/live-folder.js";
+import { PROTOCOL, parsePushRequest, readCurrent, writeCurrent } from "../../src/live/live-folder.js";
 import { BuildPruner } from "../../src/live/build-storage.js";
 import { useTemporaryHome } from "../temporary-home.js";
 
@@ -16,6 +16,37 @@ useTemporaryHome();
 const roots: string[] = [];
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }); });
 const deckModule = fileURLToPath(new URL("../../../../fixtures/counter-only/src/deck.ts", import.meta.url));
+
+/** Stable publication fields shared by current and legacy producers. */
+const publication = { id: "a".repeat(64), at: "2026-12-03T12:00:00.000Z" };
+
+it.each([true, false])("parses a current push with select set to %s", select => {
+  const request = { ...publication, requestId: "attempt", select };
+  expect(parsePushRequest(request)).toEqual({ kind: "current", ...request });
+});
+
+it("recognizes the current envelope before build-id validation and without a publication time", () => {
+  const request = { id: 42, requestId: "attempt", select: false };
+  expect(parsePushRequest(request)).toEqual({ kind: "current", ...request, at: undefined });
+});
+
+it.each([publication, { ...publication, requestId: null }])("parses a legacy push without a string request identity", raw => {
+  expect(parsePushRequest(raw)).toEqual({ kind: "legacy", ...publication });
+});
+
+it.each([
+  ["an absent file", undefined],
+  ["a null record", null],
+  ["a primitive", "attempt"],
+  ["an empty record", {}],
+  ["a legacy record without a build id", { at: publication.at }],
+  ["a legacy record without a string publication time", { id: publication.id, at: 42 }],
+  ["an empty request identity", { ...publication, requestId: "", select: false }],
+  ["a missing selection flag", { ...publication, requestId: "attempt" }],
+  ["a non-boolean selection flag", { ...publication, requestId: "attempt", select: "false" }],
+])("ignores %s when classifying push requests", (_label, raw) => {
+  expect(parsePushRequest(raw)).toBeUndefined();
+});
 
 it("publishes a complete content-addressed build and does nothing when current already names it", async () => {
   const outDir = await mkdtemp(join(tmpdir(), "live-folder-"));

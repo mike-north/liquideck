@@ -9,7 +9,7 @@
  */
 import { nativeTimer, type StreamDeckApp, type Timer } from "@liquideck/stream-deck-app";
 
-import { command, type AppCommand } from "./protocol.js";
+import { command, isImageCommand, type AppCommand } from "./protocol.js";
 
 /**
  * The existing 540-image/second contract, mirrored as a scalar in the fixed
@@ -85,7 +85,7 @@ export class Transmission {
    */
   send(output: AppCommand, current: () => boolean): Promise<void> {
     if (this.stopped || !current()) return Promise.resolve();
-    if (output.method !== "setKeyImage" && output.method !== "setSliceImage") {
+    if (!isImageCommand(output)) {
       return Promise.resolve().then(() => {
         return this.stopped || !current() ? undefined : command(this.app, output);
       });
