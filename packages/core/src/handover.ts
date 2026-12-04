@@ -45,15 +45,19 @@ import type { KeptReceipt, ReactionHistory, ReactionHistoryUnavailableCause, Ret
  *    after the stopped deck's store confirms release with all issued saves
  *    settled.
  *
- * 5. Hand over kept data. Before enabling ordinary kept reads, pass the
- *    release receipt unchanged within the same profile through
- *    {@link Handover.receiveKeptReceipt}. Treat it as opaque and keep it in
- *    memory only for this host's lifetime. Track unconfirmed writers across
- *    pushes until they release the files or terminate. Use `"unknown"` for
- *    every successor while any earlier writer may still save, even if its
- *    outgoing deck confirms release, or when no trustworthy receipt is
- *    available. Apart from the immediate rejection in step 1, the adapter must
- *    leave protected reads pending without reading storage until every earlier
+ * 5. Hand over kept data. When replacing an outgoing deck, finish step 4
+ *    and pass its release receipt unchanged within the same profile through
+ *    {@link Handover.receiveKeptReceipt} before enabling any kept reads,
+ *    including protected reads. Treat the receipt as opaque and keep it in
+ *    memory only for this host's lifetime. Deliver `"unknown"` if no trustworthy
+ *    receipt is available or any earlier writer may still save. With no outgoing
+ *    deck, omit receipt delivery. Open ordinary reads once step 4's release
+ *    wait, if any, has ended and any receipt is delivered, even if release
+ *    is still unconfirmed.
+ *    Track earlier writers across pushes until release or termination is
+ *    confirmed, including failed builds whose termination is unconfirmed.
+ *    For every successor, apart from the immediate rejection in step 1, leave
+ *    protected reads pending without reading storage until every earlier
  *    writer has released the files or terminated. After the last previously
  *    unconfirmed writer releases or terminates, call
  *    {@link Handover.invalidateKeptReceipt} on every live successor affected
@@ -156,6 +160,9 @@ export interface Handover {
    * A reversal waiting for its slot to load still counts in
    * {@link Handover.openRuns} until the read settles or the deck stops. It
    * cannot reach the service after retirement. Issued saves can settle.
+   * An accepted protected `start` is refused if its service callback has
+   * yet to begin, even if the saved record still owes undo. A `start`
+   * callback already running can settle until stop.
    * Until stop, the deck still accepts explicit input. Admitted presses,
    * requested ordinary runs, their results, and `whenWorked` follow-ons can
    * settle with their usual refusal and failure logs.
@@ -181,10 +188,11 @@ export interface Handover {
    * Successful saves by this deck keep their own evidence. Untouched sources
    * carry inherited evidence even if unread or unreadable. An unreadable
    * receipt is treated as `"unknown"`. A stopped deck ignores the call.
-   * The shell skips delivery when there is no outgoing deck, including on a
-   * first mount, reinstall, or a push after it has handled a deck crash. The
-   * effect of late delivery on reads already taken is unspecified.
-   * See {@link Handover} for when to deliver a receipt.
+   * If no receipt is delivered, a valid ordinary load on a fresh mount can
+   * establish saved evidence. Passing `"unknown"` leaves the load without
+   * a saved revision until this deck saves the source. The effect of late
+   * delivery on reads already taken is unspecified.
+   * See {@link Handover} for when a host delivers a receipt or omits delivery.
    *
    * @param receipt - Release receipt or unknown saved evidence.
    */

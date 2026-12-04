@@ -216,9 +216,10 @@ After draining, or at that same deadline, release stops core before refusing
 new storage writes and waiting for issued operations. No new queued save or
 body write starts during cleanup. A confirmed release supplies a separate
 source-bound receipt naming the revision and digest actually saved; it can
-identify an older file after a failed save. Reaction history is not that
-receipt. The successor receives the receipt before its first kept read. An
-untouched source forwards inherited evidence unchanged, even through an
+identify an older file after a failed save. Reaction history is separate.
+When replacing an outgoing deck, deliver its receipt or `"unknown"` before
+the successor's first kept read. A mount without an outgoing deck skips
+delivery. An untouched source forwards inherited evidence unchanged, even through an
 unread or failed-read intermediate build. File ownership alone supplies no
 revision evidence. The data files still contain only authored JSON.
 
@@ -226,11 +227,11 @@ The existing cleanup bounds remain separate: 250 ms for stop, two seconds from
 an unanswered release request, and ten seconds for a native termination join.
 A failed predecessor uses the native join bound before hand-over. A timed-out
 join stays owned for later cleanup; it does not certify revocation or a saved
-revision. An unconfirmed release can let an old save overwrite successor data,
-so the shell logs that exposure and keeps the whole profile's provenance
-unknown across later pushes until release or termination is confirmed. Only
-confirmed revocation permits sweeping a cut-short save's temporary file; an
-unconfirmed writer's temporary files remain available to it.
+revision. An old save can overwrite successor data while release is
+unconfirmed. When the shell detects this during release hand-over, it logs
+the exposure and tracks the writer across pushes until release or termination.
+The host must confirm revocation before sweeping a cut-short save's temporary
+file, leaving the temporary files available to an unconfirmed writer.
 
 Late confirmation does not rewrite successor memory to disk. It invalidates
 save evidence that an old writer could have overwritten; a successful save
@@ -269,10 +270,10 @@ focus: a previous build may have overwritten this source's saved data; held data
 The user can inspect that source's saved value and redo the intended change.
 Confirmation still changes only evidence and emits the warning; it does not
 write held data back. This visible, recoverable loss is preferred to silently
-choosing a replacement without a merge contract. Within
-one shell, unconfirmed writers remain owned across pushes. A fresh shell loses
-that bookkeeping; it cannot prove that an older writer stopped merely by
-loading the file.
+choosing a replacement without a merge contract. Writers tracked during
+release hand-over remain tracked across pushes in the same shell. A fresh
+shell loses that bookkeeping; it cannot prove that an older writer stopped
+merely by loading the file.
 
 **Which sources the warning names.** It names every ordinary kept source the deck
 holds, whether or not this deck has saved it, and that scope is kept on
@@ -294,9 +295,9 @@ file operation that is still in progress. [Save settlement](https://github.com/m
 For a healthy outgoing worker, the shell can finish the release wait on a
 reply, confirmed native termination, or the release deadline. An already
 unhealthy worker goes straight to bounded stop and native termination,
-without a release request. The shell passes
-`"unknown"` if any earlier writer can still write or it has no release
-receipt. Without a confirmed receipt there is nothing per source to narrow
+without a release request. When replacing an outgoing deck, the shell passes
+`"unknown"` if an earlier writer is still tracked or no release receipt
+is available. Without a confirmed receipt there is nothing per source to narrow
 by. A source the deck never used has no held value
 and reads the file as it then stands, so it is not named.
 [Release wait](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/src/live/shell.ts#L262-L288), [receipt and writer tracking](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/src/live/shell.ts#L860-L895), [successor hand-over](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/src/live/shell.ts#L1281-L1289).

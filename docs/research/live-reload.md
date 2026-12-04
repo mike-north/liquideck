@@ -471,8 +471,9 @@ When accepted work and covering saves settle, or at the retirement deadline,
 the shell asks the old deck to release its files. Release stops core before
 waiting for issued storage operations; stop refuses further core-queued saves.
 The worker reports the final saved revisions and their JSON digests separately
-from the frozen reaction frontier. The successor receives that receipt before
-its kept reads proceed. Save failure settles the drain without a retry. At
+from the frozen reaction frontier. When replacing an outgoing deck, the
+successor receives a receipt or `"unknown"` before its kept reads proceed.
+Save failure settles the drain without a retry. At
 the deadline, unsettled accepted work, a pending save or an unanswered ordered
 report emits:
 
@@ -482,16 +483,17 @@ kept data: save drain reached the retirement deadline; some accepted changes may
 
 An unanswered release is bounded at two seconds from that request; an already
 failed predecessor instead uses its native-join bound. Neither wait adds save
-admission time. Hand-over without confirmed release or termination emits:
+admission time. When the outgoing worker remains unconfirmed at this
+release hand-over, the shell logs:
 
 ```text
 kept data: previous worker did not confirm release; handing over with unconfirmed saves
 ```
 
-The outstanding native result remains owned across later pushes, and the
-profile's provenance stays unknown while that old writer may still replace a
-file. The successor does not sweep the unconfirmed predecessor's temporary
-saves. Late confirmation
+The shell tracks that writer across later pushes and keeps ownership of the
+outstanding native result. That writer can still replace a file, so pushes that
+replace an outgoing deck receive `"unknown"`. The successor does not sweep
+temporary saves while the writer is tracked. Late confirmation
 invalidates possibly overwritten successor save evidence without resaving held
 values. Only a successful later save restores source evidence; overwritten
 newer values are not automatically repaired. Failure or shutdown cancels the grace immediately. The existing 250 ms

@@ -413,13 +413,14 @@ Kept data adds a storage-order requirement. The predecessor retains file access
 through retirement and the covering-save drain, including accepted queues and
 saves coalesced in core. The host shares one second from its first retire
 request across history waiting, work and saves; zero open runs cannot bypass
-a queued save. It then stops new writes and releases the files before allowing
-the successor to read. Retirement freezes reaction history immediately;
-release supplies separate saved-revision receipts bound to the loaded JSON.
-Failed saves settle without retrying. A deadline or unconfirmed release is
-logged, and an unconfirmed old writer makes the profile's provenance unknown
-across later pushes. Late confirmation invalidates possibly overwritten save
-evidence without automatically rewriting held values; only a later successful
+a queued save. The host stops the outgoing deck, finishes the bounded file
+release wait and delivers evidence before enabling kept reads.
+Retirement freezes reaction history immediately; release supplies separate
+saved-revision receipts bound to the loaded JSON. Failed saves settle without
+retrying. A deadline or unconfirmed release is logged during this hand-over.
+The host delivers `"unknown"` when replacing an outgoing deck while an
+earlier writer may still save. Late confirmation invalidates possibly
+overwritten save evidence without automatically rewriting held values; only a later successful
 save establishes new evidence. A carried read compares only after
 its required kept loads succeed and have comparable applied revisions. Older
 saved data, an unprovable revision, a changed shape or an omitted kept dependency
@@ -484,9 +485,11 @@ new data or an explicit preparation input caused the difference.
 
 Commitment starts reactions and checks scheduled due work and protected undo.
 As kept reads finish, the successor can check the work owed from its loaded
-records. Retirement ends new reaction entries and due admissions and stops
-protected undo attempts and retries. Saves already issued can settle during the
-drain. [Scheduled due work](due-work.md#reactions-remain-ordinary-presses)
+records. Retirement ends new reaction entries and due admissions, refuses new
+protected undo commands and cancels retries. A reversal waiting for its slot
+to load stays counted until the read settles or the deck stops. Retirement
+prevents it from reaching the service. Saves already issued can settle during
+the drain. [Scheduled due work](due-work.md#reactions-remain-ordinary-presses)
 shares the event boundaries and ordinary press path with reactions.
 
 The cost of not surviving a restart is that an entry the deck did not see is
@@ -714,7 +717,7 @@ The host names use the existing lifecycle vocabulary:
 | --- | --- |
 | `Handover` | Groups commitment and retirement of reactions, scheduled due work and protected undo with the host's work to drain and hand over kept files |
 | `committed` and `commit` | Name the authority boundary for reaction entries, scheduled due work and protected undo on the build the plugin accepts |
-| `retire()` | Ends new reaction entries and due admissions, stops protected undo attempts and retries, and lets requested runs and issued saves settle while the host waits to stop the deck |
+| `retire()` | Ends new reaction entries and due admissions, refuses new protected undo commands, and cancels their retries. Reversals waiting for their slot still count as open. Requested ordinary runs and issued saves can settle during the drain |
 | `MountOptions.now` | Uses the existing `HostOptions.now` wall-clock name; “readingTime” collides with source `Reading` and obscures that this is a clock provider |
 | `commitWithoutHistory` | Names the exceptional absence of an expected token; the cause is required, unlike a first mount's ordinary `commit()` |
 | `ReactionHistory` | Names transient previous-item evidence. [Chosen small A](push-hand-over.md#4-comparison-memory-lifecycle-and-the-clock) retains source floors as hand-over evidence, not owned UI state, and makes no BRIEF change |
@@ -803,7 +806,7 @@ worker dispatch. [Wire and lifecycle evidence](live-reload.md#hand-over-on-proto
 | `MountedDeck.handover` | The deck's `Handover` for commitment, retirement, open runs and kept-data evidence |
 | `Handover.commit(history?)` | Enable reaction entries and check scheduled due work and protected undo. Without history the reactions start fresh. Valid retired history continues matching items subject to report and kept-data checks |
 | `Handover.commitWithoutHistory(cause)` | Check scheduled due work and protected undo as in `commit`. Establish fresh reaction starting points when the outgoing deck failed before replying or the host stopped waiting, and name that cause in the log |
-| `Handover.retire()` | End new reaction entries and due admissions permanently, stop protected undo attempts and retries, and return cloneable reaction history. Requested ordinary runs, their results and follow-ons, admitted presses, and issued saves can settle during the drain |
+| `Handover.retire()` | End new reaction entries and due admissions permanently, refuse new protected undo commands, cancel retries, and return cloneable reaction history. A reversal waiting for its slot still counts as open. Requested ordinary runs, their results and follow-ons, admitted presses, and issued saves can settle during the drain |
 | `ReactionHistory` | Opaque transient history for a push; received from retire, passed unchanged to commit, safe to structured-clone between workers |
 | `ReactionHistoryUnavailableCause` | `failed` or `timeout` for the host's unavailable-history report |
 | `World.canRetryLoad()` | Optional permission for another failed kept-source load; omission permits it. It performs no load and grants no storage revision evidence |
@@ -861,14 +864,18 @@ kept-save ordering while the surface routes slots, pages and timers.
 
 The protocol 12 shell sends commitment, retirement, open-run queries and
 receipt invalidation in their existing messages. The worker delegates to
-`HostedDeck.handover`. The shell serializes activations and retires the
-outgoing deck's authority to enter reactions, admit due work or attempt protected undo. It
+`HostedDeck.handover`. The shell serializes activations. Retirement ends new
+reaction entries, due admissions and protected undo commands. The shell
 allows accepted work and covering saves to settle within one second of the
-first retire request. The outgoing deck stops before releasing its files. The
-successor receives a release receipt or `"unknown"` before ordinary kept reads
-and waits for all earlier writers to release or terminate before reading
-protected undo slots. Available reactions and ordinary successor input do not wait
-for kept-file access. The public kept-file store supplies the retry query
+first retire request. The outgoing deck stops before releasing its files. When
+replacing an outgoing deck, the shell delivers a release receipt or `"unknown"`
+before allowing kept reads. The shell holds protected reads for writers tracked
+during release hand-over. An active worker that fails outside that hand-over
+stays owned for cleanup. If its termination times out and the shell has no
+tracked writers, the next deck can open protected reads. The host contract
+requires confirmed release or termination of every earlier writer before
+opening those reads. Available reactions and ordinary successor input do not
+wait for kept-file access. The public kept-file store supplies the retry query
 through `KeptStore`. Reactions add no simulator command or authoring member:
 the simulator mounts committed, and a page reload starts fresh.
 

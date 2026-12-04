@@ -198,8 +198,8 @@ owned; it is not a successful-save receipt. Confirmed release prevents new prede
 saves. If release is unconfirmed, hand over two seconds after the release request under the
 existing release bound; the failed-worker path also hands over when the native-termination
 join has waited its existing ten seconds. Keep that join owned and reported, without leaving
-successor kept controls loading for an unbounded join. At a hand-over without confirmed
-revocation, log:
+successor kept controls loading for an unbounded join. When the outgoing worker
+remains unconfirmed at release hand-over, the shell logs:
 
 ```text
 kept data: previous worker did not confirm release; handing over with unconfirmed saves
@@ -207,10 +207,11 @@ kept data: previous worker did not confirm release; handing over with unconfirme
 
 The host stops routing work to that predecessor and requests native termination.
 It cannot revoke permission inside an unreachable worker: an old issued or late
-save may still replace the file. Treat the whole profile's kept provenance as
-unknown until release or termination is confirmed, including later pushes that
-occur meanwhile. Use the reaction fresh fallback; successor data can still be
-overwritten. Keep the outstanding native-join result owned across those pushes.
+save may still replace the file. While that writer remains unconfirmed, pass
+`"unknown"` for the whole profile on pushes that replace an outgoing deck.
+Use the reaction fresh fallback when a revision cannot be established.
+Successor data can still be overwritten. Keep the outstanding native-join
+result owned across those pushes.
 A confirmed release with settled saves can retain valid provenance even if an
 unrelated termination join times out.
 An issued save cut short or unconfirmed supplies no claimed saved revision.
@@ -1820,11 +1821,11 @@ B's post-drain receipt, bound to the source and loaded data, supersedes the
 reply-time saved figure. A source whose file an intermediate build never wrote
 or replaced keeps its earlier receipt unchanged, even if that build's read is
 outstanding or failed. Merely passing file ownership neither advances its
-revision nor changes known evidence to unknown. An inherited unknown receipt
-stays unknown; a build that inherited none emits explicit unknown, not absence.
-The existing unconfirmed-writer rule still makes the profile unknown until the
-release or termination is confirmed. A new confirmed storage result can update
-its source receipt.
+revision nor changes known evidence to unknown. Inherited unknown evidence
+stays unknown. A push replacing an outgoing deck delivers `"unknown"` if it
+lacks a trustworthy receipt or an earlier writer may still save. A mount with
+no outgoing deck skips receipt delivery. A new confirmed storage result can
+update its source receipt.
 
 B's emulated pushes prove ordinary snooze, field take-back and coalesced/queued
 saves without due sources. Zero open runs cannot bypass queued saves. Pin early
@@ -2002,10 +2003,10 @@ their owners; question 6 records the B decision.
 6. **Repair after uncertain writer release — B (#367) decision.** There is
    no automatic resave of successor memory. Release is confirmed only after
    the store's issued operations settle; successful native termination also
-   fences that worker. A timeout proves neither. Until confirmation, the whole
-   profile's provenance stays unknown across later pushes, and old saves can
-   overwrite a successor's new value. Temporary files owned by that writer
-   are not swept.
+   fences that worker. A timeout proves neither. While that writer is tracked,
+   later pushes replacing an outgoing deck receive `"unknown"` for the whole
+   profile. Old saves can overwrite a successor's new value, and the shell
+   leaves that writer's temporary files available.
 
    On late confirmation, invalidate the successor's potentially overwritten
    saved evidence without changing held values or dispatching a repair write.

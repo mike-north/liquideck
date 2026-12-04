@@ -35,9 +35,9 @@ At retirement the runtime freezes reaction definitions, last eligible items,
 source report digests and kept revision evidence. Storage release separately
 supplies post-drain receipts under protocol 11, after accepted queues and
 covering saves settle within that same retirement deadline. The receipt binds
-the loaded JSON to its saved revision; an unconfirmed old writer instead leaves
-profile provenance unknown. This storage ordering does not change small A's
-comparison floors or transfer values. Source values, control UI
+the loaded JSON to its saved revision. When replacing an outgoing deck, the
+host uses `"unknown"` while an earlier writer may still save. This storage
+ordering does not change small A's comparison floors or transfer values. Source values, control UI
 values and the page are absent from that token
 (`packages/core/src/runtime.ts:1681`,
 `packages/core/src/reaction-history.ts:95`). Commit matches name and reading
@@ -373,10 +373,11 @@ then drains accepted work and covering saves before releasing file access.
 `handover.retirement` covers accepted queues and covering saves, including
 coalesced saves that can still be pending at zero open runs.
 [`Handover.retirement` at `c957aa69`](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/core/src/handover.ts#L185-L203).
-`handover.receiveKeptReceipt` supplies release-time storage evidence. An unconfirmed writer
-can still replace a successor file, so its provenance remains unknown until
-confirmation; late confirmation invalidates earlier save evidence without
-resaving held data. See [kept-file hand-over](kept-sources.md#3-where-it-lives). This choice adds no deadline, new retry
+`handover.receiveKeptReceipt` supplies release-time storage evidence when an outgoing
+deck is replaced. An unconfirmed writer can still replace a successor file.
+When the host confirms release or termination of a writer it tracked, it
+invalidates earlier save evidence without resaving held data.
+See [kept-file hand-over](kept-sources.md#3-where-it-lives). This choice adds no deadline, new retry
 or guarantee that a pending action's result will have reached the world.
 
 The need for this fallback is concrete: views apply run-owned expected changes
