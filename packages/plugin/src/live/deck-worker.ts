@@ -58,7 +58,9 @@ const app: StreamDeckApp = {
 
 routeConsole(console, (level, data) => { send({ type: "log", level, line: data.map((value) => typeof value === "string" ? value : inspect(value)).join(" ") }); });
 
-/** Apply hand-over on the input port, with file evidence and reply timing owned by this worker. */
+/** Apply hand-over on the input port, with file evidence and reply timing owned by this worker.
+ * Read wire arguments by position so the host's values survive changes to array iteration in the deck.
+ */
 function handOver(message: HandoverCall): void {
   switch (message.method) {
     case "openRuns": {
@@ -73,18 +75,18 @@ function handOver(message: HandoverCall): void {
       return;
     }
     case "commit":
-      hosted?.handover.commit(...message.args);
+      hosted?.handover.commit(message.args.length === 0 ? undefined : message.args[0]);
       return;
     case "commitWithoutHistory":
-      hosted?.handover.commitWithoutHistory(...message.args);
+      hosted?.handover.commitWithoutHistory(message.args[0]);
       return;
     case "retire":
       if (hosted === undefined) send({ type: "failed", reason: "The deck has not mounted to report its history." });
-      else send({ type: "retired", history: hosted.handover.retire(...message.args) });
+      else send({ type: "retired", history: hosted.handover.retire() });
       return;
     case "invalidateKeptReceipt":
       receiptEvidence.invalidated = true;
-      hosted?.handover.invalidateKeptReceipt(...message.args);
+      hosted?.handover.invalidateKeptReceipt();
       kept?.confirmProtectedAccess();
       return;
     default:
