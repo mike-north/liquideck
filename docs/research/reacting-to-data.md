@@ -568,7 +568,8 @@ Reactions and scheduled due work share these mechanisms:
   one rule for a clock walk: at its end;
 - both wait for the plugin's commitment signal, and only the committed build
   performs them;
-- both log a refusal in the same form as a run's follow-on effects.
+- both log refusals. Reaction logs name the reaction, and due-work logs
+  name the kept source and the moment the work was due.
 
 Scheduled [due work](due-work.md) waits outside input order before entering
 an externally busy group and waits for kept reads after the built retirement

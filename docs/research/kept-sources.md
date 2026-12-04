@@ -14,7 +14,8 @@ built; the alternative change record weighed there is not. Section 8 is a
 proposed rewrite of the example deck's records, not a delivered deck.
 Section 9 retains the original API sketch, with the current `patch` comment
 identified separately; installed declarations describe the current API.
-Section 10 retains product choices and the separate owed-work proposal.
+Section 10 retains product choices and the original owed-work question.
+The scheduling API is implemented and documented in [due work](due-work.md).
 Implemented behaviour is evidence for review, not approval of every design
 alternative or remaining proposal in this document.
 
@@ -1338,8 +1339,8 @@ shipped scheduling rules are described in [due work](due-work.md).
   is described in §§1–7, with differences from original sketches marked
   **As built**. The source and test citations in §4 establish software
   behaviour, not acceptance of the alternatives weighed there. Section 8's
-  deck rewrite, the remaining API/integration sketches in §9 and the
-  separate owed-work design remain proposals. The `patch` comment in §9
+  deck rewrite and the remaining API/integration sketches in §9 remain
+  proposals. [Due-work scheduling](due-work.md) is implemented. The `patch` comment in §9
   alone is an exact current declaration excerpt.
 - **Unannounced loss.** A value an unconfirmed predecessor overwrote is
   announced only when the same shell later confirms its release (§3). After a

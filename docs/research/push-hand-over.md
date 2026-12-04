@@ -26,7 +26,7 @@ do not presently justify snapshot cloning, journals, owner matching and an
 installed-shell migration. Sections 3–5 retain a concrete B candidate and its
 acceptance cases so the comparison does not hide those costs or decisions.
 
-All changes proposed here are future behavior. The deck worker's per-call
+Small change A is implemented. Option B remains deferred. The deck worker's per-call
 clock round trip remains outside scope. BRIEF is unchanged.
 
 ## 1. What the current hand-over knows

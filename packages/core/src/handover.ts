@@ -14,8 +14,10 @@ import type { KeptReceipt, ReactionHistory, ReactionHistoryUnavailableCause, Ret
  *    outgoing deck's {@link MountOptions.now} provider. The storage adapter
  *    supplied by the host must hold the successor's kept reads from mount:
  *    {@link KeptStore.read} under {@link liveWorld}, or {@link World.load}
- *    in a custom world. A protected slot comes from {@link defineUndo} and
- *    its live-world read name ends in `.undo`. An adapter that already knows
+ *    in a custom world. A protected slot comes from {@link defineUndo}. Its
+ *    live-world read name ends in `.undo`. In a custom world, a protected
+ *    load receives the same `source` object as its registered {@link Undo}
+ *    slot, so the adapter can identify it by object identity. An adapter that already knows
  *    it cannot open the files may reject a read immediately with that reason,
  *    even while an earlier writer is unconfirmed.
  *
@@ -50,9 +52,12 @@ import type { KeptReceipt, ReactionHistory, ReactionHistoryUnavailableCause, Ret
  *    outgoing deck confirms release, or when no trustworthy receipt is
  *    available. The adapter must leave
  *    protected reads pending without reading storage until every earlier
- *    writer has released the files or terminated. If any writer was
- *    previously unconfirmed, call {@link Handover.invalidateKeptReceipt}
- *    after the last confirmation and before opening protected access.
+ *    writer has released the files or terminated. After the last previously
+ *    unconfirmed writer releases or terminates, call
+ *    {@link Handover.invalidateKeptReceipt} on every live successor affected
+ *    by the uncertainty, including one still being prepared, before opening
+ *    its protected access. If confirmation comes before a successor mounts,
+ *    apply the invalidation as soon as it mounts.
  *
  * 6. Handle failures. Catch and report failures in host work that
  *    releases files or opens access, including throws and rejections after
@@ -107,9 +112,11 @@ export interface Handover {
    * History carries no UI state or page. See the
    * {@link https://github.com/mike-north/liquideck/blob/main/docs/research/reacting-to-data.md#push-history-and-its-cost | push limits}.
    *
-   * A running deck checks due work even when already committed. A retired
-   * deck can still reconcile due work that began before retirement. Calls on
-   * a stopped deck have no effect. See {@link Handover} for commitment order.
+   * An already committed, retired, or stopped deck ignores the commitment
+   * request and its history. A running deck still checks for due work when
+   * already committed. A retired deck can reconcile due work that began before
+   * retirement, and a stopped deck skips the check. See {@link Handover} for
+   * commitment order.
    *
    * @param history - The outgoing deck's retired reaction history, if available.
    */
@@ -140,12 +147,13 @@ export interface Handover {
    * Repeated calls return the same history, including after stop.
    * See {@link Handover} for retiring and draining a deck.
    *
-   * @returns Opaque reaction history.
+   * @returns The reaction history to pass unchanged to the successor's {@link Handover.commit}.
    */
   retire(): ReactionHistory;
   /**
-   * Sample admitted presses, waiting writes, unsettled runs, and covering
-   * saves, including saves combined in core that have yet to issue. A failed
+   * Each read returns a fresh report fixed at that moment. It covers admitted
+   * presses, waiting writes, unsettled runs, and covering saves, including
+   * saves combined in core that have yet to issue. Read again to see progress. A failed
    * save counts as settled in the drain, which does not retry it. Reading
    * before retirement leaves the deck running. After stop, the report reflects
    * issued saves as they settle. See {@link Handover} for the drain deadline
@@ -157,7 +165,9 @@ export interface Handover {
    * Successful saves by this deck keep their own evidence. Untouched sources
    * carry inherited evidence even if unread or unreadable. An unreadable
    * receipt is treated as `"unknown"`. A stopped deck ignores the call.
-   * The effect of late delivery on reads already taken is unspecified.
+   * A first mount or reinstall receives no call. Use `"unknown"` for a
+   * successor without a trustworthy receipt. The effect of late delivery
+   * on reads already taken is unspecified.
    * See {@link Handover} for when to deliver a receipt.
    *
    * @param receipt - Release receipt or unknown saved evidence.

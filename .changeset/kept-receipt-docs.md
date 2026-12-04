@@ -9,4 +9,4 @@ delivered to the next deck, when to deliver `"unknown"` instead, and that it
 is never persisted, with an example of the release step.
 `RetirementReport.receipt` and `Handover.retirement` describe what each value
 represents. The one-second retirement deadline is stated once, on
-`Handover.retirement`, and the other comments link to it.
+`Handover`, and the other comments link to it.
