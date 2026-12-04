@@ -165,16 +165,15 @@ export interface Fired {
 export interface TestKey extends ShownControl {
   /**
    * Press and release before `HOLD_MS`: the key's `down`, then, while the same
-   * control sits at its place, its `tap`, then its `up`. A press refused at
-   * the down performs nothing at the release; a release with no down reads
-   * afresh.
+   * control stays at its place on the same page, its `tap`, `up` and `end`.
+   * If the key leaves view, its `end` runs at that point instead.
    */
   tap(): Promise<void>;
   /**
    * Press, keep it down for `HOLD_MS` on the deck clock, and release: the
-   * key's `down`, then, while the same control sits at its place, its `hold`,
-   * then its `up`. A press refused at the down performs nothing at the
-   * release; a release with no down reads afresh.
+   * key's `down`, then, while the same control stays at its place on the
+   * same page, its `hold`, `up` and `end`. If it leaves view, its `end`
+   * runs at that point instead.
    */
   hold(): Promise<void>;
 }
@@ -188,9 +187,9 @@ export interface TestKey extends ShownControl {
 export interface TestDial extends ShownControl {
   /** Turn it by `ticks` detents: positive clockwise. */
   turn(ticks: number): Promise<void>;
-  /** Press and release before `HOLD_MS`: the dial's `press`. */
+  /** Press and release before `HOLD_MS`: the dial's `press` then `end` if the page stays current. */
   press(): Promise<void>;
-  /** Press, keep it down for `HOLD_MS` on the deck clock, and release: the dial's `hold`. */
+  /** Keep it down for `HOLD_MS` on the deck clock, then release: the dial's `hold` then `end` if the page stays current. */
   hold(): Promise<void>;
   /** A touch on this dial's slice of the strip: the strip layer's `tap` while it shows, else the dial's `tap`. */
   tap(): Promise<void>;

@@ -2,7 +2,7 @@
  * The Mac's microphone, as data: live while its input volume is above zero.
  * Going live sets the input volume to a working level, and muting sets it to
  * zero. Each action says what it expects the mic to become, so a key shows
- * the change at once.
+ * the change at once. The running example issues volume writes in order.
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -16,8 +16,14 @@ const OSASCRIPT = "/usr/bin/osascript";
 /** The input volume a live mic is set to, from 0 to 100. */
 const LIVE_LEVEL = 75;
 
-async function setInputVolume(level: number): Promise<void> {
-  await run(OSASCRIPT, ["-e", `set volume input volume ${String(level)}`]);
+/** The tail of the in-process write queue, including a possibly slow unmute. */
+let writes = Promise.resolve();
+
+/** Keep a later mute behind earlier writes. Each action still receives its own failure. */
+function setInputVolume(level: number): Promise<void> {
+  const write = writes.then(async () => { await run(OSASCRIPT, ["-e", `set volume input volume ${String(level)}`]); });
+  writes = write.catch(() => undefined);
+  return write;
 }
 
 export const mic = defineSource({
