@@ -90,7 +90,8 @@ import { schemaDiagnostics, schemaFor, snapshotDiagnostics, thrownDiagnostic } f
 import { diagnostic as composeDiagnostic, joinDiagnostics, renderDiagnostic, type Diagnostic } from "./diagnostic.js";
 import { MissingSecretError } from "./secret-store.js";
 import { logSecretReads } from "./log-secret-reads.js";
-import { diagnosticError, diagnosticOf } from "./diagnostic-error.js";
+import { diagnosticOf } from "./diagnostic-error.js";
+import { isRefusalError, logRefusal, prefixRefusal, refusal, refusalError, refusalForLog, refusalMessage, refusalText, refusalValue, thrownRefusal, type Refusal } from "./refusal.js";
 import { expectedChangeInternals, sourceInternals, type DueWork, type ExpectedChangeInternals, type FeedInternals, type KeptInternals } from "./source.js";
 import { inPhase, stateDefinition, type ContentScope, type StateDefinition } from "./state.js";
 import { HOLD_MS, IMAGES_PER_SECOND, controlId, type Control, type ControlImage, type Frame } from "./surface.js";
@@ -797,6 +798,11 @@ interface SourceState {
   readonly kept: KeptHold | undefined;
 }
 
+/** An unavailable kept source names the failed read, or the absence of a completed load. */
+function unreadable(state: SourceState): Refusal {
+  return refusal(`${state.source.name} could not be read: ${refusalText(state.kept?.readFailure ?? "it has not loaded")}`);
+}
+
 /** What the deck holds of a kept source, beside its value in the source's state. */
 interface KeptHold {
   readonly internals: KeptInternals;
@@ -819,8 +825,8 @@ interface KeptHold {
   recovering: boolean;
   /** Whether its data is loaded, is being read from the world, or could not be read. */
   status: "loading" | "loaded" | "unreadable";
-  /** Why the last read failed; `undefined` once a read worked. A kept source is stale while this is set. */
-  readFailure: string | undefined;
+  /** The last read's failure reason, before formatting. Only a defined reason contributes to stale status. */
+  readFailure: unknown;
   /** Why the last save failed; `undefined` once a save worked. A kept source is stale while this is set. */
   saveFailure: string | undefined;
   /** What waits for the read in progress to settle, in the order it began waiting. */
@@ -915,7 +921,7 @@ interface DueWrite {
   /** Apply once, removing cancellation subscriptions before starting the covering save. */
   apply(): void;
   /** Reject without applying, releasing the shared-load subscription immediately. */
-  refuse(why: string): void;
+  refuse(why: Refusal): void;
 }
 
 /** One run as the deck holds it. */
@@ -1031,9 +1037,8 @@ interface DuePiece {
    * a separate hold may still admit one moment that elapsed during it.
    */
   readonly catchingUp: boolean;
-  cancelled: string | undefined;
-  /** A cancellation may retain captured values for its later log lines. */
-  cancelledDiagnostic: Diagnostic | undefined;
+  /** The first cancellation reason also explains why its remaining effects did not run. */
+  cancelled: Refusal | undefined;
   readonly waits: Set<string>;
   readonly parts: DuePart[];
   operation: Operation | undefined;
@@ -2803,7 +2808,7 @@ class Running {
    * settled, on its own timeline and on the clock.
    */
   private duePiece(entry: DueEntry, at: number, catchingUp = false, before?: { readonly own: number; readonly clock: number }): DuePiece {
-    return { entry, at, begun: false, begunAt: Math.max(at, before?.own ?? this.clock), readyAt: Math.max(at, before?.clock ?? this.clock), catchingUp, settledAt: undefined, waited: 0, cancelled: undefined, cancelledDiagnostic: undefined, waits: new Set(), parts: [], operation: undefined };
+    return { entry, at, begun: false, begunAt: Math.max(at, before?.own ?? this.clock), readyAt: Math.max(at, before?.clock ?? this.clock), catchingUp, settledAt: undefined, waited: 0, cancelled: undefined, waits: new Set(), parts: [], operation: undefined };
   }
 
   /**
@@ -2856,9 +2861,10 @@ class Running {
   }
 
   /** A due line names the scheduled moment, never kept values or action payloads. */
-  private dueLog(piece: DuePiece, text: string | Diagnostic, part = false): void {
+  private dueLog(piece: DuePiece, text: string | Refusal, part = false): void {
     const prefix = `${piece.entry.source.name}: what was due at ${new Date(piece.at).toISOString()}${part ? ":" : ""} `;
-    this.log(typeof text === "string" ? `${prefix}${text}` : composeDiagnostic(prefix, text));
+    if (typeof text === "string") this.log(`${prefix}${text}`);
+    else logRefusal(this.log, prefixRefusal(prefix, text));
   }
 
   /** Pure descriptions may heal on later data without marking any scheduling attempt. */
@@ -2876,14 +2882,13 @@ class Running {
   }
 
   /** Cancel pending authority without claiming any already-dispatched effect was undone. */
-  private cancelDue(piece: DuePiece, why: string, abort = true, diagnostic?: Diagnostic): void {
+  private cancelDue(piece: DuePiece, why: Refusal, abort = true): void {
     let ended = false;
     if (piece.cancelled === undefined) {
       ended = true;
       piece.cancelled = why;
-      piece.cancelledDiagnostic = diagnostic;
-      this.dueLog(piece, diagnostic === undefined ? `was not performed: ${why}` : composeDiagnostic("was not performed: ", diagnostic));
-      for (const part of piece.parts.splice(0)) this.dropDueEffects(piece, part.effects, why, diagnostic);
+      this.dueLog(piece, prefixRefusal("was not performed: ", why));
+      for (const part of piece.parts.splice(0)) this.dropDueEffects(piece, part.effects, why);
     }
     // Withdrawing continuations and aborting dispatched bodies are separate
     // responsibilities. A later overtaken write must still end the open
@@ -2891,7 +2896,7 @@ class Running {
     if (abort) for (const run of this.held) {
       if (run.operation.due !== piece || run.status !== "open") continue;
       ended = true;
-      this.supersede(run, why);
+      this.supersede(run, why.refused);
     }
     // A cancel inside a due check comes while or after that check judged the
     // piece's entry, so the check judges it again before returning. Every
@@ -2902,21 +2907,21 @@ class Running {
 
   /** Lifecycle boundaries withdraw reached work; future descriptions belong to the next mount. */
   private cancelDueAdmissions(cause: "detach" | "stop"): void {
-    for (const request of [...this.dueWrites]) request.refuse(cause === "detach" ? "this build detached" : "the deck stopped");
+    for (const request of [...this.dueWrites]) request.refuse(refusal(cause === "detach" ? "this build detached" : "the deck stopped"));
     const reachedAt = this.retiredAt ?? this.clock;
     for (const entry of this.dueEntries.values()) {
       const piece = entry.piece;
       if (piece === undefined || piece.at > reachedAt) continue;
-      if (!piece.begun) this.cancelDue(piece, cause === "detach" ? "this build detached before it began" : "the deck stopped before it began", false);
-      else for (const part of piece.parts.splice(0)) this.dropDueEffects(piece, part.effects, cause === "detach"
+      if (!piece.begun) this.cancelDue(piece, refusal(cause === "detach" ? "this build detached before it began" : "the deck stopped before it began"), false);
+      else for (const part of piece.parts.splice(0)) this.dropDueEffects(piece, part.effects, refusal(cause === "detach"
         ? "this build detached before the continuation began"
-        : `the remaining work was cancelled after ${part.action}'s stop`);
+        : `the remaining work was cancelled after ${part.action}'s stop`));
     }
   }
 
   /** Name known pending parts without running a body to discover what it might return. */
-  private dropDueEffects(piece: DuePiece, effects: readonly Do[], why: string, detail?: Diagnostic): void {
-    for (const effect of effects) this.dueLog(piece, detail === undefined ? `${this.duePartName(effect)} was not performed: ${why}` : composeDiagnostic(`${this.duePartName(effect)} was not performed: `, detail), true);
+  private dropDueEffects(piece: DuePiece, effects: readonly Do[], why: Refusal): void {
+    for (const effect of effects) this.dueLog(piece, prefixRefusal(`${this.duePartName(effect)} was not performed: `, why), true);
   }
 
   /** Human-readable effect identities share the vocabulary of ordinary presses. */
@@ -2938,7 +2943,7 @@ class Running {
   }
 
   /** Check current group/source readiness and simulate all kept expectations before any prefix runs. */
-  private dueReadiness(piece: DuePiece, admitted: readonly AdmittedEffect[]): string | { readonly unreadable: string } | undefined {
+  private dueReadiness(piece: DuePiece, admitted: readonly AdmittedEffect[]): string | Refusal | undefined {
     const required = new Set<Source<unknown>>([piece.entry.source]);
     for (const { effect, expected } of admitted) {
       const target = doTarget(effect);
@@ -2954,7 +2959,7 @@ class Running {
       const state = this.sourceState(source);
       if (this.externalChange(source, piece)) return `an external change of ${source.name} has not settled`;
       if (state.kept?.status === "loading") return `the kept data of ${source.name} is loading`;
-      if (state.kept?.status === "unreadable") return { unreadable: `${source.name} could not be read: ${state.kept.readFailure ?? "it has not loaded"}` };
+      if (state.kept?.status === "unreadable") return unreadable(state);
     }
     const values = new Map<SourceState, unknown>();
     const siblings = new Map<GroupInternals, readonly TakeBack[]>();
@@ -2979,7 +2984,7 @@ class Running {
         if (state.kept === undefined) continue;
         const value = values.has(state) ? values.get(state) : state.value;
         const next = this.keptChange(state, value, change);
-        if ("refused" in next) throw next.diagnostic === undefined ? new Error(`${source.name}: ${next.refused}`) : diagnosticError(composeDiagnostic(`${source.name}: `, next.diagnostic));
+        if ("refused" in next) throw refusalError(prefixRefusal(`${source.name}: `, next));
         const existing = changes.get(state);
         if (existing === undefined) changes.set(state, { before: value, written: next.value });
         else existing.written = next.value;
@@ -2999,20 +3004,19 @@ class Running {
       if (unavailable !== undefined) {
         // A read failure is recoverable data unavailability, not an invalid
         // plan. Keep its moment eligible while diagnosing each reason once.
-        const why = unavailable.unreadable;
+        const why = refusalText(unavailable.refused);
         const reported = part?.waits ?? piece.waits;
         if (!reported.has(why)) {
           reported.add(why);
-          if (part === undefined) this.dueLog(piece, `was not performed: ${why}`);
-          else this.dropDueEffects(piece, part.effects, why);
+          if (part === undefined) this.dueLog(piece, prefixRefusal("was not performed: ", unavailable));
+          else this.dropDueEffects(piece, part.effects, unavailable);
         }
         return undefined;
       }
       return admitted;
     } catch (error) {
       piece.entry.attempted.add(piece.at);
-      const detail = diagnosticOf(error);
-      this.cancelDue(piece, `its effects were refused: ${error instanceof Error ? error.message : String(error)}`, false, detail === undefined ? undefined : composeDiagnostic("its effects were refused: ", detail));
+      this.cancelDue(piece, prefixRefusal("its effects were refused: ", thrownRefusal(error)), false);
       return undefined;
     }
   }
@@ -3050,13 +3054,13 @@ class Running {
         const item = admitted[index];
         if (item === undefined) continue;
         if (this.retired || this.stopped || piece.cancelled !== undefined) {
-          this.dropDueEffects(piece, admitted.slice(index).map(each => each.effect), this.retired ? "this build detached before the continuation began" : piece.cancelled ?? "the deck stopped before it began", this.retired ? undefined : piece.cancelledDiagnostic);
+          this.dropDueEffects(piece, admitted.slice(index).map(each => each.effect), this.retired ? refusal("this build detached before the continuation began") : piece.cancelled ?? refusal("the deck stopped before it began"));
           break;
         }
         try { this.performEffect(item.effect, item.expected); }
         catch (error) {
           this.dueLog(piece, `${this.duePartName(item.effect)} was not performed: ${error instanceof Error ? error.message : String(error)}`, true);
-          this.cancelDue(piece, `the remaining work was cancelled after ${this.duePartName(item.effect)}'s refusal`, false);
+          this.cancelDue(piece, refusal(`the remaining work was cancelled after ${this.duePartName(item.effect)}'s refusal`), false);
         }
       }
     }, operation);
@@ -3120,7 +3124,7 @@ class Running {
             entry.externalMoment = undefined;
             continue;
           }
-          if (moved && !finished) this.cancelDue(piece, "a complete external change moved or removed its moment");
+          if (moved && !finished) this.cancelDue(piece, refusal("a complete external change moved or removed its moment"));
           if (this.retired) {
             entry.dirtyExternal = false;
             entry.externalMoment = undefined;
@@ -3193,7 +3197,7 @@ class Running {
         try { effects = effectsOf(entry.description?.work.perform(this.now())); }
         catch (error) {
           entry.attempted.add(piece.at);
-          this.cancelDue(piece, `perform failed: ${error instanceof Error ? error.message : String(error)}`, false);
+          this.cancelDue(piece, refusal(`perform failed: ${refusalMessage(error)}`), false);
           continue;
         }
         const admitted = this.planDue(piece, effects);
@@ -3358,9 +3362,9 @@ class Running {
    */
   private startLoadedRun(arrivedAt: number, target: ActionTarget, effect: Do, expected: readonly ExpectedChangeInternals[], operation: Operation): void {
     if (this.stopped) { this.endOperation(operation); return; }
-    const unreadable = expected.map(({ source }) => this.sourceState(source)).find((state) => state.kept !== undefined && state.kept.status !== "loaded");
-    if (unreadable !== undefined) {
-      this.log(`${target.name} was not performed: ${unreadable.source.name} could not be read: ${unreadable.kept?.readFailure ?? "it has not loaded"}`);
+    const unavailable = expected.map(({ source }) => this.sourceState(source)).find((state) => state.kept !== undefined && state.kept.status !== "loaded");
+    if (unavailable !== undefined) {
+      logRefusal(this.log, prefixRefusal(`${target.name} was not performed: `, unreadable(unavailable)));
       this.endOperation(operation);
       return;
     }
@@ -3379,7 +3383,7 @@ class Running {
       const value = values.has(state) ? values.get(state) : after.has(state) ? after.get(state) : state.value;
       const next = this.keptChange(state, value, change);
       if ("refused" in next) {
-        this.log(next.diagnostic === undefined ? `${target.name} was not performed: ${source.name}: ${next.refused}` : composeDiagnostic(`${target.name} was not performed: ${source.name}: `, next.diagnostic));
+        logRefusal(this.log, prefixRefusal(`${target.name} was not performed: ${source.name}: `, next));
         this.endOperation(operation);
         return;
       }
@@ -3388,7 +3392,7 @@ class Running {
     for (const each of superseded) {
       const sameSet = operation.due !== undefined && each.operation.due === operation.due;
       if (sameSet) this.dueLog(operation.due, `${each.action} was superseded by ${target.name} in the same set`, true);
-      else if (each.operation.due !== undefined) this.cancelDue(each.operation.due, `${each.action} was superseded by another run of its group.`, false);
+      else if (each.operation.due !== undefined) this.cancelDue(each.operation.due, refusal(`${each.action} was superseded by another run of its group.`), false);
       this.supersede(each);
       // A different piece's work ends at supersession. A run from this same
       // piece is about to replace its sibling, so its work remains open.
@@ -3436,10 +3440,11 @@ class Running {
     this.release(run);
   }
 
-  private failRunWith(run: Run, message: string, diagnostic?: Diagnostic): void {
+  /** Report the failure before taking back the run's expected changes. */
+  private failRunWith(run: Run, why: Refusal): void {
     run.status = "failed";
-    this.log(diagnostic === undefined ? `${run.action} failed: ${message}` : composeDiagnostic(`${run.action} failed: `, diagnostic));
-    this.takeBack(run, message);
+    logRefusal(this.log, prefixRefusal(`${run.action} failed: `, why));
+    this.takeBack(run, why.refused);
     this.dropOverlays(run);
   }
 
@@ -3493,8 +3498,8 @@ class Running {
     const failed = (error: unknown) => {
       hold.status = "unreadable";
       if (!hold.internals.protected) state.value = undefined;
-      hold.readFailure = error instanceof Error ? error.message : String(error);
-      this.logFailure(state, `could not be read: ${hold.readFailure}`);
+      hold.readFailure = refusalValue(error);
+      this.logFailure(state, `could not be read: ${refusalText(hold.readFailure)}`);
     };
     const settled = (succeeded: boolean) => {
       this.bumpSource(state);
@@ -3518,7 +3523,7 @@ class Running {
     try {
       asked = this.world.load(hold.internals.source);
     } catch (error) {
-      asked = Promise.reject(error instanceof Error ? error : new Error(String(error)));
+      asked = Promise.reject(isRefusalError(error) ? error : new Error(refusalMessage(error)));
     }
     asked.then(
       (json) => {
@@ -3563,17 +3568,16 @@ class Running {
   }
 
   /** A change applied to kept data, checked against the shape: the new value, or why it is refused. */
-  private keptChange(state: SourceState, value: unknown, change: (data: unknown) => unknown): { readonly value: unknown } | { readonly refused: string; readonly diagnostic?: Diagnostic } {
+  private keptChange(state: SourceState, value: unknown, change: (data: unknown) => unknown): { readonly value: unknown } | Refusal {
     let next: unknown;
     try {
       next = change(value);
     } catch (error) {
-      return { refused: error instanceof Error ? error.message : String(error) };
+      return refusal(refusalMessage(error));
     }
     const violations = state.kept === undefined ? [] : keptDiagnostics(state.kept.internals.schema, next);
     if (violations.length === 0) return { value: normalizeKept(next) };
-    const diagnostic = composeDiagnostic("a write outside its shape was refused: ", joinDiagnostics(violations, "; "));
-    return { refused: renderDiagnostic(diagnostic, text => text, false), diagnostic };
+    return refusal(composeDiagnostic("a write outside its shape was refused: ", joinDiagnostics(violations, "; ")));
   }
 
   /** What a kept source holds, once loaded: a run's and a fetch's `read`. */
@@ -3585,7 +3589,7 @@ class Running {
       const delivered = () => {
         forget();
         if (state.kept?.status === "loaded") resolve(state.kept.internals.protected ? this.reading(state).value : state.value);
-        else reject(new Error(`${source.name} could not be read: ${state.kept?.readFailure ?? "it has not loaded"}`));
+        else reject(refusalError(unreadable(state)));
       };
       const aborted = () => {
         forget();
@@ -3712,11 +3716,11 @@ class Running {
       written.catch(() => undefined);
       reject(why);
     };
-    const fail = (why: Error) => {
-      const detail = diagnosticOf(why);
-      this.log(detail === undefined ? `${source.name}: a write from the run of ${run.action} failed: ${why.message}` : composeDiagnostic(`${source.name}: a write from the run of ${run.action} failed: `, detail));
+    /** Preserve the original error from source lookup when there already is one. */
+    const fail = (why: Refusal, rejected = refusalError(why)) => {
+      logRefusal(this.log, prefixRefusal(`${source.name}: a write from the run of ${run.action} failed: `, why));
       written.catch(() => undefined);
-      reject(why);
+      reject(rejected);
     };
     /** Why a write is dropped now: the abort's reason, the deck's stop, or, unless `held`, the run having settled. */
     const ended = (held: boolean): Error | undefined => {
@@ -3729,7 +3733,8 @@ class Running {
     try {
       state = this.writableKeptState(source);
     } catch (error) {
-      fail(error instanceof Error ? error : new Error(String(error)));
+      const rejected = isRefusalError(error) ? error : new Error(refusalMessage(error));
+      fail(refusalForLog(rejected), rejected);
       return written;
     }
     const apply = (held: boolean) => {
@@ -3739,7 +3744,7 @@ class Running {
         return;
       }
       if (state.kept?.status !== "loaded") {
-        fail(new Error(`${source.name} could not be read: ${state.kept?.readFailure ?? "it has not loaded"}`));
+        fail(unreadable(state));
         return;
       }
       // Validate against the same restored fields that cancellation will
@@ -3747,7 +3752,7 @@ class Running {
       const after = new Map(this.takeBackWrites(this.dueRunsOvertaken([state], calledAt)).map(({ state: restored, value }) => [restored, value]));
       const next = this.keptChange(state, after.has(state) ? after.get(state) : state.value, change);
       if ("refused" in next) {
-        fail(next.diagnostic === undefined ? new Error(`${source.name}: ${next.refused}`) : diagnosticError(composeDiagnostic(`${source.name}: `, next.diagnostic)));
+        fail(prefixRefusal(`${source.name}: `, next));
         return;
       }
       for (const takeBack of run.takeBacks.filter((each) => each.state === state)) this.endTakeBack(run, takeBack);
@@ -3777,8 +3782,8 @@ class Running {
   private overtakeDueWrites(state: SourceState, calledAt: number): void {
     for (const request of [...this.dueWrites]) {
       if (request.state !== state || request.calledAt >= calledAt || !this.dueWrites.includes(request)) continue;
-      request.refuse("a newer ordinary write overtook it");
-      this.cancelDue(request.piece, `the remaining work was cancelled after ${request.run.action}'s overtaken write`);
+      request.refuse(refusal("a newer ordinary write overtook it"));
+      this.cancelDue(request.piece, refusal(`the remaining work was cancelled after ${request.run.action}'s overtaken write`));
     }
   }
 
@@ -3815,11 +3820,11 @@ class Running {
    * operation is changing, and cancel the writer's piece. Whether the two
    * operations could actually form a cycle is deliberately not worked out.
    */
-  private refuseCrossPiece(source: Source<unknown>, run: Run, piece: DuePiece, refuse: (why: string) => void): boolean {
+  private refuseCrossPiece(source: Source<unknown>, run: Run, piece: DuePiece, refuse: (why: Refusal) => void): boolean {
     const other = this.crossPieceChange(source, run.operation);
     if (other === undefined) return false;
-    refuse(`what ${other.entry.source.name} had due at ${new Date(other.at).toISOString()} is changing ${source.name}`);
-    this.cancelDue(piece, `the remaining work was cancelled after ${run.action}'s cross-piece conflict`);
+    refuse(refusal(`what ${other.entry.source.name} had due at ${new Date(other.at).toISOString()} is changing ${source.name}`));
+    this.cancelDue(piece, refusal(`the remaining work was cancelled after ${run.action}'s cross-piece conflict`));
     // With no operation current, notify now, so the cancelled piece is not
     // left for whatever moves the clock or wakes the deck next. If no due
     // check or event is running either, that settles it before the write
@@ -3843,12 +3848,13 @@ class Running {
       for (const request of ordered) {
         if (!this.dueWrites.includes(request)) continue;
         if (request.run.controller.signal.aborted || request.piece.cancelled !== undefined || request.run.status !== "open") {
-          request.refuse(request.piece.cancelled ?? "its run has ended");
+          // The write inherits the cancellation's plain message, like a run's abort reason.
+          request.refuse(refusal(request.piece.cancelled?.refused ?? "its run has ended"));
           continue;
         }
         const why = this.dueWriteWait(request);
         if (why === undefined) request.apply();
-        else if (this.retired) request.refuse("it would wait after this build detached");
+        else if (this.retired) request.refuse(refusal("it would wait after this build detached"));
         else if (!request.waits.has(why)) {
           request.waits.add(why);
           this.dueLog(request.piece, `${request.run.action}: its write of ${request.state.source.name} is waiting: ${why}`, true);
@@ -3867,15 +3873,17 @@ class Running {
     const { promise, resolve, reject } = Promise.withResolvers<void>();
     void promise.catch(() => undefined);
     const subscription: { request?: DueWrite } = {};
-    const refuse = (why: string | Error) => {
+    const refuse = (why: Refusal, error?: Error) => {
       remove();
       // Final stop owns the last due outcome. Late body callbacks lose
       // authority without extending that already-published report.
-      const detail = diagnosticOf(why);
-      if (!this.stopped) this.dueLog(piece, detail === undefined ? `${run.action}: its write of ${source.name} was refused: ${why instanceof Error ? why.message : why}` : composeDiagnostic(`${run.action}: its write of ${source.name} was refused: `, detail), true);
-      reject(why instanceof Error ? why : new Error(why));
+      if (!this.stopped) this.dueLog(piece, prefixRefusal(`${run.action}: its write of ${source.name} was refused: `, why), true);
+      reject(error ?? refusalError(why));
     };
-    const aborted = () => { refuse(run.controller.signal.reason instanceof Error ? run.controller.signal.reason.message : "its run was aborted"); };
+    const aborted = () => {
+      const reason: unknown = run.controller.signal.reason;
+      refuse(refusal(isRefusalError(reason) ? refusalMessage(reason) : "its run was aborted"));
+    };
     // The callback subscribes to the shared read, not the storage operation.
     // Removing it on cancellation prevents a later read from reviving authority.
     const loaded = () => { queueMicrotask(() => { this.settleStep(() => { this.notify(); }); }); };
@@ -3890,7 +3898,7 @@ class Running {
       run.controller.signal.removeEventListener("abort", aborted);
     };
     if (this.stopped || run.controller.signal.aborted || run.status !== "open" || piece.cancelled !== undefined) {
-      refuse(this.stopped ? "the deck stopped" : piece.cancelled ?? "its run has ended");
+      refuse(refusal(this.stopped ? "the deck stopped" : piece.cancelled?.refused ?? "its run has ended"));
       return promise;
     }
     let state: SourceState;
@@ -3900,20 +3908,28 @@ class Running {
       if (this.retired && this.sourceStates.get(source)?.kept?.status !== "loaded") {
         if (sourceInternals(source).kind !== "kept") throw new TypeError(`${source.name} is not a kept source; read and write take a kept source.`);
         assertListedDue(this.spec.dueSources ?? [], source);
-        refuse("it would wait after this build detached");
+        refuse(refusal("it would wait after this build detached"));
         return promise;
       }
       state = this.writableKeptState(source);
     } catch (error) {
-      refuse(error instanceof Error ? error : String(error));
+      if (!isRefusalError(error)) refuse(refusal(refusalMessage(error)));
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- A world's load can stop the deck synchronously.
+      else if (this.stopped) reject(error);
+      else refuse(refusalForLog(error), error);
       return promise;
     }
     if (this.refuseCrossPiece(source, run, piece, refuse)) return promise;
     const request: DueWrite = { run, piece, state, calledAt: this.nextInOrder(), waits: new Set(), refuse, apply: () => {
       remove();
-      if (state.kept?.status !== "loaded") { refuse(`${source.name} could not be read: ${state.kept?.readFailure ?? "it has not loaded"}`); return; }
+      if (state.kept?.status !== "loaded") { refuse(unreadable(state)); return; }
       const next = this.keptChange(state, state.value, change);
-      if ("refused" in next) { refuse(next.diagnostic === undefined ? `${source.name}: ${next.refused}` : diagnosticError(composeDiagnostic(`${source.name}: `, next.diagnostic))); return; }
+      if ("refused" in next) {
+        const why = prefixRefusal(`${source.name}: `, next);
+        // Capture a shape error's stack before the log callback can run.
+        refuse(why, why.diagnostic === undefined ? undefined : refusalError(why));
+        return;
+      }
       for (const takeBack of run.takeBacks.filter(each => each.state === state)) this.endTakeBack(run, takeBack);
       void this.keepValue(state, next.value).then(() => { resolve(); });
     } };
@@ -3930,7 +3946,7 @@ class Running {
     if (this.retired) {
       this.checkDueWork();
       // A reentrant event cannot leave a new grace request parked either.
-      if (this.dueWrites.includes(request)) request.refuse("it would wait after this build detached");
+      if (this.dueWrites.includes(request)) request.refuse(refusal("it would wait after this build detached"));
     }
     else queueMicrotask(() => { this.settleStep(() => { this.notify(); }); });
     return tracked;
@@ -4131,7 +4147,7 @@ class Running {
     let execution: Promise<Effects | undefined>;
     try {
       execution = run.target.undo === undefined ? dispatch(payload) : this.performUndo(run, run.target.undo, payload, dispatch);
-    } catch (error) { execution = Promise.reject(error instanceof Error ? error : new Error(String(error))); }
+    } catch (error) { execution = Promise.reject(isRefusalError(error) ? error : new Error(refusalMessage(error))); }
     const settle = (next: Effects | undefined, error?: { readonly why: unknown }) => {
       run.settled = true;
       this.release(run);
@@ -4139,14 +4155,16 @@ class Running {
         if (this.stopped) return;
         const due = run.operation.due;
         if (run.status !== "open") {
-          if (due !== undefined) this.dropDueEffects(due, [...(error === undefined ? effectsOf(next) : []), ...run.followOn], due.cancelled ?? `${run.action}'s supersession`, due.cancelledDiagnostic);
+          if (due !== undefined) this.dropDueEffects(due, [...(error === undefined ? effectsOf(next) : []), ...run.followOn], due.cancelled ?? refusal(`${run.action}'s supersession`));
           return;
         }
         if (error !== undefined) {
-          this.failRunWith(run, error.why instanceof Error ? error.why.message : String(error.why), diagnosticOf(error.why));
+          // Only due take-back reports use the original failure text alongside a diagnostic.
+          this.failRunWith(run, due === undefined ? refusalForLog(error.why) : thrownRefusal(error.why));
           if (due !== undefined) {
-            this.dropDueEffects(due, run.followOn, `the remaining work was cancelled after ${run.action}'s failure`);
-            this.cancelDue(due, `the remaining work was cancelled after ${run.action}'s failure`, false);
+            const why = refusal(`the remaining work was cancelled after ${run.action}'s failure`);
+            this.dropDueEffects(due, run.followOn, why);
+            this.cancelDue(due, why, false);
           }
           return;
         }
@@ -4155,7 +4173,7 @@ class Running {
           const sets = [effectsOf(next), run.followOn];
           for (const effects of sets) {
             if (effects.length === 0) continue;
-            if (this.retired || due.cancelled !== undefined) this.dropDueEffects(due, effects, this.retired ? "this build detached before the continuation began" : due.cancelled ?? "the remaining work was cancelled", this.retired ? undefined : due.cancelledDiagnostic);
+            if (this.retired || due.cancelled !== undefined) this.dropDueEffects(due, effects, this.retired ? refusal("this build detached before the continuation began") : due.cancelled ?? refusal("the remaining work was cancelled"));
             else due.parts.push({ effects, action: run.action, waits: new Set() });
           }
         } else this.inOperation(() => {
@@ -4663,7 +4681,7 @@ class Running {
     this.cancelDueAdmissions("stop");
     for (const run of this.held) if (run.status === "open" && run.operation.due !== undefined) {
       this.dueLog(run.operation.due, `${run.action} was interrupted after dispatch because the deck stopped; completion is unknown`, true);
-      this.dropDueEffects(run.operation.due, run.followOn, `the remaining work was cancelled after ${run.action}'s stop`);
+      this.dropDueEffects(run.operation.due, run.followOn, refusal(`the remaining work was cancelled after ${run.action}'s stop`));
     }
     this.stopped = true;
     for (const run of this.held) if (run.status === "open") run.controller.abort(new Error("The deck stopped."));

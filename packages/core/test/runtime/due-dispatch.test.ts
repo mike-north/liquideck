@@ -347,6 +347,28 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due delivery
   });
 });
 
+it("logs the same shape refusal for the due piece and each dropped continuation in order", async () => {
+  const f = fixture(() => f.end().whenWorked(showPage("other")));
+  const { invalid } = defineActions({ invalid: action(() => undefined, { expect: () => f.clock.patch(() => ({ note: 1.5 })) }) });
+  const running = f.mount();
+  try {
+    await deliver();
+    running.advanceTo(later(1000));
+    f.recording.runs[0]?.work(invalid());
+    await deliver();
+
+    const due = `clock: what was due at ${later(1000).toISOString()}`;
+    const refusal = "its effects were refused: clock: a write outside its shape was refused: $.note: expected an integer, got 1.5";
+    expect(f.logs.filter(line => line.includes("was not performed"))).toEqual([
+      `${due} was not performed: ${refusal}`,
+      `${due}: invalid was not performed: ${refusal}`,
+      `${due}: showing other was not performed: ${refusal}`,
+    ]);
+    expect(f.recording.runs.map(run => run.request.action)).toEqual(["end"]);
+    expect(running.page).toBe("home");
+  } finally { running.stop(); }
+});
+
 describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due terminal parts repetition %i", () => {
   it("reports each refused continuation once and cancels its later declared part", async () => {
     const f = fixture(() => f.end().whenWorked(showPage("other"))); const running = f.mount(); await deliver(); running.advanceTo(later(1000));
