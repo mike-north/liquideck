@@ -38,6 +38,7 @@ it("reads only LiquiDeck state even when other profile folders are present", asy
   const home = await mkdtemp(join(tmpdir(), "kept-access-"));
   cleanup.push(home);
   const state = join(home, ".local/state/liquideck");
+  const current = join(home, ".local/state/liquideck-kept");
   const legacy = join(state, "-team-a-b");
   await mkdir(legacy, { recursive: true });
   await writeFile(join(legacy, "count.json"), '{"n":42}');
@@ -60,5 +61,6 @@ it("reads only LiquiDeck state even when other profile folders are present", asy
   expect(await fresh.storage.read("count")).toBe('{"n":7}');
   await fresh.release();
   expect(access.paths.length).toBeGreaterThan(0);
-  expect(access.paths.filter(path => path !== state && !path.startsWith(`${state}/`))).toEqual([]);
+  expect(access.paths.filter(path => ![state, current].some(root => path === root || path.startsWith(`${root}/`)))).toEqual([]);
+  expect(access.paths).not.toContain(join(legacy, "count.json"));
 });

@@ -298,17 +298,17 @@ declare const keptBrand: unique symbol;
  * transfer between mounts.
  *
  * The plugin keeps each in
- * `~/.local/state/liquideck/<profile name>/<file name>.json`, where
+ * `~/.local/state/liquideck-kept/<profile name>/<file name>.json`, where
  * `<file name>` is the name with each capital letter written as `_` and the
  * letter in lower case, so names that differ only by case keep separate
  * files on a volume that ignores case: `focus` is kept in `focus.json`,
  * `Focus` in `_focus.json` and `micLevel` in `mic_level.json`. The file
  * holds the data as JSON
  * with dates as ISO strings and an undefined optional field left out,
- * replaced whole on each save. `<profile name>` is the profile name with
- * each run of other characters than letters, digits, `.`, `_`, `(`, `)`,
- * space and `-` replaced by `-`: a deck packed as `@me/deck` keeps `focus`
- * in `~/.local/state/liquideck/-me-deck/focus.json`. The folder is keyed by
+ * replaced whole on each save. The plugin escapes profile names to keep
+ * exact names distinct on a disk that ignores case. A deck packed as
+ * `@me/deck` keeps `focus` in
+ * `~/.local/state/liquideck-kept/~_0040me_002fdeck/focus.json`. The folder is keyed by
  * the deck's profile name, so a renamed profile starts again from
  * `initial`, and the old folder is left on disk. Other tools may read the
  * file. The deck reads it at mount when listed in `dueSources`, otherwise

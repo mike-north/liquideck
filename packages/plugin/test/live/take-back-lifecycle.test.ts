@@ -82,7 +82,7 @@ async function project() {
   await mkdir(home);
   return {
     deckModule: join(root, "src/deck.ts"), outDir: join(root, "dist"), home,
-    failure: join(root, "fail-end"), dataFile: join(home, ".local/state/liquideck", PROFILE, "work.json"),
+    failure: join(root, "fail-end"), dataFile: join(home, ".local/state/liquideck-kept", PROFILE, "work.json"),
   };
 }
 

@@ -35,6 +35,7 @@ async function home(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "kept-case-"));
   cleanup.push(root);
   await mkdir(join(root, ".local/state/liquideck"), { recursive: true });
+  await mkdir(join(root, ".local/state/liquideck-kept"), { recursive: true });
   return root;
 }
 
@@ -52,9 +53,9 @@ it("loads both deck and Deck's own values when both current folders already exis
   }
 });
 
-it("allows a fresh Deck beside a live deck without treating deck as an old Deck folder", async () => {
+it("allows a fresh Deck without treating a former deck as its own data", async () => {
   const root = await home();
-  const lower = keptFolder(root, "deck");
+  const lower = join(root, ".local/state/liquideck/deck");
   await mkdir(lower);
   await writeFile(join(lower, "count.json"), '{"n":42}');
   const files = keptFiles(keptFolder(root, "Deck"), { home: root, profileName: "Deck" });

@@ -4,7 +4,7 @@
  * `docs/research/kept-sources.md`:
  *
  * - §3: one JSON file per kept source at
- *   `~/.local/state/liquideck/<profile name>/<name>.json`, holding the data
+ *   `~/.local/state/liquideck-kept/<profile name>/<name>.json`, holding the data
  *   and only the data; what survives a restart, a replug, a push and a
  *   reinstall; a renamed profile starts fresh and leaves the old folder on
  *   disk; the push hand-over, in which accepted work and covering saves
@@ -114,8 +114,7 @@ const undoKey = key({
   read: view => view.data(light.source),
   show: ({ value }) => ({ type: "text", x: 72, y: 72, children: [value === undefined ? "undo loading" : value.pending === undefined ? "undo ready" : "undo owed"] }),
   tap: ({ value }) => {
-    if (value === undefined) return undefined;
-    return value.pending === undefined ? light.start({}, new Date(${JSON.stringify(EXPLICIT_UNDO_DEADLINE)})) : light.undo(value.pending.id);
+    return value?.pending === undefined ? light.start({}, new Date(${JSON.stringify(EXPLICIT_UNDO_DEADLINE)})) : light.undo(value.pending.id);
   },
 });
 ` : "";
@@ -232,7 +231,7 @@ async function keptProject() {
   const home = join(root, "home");
   await mkdir(home);
   const outDir = join(root, "dist");
-  return { root, deckModule, release, home, outDir, state: join(home, ".local/state/liquideck") };
+  return { root, deckModule, release, home, outDir, state: join(home, ".local/state/liquideck-kept") };
 }
 
 type Project = Awaited<ReturnType<typeof keptProject>>;
@@ -288,7 +287,7 @@ it("reloads separate values for profile names whose old folder names collide", a
 
 it("logs one kept-data read warning naming both folders without loading or moving old data", async () => {
   const p = await keptProject();
-  const legacy = join(p.state, "-team-a-b");
+  const legacy = join(p.home, ".local/state/liquideck", "-team-a-b");
   await mkdir(legacy, { recursive: true });
   await writeFile(join(legacy, "count.json"), '{"n":42}');
   const running = await install(p, "@team/a-b");
@@ -303,26 +302,46 @@ it("logs one kept-data read warning naming both folders without loading or movin
   expect(await readFile(join(legacy, "count.json"), "utf8")).toBe('{"n":42}');
 }, 30_000);
 
-it("loads an existing safe folder without moving it or logging a recovery warning", async () => {
+it("refuses ordinary and protected actions until a stopped profile's folder has been moved", async () => {
   const p = await keptProject();
-  const legacy = join(p.state, "kept-deck");
+  const legacy = join(p.home, ".local/state/liquideck", "kept-deck");
+  const target = join(p.state, "kept-deck");
   await mkdir(legacy, { recursive: true });
   await writeFile(join(legacy, "count.json"), '{"n":42}');
+  await writeFile(join(legacy, "light.undo.json"), '{}');
+  await writeFile(p.deckModule, deckSource("count", p.release, { undo: true }));
   const first = await install(p);
-  await shows(first.app, "count 42");
-  expect(existsSync(legacy)).toBe(true);
-  expect(first.logs.filter(line => line.includes("could not be read"))).toEqual([]);
+  await shows(first.app, "count unavailable");
   first.app.tap({ row: 0, column: 0 });
-  const moved = join(p.state, "kept-deck/count.json");
-  await until(async () => { expect(await readFile(moved, "utf8")).toBe('{"n":43}'); });
+  await until(() => { expect(image(first.app, 7)).toContain(">undo loading<"); });
+  first.app.tap({ row: 0, column: 7 });
+  await until(() => {
+    expect(first.logs.some(line => line.includes("bump was not performed"))).toBe(true);
+    expect(first.logs).toContainEqual(expect.stringContaining("light.start failed: light could not be read"));
+  });
+  const warning = first.logs.find(line => line.includes("count: could not be read"));
+  for (const detail of [legacy, target, "Stop the old plugin", "real devices", "restart"]) {
+    expect(warning).toContain(detail);
+  }
+  expect(first.logs).not.toContain("[info] LIGHT_STARTED");
+  expect(await readFile(join(legacy, "count.json"), "utf8")).toBe('{"n":42}');
+  expect(await readFile(join(legacy, "light.undo.json"), "utf8")).toBe('{}');
+  expect(existsSync(target)).toBe(false);
+
   await first.shell.stop();
+  await mkdir(p.state, { recursive: true });
+  await rename(legacy, target);
   const restarted = await start(p, first.stageDir, first.deck);
-  await shows(restarted.app, "count 43");
+  await shows(restarted.app, "count 42");
+  await until(() => { expect(image(restarted.app, 7)).toContain(">undo ready<"); });
+  restarted.app.tap({ row: 0, column: 0 });
+  await until(async () => { expect(await readFile(join(target, "count.json"), "utf8")).toBe('{"n":43}'); });
+  expect(existsSync(legacy)).toBe(false);
 }, 30_000);
 
 it.each(["mkdir", "move"] as const)("ends a single old-folder warning after a manual %s and retries the running source", async recovery => {
   const p = await keptProject();
-  const legacy = join(p.state, "-me-deck");
+  const legacy = join(p.home, ".local/state/liquideck", "-me-deck");
   const target = join(p.state, "~_0040me_002fdeck");
   await mkdir(legacy, { recursive: true });
   await writeFile(join(legacy, "count.json"), '{"n":42}');
@@ -335,6 +354,7 @@ it.each(["mkdir", "move"] as const)("ends a single old-folder warning after a ma
   expect(warnings()[0]).toContain(legacy);
   expect(warnings()[0]).toContain(target);
 
+  await mkdir(p.state, { recursive: true });
   if (recovery === "mkdir") await mkdir(target);
   else await rename(legacy, target);
   running.app.tap({ row: 0, column: 0 });
@@ -389,7 +409,7 @@ function delayTermination(worker: Worker) {
   };
 }
 
-it("keeps the data, and only the data, as JSON in ~/.local/state/liquideck/<profile name>/<name>.json, written at the press", async () => {
+it("keeps the data, and only the data, as JSON in ~/.local/state/liquideck-kept/<profile name>/<name>.json, written at the press", async () => {
   const p = await keptProject();
   const running = await install(p);
   await shows(running.app, "count 0");
@@ -807,7 +827,7 @@ it("keeps the data under the HOME the deck worker is started with", async () => 
   await mkdir(given);
   const running = await install(p, "kept-deck", { HOME: given, PATH });
   running.app.tap({ row: 0, column: 0 });
-  await until(async () => { expect(await text(join(given, ".local/state/liquideck/kept-deck/count.json"))).toBe('{"n":1}'); });
+  await until(async () => { expect(await text(join(given, ".local/state/liquideck-kept/kept-deck/count.json"))).toBe('{"n":1}'); });
   expect(existsSync(join(p.state, "kept-deck"))).toBe(false);
 }, 30_000);
 

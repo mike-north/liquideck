@@ -89,7 +89,7 @@ the deck takes nothing back.
 The plugin keeps each kept source in one file:
 
 ```
-~/.local/state/liquideck/<profile name>/<file name>.json
+~/.local/state/liquideck-kept/<profile name>/<file name>.json
 ```
 
 - `~` is the home folder the plugin's environment names in `HOME`. The
@@ -128,37 +128,47 @@ push and a reinstall all leave it alone.
 folder: every kept source starts from its `initial` there, and the old
 folder is left on disk. Moving the project folder changes nothing.
 
-An escaped profile needs a recovery choice only while its new folder is
-absent and the kept-data directory contains an entry spelled exactly like
-its former reduced folder name. A live `deck` folder is not an old `Deck`
-entry, even on a disk that ignores case, so it does not block a fresh `Deck`.
-When recovery is needed, kept sources are unavailable and the `could not be
-read` warning names both folders, once per source and reason. No value is
-loaded from the former folder.
+## Moving saved values when upgrading
 
-**Creating the new folder ends the refusal.** Choose one of these paths:
+Earlier plugins kept these files under `~/.local/state/liquideck`. The
+plugin now reads and writes them under the sibling `liquideck-kept`
+directory. An earlier plugin's file replacements still land under
+`liquideck`.
 
-- If you have confirmed that the former folder's values belong to this
-  profile, quit Stream Deck and move it while the destination is absent.
-  For `@team/a-b`, use:
+If the former folder for your profile has saved values and the new folder
+has none, the deck shows kept values as unavailable and refuses protected
+starts. The plugin log names the two folders and gives the steps below.
+Fresh profiles with no former saved values can start immediately.
 
-```sh
-mv -n -- "$HOME/.local/state/liquideck/-team-a-b" "$HOME/.local/state/liquideck/~_0040team_002fa-b"
-```
+1. Quit Stream Deck to stop the old plugin.
+2. Check on the real devices that nothing is waiting to be undone.
+3. Make sure the destination profile folder is absent, then move the
+   whole former profile folder in one rename on the same filesystem.
+4. Restart Stream Deck.
 
-- If the former folder may belong to another profile, create the missing
-  new folder empty instead. This starts from `initial` and leaves the other
-  profile's data untouched:
+For `my-deck`, run these commands after steps 1 and 2.
 
 ```sh
-mkdir -p -- "$HOME/.local/state/liquideck/~_0040team_002fa-b"
+mkdir -p -- "$HOME/.local/state/liquideck-kept"
+mv -n -- "$HOME/.local/state/liquideck/my-deck" "$HOME/.local/state/liquideck-kept/my-deck"
 ```
 
-The running source can recover on its next read retry; restarting the plugin
-also loads the chosen folder. Once the new folder exists, the former folder
-is ignored and remains untouched, including when both folders contain data.
-The plugin inspects only its own kept-data directory and never merges folders
-or infers ownership from app profiles.
+For an escaped name such as `@team/a-b`, the former folder normally uses
+the same escape as the destination, `~_0040team_002fa-b`. Some older
+plugins used the spelling `-team-a-b`, which several profiles can share.
+Check which profile owns that folder before moving it. If it belongs to
+another profile, you can create this profile's destination folder empty
+to start from `initial`.
+
+```sh
+mkdir -p -- "$HOME/.local/state/liquideck-kept/~_0040team_002fa-b"
+```
+
+Use the spellings shown in the log. A former `deck` folder belongs to
+`deck` even on a disk where a lookup for `Deck` would find it. If a relevant
+directory cannot be inspected, kept values stay unavailable until access
+is restored. Use ordinary directories for both state roots and the profile
+folders.
 
 ## What the file holds
 
@@ -179,7 +189,7 @@ never sees a partial file. No file exists until the deck first writes.
 Other tools may read the file. A shell prompt can show the focus timer:
 
 ```sh
-jq -r .endsAt ~/.local/state/liquideck/my-deck/focus.json
+jq -r .endsAt ~/.local/state/liquideck-kept/my-deck/focus.json
 ```
 
 Other tools must not write it. The deck reads the file when the kept source
@@ -212,8 +222,8 @@ it is gone, so whatever that run would have done at the end does not happen.
 ## A push
 
 During a push, the old build keeps running until the new one is accepted.
-Kept data has one holder at a time: the accepted build. Once the new build is
-accepted, the old build's writes are refused and logged as
+Within that plugin process, the old build releases kept data as it winds
+down. After release begins, new writes from that build are refused and logged as
 `<name>: could not be kept: another build of the deck holds its kept data now`.
 The new build loads the files only after the old build's saves already under
 way have finished, so it shows the last value the old build kept. So a push
@@ -228,10 +238,10 @@ and the plugin logs
 `The replaced deck did not confirm it let go of its kept data: <why>`. One
 that is blocked in a call that stopping cannot cut short gives up the data
 two seconds after the push is accepted, though it has not yet exited; it
-runs no more deck code. A save cut short that way is lost: the new build loads the value kept before
-it, and removes the save's leftover temporary file before it loads. A
-refused push changes nothing: the old build keeps the data, and its writes
-still save.
+runs no more deck code. If release is unconfirmed, the incoming build can
+load ordinary kept data while an earlier save can still finish. It skips
+temporary-file cleanup and keeps protected files closed until release is
+confirmed. If a push is refused, the old build keeps using the files.
 
 ## When the shape changes
 
