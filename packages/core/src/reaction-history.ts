@@ -5,9 +5,8 @@ declare const historyBrand: unique symbol;
 
 /**
  * Reaction history for a push, returned by {@link Handover.retire}.
- * Forward it unchanged to {@link Handover.commit}. Structured cloning
- * preserves it across workers. It is opaque and is not a persistence format
- * or author-maintained data.
+ * Structured cloning preserves this opaque token across workers.
+ * See {@link Handover} for how to pass it to a successor during a push.
  *
  * @public
  */
@@ -22,26 +21,8 @@ declare const keptReceiptBrand: unique symbol;
 /**
  * A retiring deck's record of what it last saved for each of its kept sources:
  * the revision it held, the revision it saved and a digest of the saved file,
- * never the kept values. A host carries it from one deck to the next deck of
- * the same profile at a push, so the next deck knows which saved revision it
- * loads. The token is opaque: the host never reads, builds or persists it.
- *
- * The host's contract:
- *
- * - Sample the outgoing deck's {@link RetirementReport.receipt} only after
- *   {@link MountedDeck.stop} and once its store has confirmed release and
- *   settlement of issued saves. A release receipt must be sampled at that
- *   point, even if the host already has a sample from the drain.
- * - Deliver it unchanged to the successor's {@link Handover.receiveKeptReceipt}
- *   before the successor's first kept read, and only within the same profile.
- *   Structured cloning preserves it across workers.
- * - Deliver `"unknown"` if any earlier writer for the profile may still
- *   write, or the host lacks a trustworthy release receipt. Once the last
- *   previously unconfirmed writer releases the files or terminates, call
- *   {@link Handover.invalidateKeptReceipt} on the successor before enabling
- *   protected reads. See {@link Handover} for the full read and release rules.
- * - Never write it into a kept data file or keep it across shells: a fresh
- *   shell's first deck starts with no receipt.
+ * never the kept values. Structured cloning preserves the opaque token.
+ * See {@link Handover} for the sampling and delivery rules.
  *
  * With it, the successor ties a kept value it loads to the saved revision only
  * when the load is valid, the source's name matches, the loaded JSON matches
@@ -54,7 +35,6 @@ declare const keptReceiptBrand: unique symbol;
  * One push from A to B, with no earlier writers. The host has stopped the
  * outgoing deck and completed its bounded wait for release. `releaseConfirmed`
  * says whether its store confirmed release with its issued saves settled.
- * Deliver the result before enabling the successor's ordinary kept reads.
  * ```ts
  * const receipt = releaseConfirmed ? outgoing.handover.retirement.receipt : "unknown";
  * successor.handover.receiveKeptReceipt(receipt);
@@ -71,7 +51,7 @@ export interface KeptReceipt {
  * One sample of a deck's retirement drain: whether accepted work and covering
  * saves remain, and what the deck has saved so far. A host reads it through
  * {@link Handover.retirement} to decide when to stop a retiring deck and
- * release its kept files, within the retirement deadline stated there.
+ * release its kept files, within the deadline stated in {@link Handover}.
  * Zero open runs alone does not mean settled: queued presses, held writes and
  * saves count too. See {@link RetirementReport.pending} and
  * {@link RetirementReport.saving} for the settlement conditions.
@@ -84,10 +64,9 @@ export interface RetirementReport {
   /**
    * Whether an admitted press, held write, unsettled action execution or covering
    * save remains. Includes {@link RetirementReport.saving}: a pending save always
-   * makes this true. After retirement and once the host stops forwarding input,
-   * false means accepted work and saves have settled, so the host may stop the
-   * deck and release its files. Settlement includes failure; it does not promise
-   * that every held value was saved.
+   * makes this true. After retirement with input forwarding stopped, false
+   * means accepted work and saves have settled. Settlement includes failures
+   * and may leave some held values unsaved.
    */
   readonly pending: boolean;
   /**
@@ -99,12 +78,9 @@ export interface RetirementReport {
   readonly saving: boolean;
   /**
    * What this deck had saved for each kept source when the sample was taken,
-   * as a {@link KeptReceipt}. It is a release receipt, which a host may forward
-   * to a successor, only when sampled after {@link MountedDeck.stop} and the
-   * store's confirmed release, with issued saves settled. A sample taken
-   * earlier records saved evidence while work can still write; it is not a
-   * release receipt and waiting does not make it one. {@link KeptReceipt}
-   * states the host's contract.
+   * as a {@link KeptReceipt}. An early sample reflects evidence while work
+   * can still write. See {@link Handover} for when the sample can serve
+   * as a release receipt.
    */
   readonly receipt: KeptReceipt;
 }
@@ -112,10 +88,7 @@ export interface RetirementReport {
 /**
  * Why expected history was unavailable. `failed` means the outgoing deck
  * failed before answering {@link Handover.retire}; `timeout` means the host
- * ended its wait. The host owns that deadline and must end the outgoing
- * deck's authority before committing the successor. During commitment,
- * {@link Handover.commitWithoutHistory} logs an unknown JavaScript cause
- * and treats it as `failed`.
+ * ended its wait. See {@link Handover} for the missing-history path.
  *
  * @public
  */

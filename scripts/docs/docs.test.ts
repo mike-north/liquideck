@@ -208,6 +208,18 @@ describe("real API documentation", () => {
     assertLocalLinks(actual);
   });
 
+  it("publishes the host's hand-over sequence in the interface remarks", () => {
+    const page = destination(actual, actual.get("core.md") ?? "", "Handover");
+    const remarks = /## Remarks\r?\n([\s\S]*?)(?=\r?\n## |$)/u.exec(page.content)?.[1] ?? "";
+    const steps = [...remarks.matchAll(/^\d+\. ([^.]+)\./gmu)].map(match => match[1]);
+    expect(steps).toEqual([
+      "Prepare the successor", "Retire the outgoing deck", "Commit the successor",
+      "Drain and release", "Hand over kept data", "Handle failures",
+    ]);
+    const summary = page.content.split("**Signature:**")[0] ?? "";
+    expect(summary).not.toContain("Prepare the successor");
+  });
+
   it("runs the published examples for one push", () => {
     /** Run the text readers see in the generated API reference. */
     function publishedExample(label: "Handover" | "KeptReceipt"): string {

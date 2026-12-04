@@ -290,7 +290,10 @@ call settles, whether it succeeds or fails. A queued save still sets the
 flag. A cleared flag shows that the call settled, so it cannot rule out a
 file operation that is still in progress. [Save settlement](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/core/src/runtime.ts#L3677-L3722), [per-source storage report](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/core/src/runtime.ts#L1843-L1865).
 
-The shell waits for a release reply or the release deadline. It passes
+For a healthy outgoing worker, the shell can finish the release wait on a
+reply, confirmed native termination, or the release deadline. An already
+unhealthy worker goes straight to bounded stop and native termination,
+without a release request. The shell passes
 `"unknown"` if any earlier writer can still write or it has no release
 receipt. Without a confirmed receipt there is nothing per source to narrow
 by. A source the deck never used has no held value
@@ -337,9 +340,13 @@ this. On a confirmed hold, the store sweeps stray temporary files before its
 first read, and the late rename then fails, as the reinstall test shows.
 [Read waits for hold](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/src/live/kept-files.ts#L257-L269), [hold and sweep](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/src/live/kept-files.ts#L299-L333), [reinstall test](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/kept-sources.test.ts#L1127).
 
-A refused candidate never held the files, so it leaves the running deck's
-kept data alone. The holder and receipt agreement requires protocol 11 and a
-shell reinstall; changing the deck build cannot update an installed shell.
+A candidate refused during replay leaves the running deck's kept data alone.
+The shell stops the candidate and attempts native termination. The worker's
+stop handler leaves the store open, so a gated protected read can remain
+pending if termination stalls. [Refused candidate cleanup](https://github.com/mike-north/liquideck/blob/bf42a0f2d6aa3db21a4be9df8b318502fcc995db/packages/plugin/src/live/shell.ts#L1197-L1207), [stop and release handlers](https://github.com/mike-north/liquideck/blob/bf42a0f2d6aa3db21a4be9df8b318502fcc995db/packages/plugin/src/live/deck-worker.ts#L94-L104).
+
+The holder and receipt agreement requires protocol 11 and a shell reinstall;
+changing the deck build cannot update an installed shell.
 
 **Retirement across lifetimes.** These cases concern the storage underlying
 an owed record, not execution of a due end. The restart tests use ordinary
@@ -554,10 +561,9 @@ sets `extra` and carries `ended` forward, outside it. Otherwise an annotation
 would abort `end` and take its expected change back. Field independence
 applies between runs outside a shared cancellation group.
 
-Under the [owed-work proposal](owed-work.md#failures), restoring
-`ended: false` makes the end due again. The runtime would not repeat that
-same due moment during the current run of the deck, but would try it at
-the next start. The equal-value losses can therefore repeat an end that
+For a [registered due source](due-work.md), restoring `ended: false` can
+leave the end owed for the next mount. The deck attempts the same moment
+at most once per mount. The equal-value losses can therefore repeat an end that
 already happened. The whole-source rule has the opposite failure: an
 annotation can leave a failed end marked `ended: true`, so it is not owed
 and would not be retried. The old rule also protected a successful second

@@ -504,8 +504,9 @@ stays usable during this wait, and later pushes retain ownership of any unconfir
 
 The public `Handover` object sits behind the same protocol 12 messages.
 The wire comparison covers the shell at `ab2a7b76` and this change at
-`c957aa69`. Request kinds, named fields and reply payloads match, which is
-the basis for keeping protocol 12 here. A shell installed from `ab2a7b76` is
+`c957aa69`. Request kinds, named fields and reply payloads match. This
+comparison and the emulated tests are the basis for keeping protocol 12 here.
+A shell installed from `ab2a7b76` is
 expected to accept a compatible push and keep its profile without reinstalling.
 A push on that installed shell remains unverified, and earlier protocol 12
 revisions are outside the comparison. The producer test uses an advertised

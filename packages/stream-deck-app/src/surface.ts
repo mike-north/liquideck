@@ -83,7 +83,7 @@ export interface HostOptions {
    * With false it draws on the app's slots, follows page and input events
    * and fetches data. Entries before {@link @liquideck/core#Handover.commit} are discarded,
    * not deferred; commitment starts fresh unless {@link @liquideck/core#Handover.commit}
-   * receives the preceding host's {@link @liquideck/core#ReactionHistory}.
+   * receives the outgoing deck's {@link @liquideck/core#ReactionHistory}.
    * Requested run results follow core's same documented policy.
    */
   readonly committed?: boolean;
@@ -98,8 +98,8 @@ export interface HostOptions {
   readonly log: (line: string, cause?: unknown) => void;
   /**
    * Shared host clock in milliseconds since the epoch, used for scheduling and
-   * hand-over observation times. Predecessor and successor must use the same
-   * provider; separate worker-local clocks cannot order their observations.
+   * hand-over observation times. See {@link @liquideck/core#Handover} for the
+   * clock shared by the outgoing and successor decks.
    * Defaults to `Date.now`.
    */
   readonly now?: () => number;
@@ -123,12 +123,8 @@ export interface HostOptions {
  */
 export interface HostedDeck {
   /**
-   * The hosted deck's own {@link @liquideck/core#Handover} object, available
-   * for the life of the host, including after stop. Use it to commit
-   * or retire the deck, read its open runs and retirement report, and deliver
-   * or invalidate kept-data evidence. Call {@link HostedDeck.stop} to stop the
-   * deck and its frame timer. The outgoing and successor hosts need the same
-   * {@link HostOptions.now} provider.
+   * The hosted deck's own {@link @liquideck/core#Handover} object. The handle
+   * exposes the same object after {@link HostedDeck.stop}.
    */
   readonly handover: Handover;
   /**

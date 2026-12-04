@@ -570,7 +570,7 @@ Reactions and scheduled due work share these mechanisms:
   performs them;
 - both log a refusal in the same form as a run's follow-on effects.
 
-The [due-work proposal](due-work.md) waits outside input order before entering
+Scheduled [due work](due-work.md) waits outside input order before entering
 an externally busy group and waits for kept reads after the built retirement
 drain. Within an admitted set it retains ordinary exclusive-group supersession.
 A reaction caused by a due change is still an ordinary press: it may supersede
@@ -590,8 +590,9 @@ The due-work design states how due work and reactions share an event
 ([reactions remain ordinary presses](due-work.md#reactions-remain-ordinary-presses))
 and how [kept revisions qualify transferred reaction points](due-work.md#kept-revisions-qualify-transferred-reaction-points).
 
-The [due-work proposal](due-work.md#hand-over-dependencies) specifies
-retirement-time file release and a covering-save drain for that composition.
+Under the [due-work hand-over rules](due-work.md#hand-over-dependencies),
+the outgoing deck keeps file access through the covering-save drain, then
+stops before its files are released.
 
 ## 6. How a test shows it
 
@@ -786,7 +787,9 @@ The installed protocol is a separate decision. Protocol 12 already delivers
 the history, missing-history cause, retirement and file evidence in order.
 Grouping those messages would change the installed shell's contract and
 force a reinstall for an API change used by hosts. The shell keeps sending
-the same messages and the worker calls the shared object behind them. [Wire and lifecycle evidence](live-reload.md#hand-over-on-protocol-12).
+the same messages and the worker calls the shared object behind them.
+New calls that cross the wire still require explicit message kinds and
+worker dispatch. [Wire and lifecycle evidence](live-reload.md#hand-over-on-protocol-12).
 
 ### `@liquideck/core`
 
