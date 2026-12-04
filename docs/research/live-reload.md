@@ -502,10 +502,15 @@ stays usable during this wait, and later pushes retain ownership of any unconfir
 
 The public `Handover` object sits behind the same protocol 12 messages. An
 installed protocol 12 shell can select a compatible build, exchange the
-existing hand-over messages and keep its installed profiles. The producer test
-uses an advertised protocol 12 status and a matching reply after selection.
+existing hand-over messages and keep its installed profiles. The listed tests
+use current code with an emulated app or substitute shell replies. An older
+installed shell remains outside this test coverage. The producer
+test uses an advertised protocol 12 status and a matching reply after selection.
 The separate emulated-app label test checks changed pictures, the same slot
-and profile, and no added install, page request or error output. [Protocol 12 selection](../../packages/plugin/test/live/request-outcome.test.ts#L144), [changed label push](../../packages/plugin/test/live/shell.test.ts#L162).
+and profile, and no added install, page request or error output. Compatibility
+with an older installed shell rests on the comparison with protocol 12 on
+`origin/main`. The request kinds and their named fields match, and the replies
+carry the same payloads. [Request comparison](../../packages/plugin/src/live/protocol.ts#L31-L70), [reply comparison](../../packages/plugin/src/live/protocol.ts#L120-L128), [protocol 12 selection](../../packages/plugin/test/live/request-outcome.test.ts#L144), [changed label push](../../packages/plugin/test/live/shell.test.ts#L162).
 
 **Replug.** At four seconds on the test clock, the successor shows and has
 saved `pushed 2`. The outgoing worker's save of `1` is still held at its
@@ -538,9 +543,10 @@ The ordered-run test queues a press on the blocked outgoing worker before
 activation. It expects a stale zero at 100 ms to leave the worker alive, then
 a fresh reply to report one execution and no save. The expected log records
 the old action's start and completion without an abort, while the successor
-shows `NEW0`. The sandbox run hit `EMFILE` on the file watch before selection.
-Rerun with working file watches to verify the fresh reply and worker exit
-order. [Ordered run report](../../packages/plugin/test/live/settling.test.ts#L620).
+shows `NEW0`. The live ordering remains unverified. Observe a push with old
+input queued ahead of retirement, and capture the fresh reply, the old
+action's settlement and the worker's exit to establish their order.
+[Ordered run report](../../packages/plugin/test/live/settling.test.ts#L620).
 
 The protected-slot test starts with a saved undo and holds the outgoing deck's
 completion save. After the one-second drain and two-second release wait, the

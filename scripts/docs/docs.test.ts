@@ -208,6 +208,65 @@ describe("real API documentation", () => {
     assertLocalLinks(actual);
   });
 
+  it("keeps the third deck's protected read closed until the first writer releases", () => {
+    const page = destination(actual, actual.get("core.md") ?? "", "Handover");
+    const code = /## Example[\s\S]*?```ts\r?\n([\s\S]*?)```/u.exec(page.content)?.[1];
+    if (code === undefined) throw new Error("The Handover reference needs a runnable example.");
+    const script = join(realFolder, "handover-example.mts");
+    // Run the published example with one host and three decks. Only the first
+    // store still has a save outstanding when the second store finishes releasing.
+    writeFileSync(script, `${code}
+const events = [];
+const deck = (name) => ({
+  name,
+  stop() {},
+  handover: {
+    retire: () => name,
+    commit() {},
+    retirement: { pending: false, receipt: name },
+    receiveKeptReceipt(receipt) { events.push([name, "receipt", receipt]); },
+    invalidateKeptReceipt() { events.push([name, "invalidate"]); },
+  },
+});
+const a = deck("A"), b = deck("B"), c = deck("C");
+const writerA = Promise.withResolvers();
+const ordinaryB = Promise.withResolvers();
+const ordinaryC = Promise.withResolvers();
+const host = {
+  fileAccess: { unconfirmedWriters: new Set(), waitingForWriters: undefined },
+  stopForwardingInput() {},
+  async waitUntil() {},
+  async releaseFiles(outgoing) {
+    return outgoing === a
+      ? { confirmed: false, whenFenced: writerA.promise }
+      : { confirmed: true };
+  },
+  allowOrdinaryKeptReads(successor) {
+    events.push([successor.name, "ordinary"]);
+    (successor === b ? ordinaryB : ordinaryC).resolve();
+  },
+  allowProtectedUndoRead(successor) {
+    events.push([successor.name, "protected"]);
+  },
+};
+
+const first = handOver(a, b, host);
+await ordinaryB.promise;
+const second = handOver(b, c, host);
+await ordinaryC.promise;
+const beforeRelease = events.slice();
+writerA.resolve();
+await Promise.all([first, second]);
+await Promise.resolve();
+console.log(JSON.stringify({ beforeRelease, afterRelease: events.slice(beforeRelease.length) }));
+`);
+    const observed = execFileSync(process.execPath, [script], { encoding: "utf8" });
+    expect(JSON.parse(observed)).toEqual({
+      beforeRelease: [["B", "receipt", "unknown"], ["B", "ordinary"], ["C", "receipt", "unknown"], ["C", "ordinary"]],
+      afterRelease: [["C", "invalidate"], ["C", "protected"]],
+    });
+  });
+
   it("preserves all same-kind case triples, their distinct content and every incoming link", () => {
     const overview = fixture.get("case-fixture.md") ?? "";
     const filenames: string[] = [];
