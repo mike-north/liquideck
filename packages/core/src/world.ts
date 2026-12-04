@@ -162,6 +162,7 @@ export interface World {
    * The running deck also retries protected reads on its clock. The same
    * permission query governs those retries and reloads at writes and replug.
    * With permission withdrawn, waiting presses proceed to their read-failure refusal.
+   * See {@link Handover} for the storage adapter's read rules during a push.
    *
    * @param source - The kept source.
    * @returns What is kept. A rejected read marks the source stale. A
@@ -233,7 +234,7 @@ export interface KeptStore {
    */
   canRetryRead?(): boolean;
   /**
-   * The text kept under a name.
+   * The text kept under a name. See {@link Handover} for reads during a push.
    *
    * @param name - A kept source's name: 1 to 64 letters and digits,
    * starting with a letter, with `.undo` appended for protected slots. Names are case-sensitive: `focus` and `Focus`

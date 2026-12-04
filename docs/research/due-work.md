@@ -57,7 +57,7 @@ revision.
 | Base `packages/testing/src/index.ts:16`, `:127`, `:428`, `:453`                                                   | The test deck runs no body. `workRun` resolves a recorded body to nothing and performs its declared follow-on. Its recording world is not a deck-author API.                                                                                                                                                                      |
 | #301 reaction hand-over contract                                                                                  | Consult [hand-over dependencies](#hand-over-dependencies) for the report and comparison contract. A transferred point and a loaded disk value require distinct revision evidence. An unloaded intermediate forwards inherited evidence; before-drain uncertainty is reported rather than resolved by time or by the memory value. |
 | Slice B kept-data hand-over                                                                                       | See [hand-over dependencies](#hand-over-dependencies) for retirement/drain and storage-receipt delivery. The operational boundary is file access after retirement, with explicit uncertainty at cleanup bounds. Untouched data retains its inherited storage evidence.                                                            |
-| Base `packages/plugin/src/live/shell.ts:70`, `:845`, `:950`; `packages/plugin/src/live/kept-files.ts:137`, `:159` | At the frozen base and on main, release at commitment refuses later writes and waits only for issued saves. Slice B now retains file access through retirement and includes core-queued covering saves before release.                                                                                                            |
+| Base `packages/plugin/src/live/shell.ts:70`, `:845`, `:950`; `packages/plugin/src/live/kept-files.ts:137`, `:159` | At the frozen base, release at commitment refuses later writes and waits only for issued saves. Slice B now retains file access through retirement and includes core-queued covering saves before release.                                                                                                                        |
 | Base `packages/core/src/runtime.ts:1938`, `:1951`; `packages/plugin/src/live/kept-files.ts:140`                   | A save queued in core behind another save can first reach storage after commitment and be refused. This differs from an already-issued file save completing or being cut short.                                                                                                                                                   |
 | `findings/02-slot-and-device-discovery.md:36`; [kept sources](kept-sources.md), §3                                | App quit produced key disappearances followed by process termination; no graceful stop was established. App quit is a plugin restart event like a crash.                                                                                                                                                                          |
 | Attempt `packages/core/src/runtime.ts:1652`, `:1716`, `:1901`, `:2187`, `:2193`, `:2367`                          | Obsolete data-ready starts, blocked-source propagation, interrupted settlement and false partial-work claims explain the required counterexamples.                                                                                                                                                                                |
@@ -198,8 +198,8 @@ owned; it is not a successful-save receipt. Confirmed release prevents new prede
 saves. If release is unconfirmed, hand over two seconds after the release request under the
 existing release bound; the failed-worker path also hands over when the native-termination
 join has waited its existing ten seconds. Keep that join owned and reported, without leaving
-successor kept controls loading for an unbounded join. At a hand-over without confirmed
-revocation, log:
+successor kept controls loading for an unbounded join. When the outgoing worker
+remains unconfirmed at release hand-over, the shell logs:
 
 ```text
 kept data: previous worker did not confirm release; handing over with unconfirmed saves
@@ -207,10 +207,11 @@ kept data: previous worker did not confirm release; handing over with unconfirme
 
 The host stops routing work to that predecessor and requests native termination.
 It cannot revoke permission inside an unreachable worker: an old issued or late
-save may still replace the file. Treat the whole profile's kept provenance as
-unknown until release or termination is confirmed, including later pushes that
-occur meanwhile. Use the reaction fresh fallback; successor data can still be
-overwritten. Keep the outstanding native-join result owned across those pushes.
+save may still replace the file. While that writer remains unconfirmed, pass
+`"unknown"` for the whole profile on pushes that replace an outgoing deck.
+Use the reaction fresh fallback when a revision cannot be established.
+Successor data can still be overwritten. Keep the outstanding native-join
+result owned across those pushes.
 A confirmed release with settled saves can retain valid provenance even if an
 unrelated termination join times out.
 An issued save cut short or unconfirmed supplies no claimed saved revision.
@@ -1806,24 +1807,25 @@ covering save succeeded, failed, was refused or remained unconfirmed at the
 deadline. B introduces no second counter and has no due API gate. #347 supplies
 its ordinary field semantics; A supplies reporting containment.
 
-**As built in B:** the host observes `MountedDeck.retirement`, a named
-`RetirementReport` including accepted queues and core-coalesced saves, before
-release. `HostedDeck` relays that report and `receiveKeptReceipt`; delivery
-associates a released `KeptReceipt`, or explicit `"unknown"`, with reads
-independently of reaction commitment. `invalidateKeptReceipt` separately clears
-saved evidence, including a receipt delivered afterwards. Protocol 11 carries pending/save flags,
-release receipts and unknown provenance. The host owns the single deadline;
-core owns operation revisions and suppresses queued-save dispatch after stop.
+The host observes `handover.retirement`, a named `RetirementReport` including
+accepted queues and core-coalesced saves, before release. `HostedDeck` shares
+the mounted deck's `handover` object. `handover.receiveKeptReceipt` associates
+a released `KeptReceipt`, or explicit `"unknown"`, with reads independently of
+reaction commitment. `handover.invalidateKeptReceipt` separately clears saved
+evidence, including a receipt delivered afterwards. Protocol 11 introduced
+pending/save flags, release receipts and unknown provenance. The host owns the
+single deadline. Core owns operation revisions and suppresses queued-save
+dispatch after stop.
 
 B's post-drain receipt, bound to the source and loaded data, supersedes the
 reply-time saved figure. A source whose file an intermediate build never wrote
 or replaced keeps its earlier receipt unchanged, even if that build's read is
 outstanding or failed. Merely passing file ownership neither advances its
-revision nor changes known evidence to unknown. An inherited unknown receipt
-stays unknown; a build that inherited none emits explicit unknown, not absence.
-The existing unconfirmed-writer rule still makes the profile unknown until the
-release or termination is confirmed. A new confirmed storage result can update
-its source receipt.
+revision nor changes known evidence to unknown. Inherited unknown evidence
+stays unknown. A push replacing an outgoing deck delivers `"unknown"` if it
+lacks a trustworthy receipt or an earlier writer may still save. A mount with
+no outgoing deck skips receipt delivery. A new confirmed storage result can
+update its source receipt.
 
 B's emulated pushes prove ordinary snooze, field take-back and coalesced/queued
 saves without due sources. Zero open runs cannot bypass queued saves. Pin early
@@ -2001,10 +2003,10 @@ their owners; question 6 records the B decision.
 6. **Repair after uncertain writer release — B (#367) decision.** There is
    no automatic resave of successor memory. Release is confirmed only after
    the store's issued operations settle; successful native termination also
-   fences that worker. A timeout proves neither. Until confirmation, the whole
-   profile's provenance stays unknown across later pushes, and old saves can
-   overwrite a successor's new value. Temporary files owned by that writer
-   are not swept.
+   fences that worker. A timeout proves neither. While that writer is tracked,
+   later pushes replacing an outgoing deck receive `"unknown"` for the whole
+   profile. Old saves can overwrite a successor's new value, and the shell
+   leaves that writer's temporary files available.
 
    On late confirmation, invalidate the successor's potentially overwritten
    saved evidence without changing held values or dispatching a repair write.
