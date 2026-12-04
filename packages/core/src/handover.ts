@@ -11,19 +11,21 @@ import type { KeptReceipt, ReactionHistory, ReactionHistoryUnavailableCause, Ret
  * `HostOptions` in place of the corresponding `MountOptions`.
  *
  * 1. Prepare the successor. Mount with `committed: false` and share the
- *    outgoing deck's {@link MountOptions.now} provider. The storage adapter
- *    supplied by the host must hold the successor's kept reads from mount:
+ *    outgoing deck's {@link MountOptions.now} provider so observations can
+ *    be ordered across builds, including in separate workers. The host's
+ *    storage adapter must hold the successor's kept reads from mount:
  *    {@link KeptStore.read} under {@link liveWorld}, or {@link World.load}
  *    in a custom world. A protected slot comes from {@link defineUndo}. Its
  *    live-world read name ends in `.undo`. In a custom world, a protected
  *    load receives the same `source` object as its registered {@link Undo}
- *    slot, so the adapter can identify it by object identity. An adapter that already knows
- *    it cannot open the files may reject a read immediately with that reason,
- *    even while an earlier writer is unconfirmed.
+ *    slot, so the adapter can identify it by object identity. An adapter that
+ *    already knows it cannot open the files may reject a read immediately with
+ *    that reason, even while an earlier writer is unconfirmed.
  *
  * 2. Retire the outgoing deck. Stop forwarding input to it before calling
  *    {@link Handover.retire}. Allow one second (1000 ms) from the first
  *    retirement request for the history reply and the drain together.
+ *    Core and the hosted surface leave enforcement to the host.
  *    Order reads of {@link Handover.retirement} and {@link Handover.openRuns}
  *    after the last input you forwarded.
  *
@@ -31,8 +33,8 @@ import type { KeptReceipt, ReactionHistory, ReactionHistoryUnavailableCause, Ret
  *    {@link Handover.commit}. The successor can commit during the drain.
  *    If expected history is unavailable, use {@link Handover.commitWithoutHistory}
  *    and ignore any later reply. After a retirement timeout, confirm that
- *    the outgoing deck has retired or stopped before calling it. For an
- *    uncommitted first mount or reinstall, call `commit()` without history.
+ *    the outgoing deck has retired or stopped before calling it. If there is
+ *    no outgoing deck, call `commit()` without history.
  *
  * 4. Drain and release. Once `retirement.pending` is false or the retirement
  *    deadline passes, call {@link MountedDeck.stop} before releasing the
@@ -50,8 +52,8 @@ import type { KeptReceipt, ReactionHistory, ReactionHistoryUnavailableCause, Ret
  *    pushes until they release the files or terminate. Use `"unknown"` for
  *    every successor while any earlier writer may still save, even if its
  *    outgoing deck confirms release, or when no trustworthy receipt is
- *    available. The adapter must leave
- *    protected reads pending without reading storage until every earlier
+ *    available. Apart from the immediate rejection in step 1, the adapter must
+ *    leave protected reads pending without reading storage until every earlier
  *    writer has released the files or terminated. After the last previously
  *    unconfirmed writer releases or terminates, call
  *    {@link Handover.invalidateKeptReceipt} on every live successor affected
@@ -71,9 +73,12 @@ import type { KeptReceipt, ReactionHistory, ReactionHistoryUnavailableCause, Ret
  * One push from A to B, with no writers before A. The `MountedDeck` values
  * `outgoing` and `successor` represent A and the uncommitted B. The host's
  * `waitForFileRelease` returns true for confirmed release with issued saves
- * settled and false when release is unconfirmed. `allowKeptReads` enables
+ * settled, or false if the wait expires with A's ownership unconfirmed.
+ * `allowKeptReads` enables
  * ordinary reads and also opens protected access when its second argument
- * is true.
+ * is true. `waitForRetirement` returns when the drain settles or the deadline
+ * passes. `onFileReleaseOrTermination` calls its handler once confirmation
+ * arrives, including if it has already arrived.
  * ```ts
  * stopForwardingInput(outgoing);
  * const deadline = Date.now() + 1_000;
@@ -83,21 +88,27 @@ import type { KeptReceipt, ReactionHistory, ReactionHistoryUnavailableCause, Ret
  * const released = await waitForFileRelease(outgoing);
  * successor.handover.receiveKeptReceipt(released ? outgoing.handover.retirement.receipt : "unknown");
  * allowKeptReads(successor, released);
+ * if (!released) onFileReleaseOrTermination(outgoing, () => {
+ *   successor.handover.invalidateKeptReceipt();
+ *   allowProtectedReads(successor);
+ * });
  * ```
  *
  * @public
  */
 export interface Handover {
   /**
-   * Count unsettled action executions. An ordinary run counts until the deck
-   * observes the world's outcome, even if it ignores abort. A protected undo
-   * command counts from preparation through settlement, including reads and
-   * saves. If abort ends the deck's wait for an undo service, the attempt
+   * Count unsettled action executions. An ordinary run, including a synchronous
+   * action, counts until the deck observes the world's outcome, even after
+   * abort, supersession, or stop. A protected undo command counts from
+   * preparation through settlement, including reads and saves. If abort
+   * ends the deck's wait for an undo service, the attempt
    * leaves the count even if the service promise remains pending.
    *
    * Settled runs awaiting source confirmation, fetches, feed connections, and
    * timers that outlive a run are excluded. The count stays live after stop.
-   * See {@link Handover} for when to sample retirement.
+   * At zero, user resources may still be live and the deck may still be
+   * draining. Use {@link Handover.retirement} to check accepted queues and saves.
    */
   readonly openRuns: number;
   /**
@@ -107,10 +118,13 @@ export interface Handover {
    * run before commitment. An uncommitted deck refuses protected undo commands.
    *
    * Without history, current data establishes starting points without an entry.
-   * Valid history continues matching reaction items when newer data catches
-   * up. Incompatible or unavailable history starts fresh and logs why.
-   * History carries no UI state or page. See the
-   * {@link https://github.com/mike-north/liquideck/blob/main/docs/research/reacting-to-data.md#push-history-and-its-cost | push limits}.
+   * Valid history continues a reaction with the same name and reading
+   * definition once it has a newer observation and caught-up data.
+   * Incompatible or unavailable history starts fresh and logs why. A reaction
+   * with unreadable required kept data withholds entries while that data is unavailable.
+   * History carries no UI state or page. The
+   * {@link https://github.com/mike-north/liquideck/blob/main/docs/research/reacting-to-data.md#push-history-and-its-cost | push limits}
+   * explain how entries can still be missed or repeated.
    *
    * An already committed, retired, or stopped deck ignores the commitment
    * request and its history. A running deck still checks for due work when
@@ -134,15 +148,17 @@ export interface Handover {
   /**
    * Freeze reaction history and permanently end new reaction entries and
    * due admissions. Reached due work that has not started and waiting due
-   * continuations are canceled. Moments still in the future at retirement
-   * produce no missed-work line during the drain.
+   * continuations are canceled with the detach reason. Moments still in the
+   * future at retirement produce no missed-work line during the drain.
    *
    * Retirement refuses new protected undo commands, cancels retries, and
    * aborts reversals that have reached the service or are saving completion.
    * A reversal waiting for its slot to load still counts in
    * {@link Handover.openRuns} until the read settles or the deck stops. It
    * cannot reach the service after retirement. Issued saves can settle.
-   * Requested ordinary work can settle until stop, with its usual logs.
+   * Until stop, the deck still accepts explicit input. Admitted presses,
+   * requested ordinary runs, their results, and `whenWorked` follow-ons can
+   * settle with their usual refusal and failure logs.
    *
    * Repeated calls return the same history, including after stop.
    * See {@link Handover} for retiring and draining a deck.
@@ -153,11 +169,11 @@ export interface Handover {
   /**
    * Each read returns a fresh report fixed at that moment. It covers admitted
    * presses, waiting writes, unsettled runs, and covering saves, including
-   * saves combined in core that have yet to issue. Read again to see progress. A failed
-   * save counts as settled in the drain, which does not retry it. Reading
-   * before retirement leaves the deck running. After stop, the report reflects
-   * issued saves as they settle. See {@link Handover} for the drain deadline
-   * and when this sample provides a release receipt.
+   * saves combined in core that have yet to issue. Read again to see progress.
+   * A failed save counts as settled in the drain, which does not retry it.
+   * Reading before retirement only samples current work and saves. After stop,
+   * the report reflects issued saves as they settle. See {@link Handover} for
+   * the drain deadline and when this sample provides a release receipt.
    */
   readonly retirement: RetirementReport;
   /**
@@ -165,9 +181,9 @@ export interface Handover {
    * Successful saves by this deck keep their own evidence. Untouched sources
    * carry inherited evidence even if unread or unreadable. An unreadable
    * receipt is treated as `"unknown"`. A stopped deck ignores the call.
-   * A first mount or reinstall receives no call. Use `"unknown"` for a
-   * successor without a trustworthy receipt. The effect of late delivery
-   * on reads already taken is unspecified.
+   * The shell skips delivery when there is no outgoing deck, including on a
+   * first mount, reinstall, or a push after it has handled a deck crash. The
+   * effect of late delivery on reads already taken is unspecified.
    * See {@link Handover} for when to deliver a receipt.
    *
    * @param receipt - Release receipt or unknown saved evidence.
@@ -175,11 +191,12 @@ export interface Handover {
   receiveKeptReceipt(receipt: KeptReceipt | "unknown"): void;
   /**
    * Withdraw saved evidence for ordinary kept sources that an earlier writer
-   * may have overwritten. This covers inherited sources, including later
-   * receipt deliveries, and warns for each ordinary kept source this deck
+   * may have overwritten. Source names stay known and ordinary saved revisions
+   * stay absent from {@link RetirementReport.receipt} until a successful own
+   * save establishes new evidence. This also invalidates inherited saved
+   * evidence delivered later. The deck warns for each ordinary kept source it
    * knows locally. Held values stay as they are and no repair save runs.
-   * A later successful own save can establish new evidence. A stopped deck
-   * ignores the call. See {@link Handover} for when to invalidate.
+   * A stopped deck ignores the call. See {@link Handover} for when to invalidate.
    */
   invalidateKeptReceipt(): void;
 }

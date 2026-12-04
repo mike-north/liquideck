@@ -123,8 +123,10 @@ export interface HostOptions {
  */
 export interface HostedDeck {
   /**
-   * The hosted deck's own {@link @liquideck/core#Handover} object. The handle
-   * exposes the same object after {@link HostedDeck.stop}.
+   * Commit, retire and drain this deck and carry its kept-data evidence as
+   * {@link @liquideck/core#Handover} describes. Commitment works independently
+   * of which slots show. This is the same object for the life of the handle,
+   * including after {@link HostedDeck.stop}.
    */
   readonly handover: Handover;
   /**

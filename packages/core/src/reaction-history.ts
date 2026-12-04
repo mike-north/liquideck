@@ -6,6 +6,7 @@ declare const historyBrand: unique symbol;
 /**
  * Reaction history for a push, returned by {@link Handover.retire}.
  * Structured cloning preserves this opaque token across workers.
+ * Its lifetime is the hand-over, and its contents are owned by the runtime.
  * See {@link Handover} for how to pass it to a successor during a push.
  *
  * @public
@@ -52,11 +53,8 @@ export interface KeptReceipt {
  * saves remain, and what the deck has saved so far. A host reads it through
  * {@link Handover.retirement} to decide when to stop a retiring deck and
  * release its kept files, within the deadline stated in {@link Handover}.
- * Zero open runs alone does not mean settled: queued presses, held writes and
- * saves count too. See {@link RetirementReport.pending} and
- * {@link RetirementReport.saving} for the settlement conditions.
- *
- * A settled failure is no promise of durability.
+ * See {@link RetirementReport.pending} and {@link RetirementReport.saving}
+ * for the settlement conditions.
  *
  * @public
  */

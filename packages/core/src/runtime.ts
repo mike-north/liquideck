@@ -111,11 +111,9 @@ export { sameValue } from "./same-value.js";
 export interface MountOptions {
   /**
    * The host's wall clock in milliseconds since the epoch, not the deck's moment.
-   * Shared by mounts that exchange reaction history. It dates reports arriving
-   * between frames without advancing the deck clock or replacing the time a
-   * view reads. Defaults to the
-   * exact deck clock for a standalone mount. A host passes the same provider
-   * to both builds.
+   * Dates reports arriving between frames without advancing the deck clock or
+   * replacing the time a view reads. Defaults to the exact deck clock for a
+   * standalone mount. See {@link Handover} for sharing this clock across builds.
    */
   readonly now?: () => number;
   /**
@@ -630,9 +628,8 @@ export interface MountedDeck {
   frame(): Frame;
 
   /**
-   * Signal abort to every open run and close every connection. Does not
-   * wait for action executions to settle: {@link Handover.openRuns} continues to count
-   * them until the world reports their outcomes.
+   * Signal abort to every open run and close every connection. Action
+   * executions can settle later, as {@link Handover.openRuns} describes.
    *
    * Once stopped, the deck refuses `read`, every `perform` (an empty one
    * too) and every input that reaches a press, even one that gives

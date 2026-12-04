@@ -246,21 +246,36 @@ const successor = {
   handover: {
     commit(history) { events.push(["commit B", history]); },
     receiveKeptReceipt(receipt) { events.push(["deliver to B", receipt]); },
+    invalidateKeptReceipt() { events.push("invalidate B kept evidence"); },
   },
 };
 function stopForwardingInput() { events.push("stop forwarding to A"); }
 async function waitForRetirement() { await Promise.resolve(); events.push("wait for A"); }
-async function runHandover(confirmed) {
+async function runHandover(confirmed, confirmLater = false) {
+  let onConfirmed;
   async function waitForFileRelease() {
     await Promise.resolve();
     events.push(confirmed ? "A released files" : "wait for release expired");
     return confirmed;
   }
   function allowKeptReads(deck, protectedReads) {
+    if (deck !== successor) throw new Error("opened kept reads on the wrong deck");
     events.push("open B ordinary reads");
-    if (protectedReads) events.push("open B protected reads");
+    if (protectedReads) allowProtectedReads(deck);
+  }
+  function onFileReleaseOrTermination(deck, afterConfirmation) {
+    if (deck !== outgoing) throw new Error("tracked the wrong writer");
+    onConfirmed = afterConfirmation;
+  }
+  function allowProtectedReads(deck) {
+    if (deck !== successor) throw new Error("opened protected reads on the wrong deck");
+    events.push("open B protected reads");
   }
   ${handoverExample}
+  if (confirmLater) {
+    events.push("A released files late");
+    onConfirmed?.();
+  }
   return events.splice(0);
 }
 
@@ -271,6 +286,7 @@ function sendReceipt(releaseConfirmed) {
 console.log(JSON.stringify({
   handoverConfirmed: await runHandover(true),
   handoverUnconfirmed: await runHandover(false),
+  handoverConfirmedLate: await runHandover(false, true),
   confirmed: sendReceipt(true),
   unconfirmed: sendReceipt(false),
 }));
@@ -285,6 +301,11 @@ console.log(JSON.stringify({
       handoverUnconfirmed: [
         "stop forwarding to A", "retire A", ["commit B", "A history"], "wait for A",
         "stop A", "wait for release expired", ["deliver to B", "unknown"], "open B ordinary reads",
+      ],
+      handoverConfirmedLate: [
+        "stop forwarding to A", "retire A", ["commit B", "A history"], "wait for A",
+        "stop A", "wait for release expired", ["deliver to B", "unknown"], "open B ordinary reads",
+        "A released files late", "invalidate B kept evidence", "open B protected reads",
       ],
       confirmed: ["sample A", ["deliver to B", "A receipt"]],
       unconfirmed: [["deliver to B", "unknown"]],

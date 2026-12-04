@@ -541,7 +541,7 @@ answer different questions:
 | What it says | Work the deck owes at a moment | What to do on entering a state |
 | Derived from | One kept source's data | Anything a key reads: data, UI state, the page, the clock |
 | Performed | When the clock reaches the moment | When the item read changes to a new one |
-| Performed once because | Its effects change the kept data, so it is no longer due | The deck remembers the last item, in memory |
+| Performed once because | The deck attempts each due moment at most once per mount. If the saved record still owes it, a later mount can admit it again | The deck remembers the last item, in memory |
 | Found when the deck starts | Performed, late, and logged | A starting point, not performed |
 | Survives a restart | Yes: it is a function of kept data | No. Items may cross a push as [transient hand-over evidence under chosen small A](push-hand-over.md#4-comparison-memory-lifecycle-and-the-clock), without changing UI ownership or BRIEF |
 | Made by | The curator, on a kept source in `src/sources/` | The designer, in `src/keys/`, listed on the deck |
