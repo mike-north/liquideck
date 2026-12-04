@@ -41,6 +41,9 @@ afterEach(async () => { vi.restoreAllMocks(); vi.useRealTimers(); for (const sto
 
 const ts = String.raw;
 
+/** The protected hand-over fixture reverses by key press, before its automatic deadline. */
+const EXPLICIT_UNDO_DEADLINE = "2099-01-01T00:00:00.000Z";
+
 /** Poll for an observable outcome, bounded without assuming worker startup speed. */
 async function until(assertion: () => void | Promise<void>): Promise<void> {
   await expect.poll(async () => { await assertion(); return true; }, { timeout: 15_000 }).toBe(true);
@@ -112,7 +115,7 @@ const undoKey = key({
   show: ({ value }) => ({ type: "text", x: 72, y: 72, children: [value === undefined ? "undo loading" : value.pending === undefined ? "undo ready" : "undo owed"] }),
   tap: ({ value }) => {
     if (value === undefined) return undefined;
-    return value.pending === undefined ? light.start({}, new Date("2026-12-04T00:00:00Z")) : light.undo(value.pending.id);
+    return value.pending === undefined ? light.start({}, new Date(${JSON.stringify(EXPLICIT_UNDO_DEADLINE)})) : light.undo(value.pending.id);
   },
 });
 ` : "";
@@ -211,7 +214,7 @@ const forgetting = key({ show: () => ({ type: "text", x: 72, y: 72, children: ["
 const nativelyBlocking = key({ show: () => ({ type: "text", x: 72, y: 72, children: ["block natively"] }), tap: blockNatively() });
 ${protectedKey}
 
-export default defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("Home", [at(0, 0, counter), at(0, 1, handing), at(0, 2, blocking), at(0, 3, crashing), at(0, 4, leaving), at(0, 5, forgetting), at(0, 6, nativelyBlocking)${options.undo === true ? ", at(0, 7, undoKey)" : ""}])] });
+export default defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("Home", [at(0, 0, counter), at(0, 1, handing), at(0, 2, blocking), at(0, 3, crashing), at(0, 4, leaving), at(0, 5, forgetting), at(0, 6, nativelyBlocking)${options.undo === true ? ", at(0, 7, undoKey)" : ""}])]${options.undo === true ? ", undos: [light]" : ""} });
 `;
 }
 
@@ -866,7 +869,7 @@ it("loads a protected slot after the outgoing completion publishes and its write
   const gate = join(p.root, "allow-completion");
   const directory = join(p.state, "kept-deck");
   const slot = join(directory, "light.undo.json");
-  const old = '{"pending":{"id":"old","at":"2026-12-04T00:00:00.000Z","data":{}}}';
+  const old = JSON.stringify({ pending: { id: "old", at: EXPLICIT_UNDO_DEADLINE, data: {} } });
   await mkdir(directory, { recursive: true });
   await writeFile(slot, old);
   await writeFile(p.deckModule, deckSource("old", p.release, { undo: true, holdSavesUntil: gate }));

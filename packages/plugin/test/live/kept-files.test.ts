@@ -104,7 +104,7 @@ it.each(["file", "directory"])("grants no start permission when the %s flush fai
   const start = vi.fn();
   const slot = defineUndo({ name: "light", shape: {}, start, undo: () => undefined });
   const at = new Date("2026-11-02T12:00:00Z");
-  const deck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [])] });
+  const deck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [])], undos: [slot] });
   const running = mountDeck(deck, { at, world: liveWorld({ secrets: noSecrets, kept: files.storage }), log: () => undefined });
   try {
     running.perform(slot.start({}, at));

@@ -191,6 +191,7 @@ export interface DeckSpec {
     start?(now: Date): string;
     readonly strip?: StripLayer;
     readonly style?: Style;
+    readonly undos?: readonly Undo<unknown>[];
 }
 
 // @public

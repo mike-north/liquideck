@@ -159,14 +159,14 @@ export interface World {
    * while it could not be read, before each write and at a replug.
    * A still-read reaction may also retry after ordinary input or a successful
    * report from another source it reads, subject to {@link World.canRetryLoad}.
-   * A clock beat or failed attempt does not itself request another load.
-   * The same permission query governs reloads at writes and replug. With
-   * permission withdrawn, waiting presses proceed to their read-failure refusal.
+   * The running deck also retries protected reads on its clock. The same
+   * permission query governs those retries and reloads at writes and replug.
+   * With permission withdrawn, waiting presses proceed to their read-failure refusal.
    *
    * @param source - The kept source.
    * @returns What is kept. A rejected read marks the source stale. A
-   * protected slot can display its last confirmed value. A command needs
-   * a successful reload before using the slot again.
+   * protected slot can display its last confirmed value or an undo awaiting
+   * its completion save. A command needs a successful reload before using the slot again.
    */
   load(source: KeptSource<unknown>): Promise<unknown>;
   /**

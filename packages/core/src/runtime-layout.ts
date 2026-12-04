@@ -4,8 +4,8 @@
  * runtime chooses when to validate, resolve containers and look up controls.
  */
 import { doFollowOn, doTarget, effectsOf, type ActionTarget } from "./actions.js";
-import { controlSpec, type ContainerSpec, type Key, type Press } from "./controls.js";
-import { DEVICE, pagePlacements, placementsOf, type DeckSpec } from "./layout.js";
+import { controlSpec, type ContainerSpec, type Dial, type DialSpec, type Key, type Press, type StripLayerSpec } from "./controls.js";
+import { DEVICE, pagePlacements, placementsOf, type DeckSpec, type DialNumber } from "./layout.js";
 import { newDeps, type Deps, type Tracked } from "./runtime-view.js";
 import { inPhase, type ContentScope, type StateDefinition } from "./state.js";
 import type { Do, View } from "./types.js";
@@ -338,6 +338,17 @@ export class DeckLayout {
     const value = inPhase({ kind: "drawing", what: where }, () => content(this.host.view(deps)));
     instance.keys = { deps, beat: this.host.beat(), page: this.host.page(), value };
     return value;
+  }
+
+  /** Look up the authored dial at this number for drawing or input. */
+  dialSpec(number: DialNumber): DialSpec<unknown> | undefined {
+    const placed: Dial | undefined = this.spec.dials?.[number];
+    return placed === undefined ? undefined : controlSpec(placed).spec;
+  }
+
+  /** Look up the authored layer for drawing or touch routing. */
+  layerSpec(): StripLayerSpec<unknown> | undefined {
+    return this.spec.strip === undefined ? undefined : controlSpec(this.spec.strip).spec;
   }
 
   /** The key at a cell of a page: a showing container's, else the one placed there. Containers show only on the page showing. */
