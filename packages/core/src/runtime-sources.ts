@@ -372,7 +372,8 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
    * cadence after this one answers, so a slow fetch is never doubled. A
    * fetch superseded by a newer one of the same source (a replug) answers to
    * nobody: only the newest fetch's answer counts and schedules. Validate
-   * the deck's own snapshot so producers can reuse their result objects.
+   * the deck's snapshot at this boundary, because a host can replace or
+   * mutate a result that the live world has already checked.
    * Data that cannot be captured or is outside the source's shape is a failed
    * fetch: the source keeps its last data, marked stale. A failure is
    * logged once, again only when its reason changes, and a recovery is logged
@@ -388,7 +389,6 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
     state.openFetch = thisFetch;
     const startedAt = this.host.nextInOrder();
     const cadence = internals.definition.cadenceMs;
-    const failed = (why: string | Diagnostic, missingSecret?: MissingSecret) => { this.failSource(state, why, missingSecret); };
     this.world.fetch(state.source, { read: <Data>(source: KeptSource<Data>) => this.host.readKept(source) as Promise<Data> }).then(
       (data) => {
         if (this.host.stopped() || state.openFetch !== thisFetch) return;
@@ -398,13 +398,17 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
           const schema = schemaFor(state.source.shape);
           const snapshot = snapshotDiagnostics(schema, data);
           const violations = snapshot.violations.length > 0 ? snapshot.violations : schemaDiagnostics(schema, snapshot.value);
-          if (violations.length > 0) failed(composeDiagnostic("fetched data outside its shape: ", joinDiagnostics(violations, "; ")));
+          if (violations.length > 0) this.failSource(state, composeDiagnostic("fetched data outside its shape: ", joinDiagnostics(violations, "; ")));
           else {
+            // A synchronous recovery log failure makes this poll fail before
+            // the report can replace the previous reading.
             this.logRecovery(state);
             this.takeReport(state, snapshot.value, startedAt);
           }
         } catch (error: unknown) {
-          failed(thrownDiagnostic(error));
+          // Failure reporting can also throw. Keep that error from escaping
+          // the poll or skipping the host's notification.
+          this.host.settleStep(() => { this.failSource(state, thrownDiagnostic(error)); });
         }
         this.host.settleStep(() => { this.host.notify(); });
       },
@@ -412,7 +416,11 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
         if (this.host.stopped() || state.openFetch !== thisFetch) return;
         state.openFetch = undefined;
         state.nextPollAt = this.host.clock() + cadence;
-        failed(diagnosticOf(error) ?? (error instanceof Error ? error.message : String(error)), missingSecretOf(error));
+        // Identify the failure before changing the reading. A rejection whose
+        // properties or conversion throw leaves data and health as they were.
+        this.host.settleStep(() => {
+          this.failSource(state, diagnosticOf(error) ?? (error instanceof Error ? error.message : String(error)), missingSecretOf(error));
+        });
         this.host.settleStep(() => { this.host.notify(); });
       },
     );

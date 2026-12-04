@@ -7,13 +7,15 @@
 
 import { schemaDiagnostics, schemaFor } from "./schema.js";
 import { diagnostic, joinDiagnostics, renderProtectedDiagnostic, type Diagnostic } from "./diagnostic.js";
+import { diagnosticError } from "./diagnostic-error.js";
 import { declareSecretNames } from "./secret-names.js";
 import type { ObjectSchema } from "./schema.js";
+import { readDeclaredSecrets, settleReadSteps } from "./secret-reads.js";
 import { MissingSecretError, type SecretStore } from "./secret-store.js";
-import { secretStoreRecorder, secretStoreValues } from "./secret-recorder.js";
+import { secretStoreValues } from "./secret-recorder.js";
 import { logSourceToConsole } from "./source-console.js";
 import type { DataOf, DataShape } from "./shape.js";
-import type { KeptSource, SourceEvent, SourceLogEntry } from "./types.js";
+import type { KeptSource, MissingSecret, SourceEvent, SourceLogEntry } from "./types.js";
 
 /**
  * What a polled source's fetch is given: what it needs from outside that it
@@ -206,9 +208,8 @@ export interface SourceOptions {
 /**
  * A live source: one mounted polled source, delivering events to its subscribers.
  *
- * This is the whole of what anything downstream of a source may hold, and the
- * live world requests a refresh when the runtime schedules one. The live
- * source owns delivery and validation; it never chooses when a refresh is due.
+ * The live world requests a poll when the runtime schedules one. This client
+ * checks what the producer returned and can also deliver standalone events.
  *
  * @typeParam Data - The type of the data, as the source's shape describes it.
  */
@@ -240,6 +241,9 @@ export interface Source<Data> {
    * @returns The event this refresh produced.
    */
   refresh(deck?: DeckReads): Promise<SourceEvent<Data>>;
+
+  /** Stage a checked producer result for the world to race against its deadline. */
+  poll(deck: DeckReads): Promise<FetchOutcome<Data>>;
 }
 
 /** What a running deck lends a fetch: its `read` of kept sources. */
@@ -268,14 +272,25 @@ export function createSource<Data>(definition: SourceDefinition<Data>, options: 
   const store = options.secretStore ?? NO_SECRETS;
   const listeners = new Set<(event: SourceEvent<Data>) => void>();
 
-  async function refresh(deck: DeckReads = NO_DECK): Promise<SourceEvent<Data>> {
-    const outcome = await fetchOutcome(definition, store, deck);
-    if (outcome.diagnostic !== undefined) sourceDiagnostics.set(outcome.event, outcome.diagnostic);
-    log(outcome.cause === undefined ? { source: definition.name, event: outcome.event } : { source: definition.name, event: outcome.event, cause: outcome.cause });
-    for (const listener of listeners) {
-      listener(outcome.event);
-    }
-    return outcome.event;
+  /** Deliver standalone events and world outcomes on the same promise turn. */
+  async function deliver<Result>(deck: DeckReads, report: (outcome: FetchOutcome<Data>) => Result): Promise<Result> {
+    return report(await settleReadSteps(fetchOutcome(definition, store, deck)));
+  }
+
+  function refresh(deck: DeckReads = NO_DECK): Promise<SourceEvent<Data>> {
+    return deliver(deck, outcome => {
+      const failure = "failure" in outcome ? outcome.failure : undefined;
+      const event: SourceEvent<Data> = "data" in outcome ? { type: "data", data: outcome.data } : {
+        type: "failure", message: outcome.failure.message,
+        ...(outcome.failure.missingSecret === undefined ? {} : { missingSecret: outcome.failure.missingSecret }),
+      };
+      const cause = failure?.cause;
+      log(cause === undefined ? { source: definition.name, event } : { source: definition.name, event, cause });
+      for (const listener of listeners) {
+        listener(event);
+      }
+      return event;
+    });
   }
 
   return {
@@ -289,23 +304,33 @@ export function createSource<Data>(definition: SourceDefinition<Data>, options: 
       };
     },
     refresh,
+    poll: deck => deliver(deck, outcome => outcome),
   };
 }
 
-/** What one fetch came to: the event to emit and, for a failure, why. */
-interface FetchOutcome<Data> {
-  readonly event: SourceEvent<Data>;
+/** A failure as seen by the standalone client and the live world. */
+interface FetchFailure {
+  readonly message: string;
   readonly cause?: unknown;
+  readonly missingSecret?: MissingSecret;
   /** Complete malformed-data detail for a mount to render when writing. */
   readonly diagnostic?: { readonly value: Diagnostic; readonly protect: (text: string) => string };
 }
 
-/** Failure events retain their full diagnostic for a live world's mount. */
-const sourceDiagnostics = new WeakMap<object, { readonly value: Diagnostic; readonly protect: (text: string) => string }>();
+/** The staged outcome keeps producer data opaque while promises carry it to the world. */
+type FetchOutcome<Data> = { readonly data: Data } | { readonly failure: FetchFailure };
 
-/** Find a source's captured diagnostic without changing its public event. */
-export function sourceDiagnostic(event: object): { readonly value: Diagnostic; readonly protect: (text: string) => string } | undefined {
-  return sourceDiagnostics.get(event);
+/**
+ * Return the data or throw the world's error once the poll has won its race.
+ * The ordinary Error keeps its full, scrubbed message and carries structured
+ * diagnostic text by identity for the mount's separate log protection.
+ * @internal
+ */
+export function polledData<Data>(outcome: FetchOutcome<Data>, source: { readonly name: string }): Data {
+  if ("data" in outcome) return outcome.data;
+  const { message, diagnostic, missingSecret } = outcome.failure;
+  if (diagnostic !== undefined) throw diagnosticError(diagnostic.value, diagnostic.protect);
+  throw missingSecret === undefined ? new Error(message) : new MissingSecretError(source.name, missingSecret);
 }
 
 /** The store a source mounted without one reads: nothing is ever stored in it. */
@@ -315,44 +340,38 @@ const NO_SECRETS: SecretStore = {
 };
 
 /**
- * Run the definition's fetch and turn whatever happens into one event. A secret
+ * Run the definition's fetch and capture one outcome. A secret
  * the source declares that is not stored, or a store that cannot be read,
  * becomes a failure naming the secret, and the fetch does not run. A throw,
  * synchronous or rejected, becomes a failure with the error's message; data
  * outside the schema becomes a failure quoting the violations. Every value
  * a secret has is scrubbed from what a failure says and from its cause.
  */
-async function fetchOutcome<Data>(definition: SourceDefinition<Data>, store: SecretStore, deck: DeckReads): Promise<FetchOutcome<Data>> {
-  const secrets: Record<string, string> = {};
-  const record = secretStoreRecorder(store);
+function* fetchOutcome<Data>(definition: SourceDefinition<Data>, store: SecretStore, deck: DeckReads): Generator<unknown, FetchOutcome<Data>, unknown> {
   const recordedValues = secretStoreValues(store);
-  for (const name of definition.secrets) {
-    let value: string | undefined;
-    try {
-      value = await store.read(name);
-      record(name, value);
-    } catch (error: unknown) {
+  const inputs = yield* readDeclaredSecrets(store, () => definition.secrets, (failure): FetchFailure => {
+    const { name } = failure;
+    if (failure.kind === "unreadable") {
       return {
-        event: { type: "failure", message: `${definition.name} could not read the secret ${JSON.stringify(name)}: ${describeError(error)}` },
-        cause: error,
+        message: `${definition.name} could not read the secret ${JSON.stringify(name)}: ${describeError(failure.error)}`,
+        cause: failure.error,
       };
     }
-    if (value === undefined || value === "") {
-      const howToStore = store.howToStore(name);
-      return {
-        event: {
-          type: "failure",
-          message: `${definition.name} needs the secret ${JSON.stringify(name)}, which is not stored. ${howToStore}`,
-          missingSecret: { name, howToStore },
-        },
-      };
-    }
-    secrets[name] = value;
-  }
+    const howToStore = store.howToStore(name);
+    return {
+      message: `${definition.name} needs the secret ${JSON.stringify(name)}, which is not stored. ${howToStore}`,
+      missingSecret: { name, howToStore },
+    };
+  });
+  if ("failure" in inputs) return inputs;
+  const { secrets } = inputs;
   const scrub = scrubberOf(secrets);
 
   try {
-    const data = await definition.fetch({ secrets, read: deck.read });
+    // This step resumes with the producer's inferred data, still unchecked.
+    const data = (yield definition.fetch({ secrets, read: deck.read })) as Data;
+    // The live world owes its caller a checked producer result. A host can
+    // still intercept the error, or change the data before the mount sees it.
     const violations = schemaDiagnostics(definition.schema, data);
     if (violations.length > 0) {
       const value = diagnostic(`${definition.name} returned data outside its schema: `, joinDiagnostics(violations, "; "));
@@ -365,18 +384,15 @@ async function fetchOutcome<Data>(definition: SourceDefinition<Data>, store: Sec
       }
       const matcher = scrubberOf(known);
       const protect = (text: string) => matcher.text(text);
-      return {
-        event: {
-          type: "failure",
-          message: renderProtectedDiagnostic(value, matcher),
-        },
+      return { failure: {
+        message: renderProtectedDiagnostic(value, matcher),
         cause: scrub.cause(violations.map(violation => renderProtectedDiagnostic(violation, matcher))),
         diagnostic: { value, protect },
-      };
+      } };
     }
-    return { event: { type: "data", data } };
+    return { data };
   } catch (error: unknown) {
-    return { event: { type: "failure", message: scrub.text(describeError(error)) }, cause: scrub.cause(error) };
+    return { failure: { message: scrub.text(describeError(error)), cause: scrub.cause(error) } };
   }
 }
 

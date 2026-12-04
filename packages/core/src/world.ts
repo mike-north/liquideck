@@ -25,9 +25,9 @@
  */
 import { MissingSecretError, type SecretStore } from "./secret-store.js";
 import { readKept } from "./kept-data.js";
-import { createSource, scrubberOf, sourceDiagnostic, type FetchContext, type Source as LiveSource } from "./source-client.js";
+import { createSource, polledData, scrubberOf, type FetchContext, type Source as LiveSource } from "./source-client.js";
 import { diagnosticError, diagnosticOf } from "./diagnostic-error.js";
-import { secretStoreRecorder } from "./secret-recorder.js";
+import { readDeclaredSecrets, settleReadSteps } from "./secret-reads.js";
 import type { Run, RunContext } from "./actions.js";
 import { sourceInternals, type KeptInternals } from "./source.js";
 import type { Effects, Feed, KeptSource, Source } from "./types.js";
@@ -305,18 +305,13 @@ function keptInternals(source: Source<unknown>): KeptInternals {
  * Read every secret a group or feed declares, or fail with a
  * {@link MissingSecretError} naming the first one that is not stored.
  */
-async function secretsFor(store: SecretStore, names: readonly string[], who: string): Promise<Readonly<Record<string, string>>> {
-  const secrets: Record<string, string> = {};
-  const record = secretStoreRecorder(store);
-  for (const name of names) {
-    const value = await store.read(name);
-    record(name, value);
-    if (value === undefined || value === "") {
-      throw new MissingSecretError(who, { name, howToStore: store.howToStore(name) });
-    }
-    secrets[name] = value;
-  }
-  return secrets;
+function* secretsFor(store: SecretStore, names: readonly string[], who: string): Generator<unknown, Readonly<Record<string, string>>, unknown> {
+  const inputs = yield* readDeclaredSecrets(store, () => names, failure => {
+    if (failure.kind === "unreadable") throw failure.error;
+    const { name } = failure;
+    throw new MissingSecretError(who, { name, howToStore: store.howToStore(name) });
+  });
+  return "secrets" in inputs ? inputs.secrets : inputs.failure;
 }
 
 /** How long a live poll may keep the deck waiting for I/O, in elapsed milliseconds. */
@@ -353,7 +348,7 @@ export function liveWorld(options: LiveWorldOptions): World {
     secrets: store,
     canRetryLoad: () => keptStore.canRetryRead?.() !== false,
     async perform(request) {
-      const secrets = await secretsFor(store, request.secrets, request.action);
+      const secrets = await settleReadSteps(secretsFor(store, request.secrets, request.action));
       request.context.signal.throwIfAborted();
       const scrub = scrubberOf(secrets);
       const { now, signal, after, read, write } = request.context;
@@ -388,14 +383,9 @@ export function liveWorld(options: LiveWorldOptions): World {
       // Browser timers are numbers and have no such hold.
       (timer as { unref?: () => void }).unref?.();
       try {
-        // Only the wait is bounded. The source continues its normal refresh.
-        const event = await Promise.race([live.refresh(reads), deadline]);
-        if (event.type === "failure") {
-          const diagnostic = sourceDiagnostic(event);
-          if (diagnostic !== undefined) throw diagnosticError(diagnostic.value, diagnostic.protect);
-          throw event.missingSecret === undefined ? new Error(event.message) : new MissingSecretError(source.name, event.missingSecret);
-        }
-        return event.data;
+        // Only the wait is bounded. The source continues polling and a late
+        // result can still contribute secret values to the mount's protection.
+        return polledData(await Promise.race([live.poll(reads), deadline]), source);
       } finally {
         clearTimeout(timer);
       }
@@ -403,7 +393,7 @@ export function liveWorld(options: LiveWorldOptions): World {
     async connect(source, connection) {
       const internals = sourceInternals(source);
       if (internals.kind !== "feed") throw new TypeError(`${source.name} is a polled source; only a feed connects.`);
-      const secrets = await secretsFor(store, internals.secrets, source.name);
+      const secrets = await settleReadSteps(secretsFor(store, internals.secrets, source.name));
       connection.signal.throwIfAborted();
       try {
         await internals.connect({ emit: connection.emit, signal: connection.signal, secrets });
