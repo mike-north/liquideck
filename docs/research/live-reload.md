@@ -503,14 +503,15 @@ stays usable during this wait, and later pushes retain ownership of any unconfir
 #### Hand-over on protocol 12
 
 The public `Handover` object sits behind the same protocol 12 messages.
-An older installed protocol 12 shell is expected to select a compatible build,
-exchange the existing hand-over messages and keep its installed profiles.
-That compatibility is unverified on an older installation. Compared with
-revision `ab2a7b76`, the request kinds and named fields match, and the
-replies carry the same payloads. The producer test uses an advertised
+The wire comparison covers the shell at `ab2a7b76` and this change at
+`c957aa69`. Request kinds, named fields and reply payloads match, which is
+the basis for keeping protocol 12 here. A shell installed from `ab2a7b76` is
+expected to accept a compatible push and keep its profile without reinstalling.
+A push on that installed shell remains unverified, and earlier protocol 12
+revisions are outside the comparison. The producer test uses an advertised
 protocol 12 status and a matching reply after selection. The separate
 emulated-app label test checks changed pictures, the same slot and profile,
-and no added install, page request or error output. [Request comparison](../../packages/plugin/src/live/protocol.ts#L31-L70), [reply comparison](../../packages/plugin/src/live/protocol.ts#L120-L128), [protocol 12 selection](../../packages/plugin/test/live/request-outcome.test.ts#L144), [changed label push](../../packages/plugin/test/live/shell.test.ts#L162).
+and no added install, page request or error output. [Wire format at `ab2a7b76`](https://github.com/mike-north/liquideck/blob/ab2a7b767e244ff5fbcddcaf2f8de4d9b316e09e/packages/plugin/src/live/protocol.ts), [wire format at `c957aa69`](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/src/live/protocol.ts), [protocol 12 selection](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/request-outcome.test.ts#L144), [changed label push](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/shell.test.ts#L162).
 
 **Replug.** At four seconds on the test clock, the successor shows and has
 saved `pushed 2`. The outgoing worker's save of `1` is still held at its
@@ -519,7 +520,7 @@ read, save, receipt message or late-confirmation warning. It leaves the old
 temporary save in place. Once the test lets the rename finish, disk reads
 `1`, the picture stays `pushed 2`, and exactly one overwritten-save warning
 appears. The test tracks file work and messages, with no assertion on the
-number of open action executions at replug. [Replug during unconfirmed release](../../packages/plugin/test/live/kept-sources.test.ts#L1053).
+number of open action executions at replug. [Replug during unconfirmed release](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/kept-sources.test.ts#L1056).
 
 **Restart.** Three presses put `old 3` on screen while the save of `1` is
 issued and held and the save of `3` remains queued. The push shows
@@ -529,7 +530,7 @@ with `count: could not be kept: the deck stopped before its queued save`, and
 the retirement deadline warning is absent. Starting a fresh shell from the
 same installed bundle shows `pushed 1` and leaves `1` on disk. The test
 checks the saves and warnings. It leaves action-run counts on restart
-unmeasured. [Restart during the drain](../../packages/plugin/test/live/kept-sources.test.ts#L1198).
+unmeasured. [Restart during the drain](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/kept-sources.test.ts#L1201).
 
 **Push.** Three presses show `count 3` while covering saves are held. With
 the retirement clock held, the successor shows `pushed loading`. It accepts
@@ -537,7 +538,7 @@ an independent press and logs `ORDINARY_INPUT` before the files are available.
 Once the test releases the saves, the picture and disk reach `3` without a
 save-failure warning. A separate controlled drain test supplies a zero-run
 report with a pending covering save and verifies that zero alone cannot end
-the drain. [Coalesced saves during push](../../packages/plugin/test/live/kept-sources.test.ts#L838), [drain with zero executions](../../packages/plugin/test/live/retirement.test.ts#L54).
+the drain. [Coalesced saves during push](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/kept-sources.test.ts#L841), [drain with zero executions](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/retirement.test.ts#L54).
 
 The ordered-run test queues a press on the blocked outgoing worker before
 activation. It expects a stale zero at 100 ms to leave the worker alive, then
@@ -554,7 +555,7 @@ completion save. After the one-second drain and two-second release wait, the
 successor shows the ordinary count but its undo key still shows
 `undo loading`. When the writer finishes and confirms release, the saved slot
 clears and the key shows `undo ready`. The next press logs `LIGHT_STARTED`
-and records a fresh undo. [Protected slot after release](../../packages/plugin/test/live/kept-sources.test.ts#L864).
+and records a fresh undo. [Protected slot after release](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/kept-sources.test.ts#L867).
 
 **Reinstall.** At four seconds on the test clock the successor has saved `2`
 and the old save of `1` still has a temporary file. Shutdown cannot confirm
@@ -565,13 +566,12 @@ sweeps the temporary file, and performs no repair save or invalidation. The
 new shell emits neither an unconfirmed-save nor an overwritten-save warning.
 When the old rename is released, it fails on the old worker and disk stays
 at `2`. The test traces file operations and logs, with no action-run count
-across the install. [Reinstall after unconfirmed shutdown](../../packages/plugin/test/live/kept-sources.test.ts#L1124).
+across the install. [Reinstall after unconfirmed shutdown](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/kept-sources.test.ts#L1127).
 
-The reaction test also starts with the input already on and an empty action
-output file. After an off-to-on transition, a restart and same-data push leave
-one recorded entry. After repacking and starting a fresh shell, another
-off-to-on transition produces exactly one more entry. This test observes
-entry effects rather than in-flight runs or kept saves. [Reaction continuity](../../packages/plugin/test/live/reactions.test.ts#L293).
+The reaction test starts with the input already on and checks that the action
+output file is empty. It then observes one recorded entry after an off-to-on
+transition and checks that the count stays at one after starting a fresh
+emulated app and shell, and again after a same-data push. [Reaction continuity](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/reactions.test.ts#L255-L314).
 
 The evidence is from emulated app tests and controlled shell replies. To
 verify the installed case, run the same four events on Stream Deck with an

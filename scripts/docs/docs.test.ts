@@ -238,23 +238,41 @@ const successor = {
 };
 function stopForwardingInput() { events.push("stop forwarding to A"); }
 async function waitForRetirement() { await Promise.resolve(); events.push("wait for A"); }
-async function confirmFileRelease() { await Promise.resolve(); events.push("A released files"); }
-function allowKeptReads() { events.push("open B reads"); }
-
-${handoverExample}
-const handover = events.splice(0);
+async function runHandover(confirmed) {
+  async function waitForFileRelease() {
+    await Promise.resolve();
+    events.push(confirmed ? "A released files" : "wait for release expired");
+    return confirmed;
+  }
+  function allowKeptReads(deck, protectedReads) {
+    events.push("open B ordinary reads");
+    if (protectedReads) events.push("open B protected reads");
+  }
+  ${handoverExample}
+  return events.splice(0);
+}
 
 function sendReceipt(releaseConfirmed) {
   ${receiptExample}
   return events.splice(0);
 }
-console.log(JSON.stringify({ handover, confirmed: sendReceipt(true), unconfirmed: sendReceipt(false) }));
+console.log(JSON.stringify({
+  handoverConfirmed: await runHandover(true),
+  handoverUnconfirmed: await runHandover(false),
+  confirmed: sendReceipt(true),
+  unconfirmed: sendReceipt(false),
+}));
 `);
     const observed = execFileSync(process.execPath, [script], { encoding: "utf8" });
     expect(JSON.parse(observed)).toEqual({
-      handover: [
+      handoverConfirmed: [
         "stop forwarding to A", "retire A", ["commit B", "A history"], "wait for A",
-        "stop A", "A released files", "sample A", ["deliver to B", "A receipt"], "open B reads",
+        "stop A", "A released files", "sample A", ["deliver to B", "A receipt"],
+        "open B ordinary reads", "open B protected reads",
+      ],
+      handoverUnconfirmed: [
+        "stop forwarding to A", "retire A", ["commit B", "A history"], "wait for A",
+        "stop A", "wait for release expired", ["deliver to B", "unknown"], "open B ordinary reads",
       ],
       confirmed: ["sample A", ["deliver to B", "A receipt"]],
       unconfirmed: [["deliver to B", "unknown"]],

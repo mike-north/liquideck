@@ -362,7 +362,7 @@ making an expectation into truth; the later report is still only what the
 source observed, not proof of an external action's final effect. A settled run
 with an overlay still awaiting a confirming fetch counts as unresolved for this
 barrier, even when `handover.openRuns === 0`. The count excludes settled runs
-still awaiting confirmation. [`Handover.openRuns`](../../packages/core/src/handover.ts#L115-L129).
+still awaiting confirmation. [`Handover.openRuns` at `c957aa69`](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/core/src/handover.ts#L76-L98).
 
 Already admitted executions, results and follow-ons retain their existing grace
 and stop behavior (`packages/core/test/runtime/reaction-boundaries.test.ts:120`);
@@ -372,7 +372,7 @@ undo an action. Kept data retains its own load/save/take-back rules and
 then drains accepted work and covering saves before releasing file access.
 `handover.retirement` covers accepted queues and covering saves, including
 coalesced saves that can still be pending at zero open runs.
-[`Handover.retirement`](../../packages/core/src/handover.ts#L209-L222).
+[`Handover.retirement` at `c957aa69`](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/core/src/handover.ts#L185-L203).
 `handover.receiveKeptReceipt` supplies release-time storage evidence. An unconfirmed writer
 can still replace a successor file, so its provenance remains unknown until
 confirmation; late confirmation invalidates earlier save evidence without

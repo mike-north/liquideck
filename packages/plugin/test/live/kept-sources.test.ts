@@ -26,6 +26,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { packDeck } from "../../src/pack/pack-deck.js";
 import type { ProfileKey } from "../../src/live/live-folder.js";
+import type { FromWorker } from "../../src/live/protocol.js";
 import { pushDeck } from "../../src/live/push.js";
 import { startShell } from "../../src/live/shell.js";
 import { useTemporaryHome } from "../temporary-home.js";
@@ -906,68 +907,100 @@ it("loads a protected slot after the outgoing completion publishes and its write
   }
 }, 45_000);
 
-it("forwards unknown profile evidence across pushes until a late old save finally releases", async () => {
+it.each([
+  { end: "release", title: "forwards unknown profile evidence across pushes until a late old save finally releases" },
+  { end: "termination", title: "forwards unknown profile evidence across pushes until native termination without a release reply" },
+] as const)("$title", async ({ end }) => {
   const p = await keptProject();
   const saved = join(p.root, "saved");
+  const folder = join(p.state, "kept-deck");
+  const countFile = join(folder, "count.json");
   await writeFile(p.deckModule, deckSource("old", p.release, { holdSavesUntil: saved }));
   const messages = vi.spyOn(Worker.prototype, "postMessage");
   const running = await install(p);
   await shows(running.app, "old 0");
   running.app.tap({ row: 0, column: 0 });
   await shows(running.app, "old 1");
-  await until(async () => { expect((await readdir(join(p.state, "kept-deck"))).some(name => name.endsWith(".tmp"))).toBe(true); });
-  // Preserve a genuinely live old writer, including its issued rename. The
-  // native result remains owned even after the host's bounded join expires.
-  const nativeJoin = Promise.withResolvers<number>();
-  const terminating = Promise.withResolvers<undefined>();
-  const holdIndex = messages.mock.calls.findIndex(([message]: readonly [unknown, ...unknown[]]) => typeof message === "object" && message !== null && "type" in message && message.type === "hold");
+  await until(async () => { expect((await readdir(folder)).some(name => name.endsWith(".tmp"))).toBe(true); });
+  const holdIndex = messages.mock.calls.findIndex(([message]) => isMessage(message, "hold"));
   const oldWorker = messages.mock.contexts[holdIndex];
-  expect(oldWorker).toBeDefined();
-  messages.mockClear();
-  // eslint-disable-next-line @typescript-eslint/unbound-method -- Invoke the saved native method with its actual worker receiver during cleanup.
-  const terminate = Worker.prototype.terminate;
-  vi.spyOn(Worker.prototype, "terminate").mockImplementation(function(this: Worker) {
-    if (this !== oldWorker) return terminate.call(this);
-    terminating.resolve(undefined); return nativeJoin.promise;
+  if (!(oldWorker instanceof Worker)) throw new Error("The first build must hold the files before accepting a save.");
+  const oldReleaseReceipts: unknown[] = [];
+  oldWorker.on("message", (message: FromWorker) => {
+    if (message.type === "released") oldReleaseReceipts.push(message.receipt);
   });
+  // The issued rename and the native termination result can settle separately.
+  const nativeJoin = delayTermination(oldWorker);
+  messages.mockClear();
   try {
     freezeRetirement(true);
     await writeFile(p.deckModule, deckSource("pushed", p.release));
     expect((await push(p)).code).toBe(0);
     await vi.advanceTimersByTimeAsync(1_000);
-    await terminating.promise;
+    await nativeJoin.started;
     await vi.advanceTimersByTimeAsync(2_000);
     await shows(running.app, "pushed 0");
     running.app.tap({ row: 0, column: 0 });
     await shows(running.app, "pushed 1");
     running.app.tap({ row: 0, column: 0 });
     await shows(running.app, "pushed 2");
-    await until(async () => { expect(await text(join(p.state, "kept-deck/count.json"))).toBe('{"n":2}'); });
+    await until(async () => { expect(await text(countFile)).toBe('{"n":2}'); });
     // The second push follows the failed bounded native join, while the
     // original result and live writer are still owned by the shell.
     await vi.advanceTimersByTimeAsync(10_000);
     await writeFile(p.deckModule, deckSource("again", p.release));
     expect((await push(p)).code).toBe(0);
     await shows(running.app, "again 2");
-    const holds = messages.mock.calls.map(([message]: readonly [unknown, ...unknown[]]) => message)
-      .filter((message): message is { readonly type: string; readonly confirmed: boolean; readonly receipt: unknown } => typeof message === "object" && message !== null && "type" in message && message.type === "hold" && "confirmed" in message && "receipt" in message);
-    expect(holds).toHaveLength(2);
-    expect(holds.every(message => !message.confirmed && message.receipt === "unknown")).toBe(true);
+    const unknownHold = { type: "hold", receipt: "unknown", inherited: true, confirmed: false };
+    expect(posted(messages).filter(message => isMessage(message, "hold"))).toEqual([unknownHold, unknownHold]);
+    const successorHold = messages.mock.calls.findLastIndex(([message]) => isMessage(message, "hold"));
+    const successor = messages.mock.contexts[successorHold];
+    if (!(successor instanceof Worker) || successor === oldWorker) throw new Error("The second successor must hold the files.");
+    expect(posted(messages).filter(message => isMessage(message, "invalidateKeptReceipt"))).toEqual([]);
+    expect(oldReleaseReceipts).toEqual([]);
     expect(running.logs).toContain("kept data: previous worker did not confirm release; handing over with unconfirmed saves");
-    // A late rename can still replace newer data. Confirmation does not resave
-    // held memory or issue a false receipt for the overwritten successor save.
-    await writeFile(saved, "");
-    await until(async () => { expect(await text(join(p.state, "kept-deck/count.json"))).toBe('{"n":1}'); });
-    await until(() => { expect(messages.mock.calls.some(([message]: readonly [unknown, ...unknown[]]) => isMessage(message, "invalidateKeptReceipt"))).toBe(true); });
+    if (end === "release") {
+      // The late rename replaces newer data, and the release reply arrives
+      // while termination is still pending.
+      await writeFile(saved, "");
+      await until(async () => { expect(await text(countFile)).toBe('{"n":1}'); });
+    } else {
+      // The rename gate stays closed. Termination alone can fence this writer.
+      await nativeJoin.finish();
+    }
+    await until(() => {
+      expect(messages.mock.calls.some(([message], index) =>
+        messages.mock.contexts[index] === successor && isMessage(message, "invalidateKeptReceipt"))).toBe(true);
+    });
+    expect(oldReleaseReceipts).toHaveLength(end === "release" ? 1 : 0);
     expect(image(running.app, 0)).toContain(">again 2<");
-    if (oldWorker !== undefined) nativeJoin.resolve(await terminate.call(oldWorker));
+    const keptCount = end === "release" ? 1 : 2;
+    expect(await text(countFile)).toBe(JSON.stringify({ n: keptCount }));
+    await nativeJoin.finish();
+
+    // A new build on this same shell gets the actual release receipt from
+    // its outgoing worker. Trace its read to distinguish it from the old image.
+    const successorReleaseReceipts: unknown[] = [];
+    successor.on("message", (message: FromWorker) => {
+      if (message.type === "released") successorReleaseReceipts.push(message.receipt);
+    });
+    messages.mockClear();
+    const trace = join(p.root, "after-confirmation-read");
+    await writeFile(p.deckModule, deckSource("again", p.release, { traceKept: { folder, trace } }));
+    expect((await push(p)).code).toBe(0);
+    await until(async () => { expect(await text(trace)).toContain("read count.json\n"); });
+    expect(successorReleaseReceipts).toEqual([expect.any(Object)]);
+    expect(posted(messages).filter(message => isMessage(message, "hold"))).toEqual([
+      { type: "hold", receipt: successorReleaseReceipts[0], inherited: true, confirmed: true },
+    ]);
+    await shows(running.app, `again ${String(keptCount)}`);
+
     vi.restoreAllMocks(); vi.useRealTimers();
     await running.shell.stop();
     const restarted = await start(p, running.stageDir, running.deck);
-    await shows(restarted.app, "again 1");
+    await shows(restarted.app, `again ${String(keptCount)}`);
   } finally {
-    await writeFile(saved, "");
-    if (oldWorker !== undefined) nativeJoin.resolve(await terminate.call(oldWorker));
+    await nativeJoin.finish();
     vi.restoreAllMocks(); vi.useRealTimers();
   }
 }, 45_000);

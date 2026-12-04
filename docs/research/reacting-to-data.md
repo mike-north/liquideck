@@ -748,8 +748,9 @@ results from run 032.
 
 A requirement may combine these cases, but an entry that may be forgotten and
 an obligation that must survive a restart need different starting rules.
-Push continuity still has the limits in §4. Deck-kit teaches §5's question
-without offering a due-work API before it exists.
+Push continuity still has the limits in §4. Deck-kit teaches how to register
+kept sources with `due` in the deck's `dueSources` for obligations that must
+survive a restart. [Due work in deck-kit](../../deck-kit/skills/the-model/SKILL.md).
 
 ## 9. Proposed public API
 
@@ -993,6 +994,6 @@ than additional open questions about the reaction API.
   in this note, with executable repository examples and runtime tests named in
   §6. Those tests establish only their asserted boundaries; they do not verify
   that historical run or every authored deck and real event.
-- **Due work remains separate.** Reactions use available kept-source behavior
-  but do not supply due-work APIs or assume they have landed. Future reuse of
-  commitment and walk rules needs its own validation.
+- **Due work has its own authoring API.** Decks register kept obligations
+  through `dueSources`. Reactions and due work share the commitment boundary
+  and clock-walk rules described in §5.
