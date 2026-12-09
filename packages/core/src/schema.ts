@@ -217,6 +217,11 @@ export function snapshotDiagnostics(schema: DataSchema, value: unknown): { reado
   return { value: captured, violations };
 }
 
+/** Capture and validation name the unreadable property and retain its cause for protected rendering. */
+function unreadableProperty(path: string, error: unknown): Diagnostic {
+  return diagnostic(`${path}: unreadable (getter threw: `, thrownDiagnostic(error), ")");
+}
+
 /** Copy shaped containers, retaining the path of any unreadable property. */
 function captureValue(schema: DataSchema, value: unknown, path: string, violations: Diagnostic[]): unknown {
   if (schema.type === "object" && typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Date)) {
@@ -225,14 +230,14 @@ function captureValue(schema: DataSchema, value: unknown, path: string, violatio
       const property = Object.hasOwn(schema.properties, field) ? schema.properties[field] : undefined;
       let fieldValue: unknown;
       if (property !== undefined) {
+        const fieldPath = `${path}.${field}`;
         try {
           fieldValue = (value as Record<string, unknown>)[field];
         } catch (error: unknown) {
-          const detail = thrownDiagnostic(error);
-          violations.push(diagnostic(`${path}.${field}: unreadable (getter threw: `, detail, ")"));
+          violations.push(unreadableProperty(fieldPath, error));
           continue;
         }
-        fieldValue = captureValue(property, fieldValue, `${path}.${field}`, violations);
+        fieldValue = captureValue(property, fieldValue, fieldPath, violations);
       }
       Object.defineProperty(result, field, { value: fieldValue, enumerable: true, configurable: true, writable: true });
     }
@@ -247,8 +252,7 @@ function captureValue(schema: DataSchema, value: unknown, path: string, violatio
       try {
         item = value[index];
       } catch (error: unknown) {
-        const detail = thrownDiagnostic(error);
-        violations.push(diagnostic(`${itemPath}: unreadable (getter threw: `, detail, ")"));
+        violations.push(unreadableProperty(itemPath, error));
         continue;
       }
       Object.defineProperty(result, index, { value: captureValue(schema.items, item, itemPath, violations), enumerable: true, configurable: true, writable: true });
@@ -282,8 +286,7 @@ function collectViolations(schema: DataSchema, value: unknown, path: string, vio
       try {
         fieldValue = record[field];
       } catch (error: unknown) {
-        const detail = thrownDiagnostic(error);
-        violations.push(diagnostic(`${fieldPath}: unreadable (getter threw: `, detail, ")"));
+        violations.push(unreadableProperty(fieldPath, error));
         continue;
       }
       if (!schema.required.includes(field) && fieldValue === undefined) continue;
@@ -310,8 +313,7 @@ function collectViolations(schema: DataSchema, value: unknown, path: string, vio
       try {
         item = Object.hasOwn(value, index) ? value[index] : undefined;
       } catch (error: unknown) {
-        const detail = thrownDiagnostic(error);
-        violations.push(diagnostic(`${itemPath}: unreadable (getter threw: `, detail, ")"));
+        violations.push(unreadableProperty(itemPath, error));
         continue;
       }
       collectViolations(schema.items, item, itemPath, violations);
