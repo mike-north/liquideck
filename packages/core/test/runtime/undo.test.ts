@@ -295,6 +295,17 @@ describe("undo surface", () => {
 });
 
 describe("protected undo", () => {
+  it("passes the registered Undo.source by identity to a custom world's load", () => {
+    const { slot, store } = fixture();
+    const load = vi.fn<World["load"]>().mockResolvedValue(undefined);
+    const world: World = { ...liveWorld({ secrets: noSecrets, kept: store }), load };
+    const deck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [])], undos: [slot] });
+    const running = mountDeck(deck, { at: MONDAY, world });
+    try {
+      expect(load.mock.calls[0]?.[0]).toBe(slot.source);
+    } finally { running.stop(); }
+  });
+
   it("does not let a world with only ordinary keep acknowledge protected preparation", async () => {
     const { store, writes } = fixture();
     const live = liveWorld({ secrets: noSecrets, kept: store });
@@ -844,14 +855,14 @@ describe("automatic undo", () => {
       expect(keyBody).toHaveBeenCalledTimes(1);
       expect(dueBody).toHaveBeenCalledTimes(1);
       expect(blocked).not.toHaveBeenCalled();
-      expect(running.openRuns).toBe(2);
+      expect(running.handover.openRuns).toBe(2);
       running.advanceTo(later(1_000));
       await flush();
       expect(f.light.undo).toHaveBeenCalledTimes(1);
       expect(f.writes).toHaveLength(1);
       f.writes[0]?.acknowledge();
       await flush();
-      expect(running.openRuns).toBe(2);
+      expect(running.handover.openRuns).toBe(2);
     } finally { running.stop(); held.resolve(undefined); }
   });
 
@@ -961,8 +972,13 @@ describe("automatic undo", () => {
       await flush();
       expect(active.nextDue()).toBeDefined();
       expect(parked.nextDue()).toBeDefined();
-      active[end]();
-      parked[end]();
+      if (end === "retire") {
+        active.handover.retire();
+        parked.handover.retire();
+      } else {
+        active.stop();
+        parked.stop();
+      }
       expect(f.light.signals[0]?.aborted).toBe(true);
       expect(active.nextDue()).toBeUndefined();
       expect(parked.nextDue()).toBeUndefined();

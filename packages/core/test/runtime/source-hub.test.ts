@@ -45,7 +45,7 @@ describe("source callbacks that re-enter the deck", () => {
         { line: "counter: recovered", reading: previous },
       ]);
       expect(running.read(source)).toEqual({ value: { n: 20 }, stale: false, expected: false, missingSecret: undefined });
-      expect(running.openRuns).toBe(0);
+      expect(running.handover.openRuns).toBe(0);
     } finally {
       running.stop();
     }
@@ -128,7 +128,7 @@ describe("source callbacks that re-enter the deck", () => {
       recording.runs[1]?.fail("second refused");
       await flush();
       expect(running.read(source)).toEqual({ value: { n: 5 }, stale: false, expected: false, missingSecret: undefined });
-      expect(running.openRuns).toBe(0);
+      expect(running.handover.openRuns).toBe(0);
     } finally {
       running.stop();
     }

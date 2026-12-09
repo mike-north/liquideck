@@ -1,6 +1,6 @@
 /** Plain-data messages across the worker boundary. No deck marker or SDK object crosses it. */
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "@liquideck/stream-deck-app";
-import type { KeptReceipt, ReactionHistory, ReactionHistoryUnavailableCause } from "@liquideck/core";
+import type { Handover, KeptReceipt, ReactionHistory } from "@liquideck/core";
 import type { ConsoleLevel } from "../deck-console.js";
 
 /** Event delivery preserves the seam's method-specific arguments.
@@ -28,6 +28,18 @@ export function isImageCommand(output: AppCommand): output is Extract<AppCommand
   return output.method === "setKeyImage" || output.method === "setSliceImage";
 }
 
+/** The hand-over requests understood by the installed shell and its worker.
+ * Named payload fields preserve the installed wire format while using core's
+ * types for history and its absence.
+ *
+ * @internal
+ */
+export type HandoverCall =
+  | { readonly type: "openRuns"; readonly id: number }
+  | { readonly type: "commit"; readonly history: Parameters<Handover["commit"]>[0] }
+  | { readonly type: "commitWithoutHistory"; readonly cause: Parameters<Handover["commitWithoutHistory"]>[0] }
+  | { readonly type: "retire" | "invalidateKeptReceipt" };
+
 /** Shell-to-worker messages, including the activation barrier and graceful stop.
  * An open-run query is ordered behind previously forwarded input on the same
  * port; its id identifies that fresh sample rather than a cached idle report.
@@ -51,7 +63,11 @@ export function isImageCommand(output: AppCommand): output is Extract<AppCommand
  *
  * @internal
  */
-export type ToWorker = AppEvent | { readonly type: "reply"; readonly id: number; readonly error?: string } | { readonly type: "replay"; readonly appearances: readonly SlotAppearance[] } | { readonly type: "openRuns"; readonly id: number } | { readonly type: "commit"; readonly history: ReactionHistory | undefined } | { readonly type: "commitWithoutHistory"; readonly cause: ReactionHistoryUnavailableCause } | { readonly type: "hold"; readonly receipt: KeptReceipt | "unknown"; readonly inherited: boolean; readonly confirmed: boolean } | { readonly type: "retire" | "release" | "stop" | "invalidateKeptReceipt" };
+export type ToWorker = AppEvent | HandoverCall
+  | { readonly type: "reply"; readonly id: number; readonly error?: string }
+  | { readonly type: "replay"; readonly appearances: readonly SlotAppearance[] }
+  | { readonly type: "hold"; readonly receipt: Parameters<Handover["receiveKeptReceipt"]>[0]; readonly inherited: boolean; readonly confirmed: boolean }
+  | { readonly type: "release" | "stop" };
 /** What the shell starts a deck worker with, as its `workerData`: the profile
  * name the shell checked against the build, which keys the folder the deck's
  * kept data lives in.

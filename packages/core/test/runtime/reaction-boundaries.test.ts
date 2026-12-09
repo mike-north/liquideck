@@ -126,14 +126,14 @@ it("retires reactions while admitted work keeps its results and whenWorked follo
     reactions: [reaction({ read: view => view.state(mode), enter: mark("reaction") })],
   }), {  at: MONDAY, world: world.world, log: line => { logged.push(line); } });
   deck.perform(mark("asked").whenWorked(mark("follow-on")));
-  deck.retire();
+  deck.handover.retire();
   expect(world.runs[0]?.request.context.signal.aborted).toBe(false);
   deck.perform(mode.next());
   expect(world.runs.map(({ request }) => request.payload)).toEqual(["asked"]);
   world.runs[0]?.work(mark("serial result")); await flush();
   expect(world.runs.map(({ request }) => request.payload)).toEqual(["asked", "serial result", "follow-on"]);
   expect(logged).toEqual([]);
-  deck.commit(); deck.perform(mode.next());
+  deck.handover.commit(); deck.perform(mode.next());
   expect(world.runs).toHaveLength(3);
 });
 
@@ -144,7 +144,7 @@ it("starts an already-admitted press after its kept data loads even when retired
   const world = recordingWorld();
   const deck = mountDeck(defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [])] }), {  at: MONDAY, world: { ...world.world, load: () => loaded.promise } });
   deck.perform([asked(), asked()]);
-  deck.retire();
+  deck.handover.retire();
   expect(world.runs).toEqual([]);
   loaded.resolve({ n: 0 }); await flush();
   expect(world.runs.map(({ request }) => request.action)).toEqual(["asked", "asked"]);

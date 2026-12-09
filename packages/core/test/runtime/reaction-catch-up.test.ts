@@ -25,7 +25,7 @@ it("ends unconsulted floors when an omitted kept dependency requires a fresh bas
   now += 5_000; const bw = recordingWorld(); const logs: string[] = [];
   const b = mountDeck(definition, {  at: new Date(now), committed: false, world: bw.world, now: () => now, log: line => { logs.push(line); } }); bw.answer(calendar, { busy: false }); await flush();
   now = T0 + 30_000; a.advanceTo(new Date(now)); aw.answer(calendar, { busy: true }); await flush();
-  now += 2_000; b.perform(mode.select(1)); b.commit(a.retire()); await flush();
+  now += 2_000; b.perform(mode.select(1)); b.handover.commit(a.handover.retire()); await flush();
   now += 1_000; b.perform(mode.select(2)); await flush();
   expect(logs).toEqual(["the reaction fresh floors: starting fresh on push: a carried kept source is no longer read"]);
   expect(marks(bw)).toEqual(["free"]); a.stop(); b.stop();
@@ -40,7 +40,7 @@ it("preserves a valid token even when JavaScript also supplies an unavailable ca
   const world = recordingWorld(); const logs: string[] = [];
   const b = mountDeck(definition, {  at: new Date(T0 + 1_000), committed: false, world: world.world, log: line => { logs.push(line); } });
   // Deliberately violate the typed call contract as an untyped host could.
-  b.commit(...([a.retire(), "timeout"] as unknown as [ReactionHistory])); await flush();
+  b.handover.commit(...([a.handover.retire(), "timeout"] as unknown as [ReactionHistory])); await flush();
   expect(marks(world)).toEqual([1]); expect(logs).toEqual([]); a.stop(); b.stop();
 });
 
@@ -55,7 +55,7 @@ it("forwards an unmet report floor through a second replacement", async () => {
   now += 5_000; const bw = recordingWorld(); const b = mountDeck(definition, {  at: new Date(now), committed: false, world: bw.world, now: () => now, log: () => undefined }); bw.answer(source, { busy: false }); await flush();
   now += 5_000; const cw = recordingWorld(); const c = mountDeck(definition, {  at: new Date(now), committed: false, world: cw.world, now: () => now, log: () => undefined }); cw.answer(source, { busy: false }); await flush();
   now = T0 + 30_000; a.advanceTo(new Date(now)); aw.answer(source, { busy: true }); await flush();
-  now += 2_000; b.commit(a.retire()); now += 2_000; c.commit(structuredClone(b.retire()));
+  now += 2_000; b.handover.commit(a.handover.retire()); now += 2_000; c.handover.commit(structuredClone(b.handover.retire()));
   now += 2_000; c.perform(dim.toggle()); await flush(); expect(marks(cw)).toEqual([]);
   now = T0 + 40_000; c.advanceTo(new Date(now)); cw.answer(source, { busy: true }); await flush();
   expect(marks(cw)).toEqual(["dim-busy"]); a.stop(); b.stop(); c.stop();
@@ -77,7 +77,7 @@ it.each([true, false])("uses equal cached reports during a failed refresh (equal
   now = T0 + 30_000; a.advanceTo(new Date(now)); aWorld.answer(source, { busy: !equal }); await flush();
   now = T0 + 35_000; failing = true; b.advanceTo(new Date(now)); await flush();
   expect(logs).toContain("room: sentinel room offline");
-  now += 1_000; b.commit(a.retire()); b.perform(dim.toggle()); await flush();
+  now += 1_000; b.handover.commit(a.handover.retire()); b.perform(dim.toggle()); await flush();
   const waiting = "the reaction room lights: waiting on push: room has not caught up";
   expect(logs.filter(line => line.includes("waiting on push"))).toEqual(equal ? [] : [waiting]);
   expect(marks(bWorld)).toEqual(equal ? ["dim-free"] : []);
@@ -99,7 +99,7 @@ it("retires a met floor before a later backward step of the report clock", async
   const aw = recordingWorld(); const a = mountDeck(definition, {  at: MONDAY, world: aw.world, now: () => now });
   aw.answer(source, { n: 0 }); await flush();
   now += 1_000; const bw = recordingWorld(); const b = mountDeck(definition, {  at: new Date(now), committed: false, world: bw.world, now: () => now });
-  bw.answer(source, { n: 0 }); await flush(); b.commit(a.retire());
+  bw.answer(source, { n: 0 }); await flush(); b.handover.commit(a.handover.retire());
   now -= 10_000; b.advanceTo(new Date(T0 + 2_000)); bw.answer(source, { n: 1 }); await flush();
   expect(marks(bw)).toEqual([1]); a.stop(); b.stop();
 });
@@ -110,7 +110,7 @@ it.each([undefined, {}, { opaque: undefined }, { version: 1, opaque: { kept: nul
   const { mark } = defineActions({ mark: action<number>(() => undefined) });
   const definition = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [])], reactions: [reaction({ name: "safe", read: view => { view.state(wake); return value; }, enter: mark })] });
   const deck = mountDeck(definition, {  at: MONDAY, committed: false, world: world.world, log: line => { logs.push(line); } });
-  expect(() => { deck.commit(invalid as ReactionHistory); }).not.toThrow();
+  expect(() => { deck.handover.commit(invalid as ReactionHistory); }).not.toThrow();
   expect(logs).toEqual(invalid === undefined ? [] : ["Reaction history was not recognised; successor reactions are starting fresh.", "the reaction safe: starting fresh on push: the predecessor failed"]);
   value = 1; deck.perform(wake.next()); await flush(); expect(marks(world)).toEqual([1]); deck.stop();
 });
@@ -123,15 +123,15 @@ it("reestablishes a saved root after a successful load following an unproven sav
   const definition = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [])], reactions: [reaction({ name: "root", read, enter: mark })] });
   const aw = recordingWorld(); aw.failing.save = "sentinel unsaved";
   const a = mountDeck(definition, {  at: MONDAY, world: aw.world, log: () => undefined }); await flush(); a.perform(update()); await flush();
-  let history = a.retire();
+  let history = a.handover.retire();
   for (const hop of [1, 2, 3]) {
     const logs: string[] = []; const world = recordingWorld();
     const deck = mountDeck(definition, {  at: new Date(T0 + hop * 1_000), committed: false, world: world.world, log: line => { logs.push(line); } }); await flush();
     if (hop === 2) deck.perform(dim.toggle());
-    deck.commit(history); await flush();
+    deck.handover.commit(history); await flush();
     expect(marks(world)).toEqual(hop === 1 ? [] : [hop === 2 ? 10 : 0]);
     expect(logs.filter(line => line.includes("starting fresh"))).toEqual(hop === 1 ? ["the reaction root: starting fresh on push: its kept revision could not be established"] : []);
-    history = deck.retire();
+    history = deck.handover.retire();
     const report = snapshotOf(history).kept[0]; expect(report?.held).toEqual(report?.saved); expect(report?.held).toBeDefined();
     deck.stop();
   }
@@ -156,7 +156,7 @@ it("waits for a previously read branch source before admitting a resumed mode", 
   oldWorld.answer(focus, { running: false }); await flush(); // The final observation no longer consults the auxiliary source.
   now = T0 + 35_000; candidate.advanceTo(new Date(now));
   nextWorld.answer(focus, { running: true }); await flush(); // A newer selector report must not validate the old auxiliary value.
-  now = T0 + 36_000; candidate.commit(old.retire()); await flush();
+  now = T0 + 36_000; candidate.handover.commit(old.handover.retire()); await flush();
   now = T0 + 37_000; nextWorld.answer(dnd, { on: true }); await flush(); // The required auxiliary report finally arrives.
   const performed = marks(oldWorld, nextWorld);
   // Resuming with the old switch value would create an extra entry.
@@ -187,7 +187,7 @@ it.each(["candidate first", "predecessor first", "repeat event"] as const)("comp
     now = T0 + 10_000; b.conns[0]?.emit({ where: "office" }); await flush();
     now = T0 + 10_001; a.conns[0]?.emit({ where: "office" }); await flush();
   }
-  now = T0 + 12_000; candidate.commit(old.retire()); await flush();
+  now = T0 + 12_000; candidate.handover.commit(old.handover.retire()); await flush();
   now = T0 + 20_000; candidate.perform(dim.toggle()); await flush();
   expect(marks(a, b)).toEqual(["old:office", "new:dim-office"]);
   if (order === "repeat event") { now = T0 + 601_000; b.conns[0]?.emit({ where: "office" }); await flush(); }
@@ -213,10 +213,10 @@ it("retains the inherited point when a failed refresh changes the branch after c
   const b = mountDeck(definition, {  at: new Date(now), committed: false, now: () => now, world: { ...bWorld.world, fetch: (s, r) => failNext ? Promise.reject(new Error("sentinel focus unavailable")) : bWorld.world.fetch(s, r) }, log: line => { logs.push(line); } });
   bWorld.answer(focus, { running: true }); await flush();            // A usable observation has already satisfied the report floor.
   now = T0 + 35_000; failNext = true; b.advanceTo(new Date(now)); await flush(); // Failure changes the branch without supplying baseline data.
-  now = T0 + 36_000; const history=a.retire(); b.commit(history); await flush();
+  now = T0 + 36_000; const history=a.handover.retire(); b.handover.commit(history); await flush();
   // The earlier usable observation cannot license a baseline for this failed branch.
   expect(logs.filter(line => line.includes("starting fresh"))).toEqual([]);
-  expect(snapshotOf(b.retire()).readings).toEqual(snapshotOf(history).readings);
+  expect(snapshotOf(b.handover.retire()).readings).toEqual(snapshotOf(history).readings);
   expect(marks(bWorld)).toEqual([]);
   a.stop(); b.stop();
 });

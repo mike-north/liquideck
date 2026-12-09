@@ -22,7 +22,7 @@ it.each([2, 3])("limit: a repeated event can match an earlier occurrence (capaci
   now = T0 + 1_000; a.conns[0]?.emit({ where: "home" }); b.conns[0]?.emit({ where: "home" }); await flush();
   now = T0 + 2_000; a.conns[0]?.emit({ where: "car" }); b.conns[0]?.emit({ where: "car" }); await flush();
   now = T0 + 10_000; a.conns[0]?.emit({ where: "home" }); await flush();
-  now = T0 + 10_001; candidate.commit(old.retire()); await flush();
+  now = T0 + 10_001; candidate.handover.commit(old.handover.retire()); await flush();
   now = T0 + 10_002; candidate.perform(dim.toggle()); await flush();
   now = T0 + 10_003; b.conns[0]?.emit({ where: "home" }); await flush();
   const performed = marks(a, b);
@@ -45,7 +45,7 @@ it("limit: a short branch visit can end before a cadence-bound hold", async () =
   bw.answer(focus, { running: true }); await flush(); bw.answer(dnd, { on: false }); await flush();
   now = T0 + 60_000; a.advanceTo(new Date(now)); aw.answer(dnd, { on: true }); await flush();
   aw.answer(focus, { running: false }); await flush();
-  now = T0 + 62_000; b.commit(a.retire()); await flush();
+  now = T0 + 62_000; b.handover.commit(a.handover.retire()); await flush();
   now = T0 + 63_000; b.advanceTo(new Date(now)); bw.answer(focus, { running: false }); await flush();
   now = T0 + 75_000; b.advanceTo(new Date(now)); bw.answer(focus, { running: true }); await flush();
   now = T0 + 85_000; b.advanceTo(new Date(now)); bw.answer(focus, { running: false }); await flush();
@@ -70,7 +70,7 @@ it.each([1,2,3])("limit: repeated switch content can hide a pending event (capac
   now = T0 + 2_000; a.conns[0]?.emit({ on: false }); await flush();
   now = T0 + 2_100; b.conns[0]?.emit({ on: false }); await flush();
   now = T0 + 10_000; a.conns[0]?.emit({ on: true }); await flush();
-  now = T0 + 12_000; candidate.commit(old.retire()); await flush();
+  now = T0 + 12_000; candidate.handover.commit(old.handover.retire()); await flush();
   now = T0 + 13_000; candidate.perform(wake.pulse()); await flush();
   now = T0 + 14_000; b.conns[0]?.emit({ on: true }); await flush();
   expect(marks(a)).toEqual(["old:on", "old:off", "old:on"]);
@@ -97,11 +97,11 @@ it("preserves the inherited boundary across an early prepared third build", asyn
   const c = mountDeck(deck("C"), {  at: new Date(now), committed: false, world: cw.world, now: () => now, log: line => { cl.push(line); } });
   cw.answer(s, { v: "X" }); await flush();
   now = T0 + 60_000; a.advanceTo(new Date(now)); aw.answer(s, { v: "V" }); await flush();
-  now = T0 + 62_000; b.commit(a.retire()); await flush();
+  now = T0 + 62_000; b.handover.commit(a.handover.retire()); await flush();
   now = T0 + 63_000; b.perform(wake.pulse()); await flush();
-  now = T0 + 64_000; const token = b.retire();
+  now = T0 + 64_000; const token = b.handover.retire();
   const reports = snapshotOf(token).reports;
-  now = T0 + 65_000; c.commit(structuredClone(token)); await flush();
+  now = T0 + 65_000; c.handover.commit(structuredClone(token)); await flush();
   now = T0 + 66_000; c.perform(wake.pulse()); await flush();
   now = T0 + 70_000; c.advanceTo(new Date(now)); cw.answer(s, { v: "V" }); await flush();
   expect(marks(aw)).toEqual(["A:X", "A:V"]);
@@ -133,7 +133,7 @@ it("retains the boundary when older equal data precedes cached differing data", 
   bw.answer(t, { ok: "broken" }); await flush();
   bw.answer(s, { v: "X" }); await flush();
   now = T0 + 60_000; a.advanceTo(new Date(now)); aw.answer(s, { v: "V" }); await flush();
-  now = T0 + 62_000; b.commit(a.retire()); await flush();
+  now = T0 + 62_000; b.handover.commit(a.handover.retire()); await flush();
   now = T0 + 70_000; b.advanceTo(new Date(now)); await flush();
   bw.answer(t, { ok: true }); await flush();
   bw.answer(s, { v: "V" }); await flush();
@@ -160,7 +160,7 @@ it.each([1, 2])("limit: repeated content can hide a whole event cycle (capacity 
   now = T0 + 1_100; b.conns[0]?.emit({ on: true }); await flush();
   now = T0 + 2_000; a.conns[0]?.emit({ on: false }); await flush();
   now = T0 + 3_000; a.conns[0]?.emit({ on: true }); await flush();
-  now = T0 + 12_000; candidate.commit(old.retire()); await flush();
+  now = T0 + 12_000; candidate.handover.commit(old.handover.retire()); await flush();
   now = T0 + 13_000; b.conns[0]?.emit({ on: false }); await flush();
   now = T0 + 14_000; b.conns[0]?.emit({ on: true }); await flush();
   expect(marks(b)).toEqual(["new:off","new:on"]);

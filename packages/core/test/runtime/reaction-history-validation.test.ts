@@ -44,14 +44,14 @@ it.each(["reports","digest","report time","point time","source time","reading di
   expect(decodeHistory(invalid)).toBeUndefined();
   const logs:string[]=[];
   const deck=mountDeck(defineDeck({device:STREAM_DECK_PLUS_XL,pages:[page("home",[])],reactions:[reaction({name:"boundary",read:()=>"active",enter:[]})]}),{ at:MONDAY,committed:false,world:recordingWorld().world,log:line=>{logs.push(line);}});
-  expect(()=>{deck.commit(invalid as unknown as ReactionHistory);}).not.toThrow();
+  expect(()=>{deck.handover.commit(invalid as unknown as ReactionHistory);}).not.toThrow();
   expect(logs).toEqual(["Reaction history was not recognised; successor reactions are starting fresh.","the reaction boundary: starting fresh on push: the predecessor failed"]);
   deck.stop();
 });
 it.each(["failed","timeout","Timeout",undefined,3])("validates a separate unavailable cause: %j", cause => {
   const logs:string[]=[];
   const deck=mountDeck(defineDeck({device:STREAM_DECK_PLUS_XL,pages:[page("home",[])],reactions:[reaction({name:"boundary",read:()=>1,enter:[]})]}),{ at:MONDAY,committed:false,world:recordingWorld().world,log:line=>{logs.push(line);}});
-  deck.commitWithoutHistory(cause as "failed"|"timeout");
+  deck.handover.commitWithoutHistory(cause as "failed"|"timeout");
   const valid=cause==="failed"||cause==="timeout";
   expect(logs).toEqual([
     ...(valid?[]:["Unavailable reaction history cause was not recognised; treating it as failed."]),
@@ -63,6 +63,6 @@ it.each(["failed","timeout","Timeout",undefined,3])("validates a separate unavai
 it.each(["committed","retired","stopped"] as const)("ignores unavailable-history calls after %s", terminal=>{
   const logs:string[]=[];
   const deck=mountDeck(defineDeck({device:STREAM_DECK_PLUS_XL,pages:[page("home",[])],reactions:[reaction({name:"terminal",read:()=>1,enter:[]})]}),{ at:MONDAY,committed:false,world:recordingWorld().world,log:line=>{logs.push(line);}});
-  if(terminal==="committed")deck.commit();else if(terminal==="retired")deck.retire();else deck.stop();
-  deck.commitWithoutHistory("bad" as "failed");expect(logs).toEqual([]);deck.stop();
+  if(terminal==="committed")deck.handover.commit();else if(terminal==="retired")deck.handover.retire();else deck.stop();
+  deck.handover.commitWithoutHistory("bad" as "failed");expect(logs).toEqual([]);deck.stop();
 });

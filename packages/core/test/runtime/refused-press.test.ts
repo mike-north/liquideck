@@ -119,7 +119,7 @@ describe.each(deliveries)("a refused set delivered through %s", (delivery) => {
       expect(performed(s.world)).not.toContain("first");
       expect(performed(s.world)).not.toContain("second");
       expect(s.running.read(one).expected).toBe(false);
-      expect(s.running.openRuns).toBe(0);
+      expect(s.running.handover.openRuns).toBe(0);
     });
   });
 
@@ -138,7 +138,7 @@ describe.each(deliveries)("a refused set delivered through %s", (delivery) => {
       const s = scenario(delivery, () => [refusing()], [hold()]);
       tap(s.running, 1, 0);
       expect(performed(s.world)).toEqual(["hold"]);
-      expect(s.running.openRuns).toBe(1);
+      expect(s.running.handover.openRuns).toBe(1);
       const thrown = await s.deliver();
       if (delivery === "what a run resolves to") {
         expect(s.logged).toContain("the run of chain: expect refused");
@@ -147,7 +147,7 @@ describe.each(deliveries)("a refused set delivered through %s", (delivery) => {
       }
       const holdRun = s.world.runs.find((run) => run.request.action === "hold");
       expect(holdRun?.request.context.signal.aborted).toBe(false);
-      expect(s.running.openRuns).toBe(1);
+      expect(s.running.handover.openRuns).toBe(1);
       expect(performed(s.world)).not.toContain("mark");
       expect(performed(s.world)).not.toContain("refusing");
     });

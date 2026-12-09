@@ -111,12 +111,12 @@ export function reactionDefinition(value: Reaction): Definition {
  * `NaN` enters on each later tracked read. Put a mode's entry effects here
  * once; its presses change the mode without repeating that work.
  *
- * What it finds at mount, at a fresh {@link MountedDeck.commit}, or in a polled
+ * What it finds at mount, at a fresh {@link Handover.commit}, or in a polled
  * or kept source's first successful report is a starting point, not an
  * entry. A source that fails from the start and first answers mid-state
  * also gives a starting point, so nothing fires for it. A push can continue
  * matching reactions from the predecessor's {@link ReactionHistory} instead;
- * {@link MountedDeck.commit} describes that hand-over. A feed starts
+ * {@link Handover.commit} describes that hand-over. A feed starts
  * with empty data at its first connection attempt; later emitted events
  * can enter, including after an initial connection failure.
  *
