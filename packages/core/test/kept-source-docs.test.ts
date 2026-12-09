@@ -70,7 +70,7 @@ describe("a push hands kept data over (design §3, as built)", () => {
 
 describe("kept data is keyed by the profile name (design §3)", () => {
   it("says so in the doc comment, with the path, and that a renamed profile starts from initial", () => {
-    expect(doc("KeptSource")).toContain("`~/.local/state/liquideck/<profile name>/<file name>.json`");
+    expect(doc("KeptSource")).toContain("`~/.local/state/liquideck-kept/<profile name>/<file name>.json`");
     expect(doc("KeptSource")).toContain("`Focus` in `_focus.json` and `micLevel` in `mic_level.json`");
     expect(doc("KeptStore")).toContain("`Focus` is kept in `_focus.json`");
     expect(doc("KeptSourceSpec", "shape")).toContain("`<file name>.set-aside.json`");

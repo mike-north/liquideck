@@ -29,7 +29,7 @@ The short answer:
   it reads a fetched source, so the curator can swap one for the other without
   touching a key. It differs only in where its truth comes from: the deck's
   own writes, not a fetch.
-- **It lives in `~/.local/state/liquideck/<profile>/<name>.json`**, one JSON
+- **It lives in `~/.local/state/liquideck-kept/<profile>/<name>.json`**, one JSON
   file per kept source, outside the plugin, the project and `dist/`. The
   location and format are documented for other tools, which only read. It
   survives a replug, a plugin restart, a push and a reinstall. Runs do not.
@@ -123,7 +123,7 @@ writes it, like every other source.
 **One JSON file per kept source:**
 
 ```
-~/.local/state/liquideck/<profile name>/<kept source name>.json
+~/.local/state/liquideck-kept/<profile name>/<kept source name>.json
 ```
 
 - **`~/.local/state`** is the XDG *state* directory, defined as data that
@@ -141,21 +141,17 @@ writes it, like every other source.
   from that tree, and a shell prompt should not need a path with a space in it.
 - **`<profile name>`** is the deck's profile name, the one the Stream Deck
   app lists (the project's `package.json` name by default). A lowercase name
-  left unchanged by the former folder reduction keeps its folder. Other
-  names start with `~`; within that form, lowercase ASCII letters, digits
+  made of ASCII letters, digits, periods, underscores, parentheses, spaces
+  and hyphens uses its own spelling if it has no leading or trailing space.
+  Empty names, `.` and `..` also use the escaped form. Escaped names start
+  with `~`. Within that form, lowercase ASCII letters, digits
   and hyphens stay, and every other UTF-16 code unit becomes `_` plus four
   lowercase hex digits. The marker cannot occur in an unchanged name, so
   the two sets of folder names are disjoint. The default macOS file system
   ignores case: at most one of `deck` and `Deck` can keep its spelling, so
   capital letters are escaped. This preserves distinct identities even when
   comparing folders without case. Over 255 bytes, the folder is refused
-  rather than shortened. While the new folder is absent, an entry spelled
-  exactly like an altered name's former reduction is left in place and
-  reported with both paths for manual recovery. Creating the new folder
-  empty starts from initial values without taking another profile's data;
-  an existing new folder always takes precedence. Nothing moves automatically
-  because collisions leave ownership of the former folder ambiguous.
-  See [the guide](../kept-sources.md).
+  rather than shortened. See [the guide](../kept-sources.md).
 - **`<kept source name>`** is the kept source's `name`. So the name follows
   the secret-name rule: 1 to 64 letters and digits, starting with a letter. It
   is then a safe file name and one another tool can type. All six of 032's
@@ -173,7 +169,7 @@ reader never sees a partial file.
 **Documented for other tools, read-only.** The deck-kit curator teaching and
 the plugin's README name the path and format, so a shell prompt can show the
 focus timer with
-`jq -r .endsAt ~/.local/state/liquideck/my-deck/focus.json`. Other tools only
+`jq -r .endsAt ~/.local/state/liquideck-kept/my-deck/focus.json`. Other tools only
 read it. The deck reads the file when it mounts and never watches it, so an
 outside write is ignored until the next restart, and the deck's next save
 overwrites it. See [question 4](#10-open-questions).
@@ -1053,7 +1049,7 @@ export interface KeptSourceSpec<Shape extends DataShape> {
  * read, or the last save failed.
  *
  * The plugin keeps each in
- * `~/.local/state/liquideck/<profile name>/<name>.json`, the data as JSON
+ * `~/.local/state/liquideck-kept/<profile name>/<name>.json`, the data as JSON
  * with dates as ISO strings, replaced whole on each save. Other tools may
  * read it; the deck reads it only when it starts.
  *
@@ -1204,7 +1200,7 @@ which the deck reaches the world, and the recording world can implement them:
 /**
  * Where a live world keeps its kept sources' data: one JSON text per kept
  * source, by name. The plugin keeps them in files under
- * `~/.local/state/liquideck/<profile name>/`.
+ * `~/.local/state/liquideck-kept/<profile name>/`.
  *
  * @public
  */
@@ -1279,7 +1275,7 @@ shipped scheduling rules are described in [due work](due-work.md).
 1. **The name.** Is it *kept source* (`defineKeptSource`)? *Recommendation:*
    yes, for the reasons in §1. API review will judge it either way.
 2. **The location and its key.** Use
-   `~/.local/state/liquideck/<profile name>/`, keyed by profile name, fixed,
+   `~/.local/state/liquideck-kept/<profile name>/`, keyed by profile name, fixed,
    not following `$XDG_STATE_HOME`. The alternatives are one shared folder,
    which is simpler for a shell prompt but lets two decks share a `focus`, or
    keying by project path, which survives a profile rename but not moving the
