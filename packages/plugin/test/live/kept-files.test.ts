@@ -199,6 +199,26 @@ describe("keptFiles with no folder", () => {
     await expect(files.storage.write("count", '{"n":1}')).rejects.toThrow(why.message);
     await files.release();
   });
+
+  it("can hold and release when the profile name makes its folder too long", async () => {
+    const home = dirname(await folder());
+    const profileName = "/".repeat(60);
+    let refusal: unknown;
+    try {
+      keptFolder(home, profileName);
+    } catch (error) {
+      refusal = error;
+    }
+    if (!(refusal instanceof Error)) {
+      throw new Error("Expected keptFolder to refuse the over-long profile name.");
+    }
+    const files = keptFiles(refusal, { home, profileName });
+
+    expect(() => files.hold(true)).not.toThrow();
+    await expect(files.storage.read("count")).rejects.toThrow("255 bytes");
+    await expect(files.storage.write("count", '{"n":1}')).rejects.toThrow("255 bytes");
+    await expect(files.release()).resolves.toBeUndefined();
+  });
 });
 
 it("permits read retries while waiting or holding and withdraws them after release", async () => {

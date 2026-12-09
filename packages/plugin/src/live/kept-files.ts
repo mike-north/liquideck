@@ -266,8 +266,8 @@ export function keptFiles(folder: string | Error, profile?: KeptProfile): KeptFi
   const fileOf = (name: string): string => join(located(), `${keptFileStem(name)}.json`);
   /** Successful admission is permanent for this holder; failed checks retry after manual recovery. */
   let checked: Promise<void> | undefined;
-  /** Concurrent reads and saves share one admission. */
-  const checkFolder = (): Promise<void> => {
+  /** Concurrent callers share an admission. A folder refusal must reject so hand-over can still settle. */
+  const checkFolder = async (): Promise<void> => {
     checked ??= (profile === undefined ? Promise.resolve() : refuseOldFolder(located(), profile)).catch((error: unknown) => {
       checked = undefined;
       throw error;

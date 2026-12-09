@@ -371,6 +371,7 @@ it("leaves an over-long profile's kept data unavailable instead of loading initi
   const running = await install(p, "/".repeat(60));
   await shows(running.app, "count unavailable");
   expect(running.logs.some(line => line.includes("count: could not be read:") && line.includes("255 bytes"))).toBe(true);
+  expect(running.logs.filter(line => /deck worker exited|did not confirm/i.test(line))).toEqual([]);
   expect(existsSync(p.state)).toBe(false);
 }, 30_000);
 
