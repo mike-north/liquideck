@@ -13,7 +13,7 @@
  * read no longer fits, so it can set that text aside.
  */
 import { isRealCalendarDay } from "./calendar-day.js";
-import { listSlots } from "./list-slots.js";
+import { listIndex, listSlots } from "./list-slots.js";
 import { isPlainRecord } from "./plain-record.js";
 import { schemaDiagnostics, type DataSchema, type ObjectSchema } from "./schema.js";
 import { diagnostic, renderDiagnostic, type Diagnostic } from "./diagnostic.js";
@@ -100,12 +100,8 @@ function inspectPlainData(value: unknown, path: string, violations: string[], an
         return;
       }
       // JSON keeps list indices, but not attached fields or symbol keys.
-      const extra = Reflect.ownKeys(value).some((field) => {
-        if (field === "length") return false;
-        if (typeof field === "symbol") return true;
-        const index = Number(field);
-        return !Number.isInteger(index) || index < 0 || index >= value.length || String(index) !== field;
-      });
+      const extra = Reflect.ownKeys(value).some((field) =>
+        field !== "length" && (typeof field === "symbol" || listIndex(field, value.length) === undefined));
       if (extra) violations.push(refusePlain(path, "a list with attached fields was given"));
       for (const index of listSlots(value)) {
         const itemPath = `${path}[${String(index)}]`;

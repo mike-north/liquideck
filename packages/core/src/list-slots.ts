@@ -6,6 +6,16 @@
  */
 
 /**
+ * The list position a property name denotes. Only the index's decimal
+ * spelling identifies an item, so names such as `"02"` remain attached fields.
+ * @internal
+ */
+export function listIndex(field: string, length: number): number | undefined {
+  const index = Number(field);
+  return Number.isInteger(index) && index >= 0 && index < length && String(index) === field ? index : undefined;
+}
+
+/**
  * Visit own positions and the first missing position in index order.
  * An inherited item never fills a hole. After the first hole, enumerate
  * present names once instead of walking any further absent positions.
@@ -21,8 +31,8 @@ export function* listSlots(value: readonly unknown[]): Generator<number, void, u
     yield index;
     if (!present) {
       for (const field of Object.getOwnPropertyNames(value)) {
-        const ownIndex = Number(field);
-        if (Number.isInteger(ownIndex) && ownIndex > index && ownIndex < length && String(ownIndex) === field) yield ownIndex;
+        const ownIndex = listIndex(field, length);
+        if (ownIndex !== undefined && ownIndex > index) yield ownIndex;
       }
       return;
     }
