@@ -14,6 +14,20 @@ import { sourceInternals, type FeedInternals, type KeptInternals } from "./sourc
 import type { Feed, KeptSource, MissingSecret, Reading, Source } from "./types.js";
 import type { World } from "./world.js";
 
+/**
+ * Capture a delivery against the source's shape at the time it arrives.
+ * Shape validation needs a complete snapshot. If capture failed, report
+ * the unreadable fields without diagnosing the partial copy.
+ */
+function checkedReport(source: Source<unknown>, data: unknown): { readonly value: unknown; readonly violations: readonly Diagnostic[] } {
+  const schema = schemaFor(source.shape);
+  const snapshot = snapshotDiagnostics(schema, data);
+  if (snapshot.violations.length > 0) {
+    return snapshot;
+  }
+  return { value: snapshot.value, violations: schemaDiagnostics(schema, snapshot.value) };
+}
+
 /** The source record shared with kept storage and reaction observations. */
 export interface SourceState<Kept, Report> {
   /** Source identity, which claims one name for the lifetime of the mount. */
@@ -339,14 +353,12 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
   private receive(state: HubState<Kept, Report>, event: unknown): void {
     const internals = sourceInternals(state.source) as FeedInternals;
     try {
-      const schema = schemaFor(state.source.shape);
-      const snapshot = snapshotDiagnostics(schema, event);
-      const violations = snapshot.violations.length > 0 ? snapshot.violations : schemaDiagnostics(schema, snapshot.value);
+      const { value, violations } = checkedReport(state.source, event);
       if (violations.length > 0) {
         this.failSource(state, composeDiagnostic("an event outside its shape was dropped: ", joinDiagnostics(violations, "; ")));
         return;
       }
-      const stamped = { ...(snapshot.value as object), at: this.host.now(), seq: state.seq };
+      const stamped = { ...(value as object), at: this.host.now(), seq: state.seq };
       state.seq += 1;
       const kept = [...((state.value as readonly unknown[] | undefined) ?? []), stamped].slice(-internals.keep);
       this.takeReport(state, kept, this.host.nextInOrder());
@@ -395,15 +407,13 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
         state.openFetch = undefined;
         state.nextPollAt = this.host.clock() + cadence;
         try {
-          const schema = schemaFor(state.source.shape);
-          const snapshot = snapshotDiagnostics(schema, data);
-          const violations = snapshot.violations.length > 0 ? snapshot.violations : schemaDiagnostics(schema, snapshot.value);
+          const { value, violations } = checkedReport(state.source, data);
           if (violations.length > 0) this.failSource(state, composeDiagnostic("fetched data outside its shape: ", joinDiagnostics(violations, "; ")));
           else {
             // A synchronous recovery log failure makes this poll fail before
             // the report can replace the previous reading.
             this.logRecovery(state);
-            this.takeReport(state, snapshot.value, startedAt);
+            this.takeReport(state, value, startedAt);
           }
         } catch (error: unknown) {
           // Failure reporting can also throw. Keep that error from escaping
