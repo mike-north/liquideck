@@ -214,7 +214,9 @@ describe("keptFiles with no folder", () => {
     }
     const files = keptFiles(refusal, { home, profileName });
 
-    expect(() => files.hold(true)).not.toThrow();
+    expect(() => {
+      files.hold(true);
+    }).not.toThrow();
     await expect(files.storage.read("count")).rejects.toThrow("255 bytes");
     await expect(files.storage.write("count", '{"n":1}')).rejects.toThrow("255 bytes");
     await expect(files.release()).resolves.toBeUndefined();
