@@ -32,6 +32,25 @@ describe("the kept plain-data contract", () => {
     expect(keptViolations(schema, data)).toEqual([]);
     expect(keptViolations(schema, { ...data, optional: undefined })).toEqual([]);
   });
+
+  it("reports an attached negative key before trying to read an unreadable list length", () => {
+    const schema = schemaFor({ rows: [{ n: "integer" }] });
+    const items: { n: number }[] = [];
+    Object.defineProperty(items, "-1", { value: { n: 1 }, enumerable: true });
+    const rows = new Proxy(items, {
+      get(target, field, receiver): unknown {
+        if (field === "length") {
+          throw new Error("length unavailable");
+        }
+        return Reflect.get(target, field, receiver);
+      },
+    });
+
+    expect(keptViolations(schema, { rows }).map(violation => violation.split("; ").at(-1))).toEqual([
+      "a list with attached fields was given",
+      "the value could not be inspected",
+    ]);
+  });
 });
 
 describe("readKept", () => {
