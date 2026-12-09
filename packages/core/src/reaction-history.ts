@@ -188,6 +188,10 @@ export function historyOf(snapshot: ReactionSnapshot): ReactionHistory {
 
 /** An untrusted clone must be a record before any fields are inspected. */
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+/** Source and reaction records identify their subject by name across builds. */
+const named = (part: unknown): part is Record<string, unknown> => record(part) && typeof part["name"] === "string";
+/** Transferred digests use the lowercase hexadecimal encoding produced by reportDigest. */
+const DIGEST = /^[a-f0-9]{64}$/u;
 /** Only finite clock values and operation counters can establish ordering. */
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 /** Undefined revisions explicitly represent missing persistence evidence. */
@@ -195,19 +199,22 @@ function revision(value: unknown): boolean {
   return value === undefined || (record(value) && Array.isArray(value["lineage"]) && value["lineage"].length > 0
     && value["lineage"].every(part => typeof part === "string") && finite(value["revision"]) && Number.isSafeInteger(value["revision"]) && value["revision"] >= 0);
 }
+/** History and storage receipts carry the same persistence state for each kept source. */
+function validKeptReport(part: unknown): part is Record<string, unknown> {
+  return named(part) && revision(part["held"]) && revision(part["saved"]) && typeof part["saving"] === "boolean";
+}
 /** Validate every nested member that commitment subsequently consumes. */
 function validSnapshot(value: unknown): value is ReactionSnapshot {
   if (!record(value)) return false;
-  const named = (part: unknown): part is Record<string, unknown> => record(part) && typeof part["name"] === "string";
   const definition = (part: unknown): boolean => named(part) && typeof part["reading"] === "string";
   const point = (part: unknown): boolean => named(part) && definition(part) && finite(part["at"])
     && (part["item"] === undefined || typeof part["item"] === "string" || typeof part["item"] === "number")
-    && Array.isArray(part["sources"]) && part["sources"].every(source => named(source) && (source["at"] === undefined || finite(source["at"])) && (source["digest"] === undefined || (typeof source["digest"] === "string" && /^[a-f0-9]{64}$/u.test(source["digest"]))))
+    && Array.isArray(part["sources"]) && part["sources"].every(source => named(source) && (source["at"] === undefined || finite(source["at"])) && (source["digest"] === undefined || (typeof source["digest"] === "string" && DIGEST.test(source["digest"]))))
     && Array.isArray(part["kept"]) && part["kept"].every(source => named(source) && revision(source["revision"]));
   return Array.isArray(value["reactions"]) && value["reactions"].every(definition)
     && Array.isArray(value["readings"]) && value["readings"].every(point)
-    && Array.isArray(value["reports"]) && value["reports"].every(part => named(part) && finite(part["at"]) && typeof part["digest"] === "string" && /^[a-f0-9]{64}$/u.test(part["digest"]))
-    && Array.isArray(value["kept"]) && value["kept"].every(part => named(part) && revision(part["held"]) && revision(part["saved"]) && typeof part["saving"] === "boolean");
+    && Array.isArray(value["reports"]) && value["reports"].every(part => named(part) && finite(part["at"]) && typeof part["digest"] === "string" && DIGEST.test(part["digest"]))
+    && Array.isArray(value["kept"]) && value["kept"].every(validKeptReport);
 }
 
 /** Safely recognize a runtime token after structured cloning; malformed JS input is unavailable history. @internal */
@@ -235,8 +242,7 @@ export function decodeKeptReceipt(receipt: unknown): readonly KeptRevisionReport
   try {
     if (!record(receipt) || receipt["version"] !== 1 || !Array.isArray(receipt["kept"])) return undefined;
     const reports: unknown[] = receipt["kept"];
-    if (!reports.every(part => record(part) && typeof part["name"] === "string" && revision(part["held"]) && revision(part["saved"])
-      && typeof part["saving"] === "boolean" && (part["digest"] === undefined || (typeof part["digest"] === "string" && /^[a-f0-9]{64}$/u.test(part["digest"]))))) return undefined;
+    if (!reports.every(part => validKeptReport(part) && (part["digest"] === undefined || (typeof part["digest"] === "string" && DIGEST.test(part["digest"]))))) return undefined;
     return reports as readonly KeptRevisionReport[];
   } catch { return undefined; }
 }

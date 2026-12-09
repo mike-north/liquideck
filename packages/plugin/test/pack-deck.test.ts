@@ -13,6 +13,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { crc32 } from "node:zlib";
 
 import { strFromU8, unzipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -76,6 +77,18 @@ describe("packDeck", () => {
     for (const file of fixed) expect(files).toContain(file);
     expect(files).toEqual(fixed.sort());
     expect(files).not.toContain("com.liquideck.plugin.sdPlugin/bin/describe.js");
+  });
+
+  it.each(["plugin.png", "plugin@2x.png"])("writes a valid checksum for every PNG chunk in %s", async (name) => {
+    const icon = await readFile(join(result.stageDir, "imgs", name));
+    // After the signature, each chunk stores its data length, four-byte type, data and big-endian CRC.
+    let offset = 8;
+    do {
+      const length = icon.readUInt32BE(offset);
+      const checksumAt = offset + 8 + length;
+      expect(icon.readUInt32BE(checksumAt)).toBe(crc32(icon.subarray(offset + 4, checksumAt)));
+      offset = checksumAt + 4;
+    } while (offset < icon.length);
   });
 
   it("keeps core and the deck out of the installed shell", async () => {
