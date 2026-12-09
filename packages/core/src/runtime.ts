@@ -75,34 +75,32 @@
  */
 import { keptReceiptOf, decodeKeptReceipt, type KeptReceipt, type RetirementReport, historyOf, decodeHistory, type SourceReport, type ReactionHistory, type ReactionHistoryUnavailableCause, type ReactionReading, type KeptRevision, type KeptRevisionReport } from "./reaction-history.js";
 import { doFollowOn, doPayload, doTarget, effectsOf, makeActionDo, type ActionTarget, type DoTarget, type GroupInternals, type RunContext } from "./actions.js";
-import { BEAT_MS, FRAME_MS, beatAtOrAfter, beatAtOrBefore, snapToBeat } from "./clock.js";
-import { controlSpec, type Dial, type DialSpec, type Key, type KeySpec, type Press, type StripLayerSpec } from "./controls.js";
-import { isMoving, nextMotionStart, poseSignature } from "./draw/motion.js";
-import { styleFunctions, type StyleFunctions } from "./draw/style.js";
-import { keySvg, stripSliceSvg, svgDataUrl } from "./draw/svg.js";
-import { textsOf } from "./draw/texts.js";
-import type { Node } from "./draw/tree.js";
+import { BEAT_MS, beatAtOrAfter, beatAtOrBefore, earliest, snapToBeat } from "./clock.js";
+import { controlSpec, type Key, type KeySpec, type Press } from "./controls.js";
 import { assertListedDue } from "./due-registration.js";
-import { DEVICE, deckSpec, type Deck, type DeckSpec, type DialNumber } from "./layout.js";
+import { deckSpec, type Deck, type DeckSpec, type DialNumber } from "./layout.js";
+import { DeckDrawing, type ShownControl } from "./runtime-drawing.js";
 import { DeckLayout, type ClaimedAction, type ControlAt } from "./runtime-layout.js";
+import { SourceHub, type Overlay, type SourceState as HubSourceState } from "./runtime-sources.js";
 import { newDeps, type Deps, type Tracked } from "./runtime-view.js";
 import { reactionDefinition, type ReactionSpec } from "./reaction.js";
 import { keptDiagnostics, keptJson, normalizeKept, readKeptDiagnostics } from "./kept-data.js";
 import { isPlainRecord } from "./plain-record.js";
 import { reportDigest } from "./report-digest.js";
-import { schemaDiagnostics, schemaFor, snapshotDiagnostics, thrownDiagnostic } from "./schema.js";
-import { diagnostic as composeDiagnostic, joinDiagnostics, renderDiagnostic, type Diagnostic } from "./diagnostic.js";
-import { MissingSecretError } from "./secret-store.js";
+import { diagnostic as composeDiagnostic, joinDiagnostics, type Diagnostic } from "./diagnostic.js";
 import { logSecretReads } from "./log-secret-reads.js";
-import { diagnosticOf } from "./diagnostic-error.js";
 import { isRefusalError, logRefusal, prefixRefusal, refusal, refusalError, refusalForLog, refusalMessage, refusalText, refusalValue, thrownRefusal, type Refusal } from "./refusal.js";
-import { expectedChangeInternals, sourceInternals, type DueWork, type ExpectedChangeInternals, type FeedInternals, type KeptInternals } from "./source.js";
+import { expectedChangeInternals, sourceInternals, type DueWork, type ExpectedChangeInternals, type KeptInternals } from "./source.js";
 import { inPhase, stateDefinition, type StateDefinition } from "./state.js";
-import { HOLD_MS, IMAGES_PER_SECOND, controlId, type Control, type ControlImage, type Frame } from "./surface.js";
-import type { Do, Effects, Feed, KeptSource, MissingSecret, Reading, Source, StateRef, View } from "./types.js";
+import { HOLD_MS, controlId, type Control, type Frame } from "./surface.js";
+import { sameValue } from "./same-value.js";
+import type { Do, Effects, KeptSource, Reading, Source, StateRef, View } from "./types.js";
 import { pendingUndo, undoRegistrationOf } from "./undo.js";
 import type { World } from "./world.js";
 import { logSink } from "./log-sink.js";
+
+export type { ShownControl } from "./runtime-drawing.js";
+export { sameValue } from "./same-value.js";
 
 /**
  * How a deck is mounted.
@@ -341,23 +339,6 @@ export interface MountOptions {
    * learns of such changes only by calling `frame()` on its own schedule.
    */
   readonly changed?: () => void;
-}
-
-/**
- * What a control shows now.
- *
- * @public
- */
-export interface ShownControl {
-  /**
-   * Its tree after the style, with animations as declared; `null` is blank.
-   * A test compares a picture drawn by the parts with the part's own tree,
-   * whole, and passes a picture the parts do not draw to
-   * {@link projectTree}, which reduces it to a {@link TreeProjection}.
-   */
-  readonly shows: Node | null;
-  /** The words in its tree, in drawing order; empty for a blank control. */
-  readonly texts: readonly string[];
 }
 
 /**
@@ -803,17 +784,6 @@ export interface MountedDeck {
 
 // ================================================================ internals
 
-/**
- * How many controls may move and still be drawn on every frame. Past it the
- * moving trees are drawn on the beat instead. The device check measured the
- * rule: with 36 keys, or 42 controls, moving at 16 frames a second ("over
- * cap → beat") the deck sent 288 and 336 images a second, kept every control
- * moving at about 12 a second, and left no backlog (drain 267 to 302 ms
- * against about 180 to 270 ms for one key). See
- * `findings/08-device-checks.md`, check 2.
- */
-const MOVING_PER_FRAME = Math.floor(IMAGES_PER_SECOND / (1000 / FRAME_MS));
-
 /** A reaction's entry history and tracked reading, private to one mount. */
 interface ReactionEntry {
   readonly name: string;
@@ -878,50 +848,8 @@ interface ReactionRetry {
   readonly reports: ReadonlySet<Source<unknown>>;
 }
 
-/** What the deck last heard from one source. */
-interface SourceState {
-  readonly source: Source<unknown>;
-  value: unknown;
-  /** A successful first report establishes starting points, unlike an expected change. */
-  reported: boolean;
-  /** Host-clock time of the latest successful report, independent of drawing or stale flags. */
-  reportedAt: number | undefined;
-  /** Immutable report evidence retained by observations; fingerprints are computed only at a push seam. */
-  report: ReportValue | undefined;
-  stale: boolean;
-  /**
-   * The reason the source's last failure was logged, while it is failing;
-   * `undefined` once it has recovered. A failure is logged only when it
-   * differs from this, so an outage reads as one line, not one per attempt.
-   */
-  failure: string | undefined;
-  /**
-   * The secret the world said it could not fetch or connect without, at
-   * the last failure; `undefined` after any other failure and once data
-   * arrives. A reading reports it only while the source is stale.
-   */
-  missingSecret: MissingSecret | undefined;
-  version: number;
-  /** For a feed: the next event's number. */
-  seq: number;
-  /** For a feed: whether a connection was ever made. */
-  everConnected: boolean;
-  /** For a polled source: when the next fetch is due; `undefined` while one is in flight. */
-  nextPollAt: number | undefined;
-  /**
-   * For a polled source: the fetch whose answer counts, the newest one out.
-   * A replug fetches again while an older fetch may be out; that older fetch
-   * is superseded and its answer is dropped, so one answer never schedules
-   * the next fetch while another is open. `undefined` while none is out.
-   */
-  openFetch: object | undefined;
-  /** For a feed: the connection the world holds open. */
-  connection: AbortController | undefined;
-  nextConnectAt: number | undefined;
-  backoffMs: number;
-  /** For a kept source: what the deck holds of it beyond its value; `undefined` for any other source. */
-  readonly kept: KeptHold | undefined;
-}
+/** A hub record with the kept store and reaction tracker data for this runtime. */
+type SourceState = HubSourceState<KeptHold, ReportValue>;
 
 /** A protected slot reports its read reason in the storage log. Waiters report that it is unavailable. */
 function unreadable(state: SourceState): Refusal {
@@ -998,8 +926,8 @@ interface KeptSave {
 }
 
 /** A press's change to a kept source that may still be taken back: one per kept source the press changed, however many changes it made to it. */
-interface TakeBack {
-  readonly state: SourceState;
+interface TakeBack<State = SourceState> {
+  readonly state: State;
   /** The value from just before the press. */
   readonly before: unknown;
   /** The press's result, so each changed field can be compared against what is held now. */
@@ -1071,7 +999,8 @@ interface Run {
   status: "open" | "worked" | "failed" | "superseded";
   /** Whether the world reported an outcome; abort alone does not settle an execution. */
   settled: boolean;
-  readonly overlays: Overlay[];
+  /** Non-kept expectations, indexed and retired by the source hub. */
+  readonly overlays: Overlay<Run>[];
   /** Its press's changes to kept sources that may still be taken back. */
   takeBacks: TakeBack[];
   /** The follow-on its `Do` was given: performed after what the run resolves to, once it has worked. */
@@ -1191,13 +1120,6 @@ interface DuePart {
   readonly waits: Set<string>;
 }
 
-/** One expected change laid over a source's data. */
-interface Overlay {
-  readonly run: Run;
-  readonly source: Source<unknown>;
-  readonly change: (data: unknown) => unknown;
-}
-
 /** One state's value in this deck. */
 interface StateEntry {
   value: unknown;
@@ -1209,12 +1131,6 @@ interface Timer {
   readonly at: number;
   readonly resolve: () => void;
   readonly reject: (reason: unknown) => void;
-}
-
-/** The earlier of two optional moments; `undefined` when neither is set. */
-function earliest(a: number | undefined, b: number | undefined): number | undefined {
-  if (a === undefined) return b;
-  return b === undefined || a <= b ? a : b;
 }
 
 /** Whether two places hold the same control, as {@link ControlAt} says. */
@@ -1267,27 +1183,6 @@ interface Down<Pressed extends KeyPressed | DialPressed> {
   pressed: Pressed | undefined;
 }
 
-/** A cached drawing of one control. */
-interface Drawing extends Tracked {
-  /** What `read` returned, compared by value before `show` is called again. */
-  readonly it: unknown;
-  readonly tree: Node | null;
-  readonly role: string | undefined;
-  /** The tree after the style, for the look it was styled with. */
-  styled: { readonly lookVersion: number; readonly tree: Node | null } | undefined;
-}
-
-/** The image a control was last given, and what it was made from. */
-interface Rendered {
-  readonly styled: Node | null;
-  readonly layer: Node | null;
-  /** The moment a moving tree was evaluated at, or `undefined` for a still tree. */
-  readonly at: number | undefined;
-  /** Where a still tree's animations rested at the clock; empty for a moving tree. */
-  readonly rest: string;
-  readonly image: string;
-}
-
 /** An effect `admit` has passed, with the expected changes its action's `expect` gave (none for an effect that is not an action). Kept as a pair so performing can only use what was checked for that effect. */
 interface AdmittedEffect {
   readonly effect: Do;
@@ -1305,60 +1200,198 @@ const UNDO_WAIT_MS = 10_000;
 /** Space recovery attempts while storage or the service is unavailable. */
 const UNDO_RETRY_MS = 1_000;
 
-/** The six dials, in order. */
-const DIALS: readonly DialNumber[] = [1, 2, 3, 4, 5, 6];
-
-/**
- * Whether two values are the same by value: primitives by `Object.is`,
- * dates by their time, arrays element by element, plain objects key by key,
- * and anything else (a function, a class instance) by identity. What `read`
- * returns is compared this way, so a key whose read came to the same thing
- * is not shown again. Kept-field take-back uses the same comparison to
- * distinguish the press's value from a later different value.
- */
-export function sameValue(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-  if (a instanceof Date || b instanceof Date) return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
-  if (Array.isArray(a) || Array.isArray(b)) {
-    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-    return a.every((each, index) => sameValue(each, b[index]));
-  }
-  if (!isPlainRecord(a) || !isPlainRecord(b)) return false;
-  const keysA = Object.keys(a);
-  const keysB = Object.keys(b);
-  if (keysA.length !== keysB.length) return false;
-  return keysA.every((key) => Object.hasOwn(b, key) && sameValue(a[key], b[key]));
-}
-
 /** An absent optional field has no value; an inherited property is never kept data. */
 function ownField(record: Readonly<Record<string, unknown>>, field: string): unknown {
   return Object.hasOwn(record, field) ? record[field] : undefined;
 }
 
+/** The matching fields that can be taken back, and the counts used to report the outcome. */
+interface FieldRestoration {
+  /** A replacement is produced only for a restoration with at least one matching field. */
+  readonly value: Record<string, unknown> | undefined;
+  /** The number of top-level fields whose values the press changed. */
+  readonly changed: number;
+  /** The number still matching the press's written values. */
+  readonly restored: number;
+}
+
 /**
  * Restore a press's still-matching changed fields without touching other
- * current fields. Nested values are indivisible. Undefined means no field
- * can be taken back, so the caller need not make another kept write.
+ * current fields. Nested values are indivisible. Live take-back requires
+ * records, while readiness and reporting can skip a non-record triple.
+ * A report compares only the fields the press changed and reads the held
+ * value as each field is counted. A restoration uses its captured input.
  */
-function restoreFields(before: Readonly<Record<string, unknown>>, written: Readonly<Record<string, unknown>>, current: Readonly<Record<string, unknown>>): Record<string, unknown> | undefined {
-  const restored = { ...current };
+function restoreFields(before: unknown, written: unknown, current: { readonly value: unknown }, mode: "restore" | "preview" | "report"): FieldRestoration {
+  if (!isPlainRecord(before) || !isPlainRecord(written) || !isPlainRecord(current.value)) {
+    if (mode !== "restore") return { value: undefined, changed: 0, restored: 0 };
+    throw new TypeError("Kept-source data must be a plain object.");
+  }
+  const value = mode === "report" ? undefined : { ...current.value };
   // Null-prototype records must not acquire inherited fields during a
   // take-back. The spread supplies fresh, writable own data properties.
-  const prototype: unknown = Object.getPrototypeOf(current);
-  if (prototype === null) Object.setPrototypeOf(restored, null);
-  let changed = false;
+  if (value !== undefined && Object.getPrototypeOf(current.value) === null) Object.setPrototypeOf(value, null);
+  let changed = 0;
+  let restored = 0;
   for (const field of new Set([...Object.keys(before), ...Object.keys(written)])) {
     const oldValue = ownField(before, field);
     const writtenValue = ownField(written, field);
-    if (sameValue(oldValue, writtenValue) || !sameValue(ownField(current, field), writtenValue)) continue;
+    if (sameValue(oldValue, writtenValue)) continue;
+    changed += 1;
+    // A report compares the values held now, including any changes during
+    // the reads that established whether the press changed this field.
+    if (!sameValue(ownField(current.value, field), mode === "report" ? ownField(written, field) : writtenValue)) continue;
+    restored += 1;
+    if (value === undefined) continue;
     // Preserve optional-field absence and make every name an own data
     // property, including __proto__, rather than invoking a prototype setter.
-    if (Object.hasOwn(before, field)) Object.defineProperty(restored, field, { value: oldValue, enumerable: true, configurable: true, writable: true });
-    else Reflect.deleteProperty(restored, field);
-    changed = true;
+    if (Object.hasOwn(before, field)) Object.defineProperty(value, field, { value: oldValue, enumerable: true, configurable: true, writable: true });
+    else Reflect.deleteProperty(value, field);
   }
-  return changed ? restored : undefined;
+  return { value: restored === 0 ? undefined : value, changed, restored };
+}
+
+/** The source data and shape needed to plan kept changes independently of the running deck. */
+interface KeptPlanState {
+  readonly value: unknown;
+  /** Other sources take overlays instead of kept changes. */
+  readonly kept: { readonly internals: Pick<KeptInternals, "schema"> } | undefined;
+}
+
+/** An admitted patch or body write whose source is resolved when the planner reaches it. */
+interface KeptChange<Input> {
+  readonly source: Input;
+  readonly change: (data: unknown) => unknown;
+}
+
+/** A run contributes its still-open expectations in the order they were written. */
+interface KeptPlanRun<State> {
+  readonly takeBacks: readonly TakeBack<State>[];
+}
+
+/** One write taking back at least one field, kept in cancellation order. */
+interface PlannedRestoration<State> {
+  readonly state: State;
+  readonly value: Readonly<Record<string, unknown>>;
+}
+
+/** Capture restoration writes in order. Each cancellation sees what earlier cancellations restored. */
+function takeBackWrites<State extends KeptPlanState>(runs: readonly KeptPlanRun<State>[]): readonly PlannedRestoration<State>[] {
+  const after = new Map<State, Readonly<Record<string, unknown>>>();
+  const restorations: PlannedRestoration<State>[] = [];
+  for (const run of runs) {
+    for (const { state, before, written } of run.takeBacks) {
+      const current = { value: after.get(state) ?? state.value };
+      const { value } = restoreFields(before, written, current, "restore");
+      if (value === undefined) continue;
+      restorations.push({ state, value });
+      after.set(state, value);
+    }
+  }
+  return restorations;
+}
+
+/** The last restoration of each source is the base for a live press or body write. */
+function valuesAfterTakeBacks<State extends KeptPlanState>(runs: readonly KeptPlanRun<State>[]): ReadonlyMap<State, unknown> {
+  return new Map(takeBackWrites(runs).map(({ state, value }) => [state, value]));
+}
+
+/** Apply one updater and retain shape diagnostics for the caller that reports the refusal. */
+function keptChange(state: KeptPlanState, value: unknown, change: (data: unknown) => unknown): { readonly value: unknown } | Refusal {
+  let next: unknown;
+  try {
+    next = change(value);
+  } catch (error) {
+    return refusal(refusalMessage(error));
+  }
+  const violations = state.kept === undefined ? [] : keptDiagnostics(state.kept.internals.schema, next);
+  if (violations.length === 0) return { value: normalizeKept(next) };
+  return refusal(composeDiagnostic("a write outside its shape was refused: ", joinDiagnostics(violations, "; ")));
+}
+
+/** An ordered expectation and the runtime's way to resolve each source as it reaches it. */
+interface KeptSequence<Input, State> {
+  readonly ordered: Iterable<KeptChange<Input>>;
+  readonly stateOf: (source: Input) => State;
+}
+
+/** A press plans its explicit writes after the runs it would cancel. */
+interface KeptPressPlan<Input, State> extends KeptSequence<Input, State> {
+  readonly kind: "press";
+  readonly runs: readonly KeptPlanRun<State>[];
+}
+
+/** Readiness advances one staged value per source across a due effect set. */
+interface KeptReadinessPlan<Input, State> extends KeptSequence<Input, State> {
+  readonly kind: "readiness";
+  /** Only an exclusive effect has predecessors to simulate. */
+  readonly superseded: KeptPlanRun<State> | undefined;
+  readonly staged: Map<State, unknown>;
+}
+
+/** A body write has one known destination and one updater. */
+interface KeptWritePlan<Input, State> extends KeptChange<Input> {
+  readonly kind: "write";
+  readonly runs: readonly KeptPlanRun<State>[];
+  readonly state: State;
+}
+
+/** Readiness carries this action's first input and latest written value to a later exclusive sibling. */
+interface PreviewedChange {
+  readonly before: unknown;
+  written: unknown;
+}
+
+/** Plan the ordered values a press will write. @internal */
+export function planKeptChanges<Input, State extends KeptPlanState, Rejected>(plan: KeptPressPlan<Input, State>, refuse: (source: Input, why: Refusal) => Rejected): ReadonlyMap<State, unknown> | Rejected;
+/** Update readiness's staged values and return this action's take-back pairs. @internal */
+export function planKeptChanges<Input, State extends KeptPlanState, Rejected>(plan: KeptReadinessPlan<Input, State>, refuse: (source: Input, why: Refusal) => Rejected): ReadonlyMap<State, PreviewedChange> | Rejected;
+/** Plan the validated value of a single body write. @internal */
+export function planKeptChanges<Input, State extends KeptPlanState, Rejected>(plan: KeptWritePlan<Input, State>, refuse: (source: Input, why: Refusal) => Rejected): { readonly value: unknown } | Rejected;
+/**
+ * Simulate cancellation and validate against the resulting data. The original
+ * expectation iterator owns its close, so refusal handling happens inside it.
+ * Only readiness needs before/written pairs. Presses and body writes carry
+ * their validated results into dispatch without a second lookup by source.
+ * @internal
+ */
+export function planKeptChanges<Input, State extends KeptPlanState, Rejected>(
+  plan: KeptPressPlan<Input, State> | KeptReadinessPlan<Input, State> | KeptWritePlan<Input, State>,
+  refuse: (source: Input, why: Refusal) => Rejected,
+): ReadonlyMap<State, unknown> | { readonly value: unknown } | Rejected {
+  if (plan.kind === "write") {
+    const { runs, state, source, change } = plan;
+    const after = valuesAfterTakeBacks(runs);
+    const next = keptChange(state, after.has(state) ? after.get(state) : state.value, change);
+    return "refused" in next ? refuse(source, next) : next;
+  }
+
+  const after = plan.kind === "press" ? valuesAfterTakeBacks(plan.runs) : undefined;
+  const values = plan.kind === "readiness" ? plan.staged : new Map<State, unknown>();
+  if (plan.kind === "readiness" && plan.superseded !== undefined) {
+    const prior = plan.superseded.takeBacks;
+    for (const { state, before, written } of prior) {
+      const current = { value: values.has(state) ? values.get(state) : state.value };
+      const { value } = restoreFields(before, written, current, "preview");
+      if (value !== undefined) values.set(state, value);
+    }
+  }
+  const changes = plan.kind === "readiness" ? new Map<State, PreviewedChange>() : undefined;
+  const { ordered, stateOf } = plan;
+  for (const { source, change } of ordered) {
+    const state = stateOf(source);
+    if (state.kept === undefined) continue;
+    const value = values.has(state) ? values.get(state) : after?.has(state) ? after.get(state) : state.value;
+    const next = keptChange(state, value, change);
+    if ("refused" in next) return refuse(source, next);
+    if (changes !== undefined) {
+      const existing = changes.get(state);
+      if (existing === undefined) changes.set(state, { before: value, written: next.value });
+      else existing.written = next.value;
+    }
+    values.set(state, next.value);
+  }
+  return changes ?? values;
 }
 
 /** Validate an obligation without consuming its attempt or losing its method receiver. */
@@ -1448,10 +1481,10 @@ class Running {
   private readonly changed: () => void;
   /** The placements, open showings, and page and action name checks for this mount. */
   private readonly layout: DeckLayout;
-  private readonly sourceStates = new Map<Source<unknown>, SourceState>();
-  /** The source or feed each name has been read as, so two with one name are refused. */
-  private readonly sourceNames = new Map<string, Source<unknown>>();
-  private readonly overlays = new Map<Source<unknown>, Overlay[]>();
+  /** The drawing caches and surface output for this mount. */
+  private readonly drawing: DeckDrawing;
+  /** Source discovery, polling, feed connections and non-kept expectations for this mount. */
+  private readonly sources: SourceHub<KeptHold, ReportValue, Run>;
   private readonly values = new Map<StateDefinition, StateEntry>();
   private readonly stateVersions = new Map<StateDefinition, number>();
   /** Executions still unsettled (including aborted ones), or runs with a held expected change. */
@@ -1461,21 +1494,10 @@ class Running {
   /** Writes held behind a waiting press of their run's exclusive group, in the order they were made. */
   private readonly heldWrites: HeldWrite[] = [];
   private readonly timers = new Set<Timer>();
-  private readonly keyDrawings = new WeakMap<Key, Drawing>();
-  private readonly dialDrawings = new Map<DialNumber, Drawing>();
-  private layerDrawing: Drawing | undefined;
-  private look: (Tracked & { readonly value: unknown }) | undefined;
-  private lookVersion = 0;
   /** Each key that is down, by control id: made at its down, replacing any earlier one, and taken at its release. */
   private readonly keyDowns = new Map<string, Down<KeyPressed>>();
   /** Each dial that is down, by its number, as `keyDowns` keeps keys. */
   private readonly dialDowns = new Map<DialNumber, Down<DialPressed>>();
-  /** Controls out of view on the device, whose images frames leave out. */
-  private readonly hidden = new Set<string>();
-  /** Controls whose image goes in the next frame whether or not it changed. */
-  private readonly resend = new Set<string>();
-  /** What each control was last given, by control id. */
-  private readonly rendered = new Map<string, Rendered>();
   /**
    * Counts up whenever something a view could read changed (a source, a
    * state, the page, the beat), so work done once per state of the deck
@@ -1561,6 +1583,31 @@ class Running {
     if (startPage === undefined) throw new Error("A deck needs at least one page.");
     this.layout.refuseUnknownPage(startPage, "The deck's start");
     this.page = startPage;
+    this.drawing = new DeckDrawing(spec, this.layout, {
+      clock: () => this.clock,
+      beat: () => this.beat(),
+      page: () => this.page,
+      view: (deps) => this.view(deps),
+      fresh: (read) => this.fresh(read),
+    });
+    this.sources = new SourceHub(spec, this.world, {
+      clock: () => this.clock,
+      now: () => this.now(),
+      stopped: () => this.stopped,
+      hasUndo: source => this.undoEntries.has(source),
+      makeKept: internals => this.makeKeptHold(internals),
+      loadKept: state => { this.load(state); },
+      readKept: source => this.readKept(source),
+      reported: state => { this.reported(state); },
+      touched: () => { this.touched(); },
+      nextInOrder: () => this.nextInOrder(),
+      heldRuns: () => this.held,
+      release: run => { this.release(run); },
+      refreshLogSecrets: () => { this.refreshLogSecrets(); },
+      log: line => { this.log(line); },
+      notify: () => { this.notify(); },
+      settleStep: work => { this.settleStep(work); },
+    });
     this.checkRegisteredSources();
     this.layout.checkPresses();
     const sink = logSink(options);
@@ -1571,9 +1618,9 @@ class Running {
     this.reportLogFailure = error => { secretReads.refresh(); sink.report(error); };
     this.mounted = this.face();
     try {
-      for (const source of this.dueEntries.keys()) this.sourceState(source);
-      for (const source of this.undoEntries.keys()) this.sourceState(source);
-      this.drawEverything();
+      for (const source of this.dueEntries.keys()) this.sources.stateOf(source);
+      for (const source of this.undoEntries.keys()) this.sources.stateOf(source);
+      this.drawing.drawEverything();
       this.readReactions(true, true);
       this.fireDue();
       // A feed can report empty data synchronously as it connects. Finish
@@ -1627,30 +1674,9 @@ class Running {
     for (const timer of this.timers) consider(timer.at);
     if (reactionWake && this.committed && !this.retired && !this.stopped) {
       for (const entry of this.dueEntries.values()) if (entry.piece?.begun !== true) consider(entry.description?.at);
-      for (const state of this.sourceStates.values()) consider(this.nextUndoAt(state));
+      for (const state of this.sources.values()) consider(this.nextUndoAt(state));
     }
-    // A stopped deck fetches and connects nothing, so no fetch or reconnection of it is due.
-    if (!this.stopped) {
-      for (const state of this.sourceStates.values()) {
-        consider(state.nextPollAt);
-        consider(state.nextConnectAt);
-      }
-    }
-    return next;
-  }
-
-  /**
-   * The earliest moment after the exact clock at which an animation in the
-   * trees last drawn starts, leaves a rest or jumps between held ends. It reads those trees and runs no deck code, so
-   * asking when the surface should next draw never runs a `show` or a style.
-   */
-  private nextAnimationStart(): number | undefined {
-    const now = new Date(this.clock);
-    let next: number | undefined;
-    for (const { styled, layer } of this.rendered.values()) {
-      next = earliest(next, nextMotionStart(styled, now));
-      next = earliest(next, nextMotionStart(layer, now));
-    }
+    this.sources.considerWakes(consider);
     return next;
   }
 
@@ -1666,12 +1692,7 @@ class Running {
         timer.resolve();
       }
     }
-    if (!this.stopped) {
-      for (const state of this.sourceStates.values()) {
-        if (state.nextPollAt !== undefined && state.nextPollAt <= this.clock) this.poll(state);
-        if (state.nextConnectAt !== undefined && state.nextConnectAt <= this.clock) this.connect(state);
-      }
-    }
+    this.sources.fireDue();
   }
 
   private setClock(ms: number): void {
@@ -1865,7 +1886,7 @@ class Running {
       }
     }
     this.predecessorKept = inherited;
-    for (const state of this.sourceStates.values()) this.bindKept(state);
+    for (const state of this.sources.values()) this.bindKept(state);
     const entered = new Set<ReactionEntry>();
     this.event(() => {
       for (const entry of this.reactions) {
@@ -1919,7 +1940,7 @@ class Running {
         if (previous === undefined || report.at >= previous.at) reports.set(report.name, report);
       }
     }
-    for (const state of this.sourceStates.values()) {
+    for (const state of this.sources.values()) {
       if (state.reportedAt === undefined || state.report === undefined) continue;
       const previous = reports.get(state.source.name);
       if (previous === undefined || state.reportedAt >= previous.at) {
@@ -1935,7 +1956,7 @@ class Running {
    */
   private keptReports(): readonly KeptRevisionReport[] {
     const reports = new Map(this.predecessorKept);
-    for (const state of this.sourceStates.values()) {
+    for (const state of this.sources.values()) {
       const hold = state.kept;
       if (hold === undefined || (hold.loadedRevision === undefined && reports.has(state.source.name))) {
         continue;
@@ -1956,7 +1977,7 @@ class Running {
         reports.set(inherited.name, { name: inherited.name, held: undefined, saved: undefined, saving: false });
       }
     }
-    for (const state of this.sourceStates.values()) {
+    for (const state of this.sources.values()) {
       const hold = state.kept;
       if (hold === undefined) continue;
       // Protected loads occur only after hand-over. Their own evidence
@@ -1980,7 +2001,7 @@ class Running {
     this.predecessorStorage = new Map(reports.map(report => [report.name, this.storageInvalidated
       ? { name: report.name, held: report.held, saved: undefined, saving: false }
       : report]));
-    for (const state of this.sourceStates.values()) this.bindKept(state);
+    for (const state of this.sources.values()) this.bindKept(state);
   }
 
   /** Confirmation discards ordinary save evidence from the overlap without changing held data. */
@@ -1991,7 +2012,7 @@ class Running {
       this.predecessorStorage = new Map([...this.predecessorStorage].map(([name, report]) => [name,
         { name, held: report.held, saved: undefined, saving: false }]));
     }
-    for (const state of this.sourceStates.values()) {
+    for (const state of this.sources.values()) {
       const hold = state.kept;
       if (hold === undefined || hold.internals.protected) continue;
       hold.saved = undefined;
@@ -2036,7 +2057,7 @@ class Running {
 
   /** Source failures settle an observation, but an outstanding first read does not. */
   private readSettled(source: Source<unknown>): boolean {
-    const state = this.sourceStates.get(source);
+    const state = this.sources.known(source);
     if (state === undefined) return false;
     if (state.kept !== undefined) return state.kept.status !== "loading";
     return state.reported || (state.failure !== undefined && state.openFetch === undefined);
@@ -2044,7 +2065,7 @@ class Running {
 
   /** Cached data remains readable during a refresh, but a failed read cannot end recovery. */
   private readSucceeded(source: Source<unknown>): boolean {
-    const state = this.sourceStates.get(source);
+    const state = this.sources.known(source);
     if (state?.value === undefined) return false;
     if (state.kept !== undefined) return state.kept.status === "loaded" && state.kept.readFailure === undefined;
     return state.failure === undefined;
@@ -2052,7 +2073,7 @@ class Running {
 
   /** One input or a consulted source's successful report may recover another failed read. */
   private mayRetry(source: Source<unknown>, retry: ReactionRetry): boolean {
-    return (retry.input || [...retry.reports].some(reported => reported !== source)) && this.canRetryKeptLoad(this.sourceStates.get(source));
+    return (retry.input || [...retry.reports].some(reported => reported !== source)) && this.canRetryKeptLoad(this.sources.known(source));
   }
 
   /**
@@ -2079,8 +2100,8 @@ class Running {
     const droppedRead = "a carried kept source is no longer read";
     const branch = entry.observed ?? observed;
     for (const previous of prior.kept) {
-      const source = this.sourceNames.get(previous.name);
-      const state = source === undefined ? undefined : this.sourceStates.get(source);
+      const source = this.sources.named(previous.name);
+      const state = source === undefined ? undefined : this.sources.known(source);
       const loaded = this.keptRevision(state?.kept?.loadedRevision);
       const loadedOrder = loaded === undefined || previous.revision === undefined ? undefined : this.revisionOrder(loaded, previous.revision);
       // A load with unknown or older provenance includes its synchronous
@@ -2123,8 +2144,8 @@ class Running {
     // A failed refresh still leaves cached world data usable for ordinary
     // comparison; it cannot establish a fresh baseline above.
     if (observed.sources.some(source => {
-      const definition = this.sourceNames.get(source.name);
-      return definition === undefined || this.sourceStates.get(definition)?.value === undefined;
+      const definition = this.sources.named(source.name);
+      return definition === undefined || this.sources.known(definition)?.value === undefined;
     }) || !this.afterPredecessor(observed, prior)) return false;
     // History carries the item, not local UI or page values. This notice
     // identifies a possible reset, without claiming which input changed it.
@@ -2209,7 +2230,7 @@ class Running {
           const retry: ReactionRetry = { input, reports: new Set([...this.retryReports].filter(source => entry.tracked?.deps.sources.has(source) === true)) };
           // Repainting the same tracked inputs is not a new read event. This
           // also prevents a load failure's redraw from becoming a retry loop.
-          const failedRead = [...(entry.tracked?.deps.sources.keys() ?? [])].some(source => this.sourceStates.get(source)?.kept?.status === "unreadable" && this.mayRetry(source, retry));
+          const failedRead = [...(entry.tracked?.deps.sources.keys() ?? [])].some(source => this.sources.known(source)?.kept?.status === "unreadable" && this.mayRetry(source, retry));
           if (!baseline && !failedRead && entry.tracked !== undefined && this.fresh(entry.tracked)) continue;
           const prior = entry.tracked;
           const deps = newDeps();
@@ -2232,7 +2253,7 @@ class Running {
           // is observation evidence and may differ between matching builds.
           const reading = entry.reading;
           const sources = [...deps.sources.keys()].map(source => {
-            const state = this.sourceStates.get(source);
+            const state = this.sources.known(source);
             const at = state?.reportedAt ?? -Infinity;
             const report = state?.report;
             // Capturing the report object keeps an older observation independent
@@ -2242,7 +2263,7 @@ class Running {
             return { name: source.name, at: at === -Infinity ? undefined : at, get digest() { return digest(); }, get events() { return events(); } };
           });
           const kept = [...deps.sources.keys()].flatMap(source => {
-            const hold = this.sourceStates.get(source)?.kept;
+            const hold = this.sources.known(source)?.kept;
             return hold === undefined ? [] : [{ name: source.name, revision: hold.current }];
           });
           const observed: CandidateReading = { name: entry.name, reading, item, at: this.hostNow(), sources, kept, local: deps.page || deps.states.size > 0, complete: [...deps.sources.keys()].every(source => this.readSucceeded(source)), settled: [...deps.sources.keys()].every(source => this.readSettled(source)) };
@@ -2276,6 +2297,15 @@ class Running {
 
   // ------------------------------------------------------------ the view
 
+  /** Whether something computed from the view would read the same now. */
+  private fresh(read: Tracked): boolean {
+    if (read.deps.now && read.beat !== this.beat()) return false;
+    if (read.deps.page && read.page !== this.page) return false;
+    for (const [source, version] of read.deps.sources) if (this.sources.stateOf(source).version !== version) return false;
+    for (const [definition, version] of read.deps.states) if ((this.stateVersions.get(definition) ?? 0) !== version) return false;
+    return true;
+  }
+
   /**
    * A view of the deck now. Given `deps`, it records what it touched: the
    * clock and the page through their getters, so only a read marks them.
@@ -2293,7 +2323,7 @@ class Running {
         return self.page;
       },
       data<Data>(source: Source<Data>): Reading<Data> {
-        const state = self.sourceState(source);
+        const state = self.sources.stateOf(source);
         // Actual reaction reads may recover failed loads. `load` marks the
         // source loading before calling the world, so readers share one attempt.
         if (retry !== undefined && state.kept?.status === "unreadable" && self.mayRetry(source, retry)) self.load(state);
@@ -2323,90 +2353,12 @@ class Running {
         missingSecret: undefined,
       };
     }
-    const overlays = this.overlays.get(state.source) ?? [];
-    let value = state.value;
-    if (value !== undefined) for (const overlay of overlays) value = overlay.change(value);
-    return { value, stale: state.stale, expected: overlays.length > 0, missingSecret: state.stale ? state.missingSecret : undefined };
-  }
-
-  /**
-   * Refuse a source whose name another source or feed of the deck already has
-   * (in the deck, or among the `pending` names under validation). Registration
-   * and expected changes can check a group before claiming names or reading.
-   */
-  private refuseClashingName(source: Source<unknown>, pending?: ReadonlyMap<string, Source<unknown>>): void {
-    assertListedDue(this.spec.dueSources ?? [], source);
-    const named = this.sourceNames.get(source.name) ?? pending?.get(source.name);
-    if (named !== undefined && named !== source) {
-      throw new Error(`Two sources or feeds are named ${JSON.stringify(source.name)}. Give each source and feed its own name.`);
-    }
-  }
-
-  /**
-   * What the deck knows of a source, starting its polling or connection the
-   * first time it is asked. A protected source is usable only if the mount
-   * took responsibility for recovering it. A source first read while drawing
-   * or pressing is fetched or connected once that read is over, so a control
-   * that starts reading it does not wait for the clock to move.
-   */
-  private sourceState(source: Source<unknown>): SourceState {
-    let state = this.sourceStates.get(source);
-    if (state === undefined) {
-      const internals = sourceInternals(source);
-      if (internals.kind === "kept" && internals.protected && !this.undoEntries.has(source)) {
-        throw new Error(`${source.name} is a protected undo slot. List the slot in the deck's undos.`);
-      }
-      this.refuseClashingName(source);
-      this.sourceNames.set(source.name, source);
-      const created: SourceState = {
-        source,
-        value: undefined,
-        reported: false,
-        reportedAt: undefined,
-        report: undefined,
-        stale: false,
-        failure: undefined,
-        missingSecret: undefined,
-        version: 0,
-        seq: 1,
-        everConnected: false,
-        nextPollAt: internals.kind === "polled" ? this.clock : undefined,
-        openFetch: undefined,
-        connection: undefined,
-        nextConnectAt: internals.kind === "feed" ? this.clock : undefined,
-        backoffMs: 1_000,
-        kept:
-          internals.kind === "kept"
-            ? { internals, status: "loading", readFailure: undefined, saveFailure: undefined, writes: 0, current: undefined, saved: undefined, savedDigest: undefined, loadedDigest: undefined, loadedRevision: undefined, lineage: [this.owner], applied: [], reset: false, recovering: false, waiting: [], takeBacks: new Set(), pressesWaiting: 0, saving: false, queued: undefined, undoEditing: false, undoRetryAt: undefined, undoWork: undefined }
-            : undefined,
-      };
-      state = created;
-      this.sourceStates.set(source, created);
-      if (created.kept !== undefined) {
-        this.load(created);
-        return created;
-      }
-      queueMicrotask(() => {
-        if (this.stopped) return;
-        const due = (at: number | undefined) => at !== undefined && at <= this.clock;
-        if (!due(created.nextPollAt) && !due(created.nextConnectAt)) return;
-        if (due(created.nextPollAt)) this.poll(created);
-        if (due(created.nextConnectAt)) this.connect(created);
-        this.notify();
-      });
-    }
-    return state;
+    return this.sources.reading(state);
   }
 
   private nextInOrder(): number {
     this.order += 1;
     return this.order;
-  }
-
-  /** Invalidate tracked reads for data or status changes without advancing a kept-value revision or recording a world report. */
-  private bumpSource(state: SourceState): void {
-    state.version += 1;
-    this.touched();
   }
 
   /** Explicit data effects invalidate reads without claiming a new world report. */
@@ -2444,213 +2396,35 @@ class Running {
     this.bumpState(definition);
   }
 
-  // ------------------------------------------------------------ data from the world
+  // ------------------------------------------------------------ source lifecycle
 
-  /**
-   * A report of data: drop the expected changes of runs that finished before
-   * this report's fetch started, then take the data.
-   *
-   * @param fetchedFrom - Where the fetch's start falls in the deck's order of events.
-   */
-  private takeReport(state: SourceState, value: unknown, fetchedFrom: number): void {
-    for (const run of [...this.held]) {
-      if (run.finishedAt !== undefined && run.finishedAt <= fetchedFrom) this.dropOverlays(run, state.source);
-    }
-    state.value = value;
-    this.reported(state);
-    state.stale = false;
-    state.missingSecret = undefined;
-    this.bumpSource(state);
+  /** Invalidate tracked reads when the kept store changes a source. */
+  private bumpSource(state: SourceState): void {
+    this.sources.bumpSource(state);
   }
 
-  private dropOverlays(run: Run, source?: Source<unknown>): void {
-    for (let index = run.overlays.length - 1; index >= 0; index -= 1) {
-      const overlay = run.overlays[index];
-      if (overlay !== undefined && (source === undefined || overlay.source === source)) {
-        run.overlays.splice(index, 1);
-        const laid = this.overlays.get(overlay.source);
-        if (laid !== undefined) {
-          laid.splice(laid.indexOf(overlay), 1);
-          if (laid.length === 0) this.overlays.delete(overlay.source);
-        }
-        this.sourceInput(this.sourceState(overlay.source));
-      }
-    }
-    this.release(run);
+  /** The kept store shares source failure deduplication with polls and feeds. */
+  private logFailure(state: SourceState, why: string | Diagnostic): void {
+    this.sources.logFailure(state, why);
+  }
+
+  /** Clear the shared failure record once kept storage has recovered. */
+  private logRecovery(state: SourceState): void {
+    this.sources.logRecovery(state);
   }
 
   /** Let a run go once its execution settled and it lays no expected change over the data. */
   private release(run: Run): void {
-    if (run.settled && run.overlays.length === 0) this.held.delete(run);
+    if (run.settled && !this.sources.hasOverlays(run)) this.held.delete(run);
   }
 
-  /** Accept a valid feed event or keep the previous events stale on failure. */
-  private receive(state: SourceState, event: unknown): void {
-    const internals = sourceInternals(state.source) as FeedInternals;
-    try {
-      const schema = schemaFor(state.source.shape);
-      const snapshot = snapshotDiagnostics(schema, event);
-      const violations = snapshot.violations.length > 0 ? snapshot.violations : schemaDiagnostics(schema, snapshot.value);
-      if (violations.length > 0) {
-        this.failSource(state, composeDiagnostic("an event outside its shape was dropped: ", joinDiagnostics(violations, "; ")));
-        return;
-      }
-      const stamped = { ...(snapshot.value as object), at: this.now(), seq: state.seq };
-      state.seq += 1;
-      const kept = [...((state.value as readonly unknown[] | undefined) ?? []), stamped].slice(-internals.keep);
-      this.takeReport(state, kept, this.nextInOrder());
-      this.logRecovery(state);
-    } catch (error: unknown) {
-      this.failSource(state, thrownDiagnostic(error));
-    }
-  }
-
-  private markConnected(state: SourceState): void {
-    if (!state.everConnected) {
-      state.everConnected = true;
-      state.value = [];
-      this.reported(state);
-    }
-    state.stale = false;
-    this.bumpSource(state);
-  }
-
-  /**
-   * Fetch a polled source once through the world. The next fetch is due one
-   * cadence after this one answers, so a slow fetch is never doubled. A
-   * fetch superseded by a newer one of the same source (a replug) answers to
-   * nobody: only the newest fetch's answer counts and schedules. Validate
-   * the deck's own snapshot so producers can reuse their result objects.
-   * Data that cannot be captured or is outside the source's shape is a failed
-   * fetch: the source keeps its last data, marked stale. A failure is
-   * logged once, again only when its reason changes, and a recovery is logged
-   * once. A fetch the world refused for a missing secret puts that secret on
-   * the source's reading.
-   */
-  private poll(state: SourceState): void {
-    const internals = sourceInternals(state.source);
-    if (internals.kind !== "polled") return;
-    this.refreshLogSecrets();
-    state.nextPollAt = undefined;
-    const thisFetch = {};
-    state.openFetch = thisFetch;
-    const startedAt = this.nextInOrder();
-    const cadence = internals.definition.cadenceMs;
-    const failed = (why: string | Diagnostic, missingSecret?: MissingSecret) => { this.failSource(state, why, missingSecret); };
-    this.world.fetch(state.source, { read: <Data>(source: KeptSource<Data>) => this.readKept(source) as Promise<Data> }).then(
-      (data) => {
-        if (this.stopped || state.openFetch !== thisFetch) return;
-        state.openFetch = undefined;
-        state.nextPollAt = this.clock + cadence;
-        try {
-          const schema = schemaFor(state.source.shape);
-          const snapshot = snapshotDiagnostics(schema, data);
-          const violations = snapshot.violations.length > 0 ? snapshot.violations : schemaDiagnostics(schema, snapshot.value);
-          if (violations.length > 0) failed(composeDiagnostic("fetched data outside its shape: ", joinDiagnostics(violations, "; ")));
-          else {
-            this.logRecovery(state);
-            this.takeReport(state, snapshot.value, startedAt);
-          }
-        } catch (error: unknown) {
-          failed(thrownDiagnostic(error));
-        }
-        this.settleStep(() => { this.notify(); });
-      },
-      (error: unknown) => {
-        if (this.stopped || state.openFetch !== thisFetch) return;
-        state.openFetch = undefined;
-        state.nextPollAt = this.clock + cadence;
-        failed(diagnosticOf(error) ?? (error instanceof Error ? error.message : String(error)), missingSecretOf(error));
-        this.settleStep(() => { this.notify(); });
-      },
-    );
-  }
-
-  /** Preserve the last reading and publish a failure only when its reason changes. */
-  private failSource(state: SourceState, why: string | Diagnostic, missingSecret?: MissingSecret): void {
-    state.stale = true;
-    state.missingSecret = missingSecret;
-    this.bumpSource(state);
-    this.logFailure(state, why);
-  }
-
-  /** Log a source's failure unless the log already says the source is failing for this same reason. */
-  private logFailure(state: SourceState, why: string | Diagnostic): void {
-    const identity = typeof why === "string" ? why : renderDiagnostic(why, text => text, false);
-    if (state.failure === identity) return;
-    state.failure = identity;
-    this.log(typeof why === "string" ? `${state.source.name}: ${why}` : composeDiagnostic(`${state.source.name}: `, why));
-  }
-
-  /**
-   * Log, once, that a failing source is working again: a polled source's
-   * fetch gave data in its shape, a feed delivered an event. Nothing is
-   * logged for a source that was not failing.
-   */
-  private logRecovery(state: SourceState): void {
-    if (state.failure === undefined) return;
-    state.failure = undefined;
-    this.log(`${state.source.name}: recovered`);
-  }
-
-  /**
-   * Connect a feed through the world, and connect again when the connection
-   * ends or fails. A connection the world refused for a missing secret puts
-   * that secret on the feed's reading.
-   */
-  private connect(state: SourceState): void {
-    this.refreshLogSecrets();
-    state.nextConnectAt = undefined;
-    const controller = new AbortController();
-    state.connection = controller;
-    this.markConnected(state);
-    const again = (failed: boolean, why?: string, missingSecret?: MissingSecret) => {
-      if (this.stopped || state.connection !== controller) return;
-      state.connection = undefined;
-      state.stale = true;
-      state.missingSecret = missingSecret;
-      this.bumpSource(state);
-      if (why !== undefined) this.logFailure(state, why);
-      state.nextConnectAt = this.clock + state.backoffMs;
-      state.backoffMs = failed ? Math.min(60_000, state.backoffMs * 2) : 1_000;
-      this.settleStep(() => { this.notify(); });
-    };
-    this.world
-      .connect(state.source as Feed<unknown>, {
-        emit: (event) => {
-          if (state.connection === controller && !controller.signal.aborted) {
-            state.backoffMs = 1_000;
-            this.receive(state, event);
-            this.settleStep(() => { this.notify(); });
-          }
-        },
-        signal: controller.signal,
-      })
-      .then(
-        () => { again(false); },
-        (error: unknown) => { again(true, error instanceof Error ? error.message : String(error), missingSecretOf(error)); },
-      );
-  }
-
-  /** The device was replugged: fetch every polled source now, connect every feed again, and show everything again. */
+  /** Reopen sources, retry kept data and show everything again after a device replug. */
   private replugged(): void {
-    for (const state of this.sourceStates.values()) {
-      const internals = sourceInternals(state.source);
-      if (state.kept !== undefined) {
-        if (state.kept.status === "unreadable") this.load(state);
-        else if (!state.kept.internals.protected && state.kept.saveFailure !== undefined && state.kept.status === "loaded") void this.save(state);
-      } else if (internals.kind === "polled") {
-        // Fetched again even with a fetch in flight, which the new fetch supersedes: one that hangs on the old connection would otherwise end polling for good.
-        state.nextPollAt = this.clock;
-      } else {
-        const connection = state.connection;
-        state.connection = undefined;
-        connection?.abort(new Error("The device was replugged."));
-        state.backoffMs = 1_000;
-        state.nextConnectAt = this.clock;
-      }
-    }
-    for (const id of this.rendered.keys()) this.resend.add(id);
+    this.sources.replug((state, hold) => {
+      if (hold.status === "unreadable") this.load(state);
+      else if (!hold.internals.protected && hold.saveFailure !== undefined && hold.status === "loaded") void this.save(state);
+    });
+    this.drawing.resendRendered();
     this.fireDue();
   }
 
@@ -2673,7 +2447,7 @@ class Running {
       if (undoNames.has(source.name)) {
         throw new Error(`The deck's undos lists ${source.name} more than once or repeats its name.`);
       }
-      this.refuseClashingName(source, dueNames);
+      this.sources.refuseClashingName(source, dueNames);
       undoNames.add(source.name);
       this.undoEntries.set(source, action);
     }
@@ -2696,7 +2470,7 @@ class Running {
     const entry = this.dueEntries.get(source);
     if (entry !== undefined && operation.due?.entry !== entry) {
       if (!entry.dirtyExternal) {
-        const state = this.sourceStates.get(source);
+        const state = this.sources.known(source);
         try {
           entry.externalMoment = state?.kept?.status === "loaded"
             ? { at: dueWorkOf(state.kept.internals.due?.(state.value))?.at } : undefined;
@@ -2891,7 +2665,7 @@ class Running {
       for (const { source } of expected) required.add(source);
     }
     for (const source of required) {
-      const state = this.sourceState(source);
+      const state = this.sources.stateOf(source);
       if (this.externalChange(source, piece)) return `an external change of ${source.name} has not settled`;
       if (state.kept?.status === "loading") return `the kept data of ${source.name} is loading`;
       if (state.kept?.status === "unreadable") return unreadable(state);
@@ -2901,30 +2675,16 @@ class Running {
     for (const { effect, expected } of admitted) {
       const target = doTarget(effect);
       if (target.kind !== "action") continue;
+      let superseded: KeptPlanRun<SourceState> | undefined;
       if (target.group.exclusive) {
         // Simulate sibling take-back as well as any still-open predecessor
         // from this piece, so validation sees dispatch's actual starting data.
         const prior = siblings.get(target.group) ?? [...this.held].filter(run => run.target.group === target.group && run.status === "open").flatMap(run => run.takeBacks);
-        for (const takeBack of prior) {
-          const current = values.has(takeBack.state) ? values.get(takeBack.state) : takeBack.state.value;
-          if (isPlainRecord(takeBack.before) && isPlainRecord(takeBack.written) && isPlainRecord(current)) {
-            const restored = restoreFields(takeBack.before, takeBack.written, current);
-            if (restored !== undefined) values.set(takeBack.state, restored);
-          }
-        }
+        superseded = { takeBacks: prior };
       }
-      const changes = new Map<SourceState, { readonly before: unknown; written: unknown }>();
-      for (const { source, change } of expected) {
-        const state = this.sourceState(source);
-        if (state.kept === undefined) continue;
-        const value = values.has(state) ? values.get(state) : state.value;
-        const next = this.keptChange(state, value, change);
-        if ("refused" in next) throw refusalError(prefixRefusal(`${source.name}: `, next));
-        const existing = changes.get(state);
-        if (existing === undefined) changes.set(state, { before: value, written: next.value });
-        else existing.written = next.value;
-        values.set(state, next.value);
-      }
+      const changes = planKeptChanges({ kind: "readiness", superseded, staged: values, ordered: expected, stateOf: source => this.sources.stateOf(source) }, (source, why): never => {
+        throw refusalError(prefixRefusal(`${source.name}: `, why));
+      });
       if (target.group.exclusive) siblings.set(target.group, [...changes].map(([state, value]) => ({ state, ...value })));
     }
     return undefined;
@@ -3031,7 +2791,7 @@ class Running {
     // Derive all descriptions first so independent pieces dispatch by time,
     // then registration order, rather than by the order loads were requested.
     for (const entry of this.dueEntries.values()) {
-      const state = this.sourceStates.get(entry.source);
+      const state = this.sources.known(entry.source);
       if (state?.kept?.status !== "loaded") continue;
       const piece = entry.piece;
       // Retirement withdraws admission, not ordinary source precedence over
@@ -3159,7 +2919,7 @@ class Running {
     // or a plan waits. Reactions observe immediate replay before rebasing.
     this.readReactions();
     for (const entry of this.dueEntries.values()) {
-      const state = this.sourceStates.get(entry.source);
+      const state = this.sources.known(entry.source);
       if (state?.kept?.status !== "loaded" || entry.checked) continue;
       entry.checked = true;
       state.kept.recovering = false;
@@ -3175,7 +2935,7 @@ class Running {
    * by `admit`, which also worked out `expected`, so this only changes state.
    */
   private startRun(target: ActionTarget, effect: Do, expected: readonly ExpectedChangeInternals[]): void {
-    const kept = [...new Set(expected.filter(({ source }) => sourceInternals(source).kind === "kept").map(({ source }) => this.sourceState(source)))];
+    const kept = [...new Set(expected.filter(({ source }) => sourceInternals(source).kind === "kept").map(({ source }) => this.sources.stateOf(source)))];
     const arrivedAt = this.nextInOrder();
     const operation = this.operation;
     if (operation === undefined) throw new Error("An action requires an accepted operation.");
@@ -3299,7 +3059,7 @@ class Running {
    */
   private startLoadedRun(arrivedAt: number, target: ActionTarget, effect: Do, expected: readonly ExpectedChangeInternals[], operation: Operation): void {
     if (this.stopped) { this.endOperation(operation); return; }
-    const unavailable = expected.map(({ source }) => this.sourceState(source)).find((state) => state.kept !== undefined && state.kept.status !== "loaded");
+    const unavailable = expected.map(({ source }) => this.sources.stateOf(source)).find((state) => state.kept !== undefined && state.kept.status !== "loaded");
     if (unavailable !== undefined) {
       logRefusal(this.log, prefixRefusal(`${target.name} was not performed: `, unreadable(unavailable)));
       this.endOperation(operation);
@@ -3310,22 +3070,13 @@ class Running {
     // Each change applies to what is kept once the runs this press
     // supersedes or overtakes are taken back, and is checked before anything
     // is cancelled or written: a refused press leaves everything as it was.
-    const kept = [...new Set(expected.filter(({ source }) => sourceInternals(source).kind === "kept").map(({ source }) => this.sourceState(source)))];
+    const kept = [...new Set(expected.filter(({ source }) => sourceInternals(source).kind === "kept").map(({ source }) => this.sources.stateOf(source)))];
     const overtaken = operation.due === undefined ? this.dueRunsOvertaken(kept, arrivedAt, superseded) : [];
-    const after = new Map(this.takeBackWrites([...superseded, ...overtaken]).map(({ state, value }) => [state, value]));
-    const values = new Map<SourceState, unknown>();
-    for (const { source, change } of expected) {
-      const state = this.sourceState(source);
-      if (state.kept === undefined) continue;
-      const value = values.has(state) ? values.get(state) : after.has(state) ? after.get(state) : state.value;
-      const next = this.keptChange(state, value, change);
-      if ("refused" in next) {
-        logRefusal(this.log, prefixRefusal(`${target.name} was not performed: ${source.name}: `, next));
-        this.endOperation(operation);
-        return;
-      }
-      values.set(state, next.value);
-    }
+    const values = planKeptChanges({ kind: "press", runs: [...superseded, ...overtaken], ordered: expected, stateOf: source => this.sources.stateOf(source) }, (source, why) => {
+      logRefusal(this.log, prefixRefusal(`${target.name} was not performed: ${source.name}: `, why));
+      this.endOperation(operation);
+    });
+    if (values === undefined) return;
     for (const each of superseded) {
       const sameSet = operation.due !== undefined && each.operation.due === operation.due;
       if (sameSet) this.dueLog(operation.due, `${each.action} was superseded by ${target.name} in the same set`, true);
@@ -3340,23 +3091,20 @@ class Running {
     // written. A piece can have expected fields on several of these sources.
     for (const state of values.keys()) if (operation.due === undefined) this.overtakeDueWrites(state, arrivedAt);
     const run: Run = { target, action: target.name, status: "open", settled: false, overlays: [], followOn: doFollowOn(effect), takeBacks: [], finishedAt: undefined, controller: new AbortController(), operation };
-    for (const [state, next] of values) {
+    for (const [state, written] of values) {
       const hold = state.kept;
       if (hold === undefined) continue;
+      // Cancellation and earlier saves can run callbacks. Take-back owns
+      // the value actually displaced by this write, at the point it happens.
       const before = state.value;
-      void this.keepValue(state, next);
-      const takeBack: TakeBack = { state, before, written: next };
+      void this.keepValue(state, written);
+      const takeBack: TakeBack = { state, before, written };
       run.takeBacks.push(takeBack);
       hold.takeBacks.add(takeBack);
     }
     for (const { source, change } of expected) {
       if (sourceInternals(source).kind === "kept") continue;
-      const overlay: Overlay = { run, source, change };
-      run.overlays.push(overlay);
-      const laid = this.overlays.get(source) ?? [];
-      laid.push(overlay);
-      this.overlays.set(source, laid);
-      this.sourceInput(this.sourceState(source));
+      this.sources.layOverlay(run, source, change);
     }
     this.held.add(run);
     if (operation.due !== undefined && this.clock > operation.due.at) this.dueLog(operation.due, `${target.name} began late, at ${this.now().toISOString()}`, true);
@@ -3367,7 +3115,7 @@ class Running {
     run.status = "superseded";
     run.controller.abort(new Error(why ?? `${run.action} was superseded by another run of its group.`));
     this.takeBack(run);
-    this.dropOverlays(run);
+    this.sources.dropOverlays(run);
   }
 
   private finishRun(run: Run): void {
@@ -3382,10 +3130,15 @@ class Running {
     run.status = "failed";
     logRefusal(this.log, prefixRefusal(`${run.action} failed: `, why));
     this.takeBack(run, why.refused);
-    this.dropOverlays(run);
+    this.sources.dropOverlays(run);
   }
 
   // ------------------------------------------------------------ kept data
+
+  /** A new kept source begins with a shared load and belongs to this build's lineage. */
+  private makeKeptHold(internals: KeptInternals): KeptHold {
+    return { internals, status: "loading", readFailure: undefined, saveFailure: undefined, writes: 0, current: undefined, saved: undefined, savedDigest: undefined, loadedDigest: undefined, loadedRevision: undefined, lineage: [this.owner], applied: [], reset: false, recovering: false, waiting: [], takeBacks: new Set(), pressesWaiting: 0, saving: false, queued: undefined, undoEditing: false, undoRetryAt: undefined, undoWork: undefined };
+  }
 
   /** Retain failed protected storage as unresolved work even when the reason has no message. */
   private failKeptLoad(state: SourceState, hold: KeptHold, error: unknown): void {
@@ -3515,7 +3268,7 @@ class Running {
   /** The deck's state of a kept source, starting it when first asked. */
   private keptState(source: Source<unknown>): SourceState {
     if (sourceInternals(source).kind !== "kept") throw new TypeError(`${source.name} is not a kept source; read and write take a kept source.`);
-    return this.sourceState(source);
+    return this.sources.stateOf(source);
   }
 
   /** Ordinary write authority excludes protected slots, including from untyped and due actions. */
@@ -3526,17 +3279,7 @@ class Running {
   }
 
   /** A change applied to kept data, checked against the shape: the new value, or why it is refused. */
-  private keptChange(state: SourceState, value: unknown, change: (data: unknown) => unknown): { readonly value: unknown } | Refusal {
-    let next: unknown;
-    try {
-      next = change(value);
-    } catch (error) {
-      return refusal(refusalMessage(error));
-    }
-    const violations = state.kept === undefined ? [] : keptDiagnostics(state.kept.internals.schema, next);
-    if (violations.length === 0) return { value: normalizeKept(next) };
-    return refusal(composeDiagnostic("a write outside its shape was refused: ", joinDiagnostics(violations, "; ")));
-  }
+  private readonly keptChange = keptChange;
 
   /** What a kept source holds, once loaded: a run's and a fetch's `read`. */
   private readKept(source: Source<unknown>, signal?: AbortSignal): Promise<unknown> {
@@ -3577,7 +3320,7 @@ class Running {
 
   /** Dispatch independently of ordinary input holds and the due planner's group and source waits. */
   private checkUndoWork(): void {
-    for (const state of this.sourceStates.values()) {
+    for (const state of this.sources.values()) {
       const at = this.nextUndoAt(state);
       if (at === undefined || at > this.clock) continue;
       const hold = state.kept;
@@ -3596,7 +3339,7 @@ class Running {
 
   /** Withdraw deadlines and the authority to save from a stopped or outgoing mount. */
   private cancelUndoWork(why: string): void {
-    for (const { kept } of this.sourceStates.values()) {
+    for (const { kept } of this.sources.values()) {
       if (kept?.internals.protected !== true) continue;
       kept.undoRetryAt = undefined;
       kept.undoWork?.run?.controller.abort(new Error(why));
@@ -3821,15 +3564,14 @@ class Running {
       }
       // Validate against the same restored fields that cancellation will
       // keep. Invalid changes leave the due piece and its requests untouched.
-      const after = new Map(this.takeBackWrites(this.dueRunsOvertaken([state], calledAt)).map(({ state: restored, value }) => [restored, value]));
-      const next = this.keptChange(state, after.has(state) ? after.get(state) : state.value, change);
-      if ("refused" in next) {
-        fail(prefixRefusal(`${source.name}: `, next));
-        return;
-      }
+      const next = planKeptChanges({ kind: "write", runs: this.dueRunsOvertaken([state], calledAt), source, state, change }, (source, why) => {
+        fail(prefixRefusal(`${source.name}: `, why));
+      });
+      if (next === undefined) return;
+      const { value } = next;
       for (const takeBack of run.takeBacks.filter((each) => each.state === state)) this.endTakeBack(run, takeBack);
       this.overtakeDueWrites(state, calledAt);
-      void this.keepValue(state, next.value).then(() => { resolve(); });
+      void this.keepValue(state, value).then(() => { resolve(); });
       // The enclosing operation or due check settles its reactions once its
       // changes are complete; a standalone write must wake the deck itself.
       if (!this.stopped && this.operation === undefined && !this.checkingDue) this.notify();
@@ -3977,7 +3719,7 @@ class Running {
     try {
       // Grace may use already-loaded data, but cannot discover a source or
       // retry its failed load merely to reject a write that would wait.
-      if (this.retired && this.sourceStates.get(source)?.kept?.status !== "loaded") {
+      if (this.retired && this.sources.known(source)?.kept?.status !== "loaded") {
         if (sourceInternals(source).kind !== "kept") throw new TypeError(`${source.name} is not a kept source; read and write take a kept source.`);
         assertListedDue(this.spec.dueSources ?? [], source);
         refuse(refusal("it would wait after this build detached"));
@@ -4114,20 +3856,13 @@ class Running {
 
   /** A run failed or was superseded: restore only its changed fields that still equal what it wrote. */
   private takeBack(run: Run, failure?: string): void {
-    const writes = this.takeBackWrites([run]);
+    const writes = takeBackWrites([run]);
     const piece = run.operation.due;
     if (piece !== undefined && failure !== undefined) {
-      for (const takeBack of run.takeBacks) {
-        const { before, written, state } = takeBack;
-        let changed = 0;
-        let restored = 0;
-        if (isPlainRecord(before) && isPlainRecord(written) && isPlainRecord(state.value)) {
-          for (const field of new Set([...Object.keys(before), ...Object.keys(written)])) {
-            if (sameValue(ownField(before, field), ownField(written, field))) continue;
-            changed += 1;
-            if (sameValue(ownField(state.value, field), ownField(written, field))) restored += 1;
-          }
-        }
+      for (const { before, written, state } of run.takeBacks) {
+        // Reporting can reenter the deck and write newer data. If a recount
+        // fails, settlement reports it and leaves those newer writes in place.
+        const { changed, restored } = restoreFields(before, written, state, "report");
         const disposition = restored === 0 ? "no changed fields restored" : restored === changed ? "all changed fields restored" : "some changed fields restored";
         this.dueLog(piece, `${run.action} failed: ${failure}; take-back of ${state.source.name}: ${disposition} in memory`, true);
       }
@@ -4143,36 +3878,6 @@ class Running {
       };
       void this.keepValue(state, value, observe);
     }
-  }
-
-  /**
-   * The writes that taking back these runs, in turn, would make, without
-   * making them. A plain record's changed top-level fields return to their
-   * values before the press only while they still deeply equal what it
-   * wrote. Nested values are indivisible. Other fields retain their current
-   * values. Admitted kept values are plain records with independent
-   * top-level fields.
-   *
-   * Every planned write supplies the value for the next
-   * run, matching successive `takeBack` calls during exclusive supersession.
-   * Preflight must see the same data that actual supersession will keep.
-   */
-  private takeBackWrites(runs: readonly Run[]): readonly { readonly state: SourceState; readonly value: unknown }[] {
-    const after = new Map<SourceState, Readonly<Record<string, unknown>>>();
-    const planned: { readonly state: SourceState; readonly value: unknown }[] = [];
-    for (const run of runs) {
-      for (const { state, before, written } of run.takeBacks) {
-        const current = after.get(state) ?? state.value;
-        // SourceState also serves fetched data. Kept initialization, load
-        // and write admission guarantee these generic values are records.
-        if (!isPlainRecord(before) || !isPlainRecord(written) || !isPlainRecord(current)) throw new TypeError("Kept-source data must be a plain object.");
-        const value = restoreFields(before, written, current);
-        if (value === undefined) continue;
-        planned.push({ state, value });
-        after.set(state, value);
-      }
-    }
-    return planned;
   }
 
   /** A run worked: its press's changes stay kept and can no longer be taken back. */
@@ -4212,7 +3917,7 @@ class Running {
     };
     const dispatch = (bodyPayload: unknown, guard?: () => void) => this.world.perform({
       action: run.action, payload: bodyPayload, hasPayload, secrets: run.target.group.secrets,
-      expects: [...run.overlays.map(overlay => overlay.source), ...run.takeBacks.map(takeBack => takeBack.state.source)],
+      expects: [...this.sources.expectedSources(run), ...run.takeBacks.map(takeBack => takeBack.state.source)],
       run: guard === undefined ? run.target.run : (value, context) => { guard(); return run.target.run(value, context); },
       context,
     });
@@ -4393,7 +4098,7 @@ class Running {
       this.layout.claimActionName(target, what, fresh);
       const changes = expectedChangesOf(target.expect?.(doPayload(effect).payload)).map(expectedChangeInternals);
       for (const { source } of changes) {
-        this.refuseClashingName(source, namedHere);
+        this.sources.refuseClashingName(source, namedHere);
         namedHere.set(source.name, source);
       }
       return { effect, expected: changes };
@@ -4401,189 +4106,6 @@ class Running {
     this.layout.checkFollowOns(effects.flatMap((effect) => doFollowOn(effect)), `a follow-on in ${what}`, new Map(fresh));
     if (claim) this.layout.recordActionNames(fresh, claimedAs);
     return admitted;
-  }
-
-  // ------------------------------------------------------------ drawing
-
-  /** The deck's style's functions, or `undefined` for a deck without a style. */
-  private get style(): StyleFunctions | undefined {
-    return this.spec.style === undefined ? undefined : styleFunctions(this.spec.style);
-  }
-
-  /** The style's look for this frame, computed again only when what it read changed, and counted as new only when its value is. */
-  private currentLook(): unknown {
-    const style = this.style;
-    if (style === undefined) return undefined;
-    if (this.look !== undefined && this.fresh(this.look)) return this.look.value;
-    const deps = newDeps();
-    const value = inPhase({ kind: "drawing", what: "the style's look" }, () => style.look(this.view(deps)));
-    if (this.look === undefined || !sameValue(this.look.value, value)) this.lookVersion += 1;
-    this.look = { deps, beat: this.beat(), page: this.page, value };
-    return value;
-  }
-
-  /** Whether something computed from the view would read the same now. */
-  private fresh(drawn: Tracked): boolean {
-    if (drawn.deps.now && drawn.beat !== this.beat()) return false;
-    if (drawn.deps.page && drawn.page !== this.page) return false;
-    for (const [source, version] of drawn.deps.sources) if (this.sourceState(source).version !== version) return false;
-    for (const [definition, version] of drawn.deps.states) if ((this.stateVersions.get(definition) ?? 0) !== version) return false;
-    return true;
-  }
-
-  /**
-   * Draw a control through its cache: `read` tracked, and `look` and `role`
-   * only when what `read` returned differs by value from last time.
-   */
-  private draw<It>(cached: Drawing | undefined, what: string, read: ((view: View) => It) | undefined, look: (it: It) => Node | null, role: (it: It) => string | undefined): Drawing {
-    if (cached !== undefined && this.fresh(cached)) return cached;
-    const deps = newDeps();
-    return inPhase({ kind: "drawing", what }, () => {
-      const it = read === undefined ? (undefined as It) : read(this.view(deps));
-      const same = cached !== undefined && sameValue(cached.it, it);
-      return {
-        deps,
-        beat: this.beat(),
-        page: this.page,
-        it,
-        tree: same ? cached.tree : look(it),
-        role: same ? cached.role : role(it),
-        styled: same ? cached.styled : undefined,
-      };
-    });
-  }
-
-  /** A drawing after the style, kept with the drawing for the look it was styled with. */
-  private styled(drawing: Drawing, apply: (style: StyleFunctions, tree: Node, role: string | undefined, look: unknown) => Node | null): Node | null {
-    const style = this.style;
-    const tree = drawing.tree;
-    if (tree === null || style === undefined) return tree;
-    const look = this.currentLook();
-    if (drawing.styled?.lookVersion === this.lookVersion) return drawing.styled.tree;
-    const result = inPhase({ kind: "drawing", what: "the style" }, () => apply(style, tree, drawing.role, look));
-    drawing.styled = { lookVersion: this.lookVersion, tree: result };
-    return result;
-  }
-
-  private shown(tree: Node | null): ShownControl {
-    return { shows: tree, texts: textsOf(tree) };
-  }
-
-  /** The styled tree of the key at a cell of a page, or `null` for an empty cell. */
-  private keyTree(page: string, row: number, column: number): Node | null {
-    this.layout.resolveContainers();
-    const found = this.layout.keyAt(page, row, column);
-    if (found === undefined) return null;
-    const spec: KeySpec<unknown> = controlSpec(found).spec;
-    const drawing = this.draw(
-      this.keyDrawings.get(found),
-      `the key at ${page} ${String(row)},${String(column)}`,
-      spec.read?.bind(spec),
-      (it) => spec.show(it),
-      (it) => (typeof spec.role === "function" ? spec.role(it) : spec.role)?.name,
-    );
-    this.keyDrawings.set(found, drawing);
-    return this.styled(drawing, (style, tree, role, look) => style.key(tree, role, look));
-  }
-
-  private dialSpec(number: DialNumber): DialSpec<unknown> | undefined {
-    const placed: Dial | undefined = this.spec.dials?.[number];
-    return placed === undefined ? undefined : controlSpec(placed).spec;
-  }
-
-  /** The styled tree of a dial's slice, or `null` for a dial not placed. */
-  private dialTree(number: DialNumber): Node | null {
-    this.layout.resolveContainers();
-    const spec = this.dialSpec(number);
-    if (spec === undefined) return null;
-    const drawing = this.draw(this.dialDrawings.get(number), `the dial ${String(number)}`, spec.read?.bind(spec), (it) => spec.show(it), () => spec.role?.name);
-    this.dialDrawings.set(number, drawing);
-    return this.styled(drawing, (style, tree, role, look) => style.strip(tree, role, look));
-  }
-
-  private layerSpec(): StripLayerSpec<unknown> | undefined {
-    return this.spec.strip === undefined ? undefined : controlSpec(this.spec.strip).spec;
-  }
-
-  /** The styled tree of the strip layer, or `null` while it draws nothing. */
-  private layerTree(): Node | null {
-    this.layout.resolveContainers();
-    const spec = this.layerSpec();
-    if (spec === undefined) return null;
-    const drawing = this.draw(this.layerDrawing, "the strip layer", spec.read?.bind(spec), (it) => spec.show(it), () => undefined);
-    this.layerDrawing = drawing;
-    return this.styled(drawing, (style, tree, role, look) => style.strip(tree, role, look));
-  }
-
-  /**
-   * Draw every control of every page once, so a refusal while drawing is
-   * reported when the deck starts, and every source a control reads is
-   * known, and fetched, from the start, whichever page it is on.
-   */
-  private drawEverything(): void {
-    for (const page of this.spec.pages) {
-      for (let row = 0; row < DEVICE.keys.rows; row += 1) {
-        for (let column = 0; column < DEVICE.keys.columns; column += 1) this.keyTree(page.name, row, column);
-      }
-    }
-    for (const number of DIALS) this.dialTree(number);
-    this.layerTree();
-  }
-
-  /** Whether the deck draws on the strip at all: a dial placed, or a strip layer. */
-  private hasStrip(): boolean {
-    return this.spec.strip !== undefined || DIALS.some((number) => this.spec.dials?.[number] !== undefined);
-  }
-
-  /** Every control in view, with the trees it is drawn from. */
-  private controlsInView(): { readonly control: Control; readonly styled: Node | null; readonly layer: Node | null }[] {
-    const controls: { readonly control: Control; readonly styled: Node | null; readonly layer: Node | null }[] = [];
-    for (let row = 0; row < DEVICE.keys.rows; row += 1) {
-      for (let column = 0; column < DEVICE.keys.columns; column += 1) {
-        controls.push({ control: { kind: "key", row, column }, styled: this.keyTree(this.page, row, column), layer: null });
-      }
-    }
-    if (this.hasStrip()) {
-      const layer = this.layerTree();
-      for (const dial of DIALS) controls.push({ control: { kind: "slice", dial }, styled: this.dialTree(dial), layer });
-    }
-    return controls;
-  }
-
-  /**
-   * The frame: every control in view whose image is not the one last given.
-   * Each still tree is serialized once; a moving tree at the clock, or on the
-   * beat when more trees move than the app takes at the frame rate.
-   */
-  private frame(): Frame {
-    const controls = this.controlsInView();
-    const now = new Date(this.clock);
-    const moving = controls.filter(({ styled, layer }) => isMoving(styled, now) || isMoving(layer, now));
-    const movingAt = moving.length > MOVING_PER_FRAME ? this.beat() : this.clock;
-    const changed: ControlImage[] = [];
-    for (const { control, styled, layer } of controls) {
-      const id = controlId(control);
-      const last = this.rendered.get(id);
-      const moves = isMoving(styled, now) || isMoving(layer, now);
-      const at = moves ? movingAt : undefined;
-      // A still tree is drawn where motion rests its animations at the clock (a finished
-      // one-shot at its second end); it is redrawn when they rest elsewhere than last time.
-      const rest = moves ? "" : poseSignature(styled, now) + "|" + poseSignature(layer, now);
-      let image: string;
-      if (last?.styled === styled && last.layer === layer && last.at === at && last.rest === rest) image = last.image;
-      else {
-        const moment = new Date(at ?? this.clock);
-        const svg = control.kind === "key" ? keySvg(styled, moment) : stripSliceSvg({ dial: styled, layer, slice: control.dial - 1, now: moment });
-        image = svgDataUrl(svg);
-        this.rendered.set(id, { styled, layer, at, rest, image });
-      }
-      if (this.hidden.has(id)) continue;
-      if (this.resend.has(id) || last?.image !== image) {
-        this.resend.delete(id);
-        changed.push({ control, image });
-      }
-    }
-    return { page: this.page, changed, moving: moving.length > 0 };
   }
 
   // ------------------------------------------------------------ inputs
@@ -4640,7 +4162,7 @@ class Running {
     const down: Down<DialPressed> = { at: this.clock, pressed: undefined };
     this.dialDowns.set(number, down);
     this.layout.resolveContainers();
-    const spec = this.dialSpec(number);
+    const spec = this.layout.dialSpec(number);
     if (spec === undefined || nothingToPress([spec.press, spec.hold])) return;
     down.pressed = { it: this.readForPress(spec.read?.bind(spec), `the dial ${String(number)}`) };
   }
@@ -4650,7 +4172,7 @@ class Running {
     // The release belongs to the dial's down: one that found nothing to press, or whose read threw, performs nothing.
     if (down !== undefined && down.pressed === undefined) return;
     this.layout.resolveContainers();
-    const spec = this.dialSpec(number);
+    const spec = this.layout.dialSpec(number);
     if (spec === undefined) return;
     const release = down !== undefined && this.wasHeld(down) ? (spec.hold ?? spec.press) : spec.press;
     if (release === undefined) return;
@@ -4660,7 +4182,7 @@ class Running {
 
   private dialTurn(number: DialNumber, ticks: number): void {
     this.layout.resolveContainers();
-    const spec = this.dialSpec(number);
+    const spec = this.layout.dialSpec(number);
     const turn = spec?.turn?.bind(spec);
     if (spec === undefined || turn === undefined) return;
     this.press(spec.read?.bind(spec), (it: unknown, view: View) => turn(ticks, it, view), `the dial ${String(number)}`);
@@ -4668,12 +4190,12 @@ class Running {
 
   private touch(slice: DialNumber): void {
     this.layout.resolveContainers();
-    const layer = this.layerSpec();
-    if (layer !== undefined && this.layerTree() !== null) {
+    const layer = this.layout.layerSpec();
+    if (layer !== undefined && this.drawing.layerShows()) {
       this.press(layer.read?.bind(layer), layer.tap, "the strip layer");
       return;
     }
-    const spec = this.dialSpec(slice);
+    const spec = this.layout.dialSpec(slice);
     if (spec === undefined) return;
     this.press(spec.read?.bind(spec), spec.tap, `the dial ${String(slice)}`);
   }
@@ -4700,8 +4222,8 @@ class Running {
       const { signal } = held.run.controller;
       held.drop(signal.aborted ? abortError(signal) : new Error("The deck stopped."));
     }
-    for (const state of this.sourceStates.values()) state.connection?.abort(new Error("The deck stopped."));
-    for (const state of this.sourceStates.values()) {
+    this.sources.abortConnections();
+    for (const state of this.sources.values()) {
       const hold = state.kept;
       // Cleanup may finish an issued write, but cannot dispatch a queued save.
       if (hold?.queued !== undefined) {
@@ -4725,7 +4247,7 @@ class Running {
       receiveKeptReceipt: receipt => { self.receiveKeptReceipt(receipt); },
       invalidateKeptReceipt: () => { self.invalidateKeptReceipt(); },
       get retirement() {
-        const saving = [...self.sourceStates.values()].some(state => state.kept?.saving === true || state.kept?.queued !== undefined);
+        const saving = [...self.sources.values()].some(state => state.kept?.saving === true || state.kept?.queued !== undefined);
         return { pending: saving || self.waitingPresses.length > 0 || self.heldWrites.length > 0 || [...self.held].some(run => !run.settled),
           saving, receipt: keptReceiptOf(self.storageReports()) };
       },
@@ -4740,10 +4262,10 @@ class Running {
         for (const run of self.held) if (!run.settled) count += 1;
         return count;
       },
-      key: (row, column) => self.shown(self.keyTree(self.page, row, column)),
-      dial: (number) => self.shown(self.dialTree(number)),
+      key: (row, column) => self.drawing.key(row, column),
+      dial: (number) => self.drawing.dial(number),
       get stripLayer() {
-        return self.shown(self.layerTree());
+        return self.drawing.stripLayer;
       },
       keyDown: (row, column) => { self.event(() => { self.keyDown(row, column); }); },
       keyUp: (row, column) => { self.event(() => { self.keyUp(row, column); }); },
@@ -4757,18 +4279,12 @@ class Running {
         return self.view(undefined).data(source);
       },
       perform: (effects) => { self.event(() => { self.performEffects(effectsOf(effects), "the mount's perform"); }); },
-      appeared: (control) => {
-        const id = controlId(control);
-        self.hidden.delete(id);
-        self.resend.add(id);
-      },
-      disappeared: (control) => {
-        self.hidden.add(controlId(control));
-      },
+      appeared: (control) => { self.drawing.appeared(control); },
+      disappeared: (control) => { self.drawing.disappeared(control); },
       replugged: () => { self.event(() => { self.replugged(); }); },
       advanceTo: (moment) => { self.event(() => { self.advanceTo(moment); }, undefined, false); },
       nextDue: () => {
-        const next = earliest(self.nextDue(), self.nextAnimationStart());
+        const next = earliest(self.nextDue(), self.drawing.nextAnimationStart());
         if (next === undefined) return undefined;
         // Dates store whole milliseconds. Round fractional wake-ups upward
         // and keep the result strictly after the clock even when epoch-scale
@@ -4778,10 +4294,10 @@ class Running {
         return Number.isNaN(moment.getTime()) ? undefined : moment;
       },
       nextFetch: (source) => {
-        const next = self.stopped ? undefined : self.sourceStates.get(source)?.nextPollAt;
+        const next = self.sources.nextFetch(source);
         return next === undefined ? undefined : new Date(next);
       },
-      frame: () => self.frame(),
+      frame: () => self.drawing.frame(),
       stop: () => { self.stop(); },
     };
   }
@@ -4790,9 +4306,4 @@ class Running {
 /** An action's expected changes, as a list. */
 function expectedChangesOf<P>(patches: P | readonly P[] | undefined): readonly P[] {
   return patches === undefined ? [] : Array.isArray(patches) ? (patches as readonly P[]) : [patches as P];
-}
-
-/** The secret a world's rejection says was missing, or `undefined` for any other failure. */
-function missingSecretOf(error: unknown): MissingSecret | undefined {
-  return error instanceof MissingSecretError ? error.missingSecret : undefined;
 }
