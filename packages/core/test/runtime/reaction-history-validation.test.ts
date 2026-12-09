@@ -1,7 +1,7 @@
 /** Clone validation protects commitment from malformed transfer records. */
 import { expect, it } from "vitest";
 import { defineDeck, STREAM_DECK_PLUS_XL, page, reaction, mountDeck, type ReactionHistory } from "../../src/index.js";
-import { decodeHistory, historyOf, type ReactionSnapshot } from "../../src/reaction-history.js";
+import { decodeHistory, decodeKeptReceipt, historyOf, type ReactionSnapshot } from "../../src/reaction-history.js";
 import { MONDAY, recordingWorld } from "./helpers.js";
 
 /** Every row begins from a recognized encoding so it reaches its intended guard. */
@@ -10,6 +10,26 @@ const snapshot: ReactionSnapshot = {
   readings:[{name:"boundary",reading:"read",item:"active",at:1,sources:[{name:"source",at:1,digest:"0".repeat(64)}],kept:[]}],
   reports:[{name:"source",at:1,digest:"0".repeat(64)}],kept:[],
 };
+
+/** Both transfers describe held and saved revisions. Only a receipt uses the digest as storage evidence. */
+const keptReport = { name: "count", held: { lineage: ["first"], revision: 1 }, saved: undefined, saving: true };
+
+it.each([{ name: 1 }, { held: { lineage: [], revision: 1 } }, { saved: { lineage: ["first"], revision: -1 } }, { saving: 1 }])(
+  "rejects a malformed kept report in either transfer (%j)", invalid => {
+    const kept = [{ ...keptReport, ...invalid }];
+    expect(decodeHistory({ version: 1, opaque: { ...snapshot, kept } })).toBeUndefined();
+    expect(decodeKeptReceipt({ version: 1, kept })).toBeUndefined();
+  },
+);
+
+it("interprets a kept report's digest only in a storage receipt", () => {
+  for (const digest of [undefined, "0".repeat(64), "wrong"]) {
+    const kept = [{ ...keptReport, digest }];
+    expect(decodeHistory({ version: 1, opaque: { ...snapshot, kept } })?.kept).toEqual(kept);
+    expect(decodeKeptReceipt({ version: 1, kept })).toEqual(digest === "wrong" ? undefined : kept);
+  }
+});
+
 it.each(["reports","digest","report time","point time","source time","reading digest","version"] as const)("rejects an isolated invalid %s member", kind => {
   const valid=historyOf(snapshot);
   expect(decodeHistory(structuredClone(valid))).toBeDefined();
