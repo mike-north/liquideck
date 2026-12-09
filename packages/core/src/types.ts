@@ -308,12 +308,13 @@ declare const keptBrand: unique symbol;
  * replaced whole on each save. The plugin escapes profile names to keep
  * exact names distinct on a disk that ignores case. A deck packed as
  * `@me/deck` keeps `focus` in
- * `~/.local/state/liquideck-kept/~_0040me_002fdeck/focus.json`. The folder is keyed by
- * the deck's profile name, so a renamed profile starts again from
- * `initial`, and the old folder is left on disk. Other tools may read the
- * file. The deck reads it at mount when listed in `dueSources`, otherwise
- * when the kept source is first read after the plugin starts or a push is
- * accepted, and again only while it could not be read. It never watches the file, so once the data has loaded, the deck's
+ * `~/.local/state/liquideck-kept/~_0040me_002fdeck/focus.json`. The folder is
+ * keyed by the deck's profile name, so a renamed profile starts again from
+ * `initial`. Saves under the previous profile name remain on disk. Other
+ * tools may read the file. The deck reads it at mount when listed in
+ * `dueSources`, otherwise when the kept source is first read after the
+ * plugin starts or a push is accepted, and again only while it could not be
+ * read. It never watches the file, so once the data has loaded, the deck's
  * next save overwrites an outside edit. At a push the new build reads the
  * file once the old build has let go of it, so a push shows loading
  * briefly: keys that read the kept source show no value yet, and a press

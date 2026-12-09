@@ -140,19 +140,17 @@ writes it, like every other source.
   from that tree, and a shell prompt should not need a path with a space in it.
 - **`<profile name>`** is the deck's profile name, the one the Stream Deck
   app lists (the project's `package.json` name by default). A lowercase name
-  left unchanged by the former folder reduction keeps its folder. Other
-  names start with `~`; within that form, lowercase ASCII letters, digits
+  made of ASCII letters, digits, periods, underscores, parentheses, spaces
+  and hyphens uses its own spelling if it has no leading or trailing space.
+  Empty names, `.` and `..` also use the escaped form. Escaped names start
+  with `~`. Within that form, lowercase ASCII letters, digits
   and hyphens stay, and every other UTF-16 code unit becomes `_` plus four
   lowercase hex digits. The marker cannot occur in an unchanged name, so
   the two sets of folder names are disjoint. The default macOS file system
   ignores case: at most one of `deck` and `Deck` can keep its spelling, so
   capital letters are escaped. This preserves distinct identities even when
   comparing folders without case. Over 255 bytes, the folder is refused
-  rather than shortened. Before a profile with former saved values can
-  use an empty destination, the operator stops the old plugin, verifies
-  that no undo is owed on the real devices, and renames the profile
-  directory into the new root. An entry with only the former reduced
-  spelling can belong to another profile. See [the guide](../kept-sources.md#moving-saved-values-when-upgrading).
+  rather than shortened. See [the guide](../kept-sources.md).
 - **`<kept source name>`** is the kept source's `name`. So the name follows
   the secret-name rule: 1 to 64 letters and digits, starting with a letter. It
   is then a safe file name and one another tool can type. All six of 032's

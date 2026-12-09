@@ -6,10 +6,10 @@
  * - §3: one JSON file per kept source at
  *   `~/.local/state/liquideck-kept/<profile name>/<name>.json`, holding the data
  *   and only the data; what survives a restart, a replug, a push and a
- *   reinstall; a renamed profile starts fresh and leaves the old folder on
- *   disk; the push hand-over, in which accepted work and covering saves
- *   retain file access until drained or stopped, and what a fresh shell
- *   can load when restart interrupts that hand-over.
+ *   reinstall; a renamed profile starts fresh and preserves saves under the
+ *   previous profile name; the push hand-over, in which accepted work and
+ *   covering saves retain file access until drained or stopped; and what a
+ *   fresh shell can load when restart interrupts that hand-over.
  * - §6: data outside the shape starts from `initial`, is logged, and is set
  *   aside as `<name>.set-aside.json` at the first write.
  *
@@ -264,7 +264,7 @@ async function shows(app: EmulatedStreamDeckApp, text: string): Promise<void> {
   await until(() => { expect(image(app, 0)).toContain(`>${text}<`); });
 }
 
-it("reloads separate values for profile names whose old folder names collide", async () => {
+it("reloads separate values for profile names with different punctuation", async () => {
   const p = await keptProject();
   const other = await keptProject();
   const q = { ...other, home: p.home, state: p.state };
@@ -285,85 +285,20 @@ it("reloads separate values for profile names whose old folder names collide", a
   await shows(reloadedSecond.app, "count 2");
 }, 30_000);
 
-it("logs one kept-data read warning naming both folders without loading or moving old data", async () => {
+it("starts a fresh profile with ordinary and protected kept data ready to use", async () => {
   const p = await keptProject();
-  const legacy = join(p.home, ".local/state/liquideck", "-team-a-b");
-  await mkdir(legacy, { recursive: true });
-  await writeFile(join(legacy, "count.json"), '{"n":42}');
-  const running = await install(p, "@team/a-b");
-  await shows(running.app, "count unavailable");
-  running.app.tap({ row: 0, column: 0 });
-  running.app.tap({ row: 0, column: 0 });
-  await until(() => { expect(running.logs.some(line => line.includes("was not performed"))).toBe(true); });
-  const warnings = running.logs.filter(line => line.includes("count: could not be read:"));
-  expect(warnings).toHaveLength(1);
-  expect(warnings[0]).toContain(legacy);
-  expect(warnings[0]).toContain(join(p.state, "~_0040team_002fa-b"));
-  expect(await readFile(join(legacy, "count.json"), "utf8")).toBe('{"n":42}');
-}, 30_000);
-
-it("refuses ordinary and protected actions until a stopped profile's folder has been moved", async () => {
-  const p = await keptProject();
-  const legacy = join(p.home, ".local/state/liquideck", "kept-deck");
-  const target = join(p.state, "kept-deck");
-  await mkdir(legacy, { recursive: true });
-  await writeFile(join(legacy, "count.json"), '{"n":42}');
-  await writeFile(join(legacy, "light.undo.json"), '{}');
   await writeFile(p.deckModule, deckSource("count", p.release, { undo: true }));
-  const first = await install(p);
-  await shows(first.app, "count unavailable");
-  first.app.tap({ row: 0, column: 0 });
-  await until(() => { expect(image(first.app, 7)).toContain(">undo loading<"); });
-  first.app.tap({ row: 0, column: 7 });
-  await until(() => {
-    expect(first.logs.some(line => line.includes("bump was not performed"))).toBe(true);
-    expect(first.logs).toContainEqual(expect.stringContaining("light.start failed: light could not be read"));
-  });
-  const warning = first.logs.find(line => line.includes("count: could not be read"));
-  for (const detail of [legacy, target, "Stop the old plugin", "real devices", "restart"]) {
-    expect(warning).toContain(detail);
-  }
-  expect(first.logs).not.toContain("[info] LIGHT_STARTED");
-  expect(await readFile(join(legacy, "count.json"), "utf8")).toBe('{"n":42}');
-  expect(await readFile(join(legacy, "light.undo.json"), "utf8")).toBe('{}');
-  expect(existsSync(target)).toBe(false);
+  const running = await install(p);
+  await shows(running.app, "count 0");
+  await until(() => { expect(image(running.app, 7)).toContain(">undo ready<"); });
+  expect(existsSync(p.state)).toBe(false);
 
-  await first.shell.stop();
-  await mkdir(p.state, { recursive: true });
-  await rename(legacy, target);
-  const restarted = await start(p, first.stageDir, first.deck);
-  await shows(restarted.app, "count 42");
-  await until(() => { expect(image(restarted.app, 7)).toContain(">undo ready<"); });
-  restarted.app.tap({ row: 0, column: 0 });
-  await until(async () => { expect(await readFile(join(target, "count.json"), "utf8")).toBe('{"n":43}'); });
-  expect(existsSync(legacy)).toBe(false);
-}, 30_000);
-
-it.each(["mkdir", "move"] as const)("ends a single old-folder warning after a manual %s and retries the running source", async recovery => {
-  const p = await keptProject();
-  const legacy = join(p.home, ".local/state/liquideck", "-me-deck");
-  const target = join(p.state, "~_0040me_002fdeck");
-  await mkdir(legacy, { recursive: true });
-  await writeFile(join(legacy, "count.json"), '{"n":42}');
-  const running = await install(p, "@me/deck");
-  await shows(running.app, "count unavailable");
   running.app.tap({ row: 0, column: 0 });
-  await until(() => { expect(running.logs.some(line => line.includes("was not performed"))).toBe(true); });
-  const warnings = (): string[] => running.logs.filter(line => line.includes("count: could not be read:"));
-  expect(warnings()).toHaveLength(1);
-  expect(warnings()[0]).toContain(legacy);
-  expect(warnings()[0]).toContain(target);
-
-  await mkdir(p.state, { recursive: true });
-  if (recovery === "mkdir") await mkdir(target);
-  else await rename(legacy, target);
-  running.app.tap({ row: 0, column: 0 });
-  const expected = recovery === "mkdir" ? 1 : 43;
-  await shows(running.app, `count ${String(expected)}`);
-  await until(async () => { expect(await readFile(join(target, "count.json"), "utf8")).toBe(JSON.stringify({ n: expected })); });
-  expect(warnings()).toHaveLength(1);
-  if (recovery === "mkdir") expect(await readFile(join(legacy, "count.json"), "utf8")).toBe('{"n":42}');
-  else expect(existsSync(legacy)).toBe(false);
+  const target = join(p.state, "kept-deck");
+  await until(async () => { expect(await text(join(target, "count.json"))).toBe('{"n":1}'); });
+  running.app.tap({ row: 0, column: 7 });
+  await until(() => { expect(running.logs).toContain("[info] LIGHT_STARTED"); });
+  expect(existsSync(join(target, "light.undo.json"))).toBe(true);
 }, 30_000);
 
 it("leaves an over-long profile's kept data unavailable instead of loading initial or shortening the folder", async () => {
@@ -515,7 +450,7 @@ it("survives a reinstall, even after dist/ is removed and packed again", async (
   await shows(second.app, "count 1");
 }, 30_000);
 
-it("starts a renamed profile from initial in a new folder, and leaves the old folder on disk", async () => {
+it("starts a renamed profile from initial and preserves saves under the previous name", async () => {
   const p = await keptProject();
   const first = await install(p);
   first.app.tap({ row: 0, column: 0 });

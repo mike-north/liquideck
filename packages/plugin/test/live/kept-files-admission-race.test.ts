@@ -24,20 +24,19 @@ afterEach(async () => {
 it("does not let a released build's retried admission delete the successor's staged save", async () => {
   const home = await mkdtemp(join(tmpdir(), "kept-race-"));
   cleanup.push(home);
-  const profile = { home, profileName: "my-deck" };
-  const former = join(home, ".local/state/liquideck/my-deck");
-  const target = keptFolder(home, profile.profileName);
-  await mkdir(former, { recursive: true });
-  await writeFile(join(former, "count.json"), '{"n":42}');
+  const target = keptFolder(home, "my-deck");
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, "This path must be a profile directory.");
   const actual = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
 
   // The first admission is refused, and the hand-over barrier settles anyway.
-  const outgoing = keptFiles(target, profile);
+  const outgoing = keptFiles(target, home);
   outgoing.hold(true);
-  await expect(outgoing.storage.read("count")).rejects.toThrow(/Stop the old plugin/);
+  await expect(outgoing.storage.read("count")).rejects.toThrow(/needs a directory/);
 
-  await mkdir(dirname(target), { recursive: true });
-  await actual.rename(former, target);
+  await rm(target);
+  await mkdir(target);
+  await writeFile(join(target, "count.json"), '{"n":42}');
 
   // The retried admission is still in flight when its build is released.
   const admission = Promise.withResolvers<undefined>();
@@ -51,7 +50,7 @@ it("does not let a released build's retried admission delete the successor's sta
   await admission.promise;
   await outgoing.release();
 
-  const incoming = keptFiles(target, profile);
+  const incoming = keptFiles(target, home);
   incoming.hold(true);
   expect(await incoming.storage.read("count")).toBe('{"n":42}');
   const staged = Promise.withResolvers<undefined>();
@@ -64,9 +63,12 @@ it("does not let a released build's retried admission delete the successor's sta
   const save = incoming.storage.write("count", '{"n":43}');
   await staged.promise;
 
-  resumeAdmission.resolve(undefined);
-  await late.catch(() => undefined);
-  resumeSave.resolve(undefined);
+  try {
+    resumeAdmission.resolve(undefined);
+    await expect(late).resolves.toBe('{"n":42}');
+  } finally {
+    resumeSave.resolve(undefined);
+  }
 
   await expect(save).resolves.toBeUndefined();
   expect(await readFile(join(target, "count.json"), "utf8")).toBe('{"n":43}');

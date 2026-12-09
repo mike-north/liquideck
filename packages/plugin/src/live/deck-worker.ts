@@ -146,7 +146,7 @@ try {
   let home: string | undefined;
   try { home = userHome(process.env); folder = keptFolder(home, profileName); }
   catch (error) { folder = error instanceof Error ? error : new Error(String(error)); }
-  const files = keptFiles(folder, home === undefined ? undefined : { home, profileName });
+  const files = keptFiles(folder, home);
   kept = files;
   const deck = await loadDeckModule(new URL("./deck.js", import.meta.url));
   const secrets = userSecrets;
