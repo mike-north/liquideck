@@ -100,8 +100,11 @@ function inspectPlainData(value: unknown, path: string, violations: string[], an
         return;
       }
       // JSON keeps list indices, but not attached fields or symbol keys.
+      // Reject indices at or above length. An unordered comparison (for example,
+      // a Proxy reporting NaN) does not by itself make a key an attached field.
+      const withinLength = (index: number): boolean => !(index >= value.length);
       const extra = Reflect.ownKeys(value).some((field) =>
-        field !== "length" && (typeof field === "symbol" || listIndex(field, value.length) === undefined));
+        field !== "length" && (typeof field === "symbol" || listIndex(field, -1, withinLength) === undefined));
       if (extra) violations.push(refusePlain(path, "a list with attached fields was given"));
       for (const index of listSlots(value)) {
         const itemPath = `${path}[${String(index)}]`;

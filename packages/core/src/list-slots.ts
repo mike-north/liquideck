@@ -6,13 +6,20 @@
  */
 
 /**
- * The list position a property name denotes. Only the index's decimal
- * spelling identifies an item, so names such as `"02"` remain attached fields.
+ * The list position a property name denotes, above the caller's lower bound.
+ * Exclude impossible or already visited positions before the length check.
+ * Check decimal spelling after that comparison so a numeric alias such as
+ * `"02"` still gives a Proxy's length check the same chance to run.
+ *
+ * @param field - An own list property name.
+ * @param after - The last visited position, or `-1` to allow every position.
+ * @param withinLength - The caller's length comparison, which may read or coerce a Proxy's length.
+ * @returns The canonical index that passes both bounds, if any.
  * @internal
  */
-export function listIndex(field: string, length: number): number | undefined {
+export function listIndex(field: string, after: number, withinLength: (index: number) => boolean): number | undefined {
   const index = Number(field);
-  return Number.isInteger(index) && index >= 0 && index < length && String(index) === field ? index : undefined;
+  return Number.isInteger(index) && index > after && withinLength(index) && String(index) === field ? index : undefined;
 }
 
 /**
@@ -30,9 +37,11 @@ export function* listSlots(value: readonly unknown[]): Generator<number, void, u
     const present = Object.hasOwn(value, index);
     yield index;
     if (!present) {
+      // Reuse the captured length, which a Proxy can make observable on each comparison.
+      const withinLength = (ownIndex: number): boolean => ownIndex < length;
       for (const field of Object.getOwnPropertyNames(value)) {
-        const ownIndex = listIndex(field, length);
-        if (ownIndex !== undefined && ownIndex > index) yield ownIndex;
+        const ownIndex = listIndex(field, index, withinLength);
+        if (ownIndex !== undefined) yield ownIndex;
       }
       return;
     }
