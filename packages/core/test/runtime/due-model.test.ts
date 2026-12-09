@@ -62,9 +62,12 @@ const ofModel = (outcome: ModelOutcome): Compared => ({
   began: Object.fromEntries(outcome.began),
 });
 
-/** The disagreement of one case, or `undefined` when the deck and the model agree or the case is outside the model. */
-async function disagreement(test: Case): Promise<{ readonly deck: Compared; readonly model: Compared } | undefined> {
-  const modelled = decide(test.schedule, test.activities);
+/**
+ * Compare the deck with the outcome that admitted this schedule. Shrinking changes the
+ * schedule, so each shrink candidate needs its own decision. Agreement and cases
+ * outside the model both yield no counterexample.
+ */
+async function disagreement(test: Case, modelled = decide(test.schedule, test.activities)): Promise<{ readonly deck: Compared; readonly model: Compared } | undefined> {
   if (modelled === undefined) return undefined;
   const deck = ofDeck(await run(test.schedule, test.activities));
   const model = ofModel(modelled);
@@ -113,14 +116,13 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("the deck aga
   it("decides every random schedule as the model does", async () => {
     const reports: string[] = [];
     let compared = 0;
-    const reasons = new Map<string, number>();
     for (let index = 0; index < COUNT && reports.length < 3; index += 1) {
       const seed = BASE + repetition * COUNT + index;
       const test = generate(seed);
-      if (decide(test.schedule, test.activities) === undefined) continue;
+      const modelled = decide(test.schedule, test.activities);
+      if (modelled === undefined) continue;
       compared += 1;
-      for (const skip of decide(test.schedule, test.activities)?.skipped ?? []) reasons.set(skip.why, (reasons.get(skip.why) ?? 0) + 1);
-      if (await disagreement(test) === undefined) continue;
+      if (await disagreement(test, modelled) === undefined) continue;
       const smallest = await shrink(test);
       const found = await disagreement(smallest);
       reports.push(`seed ${String(seed)}: ${JSON.stringify(smallest)}\n  deck  ${JSON.stringify(found?.deck)}\n  model ${JSON.stringify(found?.model)}`);
