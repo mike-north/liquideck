@@ -135,10 +135,10 @@ interface SourceHost<Kept, Report, Run> {
   refreshLogSecrets(): void;
   /** Route a source diagnostic through the runtime's protected output. */
   log(line: string | Diagnostic): void;
-  /** Give the runtime report settlement and its existing callback error boundary. */
-  notify(): void;
-  /** Report callback failure at the mount's asynchronous settlement boundary. */
-  settleStep(work: () => void): void;
+  /** Settle a source observation; report callback failures for world deliveries. */
+  requestSettle(delivery: "sync" | "reported"): void;
+  /** Contain a failed source callback so delivery can continue. */
+  runWithErrorReporting(work: () => void): void;
 }
 
 /** The secret a world's rejection says was missing, or `undefined` for any other failure. */
@@ -249,7 +249,7 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
         if (!due(created.nextPollAt) && !due(created.nextConnectAt)) return;
         if (due(created.nextPollAt)) this.poll(created);
         if (due(created.nextConnectAt)) this.connect(created);
-        this.host.notify();
+        this.host.requestSettle("sync");
       });
     }
     return state;
@@ -401,11 +401,17 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
     state.openFetch = thisFetch;
     const startedAt = this.host.nextInOrder();
     const cadence = internals.definition.cadenceMs;
+    // A replug or stop can invalidate either outcome. Only the current fetch
+    // schedules its successor, before a result getter can re-enter the deck.
+    const finishCurrentFetch = (): boolean => {
+      if (this.host.stopped() || state.openFetch !== thisFetch) return false;
+      state.openFetch = undefined;
+      state.nextPollAt = this.host.clock() + cadence;
+      return true;
+    };
     this.world.fetch(state.source, { read: <Data>(source: KeptSource<Data>) => this.host.readKept(source) as Promise<Data> }).then(
       (data) => {
-        if (this.host.stopped() || state.openFetch !== thisFetch) return;
-        state.openFetch = undefined;
-        state.nextPollAt = this.host.clock() + cadence;
+        if (!finishCurrentFetch()) return;
         try {
           const { value, violations } = checkedReport(state.source, data);
           if (violations.length > 0) this.failSource(state, composeDiagnostic("fetched data outside its shape: ", joinDiagnostics(violations, "; ")));
@@ -418,20 +424,18 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
         } catch (error: unknown) {
           // Failure reporting can also throw. Keep that error from escaping
           // the poll or skipping the host's notification.
-          this.host.settleStep(() => { this.failSource(state, thrownDiagnostic(error)); });
+          this.host.runWithErrorReporting(() => { this.failSource(state, thrownDiagnostic(error)); });
         }
-        this.host.settleStep(() => { this.host.notify(); });
+        this.host.requestSettle("reported");
       },
       (error: unknown) => {
-        if (this.host.stopped() || state.openFetch !== thisFetch) return;
-        state.openFetch = undefined;
-        state.nextPollAt = this.host.clock() + cadence;
+        if (!finishCurrentFetch()) return;
         // Identify the failure before changing the reading. A rejection whose
         // properties or conversion throw leaves data and health as they were.
-        this.host.settleStep(() => {
+        this.host.runWithErrorReporting(() => {
           this.failSource(state, diagnosticOf(error) ?? (error instanceof Error ? error.message : String(error)), missingSecretOf(error));
         });
-        this.host.settleStep(() => { this.host.notify(); });
+        this.host.requestSettle("reported");
       },
     );
   }
@@ -483,7 +487,7 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
       if (why !== undefined) this.logFailure(state, why);
       state.nextConnectAt = this.host.clock() + state.backoffMs;
       state.backoffMs = failed ? Math.min(60_000, state.backoffMs * 2) : 1_000;
-      this.host.settleStep(() => { this.host.notify(); });
+      this.host.requestSettle("reported");
     };
     this.world
       .connect(state.source as Feed<unknown>, {
@@ -491,7 +495,7 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
           if (state.connection === controller && !controller.signal.aborted) {
             state.backoffMs = 1_000;
             this.receive(state, event);
-            this.host.settleStep(() => { this.host.notify(); });
+            this.host.requestSettle("reported");
           }
         },
         signal: controller.signal,

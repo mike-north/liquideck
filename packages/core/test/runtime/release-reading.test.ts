@@ -20,7 +20,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { HOLD_MS, STREAM_DECK_PLUS_XL, action, at, container, defineActions, defineDeck, defineSource, dial, key, mountDeck, page, showPage, state, type Deck, type Key, type Message, type Reading } from "../../src/index.js";
+import { HOLD_MS, STREAM_DECK_PLUS_XL, action, at, container, defineActions, defineDeck, defineSource, dial, key, mountDeck, page, reaction, showPage, state, type Deck, type Key, type Message, type Reading } from "../../src/index.js";
 import { MONDAY, flush, label, recordingWorld, type RecordingWorld } from "./helpers.js";
 
 /** A polled source: one number, fetched every 30 s by default. */
@@ -176,6 +176,35 @@ describe("ending a press", () => {
     world.answer(level, { n: 0 });
     await flush();
     expect(seen(world)).toEqual(["live", "mute"]);
+  });
+
+  it("settles a press hidden by a reaction before the next reaction pass", () => {
+    const requested = state({ initial: false, on: { close: () => true } });
+    const visible = state({ initial: true, on: { hide: () => false } });
+    const ended = state({ initial: false, on: { cancel: () => true } });
+    const control = key({
+      show: () => label("mic"), down: saw("live"), tap: saw("tap"),
+      end: reason => [saw(reason), ended.cancel()],
+    });
+    const panel = container({
+      area: { rows: 1, columns: 1 },
+      shows: view => view.state(visible) ? "mic" : undefined,
+      content: () => [control],
+    });
+    const { running, world } = mount(defineDeck({
+      device: STREAM_DECK_PLUS_XL,
+      pages: [page("p", [at(0, 0, panel)])],
+      reactions: [
+        // The observer has already passed when the second reaction hides the key.
+        reaction({ read: view => view.state(visible) ? undefined : view.state(ended) ? "after cleanup" : "before cleanup", enter: saw }),
+        reaction({ read: view => view.state(requested) ? "close" : undefined, enter: visible.hide() }),
+      ],
+    }));
+    running.keyDown(0, 0);
+    running.perform(requested.close());
+    expect(seen(world)).toEqual(["live", "cancelled", "after cleanup"]);
+    running.keyUp(0, 0);
+    expect(seen(world)).toEqual(["live", "cancelled", "after cleanup"]);
   });
 
   it("ends a key when its container closes even if another cell cannot resolve its showing", () => {

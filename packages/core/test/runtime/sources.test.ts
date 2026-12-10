@@ -285,13 +285,21 @@ describe("when a polled source is next fetched", () => {
 
   it("is exact, not on the beat: one cadence after where the clock stood when the fetch failed", async () => {
     const recording = recordingWorld();
-    const failing: World = { ...recording.world, fetch: () => Promise.reject(new Error("the lamp is unplugged")) };
+    const dueWhenRead: (Date | undefined)[] = [];
+    const failure = Object.defineProperty(new Error(), "message", {
+      get: () => {
+        dueWhenRead.push(running.nextFetch(lamp));
+        return "the lamp is unplugged";
+      },
+    });
+    const failing: World = { ...recording.world, fetch: () => Promise.reject(failure) };
     const running = mountDeck(oneKey(reading((view) => view.data(lamp))), {  at: MONDAY, world: failing, log: () => undefined });
     await flush();
     running.advanceTo(later(5_000));
     running.advanceTo(later(5_001));
     await flush();
     expect(running.nextFetch(lamp)).toEqual(later(10_001));
+    expect(dueWhenRead).toEqual([later(5_000), later(10_001)]);
   });
 
   it("is undefined while any fetch of the source is open: a replug's fetch replaces the one in flight, whose later answer schedules nothing", async () => {
@@ -306,16 +314,25 @@ describe("when a polled source is next fetched", () => {
     expect(answers).toHaveLength(2);
 
     // The fetch the replug replaced answers while its replacement is still out.
-    answers[0]?.({ on: false });
+    const dueWhenRead: (Date | undefined)[] = [];
+    const answer = (on: boolean) => ({
+      get on() {
+        dueWhenRead.push(running.nextFetch(lamp));
+        return on;
+      },
+    });
+    answers[0]?.(answer(false));
     await flush();
+    expect(dueWhenRead).toEqual([]);
     expect(running.nextFetch(lamp)).toBeUndefined();
     running.advanceTo(later(5_000));
     await flush();
     expect(answers).toHaveLength(2);
 
     // The replacement answers: now none is open, and the next fetch is a cadence away.
-    answers[1]?.({ on: true });
+    answers[1]?.(answer(true));
     await flush();
+    expect(dueWhenRead).toEqual([later(10_000)]);
     expect(running.nextFetch(lamp)).toEqual(later(10_000));
     running.advanceTo(later(10_000));
     await flush();
@@ -331,8 +348,12 @@ describe("when a polled source is next fetched", () => {
     await flush();
     expect(calls).toHaveLength(2);
 
-    calls[0]?.reject(new Error("connection lost"));
+    const reads: string[] = [];
+    calls[0]?.reject(Object.defineProperty(new Error(), "message", {
+      get: () => { reads.push("message"); return "connection lost"; },
+    }));
     await flush();
+    expect(reads).toEqual([]);
     expect(running.nextFetch(lamp)).toBeUndefined();
     expect(running.key(0, 0).texts).toEqual(["undefined"]);
     running.advanceTo(later(5_000));
