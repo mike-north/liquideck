@@ -16,6 +16,7 @@ import { userSecrets } from "@liquideck/secrets";
 import { hostDeck, type AppListeners, type HostedDeck, type StreamDeckApp } from "@liquideck/stream-deck-app";
 import { routeConsole } from "../deck-console.js";
 import { loadDeckModule } from "../deck-module.js";
+import { asError } from "./as-error.js";
 import { keptFiles, keptFolder, type KeptFiles } from "./kept-files.js";
 import { deliver, isWorkerStart, type AppCommand, type FromWorker, type ToWorker } from "./protocol.js";
 import { replayTimer } from "./replay-timer.js";
@@ -146,7 +147,7 @@ try {
   let folder: string | Error;
   let home: string | undefined;
   try { home = userHome(process.env); folder = keptFolder(home, profileName); }
-  catch (error) { folder = error instanceof Error ? error : new Error(String(error)); }
+  catch (error) { folder = asError(error); }
   const files = keptFiles(folder, home);
   kept = files;
   const deck = await loadDeckModule(new URL("./deck.js", import.meta.url));
