@@ -82,7 +82,7 @@ import type { Handover } from "./handover.js";
 import { deckSpec, type Deck, type DeckSpec, type DialNumber } from "./layout.js";
 import { DeckDrawing, type ShownControl } from "./runtime-drawing.js";
 import { DeckLayout, type ClaimedAction, type ControlAt } from "./runtime-layout.js";
-import { ReactionTracker, type ReactionEntry, type ReactionRetry } from "./runtime-reactions.js";
+import { ReactionTracker, type ReactionEntry, type ReactionRetry, type ReportValue } from "./runtime-reactions.js";
 import { SourceHub, type Overlay, type SourceState as HubSourceState } from "./runtime-sources.js";
 import { type Deps, type Tracked } from "./runtime-view.js";
 import { keptDiagnostics, keptJson, normalizeKept, readKeptDiagnostics } from "./kept-data.js";
@@ -650,18 +650,6 @@ export interface MountedDeck {
 }
 
 // ================================================================ internals
-
-/** Successful report contents remain available to every observation that read them. */
-export interface ReportValue {
-  /** Validated source data before expected overlays. */
-  readonly value: unknown;
-  /** Feed stamps describe local delivery and are excluded from cross-connection identity. */
-  readonly feed: boolean;
-  /** Latest-event or polled-value digest, filled only at a replacement seam. */
-  digest: string | undefined;
-  /** Retained event digests are needed only when a feed must satisfy a floor. */
-  events: readonly string[] | undefined;
-}
 
 /** A hub record with the kept store and reaction tracker data for this runtime. */
 export type SourceState = HubSourceState<KeptHold, ReportValue>;
@@ -1360,6 +1348,7 @@ class Running {
   constructor(spec: DeckSpec, options: MountOptions) {
     this.hostNow = options.now ?? (() => this.clock);
     this.spec = spec;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the tracker's host getters read the running deck
     const self = this;
     this.reactionTracker = new ReactionTracker(spec.reactions ?? [], options.committed !== false, {
       get stopped() { return self.stopped; },
@@ -1371,7 +1360,7 @@ class Running {
       log: line => { this.log(line); },
       fingerprint: report => this.fingerprint(report),
       eventFingerprints: report => this.eventFingerprints(report),
-      canRetryKeptLoad: state => this.canRetryKeptLoad(state),
+      canRetryKeptLoad: source => this.canRetryKeptLoad(this.sources.known(source)),
       pressOn: (item, press, what) => { this.pressOn(item, press, what); },
       beat: () => this.beat(), fresh: read => this.fresh(read),
       view: (deps, retry) => this.view(deps, retry),

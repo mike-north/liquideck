@@ -13,8 +13,50 @@ import { newDeps, type Deps, type Tracked } from "./runtime-view.js";
 import { inPhase } from "./state.js";
 import { reactionDefinition, type Reaction, type ReactionSpec } from "./reaction.js";
 import type { Source, View } from "./types.js";
-import type { SourceState, ReportValue } from "./runtime.js";
+import type { KeptInternals } from "./source.js";
+import type { SourceState as HubSourceState } from "./runtime-sources.js";
 import type { DeckLayout } from "./runtime-layout.js";
+
+/** Successful report contents remain available to every observation that read them. */
+export interface ReportValue {
+  /** Validated source data before expected overlays. */
+  readonly value: unknown;
+  /** Feed stamps describe local delivery and are excluded from cross-connection identity. */
+  readonly feed: boolean;
+  /** Latest-event or polled-value digest, filled only at a replacement seam. */
+  digest: string | undefined;
+  /** Retained event digests are needed only when a feed must satisfy a floor. */
+  events: readonly string[] | undefined;
+}
+
+/**
+ * The part of a kept source's hold that hand-over evidence reads and rebinds:
+ * revisions, digests and lineage. The runtime's own hold carries more and
+ * satisfies this structurally, so the tracker never depends on the runtime.
+ */
+export interface KeptEvidence {
+  readonly internals: KeptInternals;
+  current: KeptRevision | undefined;
+  saved: KeptRevision | undefined;
+  savedDigest: string | undefined;
+  loadedDigest: string | undefined;
+  loadedRevision: KeptRevision | undefined;
+  lineage: readonly string[];
+  writes: number;
+  readonly applied: KeptRevision[];
+  reset: boolean;
+  /** The successful load's synchronous delivery and accepted replay have not finished yet. */
+  recovering: boolean;
+  status: "loading" | "loaded" | "unreadable";
+  readFailure: unknown;
+  /** Whether a save is in flight. */
+  saving: boolean;
+  /** The next save asked for while one was in flight; only its presence matters here. */
+  queued: object | undefined;
+}
+
+/** A source record as the reaction tracker sees it. */
+export type SourceState = HubSourceState<KeptEvidence, ReportValue>;
 
 /** A reaction's entry history and tracked reading, private to one mount. */
 export interface ReactionEntry {
@@ -87,7 +129,8 @@ export interface ReactionHost {
   log(line: string): void;
   fingerprint(report: ReportValue): string;
   eventFingerprints(report: ReportValue): readonly string[];
-  canRetryKeptLoad(state: SourceState | undefined): boolean;
+  /** Whether the world permits another attempt to read this source's kept file. */
+  canRetryKeptLoad(source: Source<unknown>): boolean;
   pressOn(item: string | number, press: ReactionSpec<string | number>["enter"], what: string): void;
   beat(): number;
   fresh(read: Tracked): boolean;
@@ -396,7 +439,7 @@ export class ReactionTracker {
 
   /** One input or a consulted source's successful report may recover another failed read. */
   mayRetry(source: Source<unknown>, retry: ReactionRetry): boolean {
-    return (retry.input || [...retry.reports].some(reported => reported !== source)) && this.host.canRetryKeptLoad(this.host.sources.known(source));
+    return (retry.input || [...retry.reports].some(reported => reported !== source)) && this.host.canRetryKeptLoad(source);
   }
 
   /**
