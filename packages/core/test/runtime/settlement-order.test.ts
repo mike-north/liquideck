@@ -1,7 +1,7 @@
 /** Settlement order at the public input, world and surface boundaries. */
 import { expect, it } from "vitest";
 import { STREAM_DECK_PLUS_XL, action, defineActions, defineDeck, defineFeed, defineKeptSource, mountDeck, page, reaction, state, type MountedDeck } from "../../src/index.js";
-import { MONDAY, flush, onePage, recordingWorld } from "./helpers.js";
+import { MONDAY, flush, later, onePage, recordingWorld } from "./helpers.js";
 
 it("publishes a synchronous feed report inside input while its reaction waits for input to finish", async () => {
   const feed = defineFeed({ name: "updates", shape: { n: "integer" }, keep: 1, connect: () => new Promise(() => undefined) });
@@ -86,5 +86,40 @@ it("settles a run with its follow-on before publishing the operation's deferred 
     queueMicrotask(() => { trace.push("host microtask"); });
     await flush();
     expect(trace).toEqual(["follow-on", "changed with 0 open runs", "host microtask", "changed with 0 open runs"]);
+  } finally { mounted.stop(); }
+});
+
+it("admits due work from a feed report during a reaction before resuming the reaction sweep", async () => {
+  const trace: string[] = [];
+  const deadline = later(1_000);
+  const { emit, ring, respond } = defineActions({ emit: action(() => undefined), ring: action(() => undefined), respond: action(() => undefined) });
+  const timer = defineKeptSource({ name: "timer", shape: { at: "date" }, initial: { at: deadline }, due: ({ at }) => ({
+    at, perform: now => { trace.push(`due at ${now.toISOString()}`); return ring(); },
+  }) });
+  const feed = defineFeed({ name: "updates", shape: { n: "integer" }, keep: 1, connect: () => new Promise(() => undefined) });
+  const recording = recordingWorld();
+  const mounted = mountDeck(defineDeck({
+    device: STREAM_DECK_PLUS_XL, pages: [page("home", [])], dueSources: [timer],
+    reactions: [
+      reaction({ read: view => view.now >= deadline ? "ready" : undefined, enter: emit() }),
+      reaction({ read: view => view.data(feed).value?.at(-1)?.n, enter: respond() }),
+    ],
+  }), {
+    at: MONDAY, log: line => { trace.push(line); }, changed: () => { trace.push("changed"); },
+    world: { ...recording.world, perform: request => {
+      trace.push(request.action);
+      if (request.action === "emit") {
+        recording.connected[0]?.port.emit({ n: 1 });
+        trace.push("emit returned");
+      }
+      return recording.world.perform(request);
+    } },
+  });
+
+  try {
+    await flush();
+    trace.length = 0;
+    mounted.advanceTo(deadline);
+    expect(trace).toEqual(["emit", `due at ${deadline.toISOString()}`, "ring", "changed", "emit returned", "respond"]);
   } finally { mounted.stop(); }
 });
