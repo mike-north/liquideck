@@ -32,7 +32,7 @@ building code do NOT count and may happen any time.
 The manager hands out the hardware token in this order and takes it back when
 the experiment reports it is done with the deck:
 
-1. `01-animation-stress` (the maintainer's top priority)
+1. `01-animation-stress` (highest priority)
 2. `02-slot-and-device-discovery`
 3. `03-dials-and-touch-strip`
 4. `05-generated-profile`

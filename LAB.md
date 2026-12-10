@@ -10,7 +10,7 @@ We're building a free, open Stream Deck plugin where your agent owns your deck. 
 
 - **One orchestrator per experiment.** Dispatch each experiment in `experiments/` to its own orchestrator through Herdr. Orchestrators can use their own sub-agents.
 - **One writer on the hardware.** There is one Stream Deck + XL. Only one experiment drives it at a time. You decide who has it and when they hand it back.
-- **Collect findings.** Each experiment ends with a findings note in the shape of `findings-template.md`. Gather them into `findings/` so the maintainer has one short place to read.
+- **Collect findings.** Each experiment ends with a findings note in the shape of `findings/TEMPLATE.md`. Gather them into `findings/` so the maintainer has one short place to read.
 - **Don't let code pile up.** Experiment code lives in that experiment's own folder and is disposable. Architecture doesn't matter. The findings note is the only deliverable.
 
 ## Setup
@@ -39,7 +39,7 @@ We're building a free, open Stream Deck plugin where your agent owns your deck. 
 | 4 | [experiments/04-install-path.md](experiments/04-install-path.md) | Can an agent install the plugin, and poke it afterwards, with minimal clicks? |
 | 5 | [experiments/05-generated-profile.md](experiments/05-generated-profile.md) | Can an agent write a profile file that imports cleanly? |
 
-Experiments 2–5 are independent of each other. Experiment 1 is the one the maintainer cares most about.
+Experiments 2–5 are independent of each other. Experiment 1 has the highest priority.
 
 ## Out of scope
 

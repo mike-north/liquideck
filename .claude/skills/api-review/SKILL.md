@@ -1,12 +1,12 @@
 ---
 name: api-review
-description: Run the API reviewer on a pull request that changes a public API report (packages/*/etc/*.api.md) and leave its findings on the pull request as a pending review for the maintainer. Use before the supervisor signs off a pull request whose diff touches an API report, or when asked to review an API change. Never approves.
+description: Review public API changes in pull requests that change an API report (packages/*/etc/*.api.md). Findings must be available to the project owner before sign-off; the review does not approve the change.
 user-invocable: true
 ---
 
 # API review
 
-Runs the `api-reviewer` agent (`.claude/agents/api-reviewer.md`) on one pull request. Its findings join every applicable teaching and design review in one shared work area and one **pending** GitHub review from the signed-in account, which is the maintainer's. The maintainer reads the pending review in the pull request's review panel, inline on the report lines, and submits it as a comment or a change request, or discards it. Nothing here approves, merges or sets a status; the supervisor's sign-off stays a separate step. `docs/api-review.md` explains the design.
+Public API changes require review, with findings combined with applicable teaching and design findings in a **pending** GitHub review. The pending review must be visible to the project owner: post from the owner's account, or tell the owner where to find it. The project owner may submit it as a comment or change request, or discard it. The review does not approve, merge or set a status; sign-off remains separate. `docs/api-review.md` explains the design.
 
 Argument: the pull request number. `--dry-run` reviews and prints the Markdown without posting.
 

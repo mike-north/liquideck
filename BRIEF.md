@@ -107,7 +107,7 @@ There is one Stream Deck + XL. Only one agent drives it at a time, and the test 
 * CI: build, lint, type-check including tests, test, the API Extractor check, dependency-cruiser, syncpack, publint, and Are The Types Wrong.
 * Release: a Changesets workflow so releases can be cut from GitHub when the time comes.
 * Supervisor sign-off: a required status check that only goes green once the orchestrating agent signs off. It stops auto-merge from sending anything through early.
-* No 1.0: a check that fails if any changeset would bump any package to 1.0.0 or above, which in 0.x means any `major` bump. Everything stays in 0.x until the maintainer deliberately cuts 1.0.
+* No 1.0: a check that fails if any changeset would bump any package to 1.0.0 or above, which in 0.x means any `major` bump. Everything stays in 0.x until the project owner deliberately cuts 1.0.
 
 ## Parking lot (not now)
 
