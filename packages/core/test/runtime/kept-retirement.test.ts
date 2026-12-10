@@ -56,6 +56,55 @@ it("settles a failed save without retrying or claiming the held revision was sav
   expect(saves).toHaveLength(1);
 });
 
+it("covers a write made inside a throwing save with the next save", async () => {
+  const recording = recordingWorld();
+  const secondSave = Promise.withResolvers<undefined>();
+  const issued: unknown[] = [];
+  const completed: string[] = [];
+  const logs: string[] = [];
+  let writeAgain: (() => void) | undefined;
+  const running = mountDeck(deck, {
+    at: MONDAY,
+    log: line => { logs.push(line); },
+    world: { ...recording.world, keep(_source, data) {
+      issued.push(data);
+      if (issued.length === 1) {
+        writeAgain?.();
+        throw new RangeError("disk full");
+      }
+      return secondSave.promise;
+    } },
+  });
+
+  try {
+    await flush();
+    const { edit } = defineActions({ edit: action(() => undefined) });
+    running.perform(edit());
+    const context = recording.runs[0]?.request.context;
+    if (context === undefined) throw new Error("edit did not start");
+    writeAgain = () => {
+      void context.write(count, ({ n }) => ({ n: n + 1 })).then(() => { completed.push("second"); });
+    };
+    const first = context.write(count, ({ n }) => ({ n: n + 1 })).then(() => { completed.push("first"); });
+
+    expect(issued).toEqual([{ n: 1 }]);
+    expect(running.read(count).value).toEqual({ n: 2 });
+    await first;
+    expect(issued).toEqual([{ n: 1 }, { n: 2 }]);
+    expect(completed).toEqual(["first"]);
+    expect(running.read(count).stale).toBe(true);
+    expect(logs).toEqual(["count: could not be kept: disk full"]);
+
+    secondSave.resolve(undefined);
+    recording.runs[0]?.work();
+    await flush();
+    expect(completed).toEqual(["first", "second"]);
+    expect(running.read(count).stale).toBe(false);
+    expect(logs).toEqual(["count: could not be kept: disk full", "count: recovered"]);
+    expect(decodeKeptReceipt(running.handover.retirement.receipt)?.[0]?.saved?.revision).toBe(2);
+  } finally { running.stop(); }
+});
+
 it("stop refuses core-queued saves instead of issuing more writes during cleanup", async () => {
   const { running, saves, logs } = await controlled();
   running.perform(bump());
