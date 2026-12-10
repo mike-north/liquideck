@@ -14,6 +14,9 @@ import { sourceInternals, type FeedInternals, type KeptInternals } from "./sourc
 import type { Feed, KeptSource, MissingSecret, Reading, Source } from "./types.js";
 import type { World } from "./world.js";
 
+/** Feed retries start at this delay. An event, a normal close or a replug resets the backoff to it. */
+const INITIAL_FEED_RETRY_MS = 1_000;
+
 /**
  * Capture a delivery against the source's shape at the time it arrives.
  * Shape validation needs a complete snapshot. If capture failed, report
@@ -234,7 +237,7 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
         openFetch: undefined,
         connection: undefined,
         nextConnectAt: internals.kind === "feed" ? this.host.clock() : undefined,
-        backoffMs: 1_000,
+        backoffMs: INITIAL_FEED_RETRY_MS,
         kept: internals.kind === "kept" ? this.host.makeKept(internals) : undefined,
       };
       state = created;
@@ -486,14 +489,14 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
       this.bumpSource(state);
       if (why !== undefined) this.logFailure(state, why);
       state.nextConnectAt = this.host.clock() + state.backoffMs;
-      state.backoffMs = failed ? Math.min(60_000, state.backoffMs * 2) : 1_000;
+      state.backoffMs = failed ? Math.min(60_000, state.backoffMs * 2) : INITIAL_FEED_RETRY_MS;
       this.host.requestSettle("reported");
     };
     this.world
       .connect(state.source as Feed<unknown>, {
         emit: (event) => {
           if (state.connection === controller && !controller.signal.aborted) {
-            state.backoffMs = 1_000;
+            state.backoffMs = INITIAL_FEED_RETRY_MS;
             this.receive(state, event);
             this.host.requestSettle("reported");
           }
@@ -519,7 +522,7 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
         const connection = state.connection;
         state.connection = undefined;
         connection?.abort(new Error("The device was replugged."));
-        state.backoffMs = 1_000;
+        state.backoffMs = INITIAL_FEED_RETRY_MS;
         state.nextConnectAt = this.host.clock();
       }
     }
