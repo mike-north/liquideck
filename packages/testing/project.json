@@ -12,7 +12,7 @@
         "{projectRoot}/dist",
         "{projectRoot}/types",
         "{projectRoot}/temp",
-        "{workspaceRoot}/temp/api/plugin.api.json"
+        "{workspaceRoot}/temp/api/testing.api.json"
       ]
     }
   }

@@ -37,9 +37,10 @@ jobs:
           path: &nx-paths |
             .nx/ci-probe-cache
             .nx/ci-probe-data/*db*
-          key: nx-build-probe-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', '.node-version') }}-${{ hashFiles('nx.json', 'pnpm-workspace.yaml', 'tsconfig.base.json', 'api-extractor.base.json', 'packages/*/package.json', 'packages/*/project.json', 'packages/*/src/**', 'packages/*/tsconfig.build.json', 'packages/*/api-extractor*.json', 'packages/*/etc/*.api.md') }}
+          # Output ownership is part of the archive contract. A new layout starts a new cache family.
+          key: nx-build-probe-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', '.node-version') }}-${{ hashFiles('nx.json', 'pnpm-workspace.yaml', 'tsconfig.base.json', 'api-extractor.base.json', 'packages/*/package.json', 'packages/*/project.json', 'packages/*/src/**', 'packages/*/tsconfig.build.json', 'packages/*/api-extractor*.json', 'packages/*/etc/*.api.md') }}
           restore-keys: |
-            nx-build-probe-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', '.node-version') }}-
+            nx-build-probe-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', '.node-version') }}-
       - name: Build with Nx
         run: /usr/bin/time -p pnpm exec nx run-many --targets=build --projects=@liquideck/core,@liquideck/plugin,@liquideck/secrets,@liquideck/simulator,@liquideck/stream-deck-app,@liquideck/testing --output-style=static
       - name: Compare with a fresh build
