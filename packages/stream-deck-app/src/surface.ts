@@ -51,6 +51,9 @@ import { FRAME_MS, IMAGES_PER_SECOND, controlId, describeDeck, mountDeck, svgDat
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "./app.js";
 import { MAX_TIMER_DELAY_MS, nativeTimer, type Timer } from "./timer.js";
 
+/** The core mount owns press acceptance while the app owns physical slot pairing. */
+const HAS_DIAL_PRESS = Symbol.for("@liquideck/core/hasDialPress");
+
 /** Allow far more than the observed 125 ms page switch while bounding a prompt that waits for a user decision. */
 const PAGE_ANSWER_MS = 5_000;
 
@@ -501,7 +504,7 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
   /**
    * A down chooses the observed page and gives its own slot authority to release.
    * Core may keep the press even when its down handler fails.
-   * A down that reports no press leaves subsequent turns free to follow the device page.
+   * A down that accepts no press leaves no release to deliver.
    */
   function slotDown(slot: string, what: string, deliver: () => boolean, outcome?: string): void {
     input(what, () => {
@@ -618,19 +621,19 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     dialTurned(slot, ticks) {
       const control = controls.get(slot);
       if (control?.kind === "slice") input("A dial turning", () => {
-        if (pressedSlots.has(slot)) {
-          // A held dial cannot steer a pending page change. Its ticks can
-          // resume independently of its consumed press when the pages agree.
-          if (observedSlotPage(slot) !== running.page) return;
-        } else {
-          showSlotPage(slot);
-        }
+        // Turns follow the visible page independently of any held or cancelled press.
+        showSlotPage(slot);
         running.dialTurn(control.dial, ticks);
       });
     },
     dialDown(slot) {
       const control = controls.get(slot);
-      if (control?.kind === "slice") slotDown(slot, "A dial going down", () => running.dialDown(control.dial));
+      if (control?.kind === "slice") slotDown(slot, "A dial going down", () => {
+        running.dialDown(control.dial);
+        const hasPress = HAS_DIAL_PRESS in running ? running[HAS_DIAL_PRESS] : undefined;
+        // A mount without the query can still decide whether to handle a paired up.
+        return typeof hasPress !== "function" || Reflect.apply(hasPress, running, [control.dial]) === true;
+      });
     },
     dialUp(slot) {
       const control = controls.get(slot);

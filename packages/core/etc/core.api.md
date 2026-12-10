@@ -566,7 +566,7 @@ export interface MountedDeck {
     cancelPress(control: Control): void;
     readonly clock: Date;
     dial(number: DialNumber): ShownControl;
-    dialDown(number: DialNumber): boolean;
+    dialDown(number: DialNumber): void;
     dialTurn(number: DialNumber, ticks: number): void;
     dialUp(number: DialNumber): void;
     disappeared(control: Control): void;

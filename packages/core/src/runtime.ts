@@ -462,10 +462,9 @@ export interface MountedDeck {
    * reads now is kept for those handlers. Otherwise it is not read.
    *
    * @param number - The dial, 1 to 6 from the left.
-   * @returns `true` when a press was accepted. A turn-only dial accepts no press.
    * @throws Error when finding or reading the dial fails. This refuses the press and its release performs nothing.
    */
-  dialDown(number: DialNumber): boolean;
+  dialDown(number: DialNumber): void;
   /**
    * A dial came up. A matching down gets `press` before `HOLD_MS` or `hold`
    * otherwise, then `end`, using what the dial read at down. Page changes
@@ -936,6 +935,9 @@ function dueWorkOf(given: unknown): { readonly at: number; readonly work: DueWor
 }
 
 const runnings = new WeakMap<MountedDeck, Running>();
+
+/** The app surface can check for an open dial press without exposing that state to deck authors. */
+const HAS_DIAL_PRESS = Symbol.for("@liquideck/core/hasDialPress");
 
 /**
  * What a running deck holds, for the runtime's own tests; not part of the
@@ -2917,11 +2919,10 @@ class Running {
     } while (this.revision !== before);
   }
 
-  /** A matching release keeps its gesture and up ordering, and always gets its own ending. */
-  private releasePress(down: Down, gesture: Press<unknown> | undefined, up?: Press<unknown>): void {
+  /** A matching release owes its ending even if choosing or performing a handler fails. */
+  private releasePress(down: Down, release: () => void): void {
     try {
-      this.pressOn(down.it, gesture, down.what);
-      this.pressOn(down.it, up, down.what);
+      release();
     } catch (error) {
       this.runWithErrorReporting(() => { this.endPress(down, "released"); });
       throw error;
@@ -3037,21 +3038,26 @@ class Running {
         return;
       }
       const { spec } = controlSpec(down.key);
-      this.releasePress(down, this.wasHeld(down) ? (spec.hold ?? spec.tap) : spec.tap, spec.up);
+      this.releasePress(down, () => {
+        const gesture = this.wasHeld(down) ? (spec.hold ?? spec.tap) : spec.tap;
+        if (gesture === undefined && spec.up === undefined) return;
+        this.pressOn(down.it, gesture, down.what);
+        // The gesture can change which up handler the caller supplies.
+        this.pressOn(down.it, spec.up, down.what);
+      });
     });
   }
 
   /** Accept a press only when the dial has a gesture or ending to perform. */
-  private dialDown(number: DialNumber): boolean {
+  private dialDown(number: DialNumber): void {
     const previous = this.takeDown(this.dialDowns, number);
     if (previous !== undefined) this.cancelPress(previous);
     this.layout.resolveContainers();
     const spec = this.layout.dialSpec(number);
-    if (spec === undefined || [spec.press, spec.hold, spec.end].every(press => press === undefined)) return false;
+    if (spec === undefined || [spec.press, spec.hold, spec.end].every(press => press === undefined)) return;
     const what = `the dial ${String(number)}`;
     const it = this.readForPress(spec.read?.bind(spec), what);
     this.dialDowns.set(number, { at: this.clock, spec, what, it, end: spec.end });
-    return true;
   }
 
   /** The dial's down is consumed once, even if another page has the same dial number. */
@@ -3067,7 +3073,9 @@ class Running {
         if (current === undefined) return;
         spec = current;
       }
-      this.releasePress(down, this.wasHeld(down) ? (spec.hold ?? spec.press) : spec.press);
+      this.releasePress(down, () => {
+        this.pressOn(down.it, this.wasHeld(down) ? (spec.hold ?? spec.press) : spec.press, down.what);
+      });
     });
   }
 
@@ -3121,7 +3129,7 @@ class Running {
   private face(): MountedDeck {
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- the face's getters read the running deck
     const self = this;
-    return {
+    const face: MountedDeck = {
       handover: {
         commit: (history) => { self.commit(history); self.requestSettle("sync", { kind: "due" }); },
         commitWithoutHistory: (cause) => { self.commitWithoutHistory(cause); self.requestSettle("sync", { kind: "due" }); },
@@ -3152,11 +3160,7 @@ class Running {
       },
       keyDown: (row, column) => { self.event(() => { self.keyDown(row, column); }); },
       keyUp: (row, column) => { self.keyUp(row, column); },
-      dialDown: (number) => {
-        let accepted = false;
-        self.event(() => { accepted = self.dialDown(number); });
-        return accepted;
-      },
+      dialDown: (number) => { self.event(() => { self.dialDown(number); }); },
       dialUp: (number) => { self.dialUp(number); },
       dialTurn: (number, ticks) => { self.event(() => { self.dialTurn(number, ticks); }); },
       touch: (slice) => { self.event(() => { self.touch(slice); }); },
@@ -3188,6 +3192,8 @@ class Running {
       frame: () => self.drawing.frame(),
       stop: () => { self.stop(); },
     };
+    Object.defineProperty(face, HAS_DIAL_PRESS, { value: (number: DialNumber) => self.dialDowns.has(number) });
+    return face;
   }
 }
 

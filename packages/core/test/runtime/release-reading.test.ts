@@ -18,7 +18,7 @@
  *
  * @see ../../src/controls.ts (`KeySpec`, `DialSpec`)
  */
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import { HOLD_MS, STREAM_DECK_PLUS_XL, action, at, container, defineActions, defineDeck, defineSource, dial, key, mountDeck, page, reaction, showPage, state, type Deck, type Key, type Message, type Reading } from "../../src/index.js";
 import { MONDAY, flush, label, recordingWorld, type RecordingWorld } from "./helpers.js";
@@ -268,6 +268,54 @@ describe("ending a press", () => {
     expect(() => { running.keyUp(0, 0); }).toThrow("refused tap");
     expect(seen(world)).toEqual(["released"]);
   });
+
+  it("reads up after tap and uses the handler selected by the tap", () => {
+    let tapped = false;
+    const reads: boolean[] = [];
+    const control = key({
+      show: () => label("key"),
+      tap: () => { tapped = true; return saw("tap"); },
+      get up() { reads.push(tapped); return saw(tapped ? "new up" : "old up"); },
+      end: reason => saw(reason),
+    });
+    const { running, world } = mount(defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [at(0, 0, control)])] }));
+    running.keyDown(0, 0);
+    reads.length = 0;
+    running.keyUp(0, 0);
+    expect(reads).toEqual([true]);
+    expect(seen(world)).toEqual(["tap", "new up", "released"]);
+  });
+
+  it("reads an up-only handler once to check its presence and again to perform it", () => {
+    let reads = 0;
+    const control = key({ show: () => label("key"), get up() { reads += 1; return saw(`up ${String(reads)}`); } });
+    const { running, world } = mount(defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [at(0, 0, control)])] }));
+    running.keyDown(0, 0);
+    reads = 0;
+    running.keyUp(0, 0);
+    expect(reads).toBe(2);
+    expect(seen(world)).toEqual(["up 2"]);
+  });
+
+  it("runs tap and end when the release's up getter throws", () => {
+    const failure = new Error("cannot read up");
+    let releasing = false;
+    const control = key({
+      show: () => label("key"), tap: saw("tap"),
+      get up() {
+        if (releasing) throw failure;
+        return saw("up");
+      },
+      end: reason => saw(reason),
+    });
+    const { running, world } = mount(defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [at(0, 0, control)])] }));
+    running.keyDown(0, 0);
+    releasing = true;
+    expect(() => { running.keyUp(0, 0); }).toThrow(failure);
+    expect(seen(world)).toEqual(["tap", "released"]);
+    running.keyUp(0, 0);
+    expect(seen(world)).toEqual(["tap", "released"]);
+  });
 });
 
 describe("a key's release, when a fetch lands between its down and its release", () => {
@@ -306,6 +354,15 @@ describe("a key's release, when a fetch lands between its down and its release",
 });
 
 describe("a dial's release, when a fetch lands between its down and its release", () => {
+  it("keeps the mounted dialDown method void while accepting the press", () => {
+    const { running, world } = mount();
+    expectTypeOf<typeof running.dialDown>().returns.toBeVoid();
+    const dialDown: (number: 1) => unknown = running.dialDown.bind(running);
+    expect(dialDown(1)).toBeUndefined();
+    running.dialUp(1);
+    expect(seen(world)).toEqual(["press none"]);
+  });
+
   it("gives press what the dial read at down", async () => {
     const { running, world } = mount();
     running.dialDown(1);
