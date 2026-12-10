@@ -76,8 +76,8 @@ the source's reports recorded in the scenario.
   `src/keys/toggle.tsx` and not `src-old/keys/toggle.tsx`. Any other entry
   allows exactly that file. The list must not be empty; a scenario that
   allows nothing cannot have a change, and there is no allow-all.
-- `remove` (optional) lists files the change deletes, relative to the
-  project root, applied after the overlay.
+- `remove` (optional) lists files and links the change deletes, relative to
+  the project root. The runner applies them before it copies the overlay.
 - `keys` lists every key the deck must have on the page it starts on, and
   nothing else: its slot, the events that happen after the deck starts,
   what the key shows (the first when the deck starts, then one after each
@@ -124,12 +124,15 @@ when the scenario is read.
 }
 ```
 
-`change/` mirrors the project and holds the after-state of every file the
-change adds or rewrites. Applying the change is copying `change/` over a copy
-of the fixture, then deleting the `remove` entries. The change is a set of
-file states, not a patch, because that is what a change produced by an agent
-is too: a scenario's expectations describe the outcome, never how the change
-was made, so the same checks can judge either.
+`change/` mirrors the project and holds the after-state of every file and link
+the change adds or rewrites. An overlay entry replaces an existing entry of a
+different kind at the same path. Replacing a directory with a file or link
+also removes its old children. Replacing a file or link with a directory
+removes the old entry before copying the new children. A respelling lists the
+old path in `remove` and carries the new one. If an entry survives under the old
+spelling, such as a directory still holding ignored output, applying the change
+fails. The recorded after-state lets the same
+checks judge a recorded change and a change produced by an agent.
 
 ## How a scenario runs
 
@@ -142,7 +145,8 @@ was made, so the same checks can judge either.
    anything is written. Work copies sit directly under `temp/`, two
    levels below the workspace root like the fixture itself, so the project's
    relative `tsconfig.json` `extends` resolves the same way.
-2. `change/` is copied over it and `remove` is applied.
+2. The `remove` entries are deleted, with any directory this empties, and
+   `change/` is copied over what is left.
 3. The four checks run. Every check runs even when an earlier one failed,
    so a report always carries all four verdicts.
 
@@ -150,10 +154,17 @@ was made, so the same checks can judge either.
 
 Each verdict's message starts with the check's name.
 
-- **diff-in-scope.** The copy is diffed against the fixture file by file
-  (`node_modules/` and `dist/` ignored), before anything is bundled or
-  built. Every added, modified or deleted path must be allowed by
-  `allowedPaths`; the message lists the paths outside.
+- **diff-in-scope.** The copy's regular files and symbolic links are compared
+  with the fixture before anything is bundled or built. Links are compared
+  by their stored target bytes without following them. A replacement between
+  a file and a link is a modification. A replacement between a directory
+  and a file or link is reported as additions and deletions of the
+  affected entries. Scope checks ignore directories named
+  `node_modules` or `dist`. A file or link named `dist` is copied and
+  checked as a project entry. The root `node_modules` path is reserved for
+  the install regardless of entry type. Every added, modified or deleted
+  path must be covered by `allowedPaths`. The message lists paths outside
+  the allowlist.
 - **places.** The copy's `src/` is checked against the model's places by
   `checkPlaces` from `@liquideck/testing`, the check the project's own
   `check:places` script runs (`liquideck-testing places`). Every module
@@ -303,6 +314,9 @@ settings, and its `tsconfig.json`
 holds the base options its `extends` reached inside the workspace. So the
 agent can install packages, and `pnpm run check` runs with no word about
 installs.
+
+Making the fixture into a standalone project omits its symbolic links, so
+they are absent from both the prepared project and its baseline.
 
 `turn.ts` sends one line to the agent's session, starting it on the first
 turn and resuming it after, and prints the reply for the supervisor to

@@ -8,6 +8,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -15,7 +16,7 @@ import { emptyResults, resultsProblems } from "./results.ts";
 import { readAgentScenario } from "./scenario.ts";
 
 /** Test files stay inside the checkout; no run configuration or credential is copied. */
-const ROOT = new URL("../../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SCENARIO = join(ROOT, "scenarios", "omnifocus-counts");
 const temporary: string[] = [];
 
@@ -48,7 +49,7 @@ async function scenarioWithHistory(supersededCheckpoints: unknown): Promise<stri
 }
 
 it("makes checkpoint 4 accept guide routes and registry licenses, while failing an unchecked package", async () => {
-  const scenario = await readAgentScenario(new URL("../../scenarios/omnifocus-counts/", import.meta.url).pathname);
+  const scenario = await readAgentScenario(fileURLToPath(new URL("../../scenarios/omnifocus-counts/", import.meta.url)));
   const checkpoint = scenario.checkpoints[3];
   expect(checkpoint).toMatch(/Where the integrations guide names a route, confirmed that each named package/);
   expect(checkpoint).toMatch(/runtime dependency or a design-time tool.*license permitting the deck's use/);

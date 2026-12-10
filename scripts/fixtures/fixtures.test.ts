@@ -16,9 +16,10 @@
  * @see ../../docs/fixtures.md for the scenario format and the four checks.
  */
 import { randomUUID } from "node:crypto";
-import { cp, lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
@@ -28,10 +29,10 @@ import type { LoadedDeck } from "./deck.ts";
 import { applyScenarioChange, formatReport, prepareScenarioWorkdir, runScenario, workdirFor } from "./run.ts";
 import { isAllowedPath, readScenario } from "./scenario.ts";
 import type { ExpectedKey } from "./scenario.ts";
-import { applyChange, changedPaths, prepareWorkdir } from "./workdir.ts";
+import { applyChange, changedScopePaths, prepareWorkdir } from "./workdir.ts";
 import { TemporaryDirectories } from "../vitest/temp-dirs.ts";
 
-const ROOT = new URL("../../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const PATHS = { fixturesDir: join(ROOT, "fixtures"), tempDir: join(ROOT, "temp") };
 const ADD_TOGGLE = join(ROOT, "scenarios", "add-toggle");
 const ADD_OVERDUE_COUNT = join(ROOT, "scenarios", "add-overdue-count");
@@ -187,11 +188,256 @@ describe("work copies", () => {
 
     const workdir = join(dir, "work");
     await prepareWorkdir(fixture, workdir);
-    expect(await changedPaths(fixture, workdir)).toEqual({ added: [], modified: [], deleted: [] });
+    expect(await changedScopePaths(fixture, workdir)).toEqual({ added: [], modified: [], deleted: [] });
     expect((await lstat(join(workdir, "node_modules"))).isDirectory()).toBe(true);
 
     await applyChange(workdir, change, ["src/old.ts"]);
-    expect(await changedPaths(fixture, workdir)).toEqual({ added: ["src/new.ts"], modified: ["README.md"], deleted: ["src/old.ts"] });
+    expect(await changedScopePaths(fixture, workdir)).toEqual({ added: ["src/new.ts"], modified: ["README.md"], deleted: ["src/old.ts"] });
+  });
+
+  it("preserves a top-level dist link and reports only actual changes", async () => {
+    const fixture = join(dir, "dist-link-fixture");
+    const workdir = join(dir, "dist-link-work");
+    const change = join(dir, "dist-link-change");
+    await mkdir(join(fixture, "src"), { recursive: true });
+    await mkdir(join(change, "src"), { recursive: true });
+    await symlink("src", join(fixture, "dist"));
+    await writeFile(join(change, "src", "new.ts"), "new");
+
+    await prepareWorkdir(fixture, workdir);
+    expect(await changedScopePaths(fixture, workdir)).toEqual({ added: [], modified: [], deleted: [] });
+    expect(await readlink(join(workdir, "dist"))).toBe("src");
+
+    await applyChange(workdir, change, []);
+    const paths = await changedScopePaths(fixture, workdir);
+    expect(paths).toEqual({ added: ["src/new.ts"], modified: [], deleted: [] });
+    expect(checkDiffInScope(paths, ["src/"]).ok).toBe(true);
+
+    await symlink("./src", join(change, "dist"));
+    await applyChange(workdir, change, []);
+    expect(await changedScopePaths(fixture, workdir)).toEqual({ added: ["src/new.ts"], modified: ["dist"], deleted: [] });
+  });
+
+  it("keeps a linked fixture install outside scope and gives the work copy its own install directory", async () => {
+    const fixture = join(dir, "linked-install-fixture");
+    const workdir = join(dir, "linked-install-work");
+    const installed = join(dir, "linked-install-packages");
+    await mkdir(fixture);
+    await mkdir(join(installed, "pkg"), { recursive: true });
+    await writeFile(join(installed, "pkg", "index.js"), "installed");
+    await symlink(installed, join(fixture, "node_modules"));
+
+    await prepareWorkdir(fixture, workdir);
+    expect(await changedScopePaths(fixture, workdir)).toEqual({ added: [], modified: [], deleted: [] });
+    expect((await lstat(join(workdir, "node_modules"))).isDirectory()).toBe(true);
+    expect(await readFile(join(workdir, "node_modules", "pkg", "index.js"), "utf8")).toBe("installed");
+  });
+
+  it("keeps a recorded symbolic link's target relative to the work copy", async () => {
+    const changeDir = join(dir, "link-change");
+    const workdir = join(dir, "link-work");
+    await mkdir(changeDir);
+    await mkdir(workdir);
+    await writeFile(join(workdir, "target.ts"), "from the work copy");
+    await symlink("./target.ts", join(changeDir, "alias.ts"));
+
+    await applyChange(workdir, changeDir, []);
+
+    expect(await readlink(join(workdir, "alias.ts"))).toBe("./target.ts");
+  });
+
+  it("applies a recorded symbolic link retarget to a dangling link", async () => {
+    const changeDir = join(dir, "retarget-change");
+    const workdir = join(dir, "retarget-work");
+    await mkdir(changeDir);
+    await mkdir(workdir);
+    await symlink("old-target", join(workdir, "alias.ts"));
+    await symlink("./new-target", join(changeDir, "alias.ts"));
+
+    await applyChange(workdir, changeDir, []);
+
+    expect(await readlink(join(workdir, "alias.ts"))).toBe("./new-target");
+  });
+
+  it("applies a recorded symbolic link over a regular file in a nested directory", async () => {
+    const changeDir = join(dir, "replace-change");
+    const workdir = join(dir, "replace-work");
+    await mkdir(join(changeDir, "src"), { recursive: true });
+    await mkdir(join(workdir, "src"), { recursive: true });
+    await writeFile(join(workdir, "src", "alias.ts"), "old regular file");
+    await symlink("./new-target", join(changeDir, "src", "alias.ts"));
+
+    await applyChange(workdir, changeDir, []);
+
+    expect(await readlink(join(workdir, "src", "alias.ts"))).toBe("./new-target");
+  });
+
+  it.each([
+    { kind: "link", added: ["assets"], deleted: ["assets/icon.svg"] },
+    { kind: "directory", added: ["assets/icon.svg"], deleted: ["assets"] },
+  ])("replaces assets with a $kind and applies the deletions reported by scope", async ({ kind, added, deleted }) => {
+    const local = join(dir, `swap-${kind}-local`);
+    const linked = join(dir, `swap-${kind}-linked`);
+    const workdir = join(dir, `swap-${kind}-work`);
+    const overlay = join(dir, `swap-${kind}-overlay`);
+    for (const tree of [local, linked]) {
+      await mkdir(join(tree, "shared"), { recursive: true });
+      await writeFile(join(tree, "shared", "icon.svg"), "shared icon");
+    }
+    await mkdir(join(local, "assets"));
+    await writeFile(join(local, "assets", "icon.svg"), "local icon");
+    await symlink("shared", join(linked, "assets"));
+
+    // The same after-state drives the scope verdict and the recorded overlay.
+    const [fixture, after] = kind === "link" ? [local, linked] : [linked, local];
+    await cp(join(after, "assets"), join(overlay, "assets"), { recursive: true, verbatimSymlinks: true });
+    const changes = await changedScopePaths(fixture, after);
+    expect(changes).toEqual({ added, modified: [], deleted });
+
+    await prepareWorkdir(fixture, workdir);
+    await applyChange(workdir, overlay, changes.deleted);
+
+    expect(await changedScopePaths(fixture, workdir)).toEqual(changes);
+    expect(await changedScopePaths(after, workdir)).toEqual({ added: [], modified: [], deleted: [] });
+    expect(await readFile(join(workdir, "shared", "icon.svg"), "utf8")).toBe("shared icon");
+  });
+
+  it("preserves non-UTF-8 link target bytes when preparing a work copy", async () => {
+    const fixture = join(dir, "byte-target-fixture");
+    const workdir = join(dir, "byte-target-work");
+    const target = Buffer.from([0x66, 0x80]);
+    await mkdir(fixture);
+    await symlink(target, join(fixture, "alias"));
+
+    await prepareWorkdir(fixture, workdir);
+
+    expect(await changedScopePaths(fixture, workdir)).toEqual({ added: [], modified: [], deleted: [] });
+    expect(await readlink(join(workdir, "alias"), { encoding: "buffer" })).toEqual(target);
+  });
+
+  it("preserves non-UTF-8 link target bytes when applying an overlay", async () => {
+    const overlay = join(dir, "byte-target-overlay");
+    const workdir = join(dir, "byte-target-overlay-work");
+    const target = Buffer.from([0x66, 0x81]);
+    await mkdir(overlay);
+    await mkdir(workdir);
+    await symlink(target, join(overlay, "alias"));
+    await symlink(Buffer.from([0x66, 0x80]), join(workdir, "alias"));
+
+    await applyChange(workdir, overlay, []);
+
+    expect(await readlink(join(workdir, "alias"), { encoding: "buffer" })).toEqual(target);
+    expect(await changedScopePaths(overlay, workdir)).toEqual({ added: [], modified: [], deleted: [] });
+  });
+
+  it("refuses a removal through a fixture link and allows removal of the link itself", async () => {
+    const changeDir = join(dir, "remove-link-change");
+    const workdir = join(dir, "remove-link-work");
+    const outside = join(dir, "remove-link-target");
+    const outsideFile = join(outside, "keep.ts");
+    await mkdir(changeDir);
+    await mkdir(join(workdir, "src"), { recursive: true });
+    await mkdir(outside);
+    await writeFile(outsideFile, "outside the work copy");
+    await symlink(outside, join(workdir, "src", "alias"));
+
+    await expect(applyChange(workdir, changeDir, ["src/alias/keep.ts"])).rejects.toThrow(/removal.*symbolic link/);
+    expect(await readFile(outsideFile, "utf8")).toBe("outside the work copy");
+
+    await applyChange(workdir, changeDir, ["src/alias"]);
+    await expect(lstat(join(workdir, "src", "alias"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(outsideFile, "utf8")).toBe("outside the work copy");
+  });
+
+  it.each([
+    { what: "a link", before: "Logo", after: "logo" },
+    { what: "a directory", before: "Art/logo", after: "art/logo" },
+  ])("keeps the new entry when a recorded change only respells $what", async ({ before, after }) => {
+    const root = await mkdtemp(join(dir, "respell-"));
+    const [fixture, intended, workdir, overlay] = ["fixture", "intended", "work", "overlay"].map((name) => join(root, name)) as [string, string, string, string];
+    for (const [tree, path] of [[fixture, before], [intended, after], [overlay, after]] as const) {
+      await mkdir(dirname(join(tree, path)), { recursive: true });
+      await symlink("icon.svg", join(tree, path));
+    }
+    const changes = await changedScopePaths(fixture, intended);
+    expect(changes).toEqual({ added: [after], modified: [], deleted: [before] });
+
+    await prepareWorkdir(fixture, workdir);
+    await applyChange(workdir, overlay, changes.deleted);
+
+    expect(await changedScopePaths(fixture, workdir)).toEqual(changes);
+    expect(await readlink(join(workdir, after))).toBe("icon.svg");
+  });
+
+  it("never reports a directory respelling as applied under the old spelling", async () => {
+    const root = await mkdtemp(join(dir, "respell-output-"));
+    const [fixture, intended, workdir, overlay] = ["fixture", "intended", "work", "overlay"].map((name) => join(root, name)) as [string, string, string, string];
+    for (const [tree, folder] of [[fixture, "Art"], [intended, "art"], [overlay, "art"]] as const) {
+      await mkdir(join(tree, folder), { recursive: true });
+      await symlink("icon.svg", join(tree, folder, "logo"));
+    }
+    // Ignored output keeps the old directory alive after its only entry is removed.
+    await mkdir(join(fixture, "Art", "dist"));
+    await writeFile(join(fixture, "Art", "dist", "built.js"), "");
+    const changes = await changedScopePaths(fixture, intended);
+
+    await prepareWorkdir(fixture, workdir);
+    await mkdir(join(workdir, "Art", "dist"), { recursive: true });
+    const outcome = await applyChange(workdir, overlay, changes.deleted).then(
+      () => "applied",
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+
+    // A case-sensitive volume can hold both spellings; a case-insensitive one must refuse.
+    if (outcome === "applied") {
+      expect(await changedScopePaths(fixture, workdir)).toEqual(changes);
+    } else {
+      expect(outcome).toMatch(/another spelling/);
+    }
+  });
+
+  it("refuses a differently capitalized install directory in a recorded change", async () => {
+    const workdir = join(dir, "install-spelling-work");
+    await mkdir(workdir);
+
+    await expect(applyChange(workdir, join(dir, "no-overlay"), ["Node_Modules/pkg/index.js"])).rejects.toThrow(/may not touch node_modules/);
+  });
+
+  it("diffs symbolic links by their own paths, stored targets and entry kinds", async () => {
+    const fixture = join(dir, "links-fixture");
+    const workdir = join(dir, "links-work");
+    const outside = join(dir, "link-target-directory");
+    await mkdir(outside);
+    await writeFile(join(outside, "child"), "outside the project");
+    await mkdir(join(fixture, "src"), { recursive: true });
+    await writeFile(join(fixture, "src", "target.ts"), "src/target.ts");
+    await writeFile(join(fixture, "to-link"), "src/target.ts");
+    for (const name of ["stable-link", "retargeted", "to-file"]) {
+      await symlink("src/target.ts", join(fixture, name));
+    }
+    await symlink("missing", join(fixture, "removed"));
+    await prepareWorkdir(fixture, workdir);
+
+    // A directory target has children, but the new link is one changed path.
+    await symlink(outside, join(workdir, "added"));
+    for (const name of ["removed", "retargeted", "to-file", "to-link"]) {
+      await rm(join(workdir, name));
+    }
+    // This spelling resolves to the same file and still changes the link.
+    await symlink("./src/target.ts", join(workdir, "retargeted"));
+    await symlink("src/target.ts", join(workdir, "to-link"));
+    await writeFile(join(workdir, "to-file"), "src/target.ts");
+
+    await mkdir(join(workdir, "empty"));
+    for (const ignored of ["node_modules", "dist"]) {
+      await mkdir(join(workdir, ignored));
+      await symlink(outside, join(workdir, ignored, "ignored-link"));
+    }
+    expect(await changedScopePaths(fixture, workdir)).toEqual({
+      added: ["added"],
+      modified: ["retargeted", "to-file", "to-link"],
+      deleted: ["removed"],
+    });
   });
 
   /**
@@ -388,6 +634,19 @@ describe("runScenario", () => {
     expect(formatReport(report)).toContain("  FAIL  diff-in-scope:");
   }, 60_000);
 
+  it("fails the diff-in-scope check for an added symbolic link outside the allowed paths", async () => {
+    const scenarioDir = await tampered("add-toggle-link-out-of-scope", (raw) => raw);
+    await symlink("README.md", join(scenarioDir, "change", "readme-link"));
+    const report = await runOwnedScenario(scenarioDir);
+    expect(report.results.map((result) => [result.check, result.ok])).toEqual([
+      ["diff-in-scope", false],
+      ["places", true],
+      ["keys", true],
+      ["tests", true],
+    ]);
+    expect(report.results[0]?.message).toContain('the change touched "readme-link"');
+  }, 60_000);
+
   it("fails the keys check, and only that one, when the deck does not show what the scenario expects", async () => {
     const report = await runOwnedScenario(
       await tampered("add-toggle-wrong-look", (raw) => {
@@ -437,7 +696,9 @@ describe("runScenario", () => {
   }, 60_000);
 
   it("fails the keys check, saying the deck could not be loaded, when the change leaves no deck module", async () => {
-    const report = await runOwnedScenario(await tampered("add-toggle-no-deck", (raw) => ({ ...raw, remove: ["src/deck.ts"] })));
+    const scenarioDir = await tampered("add-toggle-no-deck", (raw) => ({ ...raw, remove: ["src/deck.ts"] }));
+    await rm(join(scenarioDir, "change", "src", "deck.ts"), { force: true });
+    const report = await runOwnedScenario(scenarioDir);
     expect(report.results.find((result) => result.check === "keys")).toEqual({
       check: "keys",
       ok: false,

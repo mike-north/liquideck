@@ -5,6 +5,7 @@
  */
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { expect, it } from "vitest";
 
@@ -13,7 +14,7 @@ import { pnpm, runPaths } from "./run-dir.ts";
 import { toolchainEnv } from "./toolchain.ts";
 
 /** Fixtures stay inside this checkout, outside the concurrent lint traversal. */
-const TEMP = new URL("../../temp/", import.meta.url).pathname;
+const TEMP = fileURLToPath(new URL("../../temp/", import.meta.url));
 
 /** Session plumbing needs a credential name; no session starts or real credential is inherited. */
 const SESSION_ENV = { PATH: process.env["PATH"], ANTHROPIC_API_KEY: "sentinel-not-a-key" };

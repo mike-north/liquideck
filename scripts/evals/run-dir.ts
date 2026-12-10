@@ -49,10 +49,10 @@ import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { cp, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 
-import { IGNORED_DIRS } from "../fixtures/workdir.ts";
+import { copyProjectEntries } from "../fixtures/workdir.ts";
 import { frameworkPackages, standaloneProject, writeProjectFiles } from "../starter/starter.ts";
 import { ARM } from "./arms.ts";
 import { toolchainEnv } from "./toolchain.ts";
@@ -377,11 +377,6 @@ ${overrides}
 ${own ?? ""}`;
 }
 
-/** Copy a project directory, leaving out installed dependencies and build output. */
-async function copyProject(from: string, to: string): Promise<void> {
-  await cp(from, to, { recursive: true, filter: (source) => !IGNORED_DIRS.includes(relative(from, source).split(sep)[0] ?? "") });
-}
-
 /**
  * Prepare a run directory for a scenario: pack the framework, make the
  * scenario's fixture a standalone installed project, keep its baseline,
@@ -426,7 +421,7 @@ export async function prepareRun(root: string, scenario: AgentScenario, dir: str
   if (!installed.ok) {
     throw new Error(`pnpm install failed in ${paths.project}:\n${installed.output}`);
   }
-  await copyProject(paths.project, paths.baseline);
+  await copyProjectEntries(paths.project, paths.baseline);
 
   await cp(join(root, "deck-kit"), paths.deckKit, { recursive: true });
   const readerScope = scenario.grading === "whole-deck" && scenario.study !== undefined ? await freezeWholeDeckReader(paths, scenario) : undefined;

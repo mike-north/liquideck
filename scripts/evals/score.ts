@@ -31,6 +31,7 @@
  */
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { ARM } from "./arms.ts";
@@ -47,7 +48,7 @@ import { assertCompletedSubject, assertObserverCwd, beginScoring, recordScored }
 import { scoreWholeDeck } from "./whole-deck-score.ts";
 import { READING_ANSWERS_SCHEMA, parseReadingAnswers, readInstruments, readingPrompt, totalGrades } from "./whole-deck.ts";
 
-const root = new URL("../../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { answers: { type: "string" }, grades: { type: "string" }, mapping: { type: "string" } } });
 const [givenDir, givenResults] = positionals;
 const dir = givenDir === undefined ? undefined : resolve(givenDir);

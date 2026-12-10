@@ -88,6 +88,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs
 import { connect, createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { agentArgs, agentSessionEnv, readerArgs, runClaude, sessionEnv } from "./claude.ts";
@@ -165,7 +166,7 @@ const PLANT_PROBE: PlantProbe = {
 const PLANTED = "planted";
 
 const run = promisify(execFile);
-const root = new URL("../../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const uid = process.getuid?.() ?? 0;
 const marker = (): string => String(Math.random()).slice(2);
 

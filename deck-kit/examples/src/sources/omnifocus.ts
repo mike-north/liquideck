@@ -3,8 +3,9 @@
  * do to one. This example uses `@ofocus/sdk` for its documented
  * `completeTask` operation; route 1's completion target form is unverified
  * in the integrations guide. Counts alone use route 1 when it covers the
- * design. Opening Forecast or a task is `openUrl` on OmniFocus's URL scheme (route 3),
- * because neither package opens a perspective.
+ * design. Opening Forecast or a task uses OmniFocus's explicit URLs (route 3).
+ * Neither package opens a perspective, and `openItem` can resolve a shared
+ * project and backing-task ID to the project.
  *
  * Which tasks count as past due, due today and due soon is decided here and
  * nowhere else. Due soon is a fixed window, the three days after today;
@@ -108,5 +109,19 @@ export const { completeTask } = defineActions({
 /** Forecast shows past due and due today together; the Mac has no URL for one state alone. */
 export const openForecast = () => openUrl("omnifocus:///forecast");
 
-/** One task, by the id OmniFocus gave it. */
-export const openTask = (id: string) => openUrl(`omnifocus:///task/${encodeURIComponent(id)}`);
+/**
+ * The nonempty ID alphabet accepted by `@ofocus/sdk` 0.8.0's `validateId`,
+ * including repeating instances such as `ab7XE6LYJBv.0`. Exclude complete
+ * URL dot segments so every match passes unchanged as one task path segment.
+ */
+const TASK_URL_ID = /^(?!\.{1,2}$)[A-Za-z0-9._-]+$/u;
+
+/** Report an invalid ID through the action log without making a launch request. */
+const { openTask: refuseTaskOpen } = defineActions({
+  openTask: action((id: string) => {
+    throw new Error(`${JSON.stringify(id)} is not a task id.`);
+  }),
+});
+
+/** Target the selected task or return the failed Open action for an invalid ID. */
+export const openTask = (id: string) => (TASK_URL_ID.test(id) ? openUrl(`omnifocus:///task/${id}`) : refuseTaskOpen(id));

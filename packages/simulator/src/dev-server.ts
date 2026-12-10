@@ -7,6 +7,7 @@
  * directly, so a change to a key or the deck reloads the page. It also answers
  * the page's requests for the secrets the deck's sources declare, from
  * the user's store (see `dev-secrets.ts`).
+ * Native stand-ins fill gaps in Vite's browser module graph.
  *
  * It owns the loopback listener before handing a credential to an isolated
  * browser. The user can also open the printed address for a preview without
@@ -22,6 +23,7 @@ import type { ViteDevServer } from "vite";
 
 import { disabledSecrets, secretsRoute } from "./dev-secrets.js";
 import { PAGE_HTML } from "./page/html.js";
+import { previewModules } from "./preview-modules.js";
 import { PREVIEW_FIELD } from "./preview-protocol.js";
 import { privateStoreFiles } from "./private-store-files.js";
 
@@ -67,7 +69,7 @@ export async function startDevServer(options: DevServerOptions): Promise<ViteDev
     appType: "custom",
     publicDir: false,
     logLevel: options.open ? "info" : "silent",
-    plugins: [privateStoreFiles(process.env["HOME"])],
+    plugins: [privateStoreFiles(process.env["HOME"]), previewModules(options.deckModule)],
     resolve: { alias: { "liquideck:deck": options.deckModule } },
     server: {
       // Loopback only, with Vite's host check left on (no `allowedHosts: true`,

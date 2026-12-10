@@ -14,11 +14,12 @@
  */
 import { execFile } from "node:child_process";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { checkExamplePlaces, checkPlugin, formatReport, officialValidation, readPlugin } from "./deck-kit.ts";
 
-const root = new URL("../../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const run = promisify(execFile);
 
 /** The examples' type-check: `tsc` on the tsconfig beside this script, which takes in `deck-kit/examples/`. */

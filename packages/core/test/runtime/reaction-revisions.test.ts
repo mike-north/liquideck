@@ -37,7 +37,7 @@ it.each([false, true])("keeps one idle entry when an unsaved end is followed by 
   const nextWorld = files.world();
   const logs: string[] = [];
   const candidate = mountDeck(deck("new"), {  at: later(30_125), committed: false, world: { ...nextWorld.world, load: () => load.promise }, log: line => { logs.push(line); } });
-  candidate.commit(old.retire());
+  candidate.handover.commit(old.handover.retire());
   if (replay) candidate.perform(end());
   candidate.advanceTo(later(31_000)); load.resolve(files.read()); await flush();
   candidate.advanceTo(later(31_500)); await flush();
@@ -66,7 +66,7 @@ it("ends an older-kept comparison at load so later fetched entries keep working"
   const logs: string[] = [];
   const candidate = mountDeck(deck("new"), {  at: later(30_125), committed: false, world: { ...nextWorld.world, load: () => load.promise }, log: line => { logs.push(line); } });
   nextWorld.answer(calendar, { n: 1 }); await flush();
-  candidate.commit(old.retire());
+  candidate.handover.commit(old.handover.retire());
   candidate.advanceTo(later(31_000)); load.resolve(files.read()); await flush();
   expect(nextWorld.runs).toEqual([]);
   candidate.advanceTo(later(61_000)); nextWorld.answer(calendar, { n: 2 }); await flush();
@@ -84,7 +84,7 @@ it("reports a saved end without an older-load fallback", async () => {
   const definition = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [])], reactions: [reaction({ name: "saved mode", read, enter: [] })] });
   const old = mountDeck(definition, {  at: MONDAY, world: files.world().world });
   await flush(); old.advanceTo(later(30_000)); old.perform(end()); await flush();
-  const points = old.retire();
+  const points = old.handover.retire();
   const kept = snapshotOf(points).kept[0];
   const used = snapshotOf(points).readings[0]?.kept[0]?.revision;
   expect(used?.revision).toBe(1);
@@ -92,7 +92,7 @@ it("reports a saved end without an older-load fallback", async () => {
   expect(kept?.saved).toEqual(used);
   const logs: string[] = [];
   const candidate = mountDeck(definition, {  at: later(31_000), committed: false, world: files.world().world, log: line => { logs.push(line); } });
-  candidate.commit(points); await flush();
+  candidate.handover.commit(points); await flush();
   expect(logs).toEqual([]);
   old.stop(); candidate.stop();
 });
@@ -109,7 +109,7 @@ it("reports the revision serialized by a coalesced save, not the newer memory va
   await flush(); running.perform(set(1)); running.perform(set(2)); running.perform(set(3));
   first.resolve(undefined); await flush();
   expect(writes).toEqual([{ n: 1 }, { n: 3 }]);
-  const report = snapshotOf(running.retire()).kept[0];
+  const report = snapshotOf(running.handover.retire()).kept[0];
   expect(report?.held?.revision).toBe(3);
   expect(report?.saved?.revision).toBe(1);
   expect(report?.saving).toBe(true);
@@ -135,13 +135,13 @@ it("waits for every carried kept revision before one whole-reaction rebase", asy
   const nextWorld = recordingWorld();
   const logs: string[] = [];
   const candidate = mountDeck(definition, {  at: later(2_000), committed: false, world: { ...nextWorld.world, load: source => source.name === "first" ? a.promise : b.promise }, log: line => { logs.push(line); } });
-  candidate.commit(old.retire()); a.resolve({ n: 0 }); await flush();
+  candidate.handover.commit(old.handover.retire()); a.resolve({ n: 0 }); await flush();
   candidate.advanceTo(later(3_000));
   expect(logs).toEqual([]);
-  expect(snapshotOf(candidate.retire()).readings[0]?.item).toBe("1:0");
+  expect(snapshotOf(candidate.handover.retire()).readings[0]?.item).toBe("1:0");
   // A separate candidate reaches the second load; retirement above permanently retired the first.
   const candidate2 = mountDeck(definition, {  at: later(2_000), committed: false, world: { ...nextWorld.world, load: source => source.name === "first" ? a.promise : b.promise }, log: line => { logs.push(line); } });
-  candidate2.commit(old.retire()); await flush();
+  candidate2.handover.commit(old.handover.retire()); await flush();
   expect(logs).toEqual([]);
   b.resolve({ n: 0 }); await flush();
   expect(logs).toEqual(["the reaction both: starting fresh on push: its kept revision could not be established"]);
@@ -159,14 +159,14 @@ it("starts fresh when an outstanding save makes the loaded revision unprovable",
   const pending = Promise.withResolvers<undefined>();
   const old = mountDeck(definition, {  at: MONDAY, world: { ...oldWorld.world, keep: () => pending.promise } });
   await flush(); old.advanceTo(later(1_000)); old.perform(set(1));
-  const history = old.retire();
+  const history = old.handover.retire();
   const nextWorld = recordingWorld(); const logs: string[] = [];
   const candidate = mountDeck(definition, {  at: later(2_000), committed: false, world: nextWorld.world, log: line => { logs.push(line); } });
-  candidate.commit(history); await flush();
+  candidate.handover.commit(history); await flush();
   expect(nextWorld.runs).toEqual([]);
   expect(logs).toEqual(["the reaction pending: starting fresh on push: its kept revision could not be established"]);
   pending.resolve(undefined); await flush();
-  expect(old.retire()).toEqual(history);
+  expect(old.handover.retire()).toEqual(history);
   candidate.advanceTo(later(3_000)); candidate.perform(set(1)); await flush();
   expect(nextWorld.runs.filter(({ request }) => request.action === "mark").map(({ request }) => request.payload)).toEqual([1]);
   expect(logs).toHaveLength(1);
@@ -178,7 +178,7 @@ it("counts equal-value writes and reports kept sources without a reaction", asyn
   const { set } = defineActions({ set: action(() => undefined, { expect: () => source.patch(() => ({ n: 0 })) }) });
   const running = mountDeck(defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [])] }), {  at: MONDAY, world: recordingWorld().world });
   running.perform(set()); await flush(); running.perform(set()); await flush();
-  const history = running.retire();
+  const history = running.handover.retire();
   expect(snapshotOf(history).readings).toEqual([]);
   expect(snapshotOf(history).kept[0]?.held?.revision).toBe(2);
   expect(snapshotOf(history).kept[0]?.saved).toEqual(snapshotOf(history).kept[0]?.held);
@@ -193,7 +193,7 @@ it("keeps the revision used by a successful read separate from the later held re
     name: "fallible", read: view => { const n = view.data(source).value?.n; if (n === 1) throw new Error("reading unavailable"); return n; }, enter: [],
   })] }), {  at: MONDAY, world: recordingWorld().world, log: () => undefined });
   await flush(); running.advanceTo(later(1_000)); running.perform(set()); await flush();
-  const history = running.retire();
+  const history = running.handover.retire();
   expect(snapshotOf(history).readings[0]?.kept[0]?.revision?.revision).toBe(0);
   expect(snapshotOf(history).readings[0]?.at).toBe(MONDAY.getTime());
   expect(snapshotOf(history).kept[0]?.held?.revision).toBe(1);
@@ -211,7 +211,7 @@ it("compares only the latest completed candidate observation at commit", async (
   const candidate = mountDeck(definition, {  at: later(1_000), committed: false, world: nextWorld.world });
   nextWorld.answer(source, { n: 1 }); await flush();
   candidate.advanceTo(later(2_000)); nextWorld.answer(source, { n: 0 }); await flush();
-  candidate.commit(old.retire());
+  candidate.handover.commit(old.handover.retire());
   expect(nextWorld.runs).toEqual([]);
   candidate.advanceTo(later(3_000)); nextWorld.answer(source, { n: 2 }); await flush();
   expect(nextWorld.runs.map(({ request }) => request.payload)).toEqual([2]);
@@ -226,15 +226,15 @@ it.each(["loading", "failed"] as const)("keeps the inherited point through anoth
   const firstWorld = recordingWorld();
   const first = mountDeck(definition, {  at: MONDAY, world: { ...firstWorld.world, keep: () => Promise.reject(new Error("not saved")) }, log: () => undefined });
   await flush(); first.advanceTo(later(1_000)); first.perform(set(1)); await flush();
-  const original = first.retire();
+  const original = first.handover.retire();
   const waitingWorld = recordingWorld();
   const waiting = mountDeck(definition, {  at: later(2_000), committed: false, world: { ...waitingWorld.world, load: () => status === "loading" ? new Promise(() => undefined) : Promise.reject(new Error("unavailable")) }, log: () => undefined });
-  waiting.commit(original); await flush();
-  const forwarded = waiting.retire();
+  waiting.handover.commit(original); await flush();
+  const forwarded = waiting.handover.retire();
   expect(snapshotOf(forwarded).readings).toEqual(snapshotOf(original).readings);
   const lastWorld = recordingWorld(); const logs: string[] = [];
   const last = mountDeck(definition, {  at: later(3_000), committed: false, world: lastWorld.world, log: line => { logs.push(line); } });
-  last.commit(forwarded); await flush();
+  last.handover.commit(forwarded); await flush();
   expect(lastWorld.runs).toEqual([]);
   expect(logs).toEqual(["the reaction forwarded: starting fresh on push: its kept revision could not be established"]);
   first.stop(); waiting.stop(); last.stop();
@@ -248,16 +248,16 @@ it("uses a new build lineage for a genuine successor write", async () => {
   const world = () => ({ ...recordingWorld().world, load: () => Promise.resolve(saved), keep: (_source: unknown, value: unknown) => { saved = value; return Promise.resolve(); } });
   const first = mountDeck(definition, {  at: MONDAY, world: world() });
   await flush(); first.perform(set(1)); first.perform(set(2)); first.perform(set(3)); await flush();
-  const original = first.retire();
+  const original = first.handover.retire();
   const second = mountDeck(definition, {  at: later(1_000), committed: false, world: world() });
-  second.commit(original); await flush(); second.advanceTo(later(2_000)); second.perform(set(4)); await flush();
-  const transferred = second.retire();
+  second.handover.commit(original); await flush(); second.advanceTo(later(2_000)); second.perform(set(4)); await flush();
+  const transferred = second.handover.retire();
   expect(snapshotOf(transferred).kept[0]?.held?.revision).toBe(1);
   expect(snapshotOf(transferred).kept[0]?.held?.lineage.slice(0, -1)).toEqual(snapshotOf(original).kept[0]?.held?.lineage);
   expect(snapshotOf(transferred).kept[0]?.held?.lineage.at(-1)).not.toBe(snapshotOf(original).kept[0]?.held?.lineage.at(-1));
   const thirdWorld = recordingWorld(); const logs: string[] = [];
   const third = mountDeck(definition, {  at: later(3_000), committed: false, world: { ...thirdWorld.world, load: () => Promise.resolve(saved) }, log: line => { logs.push(line); } });
-  third.commit(transferred); await flush();
+  third.handover.commit(transferred); await flush();
   expect(thirdWorld.runs).toEqual([]);
   expect(logs).toEqual([]);
   first.stop(); second.stop(); third.stop();
@@ -276,7 +276,7 @@ it("uses the latest completed observation when preparation is now waiting on a n
   const candidate = mountDeck(definition, {  at: later(1_000), committed: false, world: { ...nextWorld.world, load: () => new Promise(() => undefined) } });
   nextWorld.answer(source, { n: 1 }); await flush();
   candidate.advanceTo(later(2_000));
-  candidate.commit(old.retire());
+  candidate.handover.commit(old.handover.retire());
   expect(nextWorld.runs.map(({ request }) => request.payload)).toEqual([1]);
   old.stop(); candidate.stop();
 });
@@ -290,8 +290,8 @@ it("reports the confirmed revision of an explicit write made before commitment",
   await flush();
   const candidate = mountDeck(definition, {  at: later(1_000), committed: false, world: recordingWorld().world });
   await flush(); candidate.perform(set(1)); await flush();
-  candidate.commit(first.retire());
-  const report = snapshotOf(candidate.retire()).kept[0];
+  candidate.handover.commit(first.handover.retire());
+  const report = snapshotOf(candidate.handover.retire()).kept[0];
   expect(report?.held?.revision).toBe(1);
   expect(report?.saved).toEqual(report?.held);
   first.stop(); candidate.stop();
@@ -311,7 +311,7 @@ it("counts a body write and a failure take-back as applied operations", async ()
   if (request === undefined) throw new Error("The body write must be requested");
   await request.run(undefined, { ...request.context, secrets: {} });
   await flush();
-  const report = snapshotOf(running.retire()).kept[0];
+  const report = snapshotOf(running.handover.retire()).kept[0];
   expect(report?.held?.revision).toBe(3);
   expect(report?.saved).toEqual(report?.held);
   expect(world.stored.get(source.name)).toEqual({ n: 2 });
@@ -335,7 +335,7 @@ it("starts fresh when its current branch abandons an outstanding carried load", 
   const a = Promise.withResolvers<unknown>(); const b = Promise.withResolvers<unknown>();
   const nextWorld = recordingWorld(); const logs: string[] = [];
   const candidate = mountDeck(definition, {  at: later(2_000), committed: false, world: { ...nextWorld.world, load: source => source.name === first.name ? a.promise : b.promise }, log: line => { logs.push(line); } });
-  candidate.commit(old.retire()); a.resolve({ n: 0 }); await flush();
+  candidate.handover.commit(old.handover.retire()); a.resolve({ n: 0 }); await flush();
   candidate.advanceTo(later(3_000));
   expect(logs).toEqual(["the reaction branch: starting fresh on push: a carried kept source is no longer read"]);
   expect(nextWorld.runs).toEqual([]);
@@ -360,7 +360,7 @@ it("keeps a failed carried load pending until a successful retry establishes its
   let attempts = 0;
   const nextWorld = recordingWorld(); const logs: string[] = [];
   const candidate = mountDeck(definition, {  at: later(2_000), committed: false, world: { ...nextWorld.world, load: source => source.name !== second.name || attempts++ > 0 ? Promise.resolve({ n: 0 }) : Promise.reject(new Error("unavailable")) }, log: line => { logs.push(line); } });
-  candidate.commit(old.retire()); await flush();
+  candidate.handover.commit(old.handover.retire()); await flush();
   expect(logs.filter(line => line.startsWith("the reaction"))).toEqual([]);
   candidate.perform(retry()); await flush();
   expect(logs.filter(line => line.startsWith("the reaction"))).toEqual(["the reaction retry: starting fresh on push: its kept revision could not be established"]);
@@ -383,10 +383,10 @@ it("keeps an unread-dependency fresh start after a later branch discovers that s
   const oldWorld = recordingWorld();
   const old = mountDeck(definition, {  at: MONDAY, world: oldWorld.world, log: () => undefined });
   await flush(); old.advanceTo(later(1_000)); old.perform(set()); await flush();
-  const original = old.retire();
+  const original = old.handover.retire();
   const nextWorld = recordingWorld(); const logs: string[] = [];
   const candidate = mountDeck(definition, {  at: later(2_000), committed: false, world: nextWorld.world, log: line => { logs.push(line); } });
-  candidate.commit(original); await flush();
+  candidate.handover.commit(original); await flush();
   expect(logs).toEqual(["the reaction unseen: starting fresh on push: a carried kept source is no longer read"]);
   candidate.advanceTo(later(4_000)); await flush();
   expect(logs).toEqual(["the reaction unseen: starting fresh on push: a carried kept source is no longer read"]);

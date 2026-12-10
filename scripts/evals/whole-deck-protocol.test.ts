@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -18,7 +19,7 @@ import { syntheticTurn } from "./synthetic-turn.ts";
 import { readInstruments } from "./whole-deck.ts";
 
 /** Only disposable synthetic metadata lives under the checkout's ignored temp tree. */
-const ROOT = new URL("../../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SCENARIO = join(ROOT, "scenarios", "whole-deck");
 const temporary: string[] = [];
 

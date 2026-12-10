@@ -3,7 +3,7 @@
 ---
 
 The plugin keeps each kept source in
-`~/.local/state/liquideck/<profile name>/<file name>.json`, so its data
+`~/.local/state/liquideck-kept/<profile name>/<file name>.json`, so its data
 survives a plugin restart, a push, a reinstall and a clean build. In
 `<file name>`, each capital letter of the kept source's name is written as
 `_` and the letter in lower case (`Focus` in `_focus.json`, `micLevel` in

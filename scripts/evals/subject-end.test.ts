@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterEach, expect, it } from "vitest";
 
@@ -15,7 +16,7 @@ import { readRunRecord, runPaths, TURN_CLAIM_PROTOCOL, writeRunRecord } from "./
 import { assertObserverCwd, assertScored, beginScoring, assertSubjectUnchanged, freezeSubject, recordScored } from "./subject-end.ts";
 import { syntheticTurn } from "./synthetic-turn.ts";
 
-const ROOT = new URL("../../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const temporary: string[] = [];
 
 /** A wholly synthetic subject; no real session, secret or network exists. */

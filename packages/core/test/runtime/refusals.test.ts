@@ -15,7 +15,7 @@
 import { describe, expect, it } from "vitest";
 
 import { STREAM_DECK_PLUS_XL, action, across, at, container, defineActions, defineDeck, defineRoles, defineStyle, defineFeed, defineSource, dial, key, mountDeck, openUrl, page, showPage, state, type Do, type View } from "../../src/index.js";
-import { MONDAY, label, onePage, oneKey, openApp, recordingWorld, tap } from "./helpers.js";
+import { MONDAY, flush, label, onePage, oneKey, openApp, recordingWorld, tap } from "./helpers.js";
 
 const mount = (deck: Parameters<typeof mountDeck>[0]) => mountDeck(deck, {  at: MONDAY, world: recordingWorld().world });
 
@@ -110,6 +110,33 @@ describe("UI state made while the deck draws or presses", () => {
     const style = defineStyle(roles, { look: () => state({ initial: 0, on: {} }), key: (tree) => tree });
     const deck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [at(0, 0, key({ show: () => label("x") }))])], style });
     expect(() => mount(deck)).toThrow(`state(...) was made while drawing the style's look, so it would be new every frame. ${fixWhereToMake}`);
+  });
+
+  it("cancels a feed connection scheduled by drawing when the style getter refuses the mount", async () => {
+    const calls: string[] = [];
+    const feed = defineFeed({ name: "drawing-feed", keep: 1, shape: { n: "integer" }, connect: () => Promise.resolve() });
+    const recording = recordingWorld();
+    const control = key({
+      read: (view) => {
+        calls.push("read");
+        return view.data(feed);
+      },
+      show: () => label("feed"),
+    });
+    const refusal = new RangeError("style lookup failed");
+    const deck = defineDeck({
+      device: STREAM_DECK_PLUS_XL,
+      pages: [page("p", [at(0, 0, control)])],
+      get style(): never {
+        calls.push("style");
+        throw refusal;
+      },
+    });
+
+    expect(() => mountDeck(deck, { at: MONDAY, world: recording.world })).toThrow(refusal);
+    await flush();
+    expect(recording.connected).toEqual([]);
+    expect(calls).toEqual(["read", "style"]);
   });
 
   it("is allowed in a container's content, which owns it", () => {

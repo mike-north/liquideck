@@ -73,6 +73,19 @@ async function mountedAt(n: number) {
 const advance = (running: ReturnType<typeof mount>["running"], ms: number) => { running.advanceTo(new Date(running.clock.getTime() + ms)); };
 
 describe("ending a press", () => {
+  it.each(["key", "dial"] as const)("checks a %s's value end for unknown pages at mount", (kind) => {
+    const spec = { show: () => label("control"), end: showPage("missing") };
+    const pages = [page("p", kind === "key" ? [at(0, 0, key(spec))] : [])];
+    const dials = kind === "dial" ? { 1: dial(spec) } : {};
+    expect(() => mount(defineDeck({ device: STREAM_DECK_PLUS_XL, pages, dials }))).toThrow('shows the page "missing", but no page has that name');
+  });
+
+  it("refuses to share a key whose end can change placement-owned UI state", () => {
+    const shared = key({ show: () => label("shared"), end: () => saw("end") });
+    const pages = [page("p", [at(0, 0, shared)]), page("q", [at(0, 0, shared)])];
+    expect(() => mount(defineDeck({ device: STREAM_DECK_PLUS_XL, pages }))).toThrow("its presses are functions, so they may change UI state");
+  });
+
   it("ends a matched release after the normal gesture and ignores every orphan up", async () => {
     const { running, world } = await mountedAt(4);
     const control = key({ show: () => label("key"), tap: saw("tap"), up: saw("up"), end: (reason: string) => saw(`key ${reason}`) });
@@ -162,6 +175,31 @@ describe("ending a press", () => {
     running.keyDown(0, 0);
     world.answer(level, { n: 0 });
     await flush();
+    expect(seen(world)).toEqual(["live", "mute"]);
+  });
+
+  it("ends a key when its container closes even if another cell cannot resolve its showing", () => {
+    const closed = state({ initial: false, on: { close: () => true } });
+    const control = key({ show: () => label("mic"), down: saw("live"), end: saw("mute") });
+    const unrelated = container({
+      area: { rows: 1, columns: 1 },
+      shows: view => {
+        if (view.state(closed)) throw new Error("cannot show the other cell");
+        return undefined;
+      },
+      content: () => [],
+    });
+    const panel = container({
+      area: { rows: 1, columns: 1 },
+      shows: view => view.state(closed) ? undefined : "mic",
+      content: () => [control],
+    });
+    const pages = [page("p", [at(0, 0, unrelated), at(0, 1, panel)])];
+    const { running, world } = mount(defineDeck({ device: STREAM_DECK_PLUS_XL, pages }));
+    running.keyDown(0, 1);
+    running.perform(closed.close());
+    expect(seen(world)).toEqual(["live", "mute"]);
+    running.keyUp(0, 1);
     expect(seen(world)).toEqual(["live", "mute"]);
   });
 

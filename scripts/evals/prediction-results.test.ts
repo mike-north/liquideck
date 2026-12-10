@@ -1,5 +1,6 @@
 /** Prediction summaries must describe the verdicts retained beside them. */
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
@@ -8,7 +9,7 @@ import { readAgentScenario } from "./scenario.ts";
 
 describe("prediction results", () => {
   it("checks each summary field against the retained verdicts", async () => {
-    const scenario = await readAgentScenario(join(new URL("../../", import.meta.url).pathname, "scenarios/omnifocus-counts"));
+    const scenario = await readAgentScenario(join(fileURLToPath(new URL("../../", import.meta.url)), "scenarios/omnifocus-counts"));
     const empty = emptyResults(scenario);
     if (!("prediction" in empty)) throw new Error("Expected count-keys results.");
     const question = { id: "q", asked: "What happens?", slot: null, delivered: [], answer: null, observed: null, right: true, simulator: "not compared", note: null };
@@ -25,7 +26,7 @@ describe("prediction results", () => {
   });
 
   it("accepts the empty template and an unscored set of questions", async () => {
-    const scenario = await readAgentScenario(join(new URL("../../", import.meta.url).pathname, "scenarios/omnifocus-counts"));
+    const scenario = await readAgentScenario(join(fileURLToPath(new URL("../../", import.meta.url)), "scenarios/omnifocus-counts"));
     const empty = emptyResults(scenario);
     if (!("prediction" in empty)) throw new Error("Expected count-keys results.");
     expect(resultsProblems(empty, scenario)).toEqual([]);

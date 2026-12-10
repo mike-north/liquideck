@@ -9,6 +9,7 @@
 import { link, lstat, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { ESLint } from "eslint";
 import { afterEach, describe, expect, it } from "vitest";
@@ -23,7 +24,7 @@ import { TemporaryDirectories } from "../vitest/temp-dirs.ts";
 const temporary = new TemporaryDirectories();
 afterEach(async () => { await temporary.removeAll(); });
 
-const ROOT = new URL("../../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 /** Write files under a directory, creating the directories they sit in. */
 async function write(dir: string, files: Readonly<Record<string, string>>): Promise<void> {

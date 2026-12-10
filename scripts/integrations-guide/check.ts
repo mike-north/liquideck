@@ -12,10 +12,11 @@
  */
 import { access, constants } from "node:fs/promises";
 import { delimiter, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { checkGuide, formatReport, npmRegistryLookup, readGuide, reportOk } from "./integrations-guide.ts";
 
-const root = new URL("../../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const guideDir = join(root, "deck-kit", "integrations");
 
 /** Whether an executable of that name sits in any `PATH` directory. */

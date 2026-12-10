@@ -25,6 +25,7 @@
  */
 import { appendFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { agentArgs, agentSessionEnv, runClaude } from "./claude.ts";
@@ -50,7 +51,7 @@ function reportFailedTurn(diagnostic: string): void {
 
 /** Admit against the record read under the claim and release it after clean publication. */
 async function runTurn(paths: RunPaths, said: string | undefined, sentence: string | undefined, claim: TurnClaim): Promise<void> {
-  const root = new URL("../../", import.meta.url).pathname;
+  const root = fileURLToPath(new URL("../../", import.meta.url));
   const record = await readRunRecord(paths);
   const scenario = await readAgentScenario(join(root, "scenarios", record.scenario));
   const line = sentence === undefined ? said : scenario.sentences[Number(sentence) - 1];

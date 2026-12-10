@@ -111,7 +111,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due writes r
     await deliver(); running.advanceTo(later(1000)); const context = contextOf(recording, "end"); let rejected = 0;
     const writes = [1, 2].map(n => context.write(slow, () => { changed += 1; return { n }; }).catch(() => { rejected += 1; }));
     await deliver(); expect(rejected).toBe(0);
-    if (cause === "detach") running.retire(); else if (cause === "stop") running.stop(); else running.perform(press());
+    if (cause === "detach") running.handover.retire(); else if (cause === "stop") running.stop(); else running.perform(press());
     await deliver(); await Promise.all(writes); expect(rejected).toBe(2); expect(logs.filter(line => line.includes("its write of slow was refused"))).toHaveLength(2);
     if (cause === "detach") expect(logs.filter(line => line.endsWith("its write of slow was refused: this build detached"))).toHaveLength(2);
     if (cause === "supersede") await expect(context.write(slow, () => ({ n: 3 }))).rejects.toEqual(context.signal.reason);
@@ -122,11 +122,11 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due writes r
     const { end } = defineActions({ end: action(() => undefined) }); const clock = timer("clock", later(1000), () => end().whenWorked(showPage("other")));
     const slow = defineKeptSource({ name: "slow", shape: { n: "integer" }, initial: { n: 0 } }); const recording = recordingWorld(); const load = Promise.withResolvers<unknown>(); const logs: string[] = [];
     const running = mountDeck(deckOf([clock]), {  at: MONDAY, world: { ...recording.world, load: source => source === slow ? load.promise : recording.world.load(source) }, log: line => { logs.push(line); } });
-    await deliver(); running.advanceTo(later(1000)); running.retire(); const context = contextOf(recording, "end");
+    await deliver(); running.advanceTo(later(1000)); running.handover.retire(); const context = contextOf(recording, "end");
     await context.write(clock, data => ({ ...data, at: undefined })); expect(recording.stored.get("clock")).toEqual({ note: 0 });
     await expect(context.write(slow, () => ({ n: 9 }))).rejects.toThrow("it would wait after this build detached");
     load.resolve(undefined); await deliver(); expect(recording.saves.map(save => save.source)).toEqual(["clock"]);
-    recording.runs[0]?.work(); await deliver(); expect(running.retirement.pending).toBe(false); expect(running.page).toBe("home");
+    recording.runs[0]?.work(); await deliver(); expect(running.handover.retirement.pending).toBe(false); expect(running.page).toBe("home");
     await expect(context.write(clock, data => data)).rejects.toThrow(); running.stop();
     const stopped = [...logs];
     await expect(context.write(clock, data => data)).rejects.toThrow();
@@ -137,7 +137,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due writes r
     const { end, edit } = defineActions({ end: action(() => undefined), edit: action(() => undefined) }); const clock = timer("clock", later(1000), () => end()); const recording = recordingWorld(); const logs: string[] = [];
     const running = mountDeck(deckOf([clock]), {  at: MONDAY, world: recording.world, log: line => { logs.push(line); } });
     await deliver(); running.advanceTo(later(1000)); running.perform(edit()); const ordinary = contextOf(recording, "edit"); const due = contextOf(recording, "end");
-    await ordinary.write(clock, data => ({ ...data, at: moved ? later(4000) : later(1000), note: 7 })); running.retire();
+    await ordinary.write(clock, data => ({ ...data, at: moved ? later(4000) : later(1000), note: 7 })); running.handover.retire();
     // An unfinished ordinary operation cannot gain a parked request during grace.
     await expect(due.write(clock, data => ({ ...data, at: undefined }))).rejects.toThrow("it would wait after this build detached");
     recording.runs[1]?.work(); await deliver(); expect(due.signal.aborted).toBe(moved);
@@ -158,14 +158,14 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due writes r
     const clock = timer("clock", later(1000), () => end()); const recording = recordingWorld(); const logs: string[] = [];
     const world: World = { ...recording.world, perform: async request => { await request.run(request.payload, { ...request.context, secrets: {} }); return undefined; }, keep: async (source, data) => { writes += 1; await save.promise; recording.stored.set(source.name, data); } };
     const running = mountDeck(deckOf([clock]), {  at: MONDAY, world, log: line => { logs.push(line); } }); await deliver(); running.advanceTo(later(1000));
-    expect(writes).toBe(0); running.retire();
+    expect(writes).toBe(0); running.handover.retire();
     if (outcome === "world failed") effect.reject(new Error("end failed")); else effect.resolve(undefined);
     await deliver(); expect(ended).toBe(outcome === "world failed" ? 0 : 1); expect(writes).toBe(outcome === "world failed" ? 0 : 1);
     if (outcome === "saved") save.resolve(undefined); else if (outcome === "failed") save.reject(new Error("disk full")); else if (outcome === "deadline") running.stop();
     await deliver();
-    if (outcome === "saved") expect(running.retirement.pending).toBe(false);
+    if (outcome === "saved") expect(running.handover.retirement.pending).toBe(false);
     if (outcome === "failed") expect(logs).toContain("clock: could not be kept: disk full");
-    if (outcome === "deadline") expect(running.retirement.saving).toBe(true);
+    if (outcome === "deadline") expect(running.handover.retirement.saving).toBe(true);
     running.stop(); const next = mountDeck(deckOf([clock]), {  at: later(2000), world: recording.world, log: () => undefined }); await deliver();
     expect(recording.runs.map(run => run.request.action)).toEqual(outcome === "saved" ? [] : ["end"]); next.stop();
   });
@@ -187,7 +187,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due writes r
     try {
       const running = mountDeck(deckOf([clock]), {  at: MONDAY, world: { ...recording.world, load: source => source === slow ? new Promise(() => undefined) : recording.world.load(source) }, log: () => { throw new Error("logger"); } });
       await deliver(); running.advanceTo(later(1000)); let rejected = 0; const writes = [1, 2].map(n => contextOf(recording, "end").write(slow, () => ({ n })).catch(() => { rejected += 1; }));
-      await deliver(); expect(rejected).toBe(0); running.retire(); await deliver(); await Promise.all(writes); expect(rejected).toBe(2); running.stop();
+      await deliver(); expect(rejected).toBe(0); running.handover.retire(); await deliver(); await Promise.all(writes); expect(rejected).toBe(2); running.stop();
     } finally { fallback.mockRestore(); }
   });
 });

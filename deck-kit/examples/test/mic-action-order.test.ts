@@ -35,17 +35,17 @@ it("orders a cancellation mute behind a slow unmute without waiting for physical
     running.keyDown(0, 0);
     await vi.waitFor(() => { expect(writes).toEqual([75]); });
     running.perform(showPage("away"));
-    expect(running.openRuns).toBe(2);
+    expect(running.handover.openRuns).toBe(2);
     await Promise.resolve();
     expect(writes).toEqual([75]);
     unmute.resolve(muted);
     await vi.waitFor(() => { expect(writes).toEqual([75, 0]); });
     running.keyUp(0, 0);
-    await vi.waitFor(() => { expect(running.openRuns).toBe(0); });
+    await vi.waitFor(() => { expect(running.handover.openRuns).toBe(0); });
     expect(writes).toEqual([75, 0]);
   } finally {
     unmute.resolve(muted);
-    await vi.waitFor(() => { expect(running.openRuns).toBe(0); });
+    await vi.waitFor(() => { expect(running.handover.openRuns).toBe(0); });
     running.stop();
   }
 });
@@ -65,10 +65,10 @@ it("keeps a later mute queued after a failed unmute", async () => {
     expect(writes).toEqual([75]);
     unmute.reject(new Error("fake command failure"));
     await vi.waitFor(() => { expect(writes).toEqual([75, 0]); });
-    await vi.waitFor(() => { expect(running.openRuns).toBe(0); });
+    await vi.waitFor(() => { expect(running.handover.openRuns).toBe(0); });
   } finally {
     unmute.resolve(muted);
-    await vi.waitFor(() => { expect(running.openRuns).toBe(0); });
+    await vi.waitFor(() => { expect(running.handover.openRuns).toBe(0); });
     running.stop();
   }
 });

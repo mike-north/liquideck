@@ -156,6 +156,35 @@ describe("a frame", () => {
     tap(running, 0, 0);
     expect(running.frame().page).toBe("away");
   });
+
+  it("uses the new page and clock for the rest of a frame when a key read changes them", () => {
+    const animationStarts = later(2 * BEAT_MS);
+    let reenter = false;
+    const home = key({
+      read: (view) => {
+        const now = view.now;
+        if (reenter) {
+          running.pageShown("away");
+          running.advanceTo(animationStarts);
+        }
+        return now;
+      },
+      show: (now) => label(now.toISOString()),
+    });
+    const away = key({ show: () => ({ type: "animate", period: 1_000, rotate: [0, 360], children: [label("away")], start: animationStarts }) });
+    const running = mount(defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [at(0, 0, home)]), page("away", [at(0, 1, away)])] }));
+    running.frame();
+    running.advanceTo(later(BEAT_MS));
+    reenter = true;
+
+    const frame = running.frame();
+    expect(frame.page).toBe("away");
+    expect(frame.moving).toBe(true);
+    expect(names(frame.changed)).toEqual(["key 0,0", "key 0,1"]);
+    expect(drawnKey(frame)).toContain(later(BEAT_MS).toISOString());
+    expect(running.key(0, 0).texts).toEqual([]);
+    expect(running.key(0, 1).texts).toEqual(["away"]);
+  });
 });
 
 /** The SVG a frame drew for the key at 0,0, decoded from its data URL. */
@@ -368,6 +397,27 @@ describe("a dial and the strip", () => {
     expect(fired()).toEqual(["touch 2", "layer tap"]);
     expect(running.stripLayer.texts).toEqual(["layer"]);
     expect(running.dial(2).texts).toEqual(["two"]);
+  });
+
+  it("presses the layer that touch found first when the drawing lookup finds a different layer", () => {
+    const recording = recordingWorld();
+    const { fire } = defineActions({ fire: action<string>(() => undefined) });
+    const blank = stripLayer({ read: (view) => view.now.getTime(), show: () => null, tap: fire("first") });
+    const showing = stripLayer({ read: () => "showing", show: label, tap: fire("second") });
+    let remaining = [blank];
+    const deck = defineDeck({
+      device: STREAM_DECK_PLUS_XL,
+      pages: [page("p", [])],
+      get strip() { return remaining.shift() ?? blank; },
+    });
+    const running = mountDeck(deck, { at: MONDAY, world: recording.world });
+    running.advanceTo(later(BEAT_MS));
+    remaining = [blank, blank, showing, showing];
+
+    running.touch(1);
+    expect(remaining).toEqual([]);
+    expect(recording.runs.map(({ request }) => request.payload)).toEqual(["first"]);
+    recording.runs[0]?.work();
   });
 
   it("shows the slices with the layer over them in the frame, which changes every slice when the layer appears", () => {

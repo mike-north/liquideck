@@ -14,7 +14,8 @@ built; the alternative change record weighed there is not. Section 8 is a
 proposed rewrite of the example deck's records, not a delivered deck.
 Section 9 retains the original API sketch, with the current `patch` comment
 identified separately; installed declarations describe the current API.
-Section 10 retains product choices and the separate owed-work proposal.
+Section 10 retains product choices and the original owed-work question.
+The scheduling API is implemented and documented in [due work](due-work.md).
 Implemented behaviour is evidence for review, not approval of every design
 alternative or remaining proposal in this document.
 
@@ -28,7 +29,7 @@ The short answer:
   it reads a fetched source, so the curator can swap one for the other without
   touching a key. It differs only in where its truth comes from: the deck's
   own writes, not a fetch.
-- **It lives in `~/.local/state/liquideck/<profile>/<name>.json`**, one JSON
+- **It lives in `~/.local/state/liquideck-kept/<profile>/<name>.json`**, one JSON
   file per kept source, outside the plugin, the project and `dist/`. The
   location and format are documented for other tools, which only read. It
   survives a replug, a plugin restart, a push and a reinstall. Runs do not.
@@ -122,7 +123,7 @@ writes it, like every other source.
 **One JSON file per kept source:**
 
 ```
-~/.local/state/liquideck/<profile name>/<kept source name>.json
+~/.local/state/liquideck-kept/<profile name>/<kept source name>.json
 ```
 
 - **`~/.local/state`** is the XDG *state* directory, defined as data that
@@ -140,21 +141,17 @@ writes it, like every other source.
   from that tree, and a shell prompt should not need a path with a space in it.
 - **`<profile name>`** is the deck's profile name, the one the Stream Deck
   app lists (the project's `package.json` name by default). A lowercase name
-  left unchanged by the former folder reduction keeps its folder. Other
-  names start with `~`; within that form, lowercase ASCII letters, digits
+  made of ASCII letters, digits, periods, underscores, parentheses, spaces
+  and hyphens uses its own spelling if it has no leading or trailing space.
+  Empty names, `.` and `..` also use the escaped form. Escaped names start
+  with `~`. Within that form, lowercase ASCII letters, digits
   and hyphens stay, and every other UTF-16 code unit becomes `_` plus four
   lowercase hex digits. The marker cannot occur in an unchanged name, so
   the two sets of folder names are disjoint. The default macOS file system
   ignores case: at most one of `deck` and `Deck` can keep its spelling, so
   capital letters are escaped. This preserves distinct identities even when
   comparing folders without case. Over 255 bytes, the folder is refused
-  rather than shortened. While the new folder is absent, an entry spelled
-  exactly like an altered name's former reduction is left in place and
-  reported with both paths for manual recovery. Creating the new folder
-  empty starts from initial values without taking another profile's data;
-  an existing new folder always takes precedence. Nothing moves automatically
-  because collisions leave ownership of the former folder ambiguous.
-  See [the guide](../kept-sources.md).
+  rather than shortened. See [the guide](../kept-sources.md).
 - **`<kept source name>`** is the kept source's `name`. So the name follows
   the secret-name rule: 1 to 64 letters and digits, starting with a letter. It
   is then a safe file name and one another tool can type. All six of 032's
@@ -172,10 +169,10 @@ reader never sees a partial file.
 **Documented for other tools, read-only.** The deck-kit curator teaching and
 the plugin's README name the path and format, so a shell prompt can show the
 focus timer with
-`jq -r .endsAt ~/.local/state/liquideck/my-deck/focus.json`. Other tools only
+`jq -r .endsAt ~/.local/state/liquideck-kept/my-deck/focus.json`. Other tools only
 read it. The deck reads the file when it mounts and never watches it, so an
 outside write is ignored until the next restart, and the deck's next save
-overwrites it. See [question 4](#10-open-questions-for-the-product-lead).
+overwrites it. See [question 4](#10-open-questions).
 
 **What survives what:**
 
@@ -188,7 +185,7 @@ overwrites it. See [question 4](#10-open-questions-for-the-product-lead).
 | `dist/` deleted or rebuilt clean | No change | Kept |
 | Profile renamed | Gone | Starts fresh in a new folder; the old one is left on disk |
 | Plugin uninstalled | Gone | Left on disk |
-| Simulator page | Run by the page | In memory for the page's life ([question 3](#10-open-questions-for-the-product-lead)) |
+| Simulator page | Run by the page | In memory for the page's life ([question 3](#10-open-questions)) |
 | Test deck | Recorded, never run | In memory for the test |
 
 **Push hand-over.** The candidate mounts and replays without file access.
@@ -215,9 +212,10 @@ After draining, or at that same deadline, release stops core before refusing
 new storage writes and waiting for issued operations. No new queued save or
 body write starts during cleanup. A confirmed release supplies a separate
 source-bound receipt naming the revision and digest actually saved; it can
-identify an older file after a failed save. Reaction history is not that
-receipt. The successor receives the receipt before its first kept read. An
-untouched source forwards inherited evidence unchanged, even through an
+identify an older file after a failed save. Reaction history is separate.
+When replacing an outgoing deck, deliver its receipt or `"unknown"` before
+the successor's first kept read. A mount without an outgoing deck skips
+delivery. An untouched source forwards inherited evidence unchanged, even through an
 unread or failed-read intermediate build. File ownership alone supplies no
 revision evidence. The data files still contain only authored JSON.
 
@@ -225,11 +223,11 @@ The existing cleanup bounds remain separate: 250 ms for stop, two seconds from
 an unanswered release request, and ten seconds for a native termination join.
 A failed predecessor uses the native join bound before hand-over. A timed-out
 join stays owned for later cleanup; it does not certify revocation or a saved
-revision. An unconfirmed release can let an old save overwrite successor data,
-so the shell logs that exposure and keeps the whole profile's provenance
-unknown across later pushes until release or termination is confirmed. Only
-confirmed revocation permits sweeping a cut-short save's temporary file; an
-unconfirmed writer's temporary files remain available to it.
+revision. An old save can overwrite successor data while release is
+unconfirmed. When the shell detects this during release hand-over, it logs
+the exposure and tracks the writer across pushes until release or termination.
+The host must confirm revocation before sweeping a cut-short save's temporary
+file, leaving the temporary files available to an unconfirmed writer.
 
 Late confirmation does not rewrite successor memory to disk. It invalidates
 save evidence that an old writer could have overwritten; a successful save
@@ -268,12 +266,12 @@ focus: a previous build may have overwritten this source's saved data; held data
 The user can inspect that source's saved value and redo the intended change.
 Confirmation still changes only evidence and emits the warning; it does not
 write held data back. This visible, recoverable loss is preferred to silently
-choosing a replacement without a merge contract. Within
-one shell, unconfirmed writers remain owned across pushes. A fresh shell loses
-that bookkeeping; it cannot prove that an older writer stopped merely by
-loading the file.
+choosing a replacement without a merge contract. Writers tracked during
+release hand-over remain tracked across pushes in the same shell. A fresh
+shell loses that bookkeeping; it cannot prove that an older writer stopped
+merely by loading the file.
 
-**Which sources the warning names.** It names every kept source the deck
+**Which sources the warning names.** It names every ordinary kept source the deck
 holds, whether or not this deck has saved it, and that scope is kept on
 purpose. A deck holds a kept source once it has begun loading it, which it
 does as soon as anything in the deck first uses it: a key, an action, or a
@@ -285,15 +283,20 @@ the successor's next save of it replaces what the old writer wrote. Limiting
 the warning to sources the successor saved would hide that case. Nor can the
 shell narrow the list to the files the old writer was saving. A retirement
 sample does carry a per-source `saving` flag, but it is the old worker's own
-account: the flag covers a save in flight or queued by the old worker. An issued save stops counting as in flight when the host's write call settles, whether that call succeeded or failed; a queued save still sets the flag
-(`packages/core/src/runtime.ts:3975`, `:3989`, reported per source at `:2162`). A cleared
-flag shows that the call settled, not that the file operation stopped, so it
-cannot rule a source out. And `releaseKept` (`packages/plugin/src/live/shell.ts:811`)
-holds the worker's reply until the release is confirmed (`:827`); when it is
-not, the shell passes the successor `"unknown"` (`:844`) instead of the
-samples. Without the confirmed receipt there is nothing per source to
-narrow by. This is read from the code and has not been executed. A source the deck never used has no held value
+account. An issued save stops counting as in flight when the host's write
+call settles, whether it succeeds or fails. A queued save still sets the
+flag. A cleared flag shows that the call settled, so it cannot rule out a
+file operation that is still in progress. [Save settlement](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/core/src/runtime.ts#L3677-L3722), [per-source storage report](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/core/src/runtime.ts#L1843-L1865).
+
+For a healthy outgoing worker, the shell can finish the release wait on a
+reply, confirmed native termination, or the release deadline. An already
+unhealthy worker goes straight to bounded stop and native termination,
+without a release request. When replacing an outgoing deck, the shell passes
+`"unknown"` if an earlier writer is still tracked or no release receipt
+is available. Without a confirmed receipt there is nothing per source to narrow
+by. A source the deck never used has no held value
 and reads the file as it then stands, so it is not named.
+[Release wait](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/src/live/shell.ts#L262-L288), [receipt and writer tracking](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/src/live/shell.ts#L860-L895), [successor hand-over](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/src/live/shell.ts#L1281-L1289).
 
 **Known limit: loss without confirmation is never announced.** The warning
 fires only when the same shell later confirms the unconfirmed predecessor's
@@ -316,17 +319,12 @@ lost without announcement, so the observation does not settle every case.
 
 The limit covers more than lost values. A late save by an unconfirmed old
 build can also restore a due record from before an end that already ran. After
-a restart, a fresh shell loads that record (`load`,
-`packages/core/src/runtime.ts:3515`, value read at `:3538`) and derives its
-due work from the loaded value on the first check (`:3163`, `:3187`), with an
-empty per-mount set of attempted moments (`:2814`). A moment that is already
-past is admitted at once (`:3254`) and logged as began late (`:3483`), so the
-end replays, as [due-work §10 question
-3](due-work.md#10-open-questions-and-limits) describes for late admission
-after a restart. The emulated-app test “currently replays an end when an old
-owed record is restored before a fresh shell” exercises that outcome and its
-late-admission line. It restores the old file as a controlled condition; it
-does not show that a physical writer survives a restart.
+a restart, the deck loads the record and derives its due work from the loaded
+value with a fresh set of attempted moments. A past moment can be admitted
+and logged as having begun late, so the end replays. The emulated-app test
+restores the old file and asserts both the repeated end and the late log
+line. Survival of a physical writer across a restart remains unverified.
+[Due-source registration](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/core/src/runtime.ts#L2304-L2311), [kept load](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/core/src/runtime.ts#L3044-L3124), [due admission](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/core/src/runtime.ts#L2740-L2785), [late log](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/core/src/runtime.ts#L2978-L2980), [owed-record replay test](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/kept-sources.test.ts#L414), [due-work §10 question 3](due-work.md#10-open-questions-and-limits).
 
 Whether to accept this for owed records is open, as
 [due-work §10 question 9](due-work.md#10-open-questions-and-limits) records.
@@ -336,13 +334,17 @@ the device observations still owed in §4: whether an
 old worker blocked in a rename can survive a real restart or reinstall and land
 its rename after its release was reported but before the fresh shell's sweep
 removes its temporary file. A rename that lands after that sweep cannot cause
-this: holding the folder sweeps stray temporary files before the first read
-(`packages/plugin/src/live/kept-files.ts:155-160`), and the late rename then
-fails, as the reinstall test shows.
+this. On a confirmed hold, the store sweeps stray temporary files before its
+first read, and the late rename then fails, as the reinstall test shows.
+[Read waits for hold](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/src/live/kept-files.ts#L257-L269), [hold and sweep](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/src/live/kept-files.ts#L299-L333), [reinstall test](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/kept-sources.test.ts#L1127).
 
-A refused candidate never held the files, so it leaves the running deck's
-kept data alone. The holder and receipt agreement requires protocol 11 and a
-shell reinstall; changing the deck build cannot update an installed shell.
+A candidate refused during replay leaves the running deck's kept data alone.
+The shell stops the candidate and attempts native termination. The worker's
+stop handler leaves the store open, so a gated protected read can remain
+pending if termination stalls. [Refused candidate cleanup](https://github.com/mike-north/liquideck/blob/bf42a0f2d6aa3db21a4be9df8b318502fcc995db/packages/plugin/src/live/shell.ts#L1197-L1207), [stop and release handlers](https://github.com/mike-north/liquideck/blob/bf42a0f2d6aa3db21a4be9df8b318502fcc995db/packages/plugin/src/live/deck-worker.ts#L94-L104).
+
+The holder and receipt agreement requires protocol 11 and a shell reinstall;
+changing the deck build cannot update an installed shell.
 
 **Retirement across lifetimes.** These cases concern the storage underlying
 an owed record, not execution of a due end. The restart tests use ordinary
@@ -424,7 +426,7 @@ stopped. But the start's run is gone, so Do Not Disturb is not turned off and
 the flash and chime do not play. Paradigm-simplification §5 already called the
 same outcome for the lights-off timer "the honest state". Resuming owed work
 after a restart is a separate concept. It is listed under
-[open questions](#10-open-questions-for-the-product-lead), not designed here.
+[open questions](#10-open-questions), not designed here.
 
 ## 4. Writes
 
@@ -557,10 +559,9 @@ sets `extra` and carries `ended` forward, outside it. Otherwise an annotation
 would abort `end` and take its expected change back. Field independence
 applies between runs outside a shared cancellation group.
 
-Under the [owed-work proposal](owed-work.md#failures), restoring
-`ended: false` makes the end due again. The runtime would not repeat that
-same due moment during the current run of the deck, but would try it at
-the next start. The equal-value losses can therefore repeat an end that
+For a [registered due source](due-work.md), restoring `ended: false` can
+leave the end owed for the next mount. The deck attempts the same moment
+at most once per mount. The equal-value losses can therefore repeat an end that
 already happened. The whole-source rule has the opposite failure: an
 annotation can leave a failed end marked `ended: true`, so it is not owed
 and would not be retried. The old rule also protected a successful second
@@ -568,10 +569,9 @@ ungrouped `end`: even its equal-value write blocked the earlier take-back.
 That deck now can restore `ended: false`. This is a behaviour change for
 ungrouped actions that set the same field, not just a gain for independent
 fields. An exclusive group avoids that loss by superseding the earlier run.
-The field rule accepts the risk of repeating
-completed work rather than suppressing a failed end's retry. This is a
-consequence for proposed owed work; current kept sources do not schedule
-that retry themselves.
+The field rule accepts the risk of repeating completed work rather than
+suppressing a failed end's retry. For a registered due source, the next
+mount can admit that end when its saved record still says it is owed.
 
 A field restore can combine values that no single press produced. For
 independent facts that is useful. For one fact whose parts must stay
@@ -935,7 +935,7 @@ Not Disturb turned on. Now the change is kept from the press and taken back if
 turning Do Not Disturb on fails, so a key shows the same thing as before. The
 difference is that a crash between the press and that failure leaves a running
 timer. The `(_left: number) => undefined` run is the price of an action that
-changes nothing outside the deck ([question 5](#10-open-questions-for-the-product-lead)).
+changes nothing outside the deck ([question 5](#10-open-questions)).
 
 **Follow-the-sun.** 032's `sunNow` checked the tick against `new Date()`, the
 wall clock, inside a fetch, so its tests needed a hand-driven clock. The model
@@ -1049,7 +1049,7 @@ export interface KeptSourceSpec<Shape extends DataShape> {
  * read, or the last save failed.
  *
  * The plugin keeps each in
- * `~/.local/state/liquideck/<profile name>/<name>.json`, the data as JSON
+ * `~/.local/state/liquideck-kept/<profile name>/<name>.json`, the data as JSON
  * with dates as ISO strings, replaced whole on each save. Other tools may
  * read it; the deck reads it only when it starts.
  *
@@ -1200,7 +1200,7 @@ which the deck reaches the world, and the recording world can implement them:
 /**
  * Where a live world keeps its kept sources' data: one JSON text per kept
  * source, by name. The plugin keeps them in files under
- * `~/.local/state/liquideck/<profile name>/`.
+ * `~/.local/state/liquideck-kept/<profile name>/`.
  *
  * @public
  */
@@ -1234,14 +1234,14 @@ No new member. The changed meanings:
 
 ### `@liquideck/plugin` and `@liquideck/stream-deck-app`
 
-The plugin adds no public API. `HostedDeck` in stream-deck-app relays core's
-named `RetirementReport`, with its sampled `KeptReceipt`, and the
-`receiveKeptReceipt` and `invalidateKeptReceipt` operations for hosts. The worker
-passes `kept: keptFiles(profileName)`, an internal `KeptStore` over the folder
-above, to `liveWorld`. The shell carries the holder hand-over (§3) through the
-worker protocol, which is internal.
-Protocol 11 requires reinstalling the shell: an older shell cannot wait for
-core-queued covering saves or forward the saved-revision receipts.
+The plugin adds no public API. `HostedDeck.handover` is core's `Handover`
+object. Hosts use `handover.retirement` for its named `RetirementReport` and
+sampled `KeptReceipt`, and `handover.receiveKeptReceipt` and
+`handover.invalidateKeptReceipt` to pass and invalidate evidence. The worker
+resolves the kept folder from its home and profile name, then passes the
+`storage` member of `keptFiles` as `kept` to `liveWorld`. The shell carries
+the holder hand-over (§3) through the internal worker protocol. Protocol 12
+retains the storage messages introduced in protocol 11. [Worker store setup](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/src/live/deck-worker.ts#L147-L158).
 
 Protocol 11 adds ordered accepted-work/save-pending reports to `openRuns`,
 the required `receipt` field on `released`, and required `receipt`, `inherited`
@@ -1269,12 +1269,13 @@ separates these storage receipts from retirement's reaction frontier.
 
 These questions retain the original alternatives and recommendations.
 Sections 1–7 describe the implemented choices, including their **As built**
-clarifications. The owed-work question remains a separate proposal.
+clarifications. Question 8 records the original owed-work proposal. The
+shipped scheduling rules are described in [due work](due-work.md).
 
 1. **The name.** Is it *kept source* (`defineKeptSource`)? *Recommendation:*
    yes, for the reasons in §1. API review will judge it either way.
 2. **The location and its key.** Use
-   `~/.local/state/liquideck/<profile name>/`, keyed by profile name, fixed,
+   `~/.local/state/liquideck-kept/<profile name>/`, keyed by profile name, fixed,
    not following `$XDG_STATE_HOME`. The alternatives are one shared folder,
    which is simpler for a shell prompt but lets two decks share a `focus`, or
    keying by project path, which survives a profile rename but not moving the
@@ -1335,8 +1336,8 @@ clarifications. The owed-work question remains a separate proposal.
   is described in §§1–7, with differences from original sketches marked
   **As built**. The source and test citations in §4 establish software
   behaviour, not acceptance of the alternatives weighed there. Section 8's
-  deck rewrite, the remaining API/integration sketches in §9 and the
-  separate owed-work design remain proposals. The `patch` comment in §9
+  deck rewrite and the remaining API/integration sketches in §9 remain
+  proposals. [Due-work scheduling](due-work.md) is implemented. The `patch` comment in §9
   alone is an exact current declaration excerpt.
 - **Unannounced loss.** A value an unconfirmed predecessor overwrote is
   announced only when the same shell later confirms its release (§3). After a

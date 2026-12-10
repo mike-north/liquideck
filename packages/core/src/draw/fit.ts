@@ -50,9 +50,16 @@ export interface FittedText {
 }
 
 /**
- * Whether a text of some advance fits a width at a font size. Compared in
- * thousandths of the font size, so whole-number advances need no rounding;
- * the epsilon absorbs a width that is a float product.
+ * Available width in thousandths of a pixel, the units of glyph advance
+ * times font size. Allow for roundoff in a calculated box width so sizing
+ * and cutting both keep a line that exactly fills the box.
+ */
+function widthLimit(width: number): number {
+  return width * 1000 + 1e-6;
+}
+
+/**
+ * Whether a text of some advance fits a width at a font size.
  *
  * @param units - The text's advance, in thousandths of the font size.
  * @param fontSize - The font size, in pixels.
@@ -60,7 +67,7 @@ export interface FittedText {
  * @returns Whether the text is no wider than the line.
  */
 function fits(units: number, fontSize: number, width: number): boolean {
-  return units * fontSize <= width * 1000 + 1e-6;
+  return units * fontSize <= widthLimit(width);
 }
 
 /**
@@ -280,6 +287,6 @@ export function cutLine(text: string, box: { readonly width: number; readonly fo
 export function lineSize(text: string, width: number, maxSize: number, minSize: number): number {
   const units = advanceUnits(text);
   const widest = Math.floor(maxSize);
-  const byWidth = units === 0 ? widest : Math.floor((width * 1000 + 1e-6) / units);
+  const byWidth = units === 0 ? widest : Math.floor(widthLimit(width) / units);
   return Math.max(minSize, Math.min(widest, byWidth));
 }

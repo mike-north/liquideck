@@ -11,7 +11,7 @@ import { runInNewContext } from "node:vm";
 
 import { describe, expect, it } from "vitest";
 
-import { schemaFor, schemaViolations } from "../src/schema.js";
+import { schemaFor, schemaViolations, snapshotReport } from "../src/schema.js";
 import { oneOf } from "../src/shape.js";
 import { compileSource } from "../src/source-client.js";
 import type { DataSchema } from "../src/schema.js";
@@ -201,6 +201,46 @@ describe("schemaViolations", () => {
 
   it("names the item a violation is in, by its index", () => {
     expect(schemaViolations(taskList, { tasks: [{ id: "t1" }, { id: 2 }] })).toEqual(["$.tasks[1].id: expected a string, got 2"]);
+  });
+
+  it("reports unreadable fields and list items in order during capture and validation", () => {
+    const tasks = [{ get id(): string { throw new Error("unreadable id"); } }];
+    Object.defineProperty(tasks, 1, { get() { throw new Error("unreadable task"); } });
+    const expected = [
+      "$.tasks[0].id: unreadable (getter threw: unreadable id)",
+      "$.tasks[1]: unreadable (getter threw: unreadable task)",
+    ];
+
+    expect(snapshotReport(taskList, { tasks }).violations).toEqual(expected);
+    expect(schemaViolations(taskList, { tasks })).toEqual(expected);
+  });
+
+  it("captures each diagnostic value before protecting and shortening it", () => {
+    const calls: string[] = [];
+    const message = "m".repeat(90);
+    // The encoded newline starts at character 80, so the JSON prefix ends before it.
+    const letters = "x".repeat(77);
+    const list = [letters + "\n"];
+    const value = {
+      get first(): number {
+        calls.push("read first");
+        throw new Error(message);
+      },
+      get second(): readonly string[] {
+        calls.push("read second");
+        return list;
+      },
+    };
+    const violations = schemaViolations(schemaFor({ first: "integer", second: "integer" }), value, text => {
+      calls.push(text);
+      return text.replaceAll("m", "M").replaceAll("x", "X");
+    });
+
+    expect(calls).toEqual(["read first", "read second", message, JSON.stringify(list)]);
+    expect(violations).toEqual([
+      `$.first: unreadable (getter threw: ${"M".repeat(80)}… (90 characters))`,
+      `$.second: expected an integer, got ["${"X".repeat(77)}… (83 characters)`,
+    ]);
   });
 
   it("rejects non-finite numbers, which JSON cannot carry", () => {

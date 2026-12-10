@@ -6,11 +6,12 @@
 import { spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { expect, it } from "vitest";
 
 /** The source checkout supplies only scripts and manifests, never its built packages. */
-const ROOT = new URL("../../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 it("reports the missing build and exits not established on an unbuilt checkout", async () => {
   // The workspace lints concurrently; its ignored temp directory keeps it

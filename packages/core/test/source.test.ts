@@ -124,6 +124,37 @@ describe("createSource", () => {
     expect(entries).toEqual([{ source: "overdue", event, cause: ["$.overdue: expected an integer, got NaN"] }]);
   });
 
+  it("reports a sparse list hole without comparing the length for an already visited key", async () => {
+    const items: { n: number }[] = [{ n: 1 }];
+    items.length = 2;
+    let comparisons = 0;
+    // The two positions use up the available comparisons, including the hole.
+    const length = {
+      valueOf(): number {
+        comparisons += 1;
+        if (comparisons > 2) {
+          throw new Error("length unavailable");
+        }
+        return 2;
+      },
+    };
+    const rows = new Proxy(items, {
+      get(target, field, receiver): unknown {
+        return field === "length" ? length : Reflect.get(target, field, receiver);
+      },
+    });
+    const source = createSource(compileSource({
+      name: "rows",
+      shape: { rows: [{ n: "integer" }] },
+      fetch: () => Promise.resolve({ rows }),
+    }), { log: () => undefined });
+
+    await expect(source.refresh()).resolves.toEqual({
+      type: "failure",
+      message: "rows returned data outside its schema: $.rows[1]: expected an object, got undefined",
+    });
+  });
+
   it("reports an exception while inspecting a report to its subscribers", async () => {
     const { entries, log } = recordingLog();
     const source = createSource(client(() => Promise.resolve({

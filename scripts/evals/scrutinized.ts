@@ -27,6 +27,7 @@
  * `text={left}` alone on a line) is counted: the attribute is what the
  * line says.
  *
+ * Intent-share analysis opens regular code files from the regular-file diff.
  * The added lines come from `git diff --no-index`, which runs outside any
  * seal, so nothing but the two files decides what it prints: it starts in
  * an empty directory of its own, under which no repository is looked for,
@@ -43,7 +44,7 @@ import { promisify } from "node:util";
 
 import ts from "typescript";
 
-import { changedPaths } from "../fixtures/workdir.ts";
+import { changedRegularFilePaths } from "../fixtures/workdir.ts";
 
 const run = promisify(execFile);
 
@@ -211,7 +212,7 @@ async function addedLines(baseline: string | undefined, project: string, text: s
  * @returns The lines the judge classes as intent or plumbing, file by file.
  */
 export async function scrutinizedLines(baselineDir: string, projectDir: string): Promise<ScrutinizedLine[]> {
-  const changes = await changedPaths(baselineDir, projectDir);
+  const changes = await changedRegularFilePaths(baselineDir, projectDir);
   const files = [...changes.added.map((path) => ({ path, isNew: true })), ...changes.modified.map((path) => ({ path, isNew: false }))]
     .filter(({ path }) => CODE_FILE.test(path))
     .sort((a, b) => a.path.localeCompare(b.path));

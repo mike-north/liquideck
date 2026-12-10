@@ -6,6 +6,7 @@ import { cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { BEAT_MS, IMAGES_PER_SECOND } from "@liquideck/core";
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "@liquideck/stream-deck-app";
@@ -41,8 +42,8 @@ vi.mock("node:fs/promises", async importOriginal => {
   };
 });
 
-const fixture = new URL("../../../../fixtures/counter-only", import.meta.url).pathname;
-const cli = new URL("../../dist/cli.js", import.meta.url).pathname;
+const fixture = fileURLToPath(new URL("../../../../fixtures/counter-only", import.meta.url));
+const cli = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
 const cleanup: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
   fileGate.beforeWrite = () => Promise.resolve();
@@ -79,7 +80,7 @@ function command(root: string, args: string[]): Promise<{ code: number | null; s
 /** The recording seam has no SDK, hardware, app installation or source access. */
 async function installed(beforeShell?: (path: string, root: string) => Promise<void>, prepare?: (root: string) => Promise<void>, packFixture?: (deckModule: string, outDir: string) => Promise<unknown>, mountFirst = true, now?: () => number) {
   // Retain generated project sources inside the worktree's ignored test area.
-  const temporary = new URL("../../../../temp/", import.meta.url).pathname;
+  const temporary = fileURLToPath(new URL("../../../../temp/", import.meta.url));
   await mkdir(temporary, { recursive: true });
   const root = await mkdtemp(join(temporary, "activation-"));
   cleanup.push(() => rm(root, { recursive: true, force: true }));

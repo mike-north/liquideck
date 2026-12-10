@@ -434,7 +434,7 @@ describe("a source first read after the deck mounted", () => {
     expect(running.key(0, 0).texts).toEqual(["[null,null]"]);
     await flush();
     expect(recording.fetched).toEqual([lateSource]);
-    expect(recording.connected).toEqual([pushedLater]);
+    expect(recording.connected.map(({ feed }) => feed)).toEqual([pushedLater]);
     recording.answer(lateSource, { n: 4 });
     await flush();
     expect(running.key(0, 0).texts).toEqual(["[4,0]"]);

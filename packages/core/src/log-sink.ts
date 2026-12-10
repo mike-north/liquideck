@@ -9,6 +9,12 @@ import { scrubberOf } from "./source-client.js";
 import type { SecretRecorder } from "./secret-recorder.js";
 import { renderProtectedDiagnostic, type Diagnostic } from "./diagnostic.js";
 
+/** An output waits for its own pending secret reads. */
+interface QueuedLine {
+  readonly pending: Set<object>;
+  write(): void;
+}
+
 /** The only runtime writer, including its best-effort error fallback. */
 export function logSink(options: { readonly log?: (line: string) => void }): { write(line: string | Diagnostic): void; report(error: unknown): void; record: SecretRecorder; hold(): () => void; values(): Readonly<Record<string, string>> } {
   const values: Record<string, string> = Object.create(null) as Record<string, string>;
@@ -29,8 +35,8 @@ export function logSink(options: { readonly log?: (line: string) => void }): { w
   /** A line waits for reads already in flight, not for reads begun later. */
   const holds = new Set<object>();
   let draining = false;
-  const queue: { readonly pending: Set<object>; readonly write: () => void }[] = [];
-  const drain = () => {
+  const queue: QueuedLine[] = [];
+  const drain = (submitted?: QueuedLine) => {
     if (draining) return;
     draining = true;
     try {
@@ -38,14 +44,20 @@ export function logSink(options: { readonly log?: (line: string) => void }): { w
         const next = queue[0];
         if (next === undefined || next.pending.size > 0) break;
         queue.shift();
-        next.write();
+        try { next.write(); }
+        catch (error) {
+          // A synchronous formatter still belongs to its caller's operation.
+          // A deferred or reentrant write has already returned to its caller.
+          if (next === submitted) throw error;
+          report(error);
+        }
       }
     } finally { draining = false; }
   };
   return {
     values: () => values,
     write(line) {
-      queue.push({ pending: new Set(holds), write: () => {
+      const submitted: QueuedLine = { pending: new Set(holds), write: () => {
         const matcher = scrub();
         const safe = typeof line === "string" ? matcher.text(line) : renderProtectedDiagnostic(line, matcher);
         try { (options.log ?? console.error)(safe); }
@@ -54,8 +66,9 @@ export function logSink(options: { readonly log?: (line: string) => void }): { w
             try { console.error(scrub().text(`${safe.split(":")[0] ?? "deck"}: due work reporting failed: ${error instanceof Error ? error.message : String(error)}`)); } catch { /* The error sink is best effort. */ }
           } else report(error);
         }
-      } });
-      drain();
+      } };
+      queue.push(submitted);
+      drain(submitted);
     },
     report(error) {
       queue.push({ pending: new Set(holds), write: () => { report(error); } });
