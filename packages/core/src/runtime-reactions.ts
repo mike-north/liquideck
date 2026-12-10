@@ -127,7 +127,7 @@ export interface ReactionHost {
   };
   event(work: () => void, entered?: ReadonlySet<ReactionEntry>, input?: boolean): void;
   /** Read a fresh baseline through the deck's settlement boundary. */
-  baseline(): void;
+  requestBaseline(): void;
   log(line: string): void;
   fingerprint(report: ReportValue): string;
   eventFingerprints(report: ReportValue): readonly string[];
@@ -250,13 +250,13 @@ export class ReactionTracker {
     }
     this.committedState = true;
     if (history === undefined && unavailable === undefined) {
-      this.host.baseline();
+      this.host.requestBaseline();
       return;
     }
     if (unavailable !== undefined) {
       const why = unavailable === "failed" ? "the predecessor failed" : "the predecessor did not reply within its grace";
       for (const entry of this.reactions) this.freshReaction(entry, why);
-      this.host.baseline();
+      this.host.requestBaseline();
       return;
     }
     if (snapshot === undefined) return;

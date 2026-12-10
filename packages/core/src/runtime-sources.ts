@@ -137,8 +137,8 @@ interface SourceHost<Kept, Report, Run> {
   log(line: string | Diagnostic): void;
   /** Settle a source observation; report callback failures for world deliveries. */
   requestSettle(delivery: "sync" | "reported"): void;
-  /** Report callback failure at the mount's asynchronous settlement boundary. */
-  settleStep(work: () => void): void;
+  /** Contain a failed source callback so delivery can continue. */
+  runWithErrorReporting(work: () => void): void;
 }
 
 /** The secret a world's rejection says was missing, or `undefined` for any other failure. */
@@ -418,7 +418,7 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
         } catch (error: unknown) {
           // Failure reporting can also throw. Keep that error from escaping
           // the poll or skipping the host's notification.
-          this.host.settleStep(() => { this.failSource(state, thrownDiagnostic(error)); });
+          this.host.runWithErrorReporting(() => { this.failSource(state, thrownDiagnostic(error)); });
         }
         this.host.requestSettle("reported");
       },
@@ -428,7 +428,7 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
         state.nextPollAt = this.host.clock() + cadence;
         // Identify the failure before changing the reading. A rejection whose
         // properties or conversion throw leaves data and health as they were.
-        this.host.settleStep(() => {
+        this.host.runWithErrorReporting(() => {
           this.failSource(state, diagnosticOf(error) ?? (error instanceof Error ? error.message : String(error)), missingSecretOf(error));
         });
         this.host.requestSettle("reported");

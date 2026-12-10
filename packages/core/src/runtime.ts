@@ -1274,8 +1274,8 @@ type SettlementDelivery = "sync" | "reported" | "deferred";
 /** Checkpoints preserve the delivery, retry authority and phase required by their caller. */
 type SettlementRequest =
   | { readonly kind: "changed"; readonly ordinaryWrite?: true }
-  | { readonly kind: "input"; readonly work: () => void; readonly entered: ReadonlySet<ReactionEntry> | undefined; readonly input: boolean }
-  | { readonly kind: "reactions"; readonly baseline?: boolean; readonly mounting?: boolean; readonly entered?: ReadonlySet<ReactionEntry> | undefined; readonly input?: boolean }
+  | { readonly kind: "input"; readonly work: () => void; readonly entered: ReadonlySet<ReactionEntry> | undefined; readonly retryInput: boolean }
+  | { readonly kind: "reactions"; readonly baseline?: boolean; readonly mounting?: boolean; readonly entered?: ReadonlySet<ReactionEntry> | undefined; readonly retryInput?: boolean }
   | { readonly kind: "due" | "due-recheck" };
 
 /** One mount coordinates the state and callbacks shared by its world and surface. */
@@ -1343,7 +1343,7 @@ class Running {
   /** Conservative whole-operation waits never enter the ordinary press/write walk. */
   private readonly operations = new Set<Operation>();
   private operation: Operation | undefined;
-  /** A cancellation during due admission needs another judgement at the same clock. */
+  /** A begun piece cancelled during due admission needs another judgement at the same clock. */
   private dueDirty = false;
   /** Parked due writes are deliberately absent from the ordinary input walk. */
   private readonly dueWrites: DueWrite[] = [];
@@ -1361,7 +1361,7 @@ class Running {
       get page() { return self.page; },
       hostNow: () => this.hostNow(), owner: this.owner, get layout() { return self.layout; }, get sources() { return self.sources; },
       event: (work, entered, input) => { this.event(work, entered, input); },
-      baseline: () => { this.requestSettle("sync", { kind: "reactions", baseline: true }); },
+      requestBaseline: () => { this.requestSettle("sync", { kind: "reactions", baseline: true }); },
       log: line => { this.log(line); },
       fingerprint: report => this.fingerprint(report),
       eventFingerprints: report => this.eventFingerprints(report),
@@ -1408,7 +1408,7 @@ class Running {
       refreshLogSecrets: () => { this.refreshLogSecrets(); },
       log: line => { this.log(line); },
       requestSettle: delivery => { this.requestSettle(delivery); },
-      settleStep: work => { this.settleStep(work); },
+      runWithErrorReporting: work => { this.runWithErrorReporting(work); },
     });
     this.checkRegisteredSources();
     this.layout.checkPresses();
@@ -1522,15 +1522,15 @@ class Running {
     this.revision += 1;
   }
 
-  // ------------------------------------------------------------ reactions
+  // ------------------------------------------------------------ settlement and reactions
 
   /** Finish one input atomically; commitment carries its already-performed entries into settling. */
   private event(work: () => void, entered?: ReadonlySet<ReactionEntry>, input = true): void {
-    this.requestSettle("sync", { kind: "input", work, entered, input });
+    this.requestSettle("sync", { kind: "input", work, entered, retryInput: input });
   }
 
   /** Contain a failed callback so its independent siblings can still run. */
-  private settleStep(work: () => void): void {
+  private runWithErrorReporting(work: () => void): void {
     try { work(); } catch (error) { this.reportLogFailure(error); }
   }
 
@@ -1547,13 +1547,15 @@ class Running {
       return;
     }
     if (delivery === "reported") {
-      this.settleStep(() => { this.requestSettle("sync", request); });
+      this.runWithErrorReporting(() => { this.requestSettle("sync", request); });
       return;
     }
 
     const { kind } = request;
     if (kind === "changed") {
-      if (this.stopped || (request.ordinaryWrite === true && this.settling.has("due"))) return;
+      if (this.stopped || (request.ordinaryWrite === true && this.settling.has("due"))) {
+        return;
+      }
       if (!this.settling.has("input")) {
         this.requestSettle("sync", { kind: "reactions" });
         this.requestSettle("sync", { kind: "due" });
@@ -1562,28 +1564,42 @@ class Running {
       return;
     }
     if (kind === "due-recheck") {
-      if (this.settling.has("due")) this.dueDirty = true;
+      if (this.settling.has("due")) {
+        this.dueDirty = true;
+      }
       return;
     }
-    if (kind === "due" && (this.settling.has("input") || !this.reactionTracker.committed || this.stopped)) return;
+    if (kind === "due" && (this.settling.has("input") || !this.reactionTracker.committed || this.stopped)) {
+      return;
+    }
     if (this.settling.has(kind)) {
-      if (kind === "input") request.work();
+      if (kind === "input") {
+        request.work();
+      }
       return;
     }
 
     this.settling.add(kind);
     try {
       switch (kind) {
-        case "input": request.work(); break;
-        case "reactions": this.reactionTracker.readReactions(request.baseline, request.mounting, request.entered, request.input); break;
-        case "due": this.checkDueWork(); break;
+        case "input":
+          request.work();
+          break;
+        case "reactions":
+          this.reactionTracker.readReactions(request.baseline, request.mounting, request.entered, request.retryInput);
+          break;
+        case "due":
+          this.checkDueWork();
+          break;
       }
     } finally {
       this.settling.delete(kind);
       if (kind === "input") {
-        this.requestSettle("sync", { kind: "reactions", entered: request.entered, input: request.input });
+        this.requestSettle("sync", { kind: "reactions", entered: request.entered, retryInput: request.retryInput });
         this.requestSettle("sync", { kind: "due" });
-      } else if (kind === "due") this.dueDirty = false;
+      } else if (kind === "due") {
+        this.dueDirty = false;
+      }
     }
   }
 
@@ -2120,13 +2136,14 @@ class Running {
     this.noteRunsSettled(piece);
   }
 
-  /** Event-end admission uses only current data and the clock walk's endpoint. */
+  /** Admit ready work at the current deck clock, revisiting cancellations before returning. */
   private checkDueWork(): void {
     if (!this.retired) this.checkUndoWork();
     if (this.dueEntries.size === 0) return;
     do {
       this.dueDirty = false;
       this.checkDueWorkOnce();
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- A callback in the pass can request a due recheck.
     } while (this.dueDirty && !this.stopped);
   }
 
@@ -2561,9 +2578,9 @@ class Running {
     };
     const settled = (succeeded: boolean) => {
       this.bumpSource(state);
-      for (const waiting of hold.waiting.splice(0)) this.settleStep(waiting);
+      for (const waiting of hold.waiting.splice(0)) this.runWithErrorReporting(waiting);
       if (this.stopped) return;
-      this.settleStep(() => { this.startWaitingPresses(); });
+      this.runWithErrorReporting(() => { this.startWaitingPresses(); });
       try { this.requestSettle("reported"); }
       finally {
         if (succeeded) {
@@ -2586,12 +2603,12 @@ class Running {
         const read = json === undefined ? undefined : readKeptDiagnostics(hold.internals.schema, json);
         // An unreadable undo could still be owed. Never replace it with an empty slot.
         if (hold.internals.protected && read !== undefined && "violations" in read) {
-          try { this.settleStep(() => { this.failKeptLoad(state, hold, new Error("the saved undo does not fit its shape")); }); } finally { settled(false); }
+          try { this.runWithErrorReporting(() => { this.failKeptLoad(state, hold, new Error("the saved undo does not fit its shape")); }); } finally { settled(false); }
         } else {
-          try { this.settleStep(() => { loaded(read); }); } finally { settled(true); }
+          try { this.runWithErrorReporting(() => { loaded(read); }); } finally { settled(true); }
         }
       },
-      (error: unknown) => { try { this.settleStep(() => { this.failKeptLoad(state, hold, error); }); } finally { settled(false); } },
+      (error: unknown) => { try { this.runWithErrorReporting(() => { this.failKeptLoad(state, hold, error); }); } finally { settled(false); } },
     );
   }
 
@@ -3127,7 +3144,7 @@ class Running {
       const { promise: settled, resolve } = Promise.withResolvers<SaveOutcome>();
       const observers: KeptSave["observers"] = [];
       hold.queued = { settled, observers, settle: (outcome, report) => {
-        try { if (report) for (const observer of observers) this.settleStep(() => { observer(outcome); }); }
+        try { if (report) for (const observer of observers) this.runWithErrorReporting(() => { observer(outcome); }); }
         finally { resolve(outcome); }
       } };
     }
@@ -3159,13 +3176,13 @@ class Running {
       hold.saving = false;
       this.bumpSource(state);
       round.settle(outcome, !this.stopped);
-      if (!this.stopped && hold.queued !== undefined) this.settleStep(() => { this.saveNext(state); });
+      if (!this.stopped && hold.queued !== undefined) this.runWithErrorReporting(() => { this.saveNext(state); });
       if (!this.stopped) this.requestSettle("reported");
     };
     saving.then(
       () => {
         try {
-          this.settleStep(() => {
+          this.runWithErrorReporting(() => {
             hold.saved = this.reactionTracker.keptRevision(revision);
             hold.savedDigest = digest;
             // An older issued save cannot recover a newer queued save that
@@ -3178,7 +3195,7 @@ class Running {
       },
       (error: unknown) => {
         try {
-          this.settleStep(() => {
+          this.runWithErrorReporting(() => {
             hold.saveFailure = error instanceof Error ? error.message : String(error);
             this.logFailure(state, `could not be kept: ${hold.saveFailure}`);
           });
@@ -3296,7 +3313,7 @@ class Running {
         this.requestSettle("reported");
       }
     };
-    void execution.then(next => { this.settleStep(() => { settle(next); }); }, (why: unknown) => { this.settleStep(() => { settle(undefined, { why }); }); });
+    void execution.then(next => { this.runWithErrorReporting(() => { settle(next); }); }, (why: unknown) => { this.runWithErrorReporting(() => { settle(undefined, { why }); }); });
   }
 
   /**
@@ -3564,7 +3581,7 @@ class Running {
         hold.saveFailure = failure;
         hold.queued.settle({ kept: false, why: failure }, true);
         hold.queued = undefined;
-        this.settleStep(() => { this.logFailure(state, `could not be kept: ${failure}`); });
+        this.runWithErrorReporting(() => { this.logFailure(state, `could not be kept: ${failure}`); });
       }
     }
     this.timers.clear();

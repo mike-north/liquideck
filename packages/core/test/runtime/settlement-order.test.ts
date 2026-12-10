@@ -41,7 +41,7 @@ it("publishes both kept-load boundaries after waiting input starts and before th
   const count = defineKeptSource({ name: "count", shape: { n: "integer" }, initial: { n: 0 } });
   const { increment } = defineActions({ increment: action(() => undefined, { expect: () => count.patch(({ n }) => ({ n: n + 1 })) }) });
   const loaded = Promise.withResolvers<unknown>();
-  const save = Promise.withResolvers<void>();
+  const save = Promise.withResolvers<undefined>();
   const recording = recordingWorld();
   const trace: string[] = [];
   const mounted: MountedDeck = mountDeck(onePage(), {
@@ -59,7 +59,7 @@ it("publishes both kept-load boundaries after waiting input starts and before th
     loaded.resolve({ n: 3 });
     await Promise.resolve();
     expect(trace).toEqual(["increment", "changed 4", "changed 4"]);
-    save.resolve();
+    save.resolve(undefined);
     await Promise.resolve();
     expect(trace).toEqual(["increment", "changed 4", "changed 4", "changed 4"]);
   } finally { mounted.stop(); }
@@ -129,7 +129,7 @@ it("admits a ready due write at its queued wake, before save confirmation", asyn
   const { ring } = defineActions({ ring: action(() => undefined) });
   const timer = defineKeptSource({ name: "timer", shape: { at: "date" }, initial: { at: deadline }, due: ({ at }) => ({ at, perform: () => ring() }) });
   const count = defineKeptSource({ name: "count", shape: { n: "integer" }, initial: { n: 0 } });
-  const save = Promise.withResolvers<void>();
+  const save = Promise.withResolvers<undefined>();
   const recording = recordingWorld();
   const trace: string[] = [];
   const mounted: MountedDeck = mountDeck(defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [])], dueSources: [timer] }), {
@@ -148,8 +148,8 @@ it("admits a ready due write at its queued wake, before save confirmation", asyn
     expect(trace).toEqual([]);
     await Promise.resolve();
     expect(trace).toEqual(["apply write", "changed 1", "changed 1"]);
-    save.resolve();
+    save.resolve(undefined);
     await written;
     expect(trace).toEqual(["apply write", "changed 1", "changed 1", "changed 1"]);
-  } finally { save.resolve(); mounted.stop(); }
+  } finally { save.resolve(undefined); mounted.stop(); }
 });
