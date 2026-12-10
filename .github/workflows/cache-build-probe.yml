@@ -1,0 +1,65 @@
+# Measure cache replay on four independent runners. Required CI builds separately.
+name: Nx build cache trial
+
+on:
+  push:
+    branches: [perf/cache-build-probe]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.slot }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [checks, core, workspace, remaining]
+    env:
+      NX_CACHE_DIRECTORY: .nx/ci-probe-cache
+      NX_WORKSPACE_DATA_DIRECTORY: .nx/ci-probe-data
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Restore Nx cache
+        id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &nx-paths |
+            .nx/ci-probe-cache
+            .nx/ci-probe-data/*db*
+          key: nx-build-probe-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', '.node-version') }}-${{ hashFiles('nx.json', 'pnpm-workspace.yaml', 'tsconfig.base.json', 'api-extractor.base.json', 'packages/*/package.json', 'packages/*/project.json', 'packages/*/src/**', 'packages/*/tsconfig.build.json', 'packages/*/api-extractor*.json', 'packages/*/etc/*.api.md') }}
+          restore-keys: |
+            nx-build-probe-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', '.node-version') }}-
+      - name: Build with Nx
+        run: /usr/bin/time -p pnpm exec nx run-many --targets=build --projects=@liquideck/core,@liquideck/plugin,@liquideck/secrets,@liquideck/simulator,@liquideck/stream-deck-app,@liquideck/testing --output-style=static
+      - name: Compare with a fresh build
+        shell: bash
+        run: |
+          inventory() {
+            find packages/*/{dist,types,temp} temp/api -type f -print0 |
+              sort -z | xargs -0 sha256sum
+          }
+          inventory > "$RUNNER_TEMP/nx-build.sha256"
+          pnpm clean
+          rm -rf packages/*/types
+          pnpm run build
+          inventory > "$RUNNER_TEMP/direct-build.sha256"
+          diff -u "$RUNNER_TEMP/direct-build.sha256" "$RUNNER_TEMP/nx-build.sha256"
+          wc -l "$RUNNER_TEMP/nx-build.sha256"
+      # A single successful writer seeds the next run for all four jobs.
+      - name: Save Nx cache
+        if: ${{ matrix.slot == 'checks' && steps.restore.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *nx-paths
+          key: ${{ steps.restore.outputs.cache-primary-key }}
