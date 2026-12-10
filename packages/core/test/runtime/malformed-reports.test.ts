@@ -3,9 +3,49 @@ import { describe, expect, it } from "vitest";
 
 import { BEAT_MS, defineFeed, defineSource, key, liveWorld, mountDeck, noSecrets, type View, type World } from "../../src/index.js";
 import { schemaFor, schemaViolations } from "../../src/schema.js";
-import { MONDAY, flush, label, later, oneKey, recordingWorld } from "./helpers.js";
+import { MONDAY, flush, label, later, oneKey, onePage, recordingWorld } from "./helpers.js";
 
 describe("malformed values", () => {
+  it.each(["poll", "feed"])("captures a %s in report order and reports only capture failures when a getter throws", async (delivery) => {
+    const reads: string[] = [];
+    const shape = {
+      get count(): "integer" { reads.push("shape.count"); return "integer"; },
+      get title(): "string" { reads.push("shape.title"); return "string"; },
+    };
+    // The report enumerates its fields in a different order from the shape.
+    const report = {
+      get title(): string { reads.push("report.title"); throw new Error("unavailable"); },
+      get count(): string { reads.push("report.count"); return "wrong kind"; },
+    };
+    const source = defineSource({ name: "counts", shape, fetch: () => Promise.resolve({ count: 1, title: "" }) });
+    const feed = defineFeed({ name: "counts", shape, keep: 1, connect: () => Promise.resolve() });
+    const world: World = {
+      ...recordingWorld().world,
+      fetch: () => Promise.resolve(report),
+      connect: (_feed, connection) => {
+        connection.emit(report);
+        return new Promise<void>(() => undefined);
+      },
+    };
+    const logged: string[] = [];
+    const running = mountDeck(onePage(), { at: MONDAY, world, log: line => logged.push(line) });
+    try {
+      // Count only the reads made when the world delivers this report.
+      reads.length = 0;
+      if (delivery === "poll") {
+        running.read(source);
+      } else {
+        running.read(feed);
+      }
+      await flush();
+      expect(reads).toEqual(["shape.count", "shape.title", "report.title", "report.count"]);
+      const reason = delivery === "poll" ? "fetched data outside its shape" : "an event outside its shape was dropped";
+      expect(logged).toEqual([`counts: ${reason}: $.title: unreadable (getter threw: unavailable)`]);
+    } finally {
+      running.stop();
+    }
+  });
+
   it.each(["\n", "\\", '"', "\u0001"])("does not split the JSON escape for %s", (character) => {
     const schema = schemaFor({ n: "integer" });
     const input = `${"a".repeat(79)}${character}${"b".repeat(20)}`;
@@ -36,12 +76,13 @@ describe("malformed values", () => {
       emit = connection.emit;
       return new Promise<void>(() => undefined);
     } };
+    const logged: string[] = [];
     const running = mountDeck(oneKey(key({ read: (view: View) => view.data(source),
       show: ({ value }) => {
         const last = value?.at(-1);
         return label(last === undefined ? "empty" : `${String(last.n)},${String(last.nested.n)},${String(last.rows[0]?.n)},${String(last.due.getTime())},${String(Object.getOwnPropertySymbols(last).length)}`);
       },
-    })), { at: MONDAY, world, log: () => undefined });
+    })), { at: MONDAY, world, log: line => logged.push(line) });
     let rootReads = 0;
     let nestedReads = 0;
     let itemReads = 0;
@@ -52,8 +93,10 @@ describe("malformed values", () => {
         rows: [{ get n(): unknown { itemReads += 1; return itemReads === 1 ? 7 : "bad"; } }], due,
         [Symbol("extra")]: "not part of the shape" });
       due.setTime(999);
-      expect(running.key(0, 0).texts).toEqual(["5,6,7,123,0"]);
+      const texts = running.key(0, 0).texts;
       expect([rootReads, nestedReads, itemReads]).toEqual([1, 1, 1]);
+      expect(texts).toEqual(["5,6,7,123,0"]);
+      expect(logged).toEqual([]);
     } finally { running.stop(); }
   });
   it.each([[1n, "1n"], [Symbol("count"), "Symbol(count)"]])("names %s without changing its meaning", (value, expected) => {
@@ -83,24 +126,6 @@ describe("malformed values", () => {
     try {
       expect(() => { emit({ get n(): number { throw new Error("bad field"); } }); }).not.toThrow();
       expect(logged).toEqual(["events: an event outside its shape was dropped: $.n: unreadable (getter threw: bad field)"]);
-    } finally { running.stop(); }
-  });
-
-  it("reads a feed field only once when recording an event", () => {
-    const source = defineFeed({ name: "events", keep: 1, shape: { n: "integer" }, connect: () => Promise.resolve() });
-    let emit: (event: unknown) => void = () => { throw new Error("not connected"); };
-    const world: World = { ...recordingWorld().world, connect: (_source, connection) => {
-      emit = connection.emit;
-      return new Promise<void>(() => undefined);
-    } };
-    const logged: string[] = [];
-    const running = mountDeck(oneKey(key({ read: (view: View) => view.data(source), show: () => label("x") })),
-      { at: MONDAY, world, log: (line) => logged.push(line) });
-    let reads = 0;
-    try {
-      emit({ get n(): number { reads += 1; if (reads > 1) throw new Error("changed"); return 1; } });
-      expect(logged).toEqual([]);
-      expect(reads).toBe(1);
     } finally { running.stop(); }
   });
 
