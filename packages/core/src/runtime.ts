@@ -2708,7 +2708,7 @@ class Running {
     this.bumpSource(state);
     // The reservation changes the reading for both preparation and confirmed
     // reversal. Publish it after the enclosing turn, without waiting for I/O.
-    queueMicrotask(() => { this.settleStep(() => { this.notify(); }); });
+    this.requestSettle("deferred");
     try {
       if (hold.status !== "loaded") await this.readKept(hold.internals.source, run.controller.signal);
       this.ensureUndoActive(run);
@@ -2753,7 +2753,7 @@ class Running {
       hold.saving = false;
       hold.undoEditing = false;
       this.bumpSource(state);
-      if (!this.stopped) this.settleStep(() => { this.notify(); });
+      if (!this.stopped) this.requestSettle("reported");
     }
   }
 
