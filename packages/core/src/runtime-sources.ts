@@ -401,11 +401,17 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
     state.openFetch = thisFetch;
     const startedAt = this.host.nextInOrder();
     const cadence = internals.definition.cadenceMs;
+    // A replug or stop can invalidate either outcome. Only the current fetch
+    // schedules its successor, before a result getter can re-enter the deck.
+    const finishCurrentFetch = (): boolean => {
+      if (this.host.stopped() || state.openFetch !== thisFetch) return false;
+      state.openFetch = undefined;
+      state.nextPollAt = this.host.clock() + cadence;
+      return true;
+    };
     this.world.fetch(state.source, { read: <Data>(source: KeptSource<Data>) => this.host.readKept(source) as Promise<Data> }).then(
       (data) => {
-        if (this.host.stopped() || state.openFetch !== thisFetch) return;
-        state.openFetch = undefined;
-        state.nextPollAt = this.host.clock() + cadence;
+        if (!finishCurrentFetch()) return;
         try {
           const { value, violations } = checkedReport(state.source, data);
           if (violations.length > 0) this.failSource(state, composeDiagnostic("fetched data outside its shape: ", joinDiagnostics(violations, "; ")));
@@ -423,9 +429,7 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
         this.host.requestSettle("reported");
       },
       (error: unknown) => {
-        if (this.host.stopped() || state.openFetch !== thisFetch) return;
-        state.openFetch = undefined;
-        state.nextPollAt = this.host.clock() + cadence;
+        if (!finishCurrentFetch()) return;
         // Identify the failure before changing the reading. A rejection whose
         // properties or conversion throw leaves data and health as they were.
         this.host.runWithErrorReporting(() => {
