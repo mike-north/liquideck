@@ -7,7 +7,7 @@
  * runtime's own tests check the runtime, not the drawing half; a deck's
  * tests draw with JSX.
  */
-import type { Deck, Effects, Feed, Key, MountedDeck, Node, Placement, RunRequest, SecretStore, Source, World } from "../../src/index.js";
+import type { Connection, Deck, Effects, Feed, Key, MountedDeck, Node, Placement, RunRequest, SecretStore, Source, World } from "../../src/index.js";
 import { HOLD_MS, STREAM_DECK_PLUS_XL, action, at, defineActions, defineDeck, noSecrets, page } from "../../src/index.js";
 
 /** A tree that shows one string, so a test can read what a control shows from `texts`. */
@@ -65,8 +65,8 @@ export interface RecordingWorld {
   readonly runs: RecordedRun[];
   /** Every fetch asked for, in order; each stays open until the test answers it. */
   readonly fetched: Source<unknown>[];
-  /** Every connection asked for, in order; none ever settles. */
-  readonly connected: Feed<unknown>[];
+  /** Open-ended connections in request order. Each port lets the test emit to its feed or observe cancellation. */
+  readonly connected: { readonly feed: Feed<unknown>; readonly port: Connection }[];
   /**
    * What the world keeps for each kept source, by name, as plain JSON: what
    * `kept` answers and `keep` replaces. A test puts what was kept before
@@ -95,7 +95,7 @@ export interface RecordingWorld {
 export function recordingWorld(): RecordingWorld {
   const runs: RecordedRun[] = [];
   const fetched: Source<unknown>[] = [];
-  const connected: Feed<unknown>[] = [];
+  const connected: RecordingWorld["connected"] = [];
   const open = new Map<Source<unknown>, ((data: unknown) => void)[]>();
   const stored = new Map<string, unknown>();
   const saves: { readonly source: string; readonly data: unknown }[] = [];
@@ -125,8 +125,8 @@ export function recordingWorld(): RecordingWorld {
         fetched.push(source);
         return new Promise((resolve) => { open.set(source, [...(open.get(source) ?? []), resolve]); });
       },
-      connect: (source) => {
-        connected.push(source);
+      connect: (feed, port) => {
+        connected.push({ feed, port });
         return new Promise(() => undefined);
       },
       load: (source) => {

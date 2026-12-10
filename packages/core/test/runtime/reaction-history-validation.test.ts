@@ -30,6 +30,36 @@ it("interprets a kept report's digest only in a storage receipt", () => {
   }
 });
 
+/** A missing digest is allowed on reading dependencies and storage receipts only. */
+it.each([
+  { digest: undefined, required: false, optional: true, requiredReads: 1, optionalReads: 1 },
+  { digest: 42, required: false, optional: false, requiredReads: 1, optionalReads: 2 },
+  { digest: "a".repeat(64), required: true, optional: true, requiredReads: 2, optionalReads: 3 },
+  { digest: "A".repeat(64), required: false, optional: false, requiredReads: 2, optionalReads: 3 },
+])("checks the report fields in order for digest $digest", ({ digest, required, optional, requiredReads, optionalReads }) => {
+  // Each transfer reads only the fields relevant to that kind of report.
+  const reads: string[] = [];
+  const observed = new Proxy({ ...keptReport, at: 1, digest }, {
+    get(target, key, receiver): unknown {
+      reads.push(String(key));
+      return Reflect.get(target, key, receiver);
+    },
+  });
+
+  const report = decodeHistory({ version: 1, opaque: { ...snapshot, reports: [observed] } });
+  expect(reads.splice(0)).toEqual(["name", "at", ...Array<string>(requiredReads).fill("digest")]);
+  expect(report !== undefined).toBe(required);
+
+  const readings = [{ ...snapshot.readings[0], sources: [observed] }];
+  const reading = decodeHistory({ version: 1, opaque: { ...snapshot, readings } });
+  expect(reads.splice(0)).toEqual(["name", "at", "at", ...Array<string>(optionalReads).fill("digest")]);
+  expect(reading !== undefined).toBe(optional);
+
+  const receipt = decodeKeptReceipt({ version: 1, kept: [observed] });
+  expect(reads).toEqual(["name", "held", "saved", "saving", ...Array<string>(optionalReads).fill("digest")]);
+  expect(receipt !== undefined).toBe(optional);
+});
+
 it.each(["reports","digest","report time","point time","source time","reading digest","version"] as const)("rejects an isolated invalid %s member", kind => {
   const valid=historyOf(snapshot);
   expect(decodeHistory(structuredClone(valid))).toBeDefined();

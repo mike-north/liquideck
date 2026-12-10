@@ -215,6 +215,34 @@ describe("schemaViolations", () => {
     expect(schemaViolations(taskList, { tasks })).toEqual(expected);
   });
 
+  it("captures each diagnostic value before protecting and shortening it", () => {
+    const calls: string[] = [];
+    const message = "m".repeat(90);
+    // The encoded newline starts at character 80, so the JSON prefix ends before it.
+    const letters = "x".repeat(77);
+    const list = [letters + "\n"];
+    const value = {
+      get first(): number {
+        calls.push("read first");
+        throw new Error(message);
+      },
+      get second(): readonly string[] {
+        calls.push("read second");
+        return list;
+      },
+    };
+    const violations = schemaViolations(schemaFor({ first: "integer", second: "integer" }), value, text => {
+      calls.push(text);
+      return text.replaceAll("m", "M").replaceAll("x", "X");
+    });
+
+    expect(calls).toEqual(["read first", "read second", message, JSON.stringify(list)]);
+    expect(violations).toEqual([
+      `$.first: unreadable (getter threw: ${"M".repeat(80)}… (90 characters))`,
+      `$.second: expected an integer, got ["${"X".repeat(77)}… (83 characters)`,
+    ]);
+  });
+
   it("rejects non-finite numbers, which JSON cannot carry", () => {
     const schema: DataSchema = { type: "number" };
     expect(schemaViolations(schema, Number.NaN)).toEqual(["$: expected a number, got NaN"]);

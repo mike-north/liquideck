@@ -198,7 +198,7 @@ export interface World {
 /**
  * Where a live world keeps its kept sources' data: one JSON text per kept
  * source, by name. The plugin keeps them in files under
- * `~/.local/state/liquideck/<profile name>/`, one each, named by a
+ * `~/.local/state/liquideck-kept/<profile name>/`, one each, named by a
  * one-to-one encoding of the name: each capital letter becomes `_` and the
  * letter in lower case, so `Focus` is kept in `_focus.json`, and `focus` and
  * `Focus` never share a file, even on a volume that ignores case. A renamed

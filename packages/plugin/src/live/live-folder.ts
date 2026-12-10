@@ -10,6 +10,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { DeckDescription } from "@liquideck/core";
+import { hasCode } from "./error-code.js";
 
 /** The shell/worker contract, including installed slot settings. Changing it requires a shell reinstall.
  * Installed appearances must carry their generated profile key as well as a
@@ -209,7 +210,7 @@ export interface PushResponse extends LiveStatus {
 export async function readOptional(path: string): Promise<string | undefined> {
   try { return await readFile(path, "utf8"); }
   catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
+    if (hasCode(error, "ENOENT")) return undefined;
     throw error;
   }
 }

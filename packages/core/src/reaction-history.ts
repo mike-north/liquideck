@@ -192,6 +192,14 @@ const record = (value: unknown): value is Record<string, unknown> => value !== n
 const named = (part: unknown): part is Record<string, unknown> => record(part) && typeof part["name"] === "string";
 /** Transferred digests use the lowercase hexadecimal encoding produced by reportDigest. */
 const DIGEST = /^[a-f0-9]{64}$/u;
+/** The type check and the encoding check each read the field on the transferred report. */
+function hasDigest(report: Record<string, unknown>): boolean {
+  return typeof report["digest"] === "string" && DIGEST.test(report["digest"]);
+}
+/** A reading or storage receipt can lack digest evidence altogether. */
+function hasOptionalDigest(report: Record<string, unknown>): boolean {
+  return report["digest"] === undefined || hasDigest(report);
+}
 /** Only finite clock values and operation counters can establish ordering. */
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 /** Undefined revisions explicitly represent missing persistence evidence. */
@@ -209,11 +217,11 @@ function validSnapshot(value: unknown): value is ReactionSnapshot {
   const definition = (part: unknown): boolean => named(part) && typeof part["reading"] === "string";
   const point = (part: unknown): boolean => named(part) && definition(part) && finite(part["at"])
     && (part["item"] === undefined || typeof part["item"] === "string" || typeof part["item"] === "number")
-    && Array.isArray(part["sources"]) && part["sources"].every(source => named(source) && (source["at"] === undefined || finite(source["at"])) && (source["digest"] === undefined || (typeof source["digest"] === "string" && DIGEST.test(source["digest"]))))
+    && Array.isArray(part["sources"]) && part["sources"].every(source => named(source) && (source["at"] === undefined || finite(source["at"])) && hasOptionalDigest(source))
     && Array.isArray(part["kept"]) && part["kept"].every(source => named(source) && revision(source["revision"]));
   return Array.isArray(value["reactions"]) && value["reactions"].every(definition)
     && Array.isArray(value["readings"]) && value["readings"].every(point)
-    && Array.isArray(value["reports"]) && value["reports"].every(part => named(part) && finite(part["at"]) && typeof part["digest"] === "string" && DIGEST.test(part["digest"]))
+    && Array.isArray(value["reports"]) && value["reports"].every(part => named(part) && finite(part["at"]) && hasDigest(part))
     && Array.isArray(value["kept"]) && value["kept"].every(validKeptReport);
 }
 
@@ -242,7 +250,7 @@ export function decodeKeptReceipt(receipt: unknown): readonly KeptRevisionReport
   try {
     if (!record(receipt) || receipt["version"] !== 1 || !Array.isArray(receipt["kept"])) return undefined;
     const reports: unknown[] = receipt["kept"];
-    if (!reports.every(part => validKeptReport(part) && (part["digest"] === undefined || (typeof part["digest"] === "string" && DIGEST.test(part["digest"]))))) return undefined;
+    if (!reports.every(part => validKeptReport(part) && hasOptionalDigest(part))) return undefined;
     return reports as readonly KeptRevisionReport[];
   } catch { return undefined; }
 }
