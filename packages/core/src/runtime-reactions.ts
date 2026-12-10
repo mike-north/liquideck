@@ -187,15 +187,17 @@ export class ReactionTracker {
 
   /** Freeze the last eligible readings and source evidence after retirement begins. */
   captureHistory(): ReactionHistory {
-    if (this.history !== undefined) return this.history;
-    this.history = historyOf({
+    // The caller guards on retiredHistory. A re-entrant retirement from inside it
+    // freezes its own capture, and the outer one replaces it and returns its own.
+    const history = historyOf({
       reactions: this.reactions.map(({ name, reading }) => ({ name, reading })),
       readings: this.reactions.flatMap(({ last }) => last === undefined ? [] : [{ ...this.point(last),
         sources: last.sources.map(source => ({ name: source.name, at: source.at, digest: source.digest })) }]),
       reports: this.sourceReports(),
       kept: this.keptReports(),
     });
-    return this.history;
+    this.history = history;
+    return history;
   }
   /** Bind a loaded value only to settled saved evidence from the same source. */
   bindKept(state: SourceState): void {

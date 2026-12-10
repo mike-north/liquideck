@@ -1350,12 +1350,13 @@ class Running {
     this.spec = spec;
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- the tracker's host getters read the running deck
     const self = this;
-    this.reactionTracker = new ReactionTracker(spec.reactions ?? [], options.committed !== false, {
+    const committed = options.committed !== false;
+    this.reactionTracker = new ReactionTracker(spec.reactions ?? [], committed, {
       get stopped() { return self.stopped; },
       get retired() { return self.retired; },
       get revision() { return self.revision; },
       get page() { return self.page; },
-      hostNow: this.hostNow, owner: this.owner, get layout() { return self.layout; }, get sources() { return self.sources; },
+      hostNow: () => this.hostNow(), owner: this.owner, get layout() { return self.layout; }, get sources() { return self.sources; },
       event: (work, entered, input) => { this.event(work, entered, input); },
       log: line => { this.log(line); },
       fingerprint: report => this.fingerprint(report),
