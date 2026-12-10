@@ -8,6 +8,7 @@
 import { spawn } from "node:child_process";
 import { access, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Worker, WorkerOptions } from "node:worker_threads";
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "@liquideck/stream-deck-app";
 import { afterEach, expect, it, vi } from "vitest";
@@ -100,7 +101,7 @@ afterEach(async () => {
 
 /** Exercise the consumed push command in a native process with only a disposable home. */
 function pushCommand(project: { readonly root: string; readonly module: string; readonly outDir: string }) {
-  const cli = new URL("../../dist/cli.js", import.meta.url).pathname;
+  const cli = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
   return new Promise<{ readonly code: number | null; readonly stdout: string; readonly stderr: string }>((resolve, reject) => {
     const child = spawn(process.execPath, [cli, "push", project.module, "--out", project.outDir], {
       cwd: project.root, env: { HOME: join(project.root, "home"), PATH: "/usr/bin:/bin:/usr/sbin:/sbin" }, timeout: 20_000,
@@ -351,12 +352,12 @@ function deckSource(label: string, kind: "gated" | "serial" | "exclusive" | "idl
 
 /** Install only on a recording seam; build and watcher execution remain the real consumed implementation. */
 async function installed(kind: Parameters<typeof deckSource>[1] = "gated", report: Parameters<typeof deckSource>[2] = "normal") {
-  const temporary = new URL("../../../../temp/", import.meta.url).pathname;
+  const temporary = fileURLToPath(new URL("../../../../temp/", import.meta.url));
   await mkdir(temporary, { recursive: true });
   const root = await mkdtemp(join(temporary, "settling-"));
   cleanup.push(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, "home"));
-  const fixture = new URL("../../../../fixtures/counter-only/node_modules", import.meta.url).pathname;
+  const fixture = fileURLToPath(new URL("../../../../fixtures/counter-only/node_modules", import.meta.url));
   await symlink(fixture, join(root, "node_modules"), "dir");
   await writeFile(join(root, "package.json"), JSON.stringify({ name: "Sentinel", type: "module" }));
   const module = join(root, "deck.ts");

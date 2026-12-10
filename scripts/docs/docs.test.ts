@@ -208,6 +208,110 @@ describe("real API documentation", () => {
     assertLocalLinks(actual);
   });
 
+  it("publishes the host's hand-over sequence in the interface remarks", () => {
+    const page = destination(actual, actual.get("core.md") ?? "", "Handover");
+    const remarks = /## Remarks\r?\n([\s\S]*?)(?=\r?\n## |$)/u.exec(page.content)?.[1] ?? "";
+    const steps = [...remarks.matchAll(/^\d+\. ([^.]+)\./gmu)].map(match => match[1]);
+    expect(steps).toEqual([
+      "Prepare the successor", "Retire the outgoing deck", "Commit the successor",
+      "Drain and release", "Hand over kept data", "Handle failures",
+    ]);
+    const summary = page.content.split("**Signature:**")[0] ?? "";
+    expect(summary).not.toContain("Prepare the successor");
+  });
+
+  it("runs the published examples for one push", () => {
+    /** Run the text readers see in the generated API reference. */
+    function publishedExample(label: "Handover" | "KeptReceipt"): string {
+      const page = destination(actual, actual.get("core.md") ?? "", label);
+      const code = /## Example[\s\S]*?```ts\r?\n([\s\S]*?)```/u.exec(page.content)?.[1];
+      if (code === undefined) throw new Error(`The ${label} reference needs a runnable example.`);
+      return code;
+    }
+    const handoverExample = publishedExample("Handover");
+    const receiptExample = publishedExample("KeptReceipt");
+    const script = join(realFolder, "handover-example.mts");
+    // Use host operations that record when the outgoing files can be sampled
+    // and when the successor is allowed to read them.
+    writeFileSync(script, `
+const events = [];
+const outgoing = {
+  stop() { events.push("stop A"); },
+  handover: {
+    retire() { events.push("retire A"); return "A history"; },
+    get retirement() { events.push("sample A"); return { receipt: "A receipt" }; },
+  },
+};
+const successor = {
+  handover: {
+    commit(history) { events.push(["commit B", history]); },
+    receiveKeptReceipt(receipt) { events.push(["deliver to B", receipt]); },
+    invalidateKeptReceipt() { events.push("invalidate B kept evidence"); },
+  },
+};
+function stopForwardingInput() { events.push("stop forwarding to A"); }
+async function waitForRetirement() { await Promise.resolve(); events.push("wait for A"); }
+async function runHandover(confirmed, confirmLater = false) {
+  let onConfirmed;
+  async function waitForFileRelease() {
+    await Promise.resolve();
+    events.push(confirmed ? "A released files" : "wait for release expired");
+    return confirmed;
+  }
+  function allowKeptReads(deck, protectedReads) {
+    if (deck !== successor) throw new Error("opened kept reads on the wrong deck");
+    events.push("open B ordinary reads");
+    if (protectedReads) allowProtectedReads(deck);
+  }
+  function onFileReleaseOrTermination(deck, afterConfirmation) {
+    if (deck !== outgoing) throw new Error("tracked the wrong writer");
+    onConfirmed = afterConfirmation;
+  }
+  function allowProtectedReads(deck) {
+    if (deck !== successor) throw new Error("opened protected reads on the wrong deck");
+    events.push("open B protected reads");
+  }
+  ${handoverExample}
+  if (confirmLater) {
+    events.push("A released files late");
+    onConfirmed?.();
+  }
+  return events.splice(0);
+}
+
+function sendReceipt(releaseConfirmed) {
+  ${receiptExample}
+  return events.splice(0);
+}
+console.log(JSON.stringify({
+  handoverConfirmed: await runHandover(true),
+  handoverUnconfirmed: await runHandover(false),
+  handoverConfirmedLate: await runHandover(false, true),
+  confirmed: sendReceipt(true),
+  unconfirmed: sendReceipt(false),
+}));
+`);
+    const observed = execFileSync(process.execPath, [script], { encoding: "utf8" });
+    expect(JSON.parse(observed)).toEqual({
+      handoverConfirmed: [
+        "stop forwarding to A", "retire A", ["commit B", "A history"], "wait for A",
+        "stop A", "A released files", "sample A", ["deliver to B", "A receipt"],
+        "open B ordinary reads", "open B protected reads",
+      ],
+      handoverUnconfirmed: [
+        "stop forwarding to A", "retire A", ["commit B", "A history"], "wait for A",
+        "stop A", "wait for release expired", ["deliver to B", "unknown"], "open B ordinary reads",
+      ],
+      handoverConfirmedLate: [
+        "stop forwarding to A", "retire A", ["commit B", "A history"], "wait for A",
+        "stop A", "wait for release expired", ["deliver to B", "unknown"], "open B ordinary reads",
+        "A released files late", "invalidate B kept evidence", "open B protected reads",
+      ],
+      confirmed: ["sample A", ["deliver to B", "A receipt"]],
+      unconfirmed: [["deliver to B", "unknown"]],
+    });
+  });
+
   it("preserves all same-kind case triples, their distinct content and every incoming link", () => {
     const overview = fixture.get("case-fixture.md") ?? "";
     const filenames: string[] = [];

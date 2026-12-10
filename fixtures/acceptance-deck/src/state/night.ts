@@ -1,6 +1,6 @@
 /**
- * Night mode: on from a tap until the next tap or 08:00. It is UI state,
- * Mike's call: losing it on an unplug is acceptable, and it changes nothing
+ * Night mode: on from a tap until the next tap or 08:00. It is UI state.
+ * Losing it on an unplug is acceptable, and it changes nothing
  * in the world. As data it would be a Focus mode the toggle sets through a
  * Shortcut and a source reads back, so Night would survive a replug and
  * follow the Mac's own schedule.

@@ -93,6 +93,7 @@ belong to the curator. Read the model's
 [Choosing when to mark completion](../skills/the-model/SKILL.md#choosing-when-to-mark-completion)
 rule before promising required undo, and relay an unmet requirement rather
 than changing the curator's sources or actions.
+When one obligation's work needs to change another's source, relay that need to the curator through the orchestrating agent; see the model's [cross-source rule](../skills/the-model/SKILL.md#choosing-when-to-mark-completion).
 For post-success acknowledgement, test both curator-provided restart records:
 saved completion owes no ending, while still-owed data may end late. `workRun`
 does not execute the body's write, so the still-owed record remains owed and the test deck logs that it is still due and will not repeat in this mount. Relay required body tests to the curator.

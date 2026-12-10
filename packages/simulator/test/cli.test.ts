@@ -26,6 +26,11 @@ const CLI = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
 /** A value no file can already hold. */
 const SENTINEL = `sentinel-${randomUUID()}`;
 
+/** Current-format filenames for seeding the readable and unreadable store entries. */
+function filename(name: string): string {
+  return `v1-${Buffer.from(name, "ascii").toString("hex")}`;
+}
+
 /** What a finished or running command has printed and how it ended. */
 interface Run {
   readonly stdout: () => string;
@@ -76,8 +81,8 @@ beforeEach(async () => {
   roots.push(home);
   const store = join(home, ".config", "liquideck", "secrets");
   await mkdir(store, { recursive: true });
-  await writeFile(join(store, "mactsApiKey"), `${SENTINEL}\n`);
-  await mkdir(join(store, "trapped"));
+  await writeFile(join(store, filename("mactsApiKey")), `${SENTINEL}\n`);
+  await mkdir(join(store, filename("trapped")));
   project = await mkdtemp(join(tmpdir(), "liquideck-project-"));
   roots.push(project);
   await writeFile(join(project, "deck.ts"), "export default { kind: \"deck\" };\n");

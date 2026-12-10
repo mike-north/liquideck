@@ -92,6 +92,34 @@ refresh fails with a message naming the secret and that command, and the
 key shows what it shows without data, never a zero. A test runs no fetch
 and no action, so it never reads the store and needs no value.
 
+If the command is missing, run `pnpm add -D @liquideck/secrets` in the deck's project.
+
+Secret names are case-sensitive. For example, `apiToken` and `ApiToken`
+have separate files even on the default macOS filesystem. Earlier LiquiDeck
+versions could store both names in the same file. Update the deck project's
+LiquiDeck packages first. Verify each credential with its provider and store
+it again with `pbpaste | pnpm exec liquideck-secrets set <name>`, using the
+exact name the deck declares.
+Then push the deck again (`pnpm run push:deck` in a starter project) and
+restart any running simulator. The installed deck keeps its bundled store
+code until a new build is pushed.
+
+Delete an old file only after confirming every consumer that could read it
+has switched to the current format with the credential stored under its
+exact declared name, or has been retired. Check all projects that share the
+store, including decks that declare a differently capitalized name for the
+same legacy file. For an installed deck, require a successful push
+acknowledgement or verify that the updated worker is running after a
+reinstall. Keep the old file if a push was refused or went unacknowledged
+until you confirm the updated worker is running. Keep it whenever any
+consumer's upgrade is uncertain.
+
+Old files in `~/.config/liquideck/secrets/` have the secret name as the
+entire filename, such as `mactsApiKey`. Keep the current files, whose names
+start with `v1-` followed by lowercase hex digits. If a credential may have
+appeared in a log, replace it with its provider and store the replacement
+using the same command.
+
 ## Permissions the user sees
 
 Say which of these a design will trigger before building it:

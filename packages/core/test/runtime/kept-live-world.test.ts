@@ -91,6 +91,27 @@ describe("a live world with a KeptStore", () => {
     expect(kept.writes.filter(([name]) => name === "focus.set-aside")).toHaveLength(1);
   });
 
+  it("starts from initial for an impossible kept day and sets the original text aside before saving", async () => {
+    const original = '{ "endsAt": "2026-02-30T12:00:00Z" }\n';
+    const kept = storage({ focus: original });
+    const lines: string[] = [];
+    const running = await mounted(liveWorld({ secrets: noSecrets, kept: kept.kept }), lines);
+    expect(kept.writes).toEqual([]);
+    const loaded = running.read(focus).value;
+
+    running.perform(start(new Date("2026-11-02T11:05:00.000Z")));
+    await flush();
+
+    expect({ loaded, lines, writes: kept.writes }).toEqual({
+      loaded: { endsAt: undefined, pausedLeftMs: undefined },
+      lines: ['focus: what was kept does not fit its shape ($.endsAt: expected a date, got "2026-02-30T12:00:00Z"); starting from its initial value'],
+      writes: [
+        ["focus.set-aside", original],
+        ["focus", '{"endsAt":"2026-11-02T11:05:00.000Z"}'],
+      ],
+    });
+  });
+
   it("never sets aside text that fits the shape, leaving an earlier set-aside as it was", async () => {
     const kept = storage({ focus: '{"pausedLeftMs":42000}', "focus.set-aside": '{"running":true}' });
     const running = await mounted(liveWorld({ secrets: noSecrets, kept: kept.kept }));

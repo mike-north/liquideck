@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { isRecord } from "../fixtures/scenario.ts";
 import { wholeDeckDeclaredReports, WHOLE_DECK_FAMILIES } from "./whole-deck-data.ts";
@@ -171,7 +172,7 @@ export async function createWholeDeckFixture(): Promise<{ dir: string; project: 
     const project = join(dir, "project");
     await mkdir(join(project, "src"), { recursive: true });
     await mkdir(join(project, "test"), { recursive: true });
-    const root = new URL("../../", import.meta.url).pathname;
+    const root = fileURLToPath(new URL("../../", import.meta.url));
     for (const name of ["core", "testing"]) {
       const target = join(project, "node_modules", "@liquideck", name);
       await mkdir(target, { recursive: true });

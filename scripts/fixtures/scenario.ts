@@ -4,8 +4,8 @@
  * A scenario lives in `scenarios/<name>/`. Its `scenario.json` names the
  * fixture it starts from, the paths a change may touch, and what the deck's
  * keys must show and fire once the change is applied. Its `change/`
- * directory mirrors the project and holds the after-state of every file the
- * change adds or rewrites; `remove` lists the files it deletes.
+ * directory mirrors the project and holds the after-state of each file or
+ * link the change adds or rewrites. `remove` lists the files and links it deletes.
  *
  * Everything here is plain data so the same file can judge a change an agent
  * produced instead of a recorded one: the expectations describe the outcome,
@@ -99,7 +99,7 @@ export interface Scenario {
    * no allow-all.
    */
   readonly allowedPaths: readonly string[];
-  /** Files the change deletes, relative to the project root; applied after the overlay. */
+  /** Files and links the change deletes, relative to the project root, before the overlay is copied. */
   readonly remove: readonly string[];
   /** Every key the finished deck must have on the page it starts on; every other key there is blank. */
   readonly keys: readonly ExpectedKey[];

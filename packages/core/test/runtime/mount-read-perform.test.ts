@@ -159,7 +159,7 @@ describe("a refused set of effects is refused whole", () => {
     expect(() => { running.perform([openApp("a"), showPage("nowhere")]); }).toThrow('shows the page "nowhere"');
     await flush();
     expect(recording.runs).toEqual([]);
-    expect(running.openRuns).toBe(0);
+    expect(running.handover.openRuns).toBe(0);
     expect(running.page).toBe("p");
   });
 
@@ -237,7 +237,7 @@ describe("effects the deck admits (#257)", () => {
     expect(() => { running.perform(openApp("b")); }).toThrow("The deck has stopped");
     expect(() => { tap(running, 0, 0); }).toThrow("The deck has stopped");
     expect(recording.runs).toEqual([]);
-    expect(running.openRuns).toBe(0);
+    expect(running.handover.openRuns).toBe(0);
   });
 
   it("refuses a source whose name another source of the deck has, through read", () => {

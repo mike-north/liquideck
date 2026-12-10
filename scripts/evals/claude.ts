@@ -1,6 +1,8 @@
 /**
  * Claude Code sessions for an eval run: the user's agent, driven one turn at
  * a time, and the reader, dispatched once by the runner.
+ * The launcher owns stdout framing and keeps both streams through child close,
+ * including when a turn's line listener rejects the output.
  *
  * Both run as a fresh user would: in the run's project, with deck-kit loaded
  * from the run's copy and nothing else, under a `CLAUDE_CONFIG_DIR` of the
@@ -291,14 +293,25 @@ export async function assertClaudeExecutable(executable: ClaudeExecutable): Prom
   if (sha256 !== executable.sha256) throw new Error("The pinned Claude executable SHA-256 does not match the study pin.");
 }
 
-/** What a finished `claude` process wrote. */
+/** Terminal status and evidence from a `claude` process whose streams have closed. */
 export interface ClaudeOutput {
-  /** Its exit code. */
+  /** Its exit code, or `null` if the process was terminated by a signal. */
   readonly code: number | null;
+  /** The line consumer requested a signal before close, even if the child chose to exit zero. */
+  readonly stopRequested?: true;
   /** Everything it wrote to stdout. */
   readonly stdout: string;
   /** Everything it wrote to stderr. */
   readonly stderr: string;
+  /** Diagnostic from writing the prompt, retained with both streams even when the write failed. */
+  readonly inputError?: string;
+  /** The first stdout line the listener could not consume, alongside the drained output. */
+  readonly streamError?: {
+    /** One-based position in this child's stdout, including blank lines. */
+    readonly lineNumber: number;
+    /** The value thrown by the line listener. */
+    readonly cause: unknown;
+  };
 }
 
 /**
@@ -308,28 +321,56 @@ export interface ClaudeOutput {
  *
  * @param args - The arguments.
  * @param options - Where it runs, with which environment, what it reads, and
- * a listener for each line of stdout as it arrives, which may stop the
- * process by returning `false`.
- * @returns What it wrote.
+ * a listener for each stdout line, including an unterminated final line.
+ * Returning `false` requests termination and ends line delivery. Throwing
+ * also marks the stream unreadable. Both paths still collect the raw bytes.
+ * The spawn notification marks successful process creation, before any output is delivered.
+ * @returns What it wrote, its exit status and any stream failures, after the child closes.
  */
 export async function runClaude(
   args: readonly string[],
-  options: { readonly cwd: string; readonly env: Record<string, string>; readonly input: string; readonly executable?: ClaudeExecutable; readonly onLine?: (line: string) => boolean },
+  options: { readonly cwd: string; readonly env: Record<string, string>; readonly input: string; readonly executable?: ClaudeExecutable; readonly onSpawn?: () => void; readonly onLine?: (line: string) => boolean },
 ): Promise<ClaudeOutput> {
   if (options.executable !== undefined) await assertClaudeExecutable(options.executable);
   return new Promise((resolvePromise, reject) => {
     const child = spawn(options.executable?.path ?? "claude", [...args], { cwd: options.cwd, env: options.env, stdio: ["pipe", "pipe", "pipe"] });
+    if (options.onSpawn !== undefined) {
+      child.once("spawn", options.onSpawn);
+    }
     let stdout = "";
     let stderr = "";
     let pending = "";
+    let lineNumber = 0;
+    let delivering = options.onLine !== undefined;
+    let stopRequested: true | undefined;
+    let streamError: ClaudeOutput["streamError"];
+    let inputError: string | undefined;
+
+    /** Keep listener failure separate from collection of the raw child output. */
+    const deliverLine = (line: string): boolean => {
+      lineNumber += 1;
+      try {
+        return options.onLine?.(line) !== false;
+      } catch (cause) {
+        streamError = { lineNumber, cause };
+        return false;
+      }
+    };
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
       stdout += chunk;
+      if (!delivering) {
+        return;
+      }
       pending += chunk;
       const lines = pending.split("\n");
       pending = lines.pop() ?? "";
       for (const line of lines) {
-        if (options.onLine?.(line) === false) {
-          child.kill();
+        if (!deliverLine(line)) {
+          // A rejected stream can no longer amend the turn. Kill an unreadable child even if it ignores SIGTERM.
+          delivering = false;
+          stopRequested = true;
+          child.kill(streamError === undefined ? "SIGTERM" : "SIGKILL");
+          break;
         }
       }
     });
@@ -337,8 +378,15 @@ export async function runClaude(
       stderr += chunk;
     });
     child.on("error", reject);
+    child.stdin.on("error", (error) => {
+      // A child can close stdin during startup or after a stop. Both streams can still explain why.
+      inputError = String(error);
+    });
     child.on("close", (code) => {
-      resolvePromise({ code, stdout, stderr });
+      if (delivering && pending !== "") {
+        deliverLine(pending);
+      }
+      resolvePromise({ code, stdout, stderr, ...(stopRequested === undefined ? {} : { stopRequested }), ...(streamError === undefined ? {} : { streamError }), ...(inputError === undefined ? {} : { inputError }) });
     });
     child.stdin.end(options.input);
   });

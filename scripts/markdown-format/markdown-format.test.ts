@@ -131,13 +131,14 @@ function pnpmDirectory(): string {
   throw new Error("pnpm must be reachable on the test process PATH");
 }
 
-/** Native commands inherit only a toolchain and a per-test temp directory. */
+/** Native commands use an isolated home and temporary directory in the fixture. */
 function run(root: string, name: string, script = commands()[name]) {
   if (script === undefined) {
     throw new Error(`Missing script ${name}: setup failure is not formatting RED`);
   }
   const env = {
     PATH: `${join(ROOT, "node_modules/.bin")}:${dirname(process.execPath)}:${pnpmDirectory()}:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin`,
+    HOME: root,
     TMPDIR: root,
     VITEST_MAX_WORKERS: "1",
   };
@@ -273,11 +274,13 @@ describe("maintained Markdown formatting", () => {
     const root = workspace();
     const actual = commands();
     // Unrelated gates are successful stand-ins in this synthetic checkout.
-    // Keep the real aggregators and formatter command: observed rejection
-    // proves wiring, while the real repository's full gates run separately.
+    // Keep the real aggregators and formatter command so the reported drift
+    // proves wiring. The gate can record an empty build for this fixture.
     const retained = new Set(["check", "check:workspace", "check:md-format", "fix:md-format"]);
     const scripts = Object.fromEntries(Object.entries(actual).map(([name, command]) => [name, retained.has(name) ? command : 'node -e ""']));
-    put(root, "package.json", `${JSON.stringify({ name: "markdown-format-fixture", private: true, scripts }, null, 2)}\n`);
+    put(root, "package.json", `${JSON.stringify({ name: "markdown-format-fixture", private: true, type: "module", scripts }, null, 2)}\n`);
+    cpSync(join(ROOT, "scripts/vitest"), join(root, "scripts/vitest"), { recursive: true });
+    mkdirSync(join(root, "packages"));
     put(root, "docs/process.md", fixture("table.before.md"));
     const before = readFileSync(join(root, "docs/process.md"), "utf8");
     const rejected = run(root, "check");

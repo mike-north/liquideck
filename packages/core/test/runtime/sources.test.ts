@@ -15,7 +15,7 @@
 import { noSecrets } from "../../src/index.js";
 import { describe, expect, it } from "vitest";
 
-import { STREAM_DECK_PLUS_XL, at, defineDeck, defineFeed, defineSource, key, liveWorld, mountDeck, oneOf, page, state, type Reading, type View, type World } from "../../src/index.js";
+import { STREAM_DECK_PLUS_XL, at, defineDeck, defineFeed, defineKeptSource, defineSource, key, liveWorld, mountDeck, oneOf, page, state, type Reading, type View, type World } from "../../src/index.js";
 import { DEFAULT_CADENCE_MS } from "../../src/source-client.js";
 import { MONDAY, flush, label, later, oneKey, onePage, recordingWorld, storeWith, tap } from "./helpers.js";
 
@@ -27,6 +27,100 @@ const liveDeck = (control: Parameters<typeof oneKey>[0], secrets: Readonly<Recor
   const store = storeWith(secrets);
   return mountDeck(oneKey(control), {  at: MONDAY, world: liveWorld({ secrets: store }), log: () => undefined });
 };
+
+describe("nested oneOf list fields", () => {
+  /** The same field name can introduce a list, while a string choice retains its enum meaning. */
+  const shape = { choice: { oneOf: [{ label: "string" }] }, mode: oneOf("on", "off") } as const;
+  /** One report in the data type inferred from the shared shape. */
+  const data = { choice: { oneOf: [{ label: "example" }] }, mode: "on" } as const;
+
+  it("accepts the kept source's initial data", async () => {
+    const source = defineKeptSource({ name: "ListRecord", shape, initial: data });
+    const running = liveDeck(reading((view) => view.data(source)));
+    await flush();
+    expect(running.read(source).value).toEqual(data);
+  });
+
+  it("accepts a null-prototype dictionary as the list item shape", async () => {
+    const item = { label: "string" } as const;
+    Object.setPrototypeOf(item, null);
+    const initial = { choice: { oneOf: [{ label: "example" }] } };
+    const source = defineKeptSource({ name: "DictionaryList", shape: { choice: { oneOf: [item] } }, initial });
+    const running = liveDeck(reading((view) => view.data(source)));
+    try {
+      await flush();
+      expect(running.read(source).value).toEqual(initial);
+    } finally {
+      running.stop();
+    }
+  });
+
+  it("keeps the list and its sibling field in a nested record", async () => {
+    const initial = { choice: { oneOf: [{ label: "example" }], enabled: true } };
+    const source = defineKeptSource({
+      name: "ListWithSibling",
+      shape: { choice: { oneOf: [{ label: "string" }], enabled: "boolean" } },
+      initial,
+    });
+    const running = liveDeck(reading((view) => view.data(source)));
+    try {
+      await flush();
+      expect(running.read(source).value).toEqual(initial);
+    } finally {
+      running.stop();
+    }
+  });
+
+  it("delivers a polled source's report", async () => {
+    const source = defineSource({ name: "ListRecord", shape, fetch: () => Promise.resolve(data) });
+    const running = liveDeck(reading((view) => view.data(source)));
+    await flush();
+    expect(running.read(source).value).toEqual(data);
+  });
+
+  it("delivers a feed's stamped event", async () => {
+    const source = defineFeed({
+      name: "ListRecord",
+      shape,
+      keep: 1,
+      connect: ({ emit, signal }) => {
+        emit(data);
+        return new Promise((resolve) => {
+          signal.addEventListener("abort", () => { resolve(); }, { once: true });
+        });
+      },
+    });
+    const running = liveDeck(reading((view) => view.data(source)));
+    try {
+      await flush();
+      expect(running.read(source).value).toEqual([{ ...data, at: MONDAY, seq: 1 }]);
+    } finally {
+      running.stop();
+    }
+  });
+});
+
+describe("legacy array-valued oneOf declarations", () => {
+  /** A sparse choice array with a missing first slot and a string in the second. */
+  const sparseChoices = new Array<unknown>(2);
+  sparseChoices[1] = "on";
+
+  it.each([
+    { case: "a number", choices: [42] },
+    { case: "a date", choices: [new Date(0)] },
+    { case: "two records", choices: [{ label: "string" }, {}] },
+    { case: "a record beside a string", choices: [{ label: "string" }, "on"] },
+    { case: "a hole beside a string", choices: sparseChoices },
+    { case: "an empty array", choices: [] },
+  ])("refuses record data for $case", ({ choices }) => {
+    expect(() => defineKeptSource({
+      name: "UntypedChoices",
+      // @ts-expect-error These malformed declarations can reach core from JavaScript.
+      shape: { choice: { oneOf: choices } },
+      initial: { choice: { oneOf: [] } },
+    })).toThrow(/\$\.choice: expected a string/);
+  });
+});
 
 describe("a polled source", () => {
   it("has no value while the first fetch is pending, becomes stale if it fails, and clears stale on its first report", async () => {

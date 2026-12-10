@@ -6,11 +6,12 @@
 import { spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { expect, it } from "vitest";
 
 /** The source checkout supplies only scripts and manifests, never its built packages. */
-const ROOT = new URL("../../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 it("reports the missing build and exits not established on an unbuilt checkout", async () => {
   // The workspace lints concurrently; its ignored temp directory keeps it
@@ -26,6 +27,8 @@ it("reports the missing build and exits not established on an unbuilt checkout",
         filter: (path) => !path.endsWith(".test.ts"),
       });
     }
+    // An unbuilt checkout still has core's source, which the graders import for shape rules.
+    await cp(join(ROOT, "packages", "core", "src"), join(checkout, "packages", "core", "src"), { recursive: true });
     const testing = join(checkout, "node_modules", "@liquideck", "testing");
     await mkdir(testing, { recursive: true });
     await cp(join(ROOT, "packages", "testing", "package.json"), join(testing, "package.json"));

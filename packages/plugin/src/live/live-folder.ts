@@ -87,6 +87,48 @@ export function parseShellConfig(raw: unknown): ShellConfig {
   return { folder, profileKey };
 }
 
+/** The push formats the shell can recognize before deciding whether to act on a build. */
+type ParsedPushRequest =
+  | {
+    readonly kind: "current";
+    /** The requested build, which the shell validates when it handles the attempt. */
+    readonly id: unknown;
+    /** The producer attempt's opaque identity. */
+    readonly requestId: string;
+    /** Whether the producer also selects the build. */
+    readonly select: boolean;
+    /** Publication metadata that does not govern current request handling. */
+    readonly at: unknown;
+  }
+  | {
+    readonly kind: "legacy";
+    /** The build to check for a protocol mismatch. */
+    readonly id: string;
+    /** The publication time distinguishes repeat legacy notifications for the same build. */
+    readonly at: string;
+  };
+
+/** Recognize exact push attempts and older notifications that can only receive a protocol refusal.
+ * Current attempts are classified by their request identity and selection flag.
+ * The build id stays unvalidated until the shell can act on the request.
+ *
+ * @param raw - The decoded contents of `request.json`, or undefined before publication.
+ * @returns A recognized request, or undefined when neither format matches.
+ *
+ * @internal
+ */
+export function parsePushRequest(raw: unknown): ParsedPushRequest | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const { id, requestId, select, at } = raw as Record<string, unknown>;
+  if (typeof requestId === "string" && requestId.length > 0 && typeof select === "boolean") {
+    return { kind: "current", id, requestId, select, at };
+  }
+  if (typeof requestId !== "string" && typeof id === "string" && typeof at === "string") {
+    return { kind: "legacy", id, at };
+  }
+  return undefined;
+}
+
 /** Whether untrusted installed configuration is a well-formed profile key: an integer device type,
  * a positive integer page count and a string name. The shell's own key is checked once with this
  * where it is fixed at startup; appearances are then compared against it without re-validating it.

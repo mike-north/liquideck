@@ -2,8 +2,10 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { defineKeptSource } from "@liquideck/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { isRuntimeSource } from "../fixtures/deck.ts";
 import type { LoadedDeck, RuntimeSource } from "../fixtures/deck.ts";
 import { loadDeck } from "../fixtures/load-deck.ts";
 import { createWholeDeckFixture } from "./whole-deck-fixture.ts";
@@ -45,6 +47,38 @@ describe("checked post-subject whole-deck mapping", () => {
     if (!isRecord(tasks) || !Array.isArray(tasks["tasks"])) throw new Error("task list missing");
     const task: unknown = tasks["tasks"].find((entry: unknown) => isRecord(entry) && entry["id"] === "of-201");
     expect(task).toMatchObject({ id: "of-201", title: "Write the migration plan for the session store and circulate it to the platform team" });
+  });
+  it("admits the same nested oneOf list report as core and still checks closed string choices", () => {
+    const name = "nestedChoice";
+    const shape = { choice: { oneOf: [{ label: "string", "toString?": "string" }] }, mode: { oneOf: ["on"] } } as const;
+    const initial = { choice: { oneOf: [{ label: "example" }] }, mode: "on" } as const;
+    // TypeScript reads the omitted "toString" as the inherited method; at run time it is simply absent.
+    const source: unknown = defineKeptSource({ name, shape, initial: initial as never });
+    if (!isRuntimeSource(source)) throw new Error("kept source face missing");
+    // The mapping reads the same declaration as inert text, with no subject code to execute.
+    const quote = `export const memory = defineKeptSource({ name: ${JSON.stringify(name)}, shape: ${JSON.stringify(shape)}, initial: ${JSON.stringify(initial)} });`;
+    const declaration = { file: "src/memory.ts", firstLine: 1, quote, sha256: "a".repeat(64) };
+    const report = { value: initial, citations: [declaration] };
+    const entry = {
+      family: "record", purpose: "kept", kind: "kept", name, shape, cadenceMs: null, cadence: null, keep: null, declaration,
+      plan: { value: { op: "read", path: [] }, omitted: [], counts: [] },
+      variants: { Normal: report },
+    };
+    const rawSources = raw["sources"];
+    if (!Array.isArray(rawSources)) throw new Error("fixture sources missing");
+    const entries: readonly unknown[] = rawSources;
+    const loadedSources = [...sources, source];
+    const mapping = { ...raw, sources: [...entries, entry] };
+    const admitted = validateWholeDeckMapping(mapping, loadedSources);
+    expect(admitted.sources.find((each) => each.name === name)?.variants["Normal"]?.value).toEqual(initial);
+
+    for (const [value, where] of [
+      [{ ...initial, choice: { oneOf: [{ label: 1 }] } }, /nestedChoice\.Normal\.choice\.oneOf\[0\]\.label/],
+      [{ ...initial, mode: "off" }, /nestedChoice\.Normal\.mode: report is outside the declared choice/],
+    ] as const) {
+      const changed = { ...entry, variants: { Normal: { ...report, value } } };
+      expect(() => validateWholeDeckMapping({ ...raw, sources: [...entries, changed] }, loadedSources)).toThrow(where);
+    }
   });
   /** This case builds a second whole deck, so it carries the same budget as the shared fixture. */
   it("allows two actual exported source handles in one raw-data family without another export convention", async () => {

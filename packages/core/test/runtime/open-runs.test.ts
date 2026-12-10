@@ -38,14 +38,14 @@ describe("a mounted deck's open runs", () => {
     const work = deferred();
     const { write } = defineActions({ write: action(() => work.promise) });
     const deck = mount(write());
-    expect(deck.openRuns).toBe(0);
+    expect(deck.handover.openRuns).toBe(0);
     tap(deck, 0, 0);
     await flush();
-    expect(deck.openRuns).toBe(1);
+    expect(deck.handover.openRuns).toBe(1);
     if (outcome === "resolve") work.resolve();
     else work.reject(new Error("sentinel failure"));
     await flush();
-    expect(deck.openRuns).toBe(0);
+    expect(deck.handover.openRuns).toBe(0);
   });
 
   it("counts overlapping runs independently, including repeated executions of one action", async () => {
@@ -57,16 +57,16 @@ describe("a mounted deck's open runs", () => {
     const deck = mount(write(0), write(1), write(2));
     for (let column = 0; column < 3; column += 1) tap(deck, 0, column);
     await flush();
-    expect(deck.openRuns).toBe(3);
+    expect(deck.handover.openRuns).toBe(3);
     second.resolve();
     await flush();
-    expect(deck.openRuns).toBe(2);
+    expect(deck.handover.openRuns).toBe(2);
     first.reject(new Error("sentinel failure"));
     await flush();
-    expect(deck.openRuns).toBe(1);
+    expect(deck.handover.openRuns).toBe(1);
     third.resolve();
     await flush();
-    expect(deck.openRuns).toBe(0);
+    expect(deck.handover.openRuns).toBe(0);
   });
 
   it("reports the next serial run before notifying the surface that its predecessor finished", async () => {
@@ -78,19 +78,19 @@ describe("a mounted deck's open runs", () => {
     const deck = mountDeck(oneKey(key({ show: () => null, tap: start() })), {
       at: MONDAY,
       world: liveWorld({ secrets: noSecrets }),
-      changed: () => { observed.push(deck.openRuns); },
+      changed: () => { observed.push(deck.handover.openRuns); },
     });
     decks.push(deck);
     tap(deck, 0, 0);
     await flush();
-    expect(deck.openRuns).toBe(1);
+    expect(deck.handover.openRuns).toBe(1);
     first.resolve(next());
     await flush();
-    expect(deck.openRuns).toBe(1);
+    expect(deck.handover.openRuns).toBe(1);
     expect(observed).toEqual([1]);
     second.resolve();
     await flush();
-    expect(deck.openRuns).toBe(0);
+    expect(deck.handover.openRuns).toBe(0);
     expect(observed).toEqual([1, 0]);
   });
 
@@ -100,9 +100,9 @@ describe("a mounted deck's open runs", () => {
     }) });
     const deck = mount(write());
     tap(deck, 0, 0);
-    expect(deck.openRuns).toBe(1);
+    expect(deck.handover.openRuns).toBe(1);
     await flush();
-    expect(deck.openRuns).toBe(0);
+    expect(deck.handover.openRuns).toBe(0);
   });
 
   it("counts an action waiting on the deck clock until that wait really settles", async () => {
@@ -112,10 +112,10 @@ describe("a mounted deck's open runs", () => {
     await flush();
     deck.advanceTo(later(49));
     await flush();
-    expect(deck.openRuns).toBe(1);
+    expect(deck.handover.openRuns).toBe(1);
     deck.advanceTo(later(50));
     await flush();
-    expect(deck.openRuns).toBe(0);
+    expect(deck.handover.openRuns).toBe(0);
   });
 
   it("removes an abort-aware superseded execution only when it settles", async () => {
@@ -128,12 +128,12 @@ describe("a mounted deck's open runs", () => {
     tap(deck, 0, 0);
     await flush();
     tap(deck, 0, 1);
-    expect(deck.openRuns).toBe(2);
+    expect(deck.handover.openRuns).toBe(2);
     await flush();
-    expect(deck.openRuns).toBe(1);
+    expect(deck.handover.openRuns).toBe(1);
     replacement.resolve();
     await flush();
-    expect(deck.openRuns).toBe(0);
+    expect(deck.handover.openRuns).toBe(0);
   });
 
   it.each(["resolve", "reject"] as const)("keeps an abort-ignoring superseded execution open until it %ss, without chaining", async (outcome) => {
@@ -152,14 +152,14 @@ describe("a mounted deck's open runs", () => {
     tap(deck, 0, 1);
     await flush();
     expect(signal?.aborted).toBe(true);
-    expect(deck.openRuns).toBe(2);
+    expect(deck.handover.openRuns).toBe(2);
     replacement.resolve();
     await flush();
-    expect(deck.openRuns).toBe(1);
+    expect(deck.handover.openRuns).toBe(1);
     if (outcome === "resolve") old.resolve(next());
     else old.reject(new Error("sentinel failure"));
     await flush();
-    expect(deck.openRuns).toBe(0);
+    expect(deck.handover.openRuns).toBe(0);
     expect(heldRuns(deck)).toBe(0);
     expect(chained).toBe(false);
   });
@@ -169,10 +169,10 @@ describe("a mounted deck's open runs", () => {
     const deck = mount(wait());
     tap(deck, 0, 0);
     await flush();
-    expect(deck.openRuns).toBe(1);
+    expect(deck.handover.openRuns).toBe(1);
     deck.stop();
     await flush();
-    expect(deck.openRuns).toBe(0);
+    expect(deck.handover.openRuns).toBe(0);
     expect(heldRuns(deck)).toBe(0);
   });
 
@@ -186,11 +186,11 @@ describe("a mounted deck's open runs", () => {
     deck.stop();
     await flush();
     expect(signal?.aborted).toBe(true);
-    expect(deck.openRuns).toBe(1);
+    expect(deck.handover.openRuns).toBe(1);
     if (outcome === "resolve") work.resolve();
     else work.reject(new Error("sentinel failure"));
     await flush();
-    expect(deck.openRuns).toBe(0);
+    expect(deck.handover.openRuns).toBe(0);
   });
 
   it("reports zero after success while the expected change is still held for source confirmation", async () => {
@@ -204,10 +204,10 @@ describe("a mounted deck's open runs", () => {
     await flush();
     tap(deck, 0, 0);
     await flush();
-    expect(deck.openRuns).toBe(1);
+    expect(deck.handover.openRuns).toBe(1);
     work.resolve();
     await flush();
-    expect(deck.openRuns).toBe(0);
+    expect(deck.handover.openRuns).toBe(0);
     expect(heldRuns(deck)).toBe(1);
   });
 
@@ -224,13 +224,16 @@ describe("a mounted deck's open runs", () => {
     decks.push(deck);
     try {
       await vi.advanceTimersByTimeAsync(0);
-      expect(deck.openRuns).toBe(0);
+      expect(deck.handover.openRuns).toBe(0);
       tap(deck, 0, 0);
-      expect(deck.openRuns).toBe(1);
+      expect(deck.handover.openRuns).toBe(1);
       await vi.advanceTimersByTimeAsync(20);
       expect(ticks).toBe(2);
-      expect(deck.openRuns).toBe(0);
-      expect(vi.getTimerCount()).toBe(1);
+      expect(deck.handover.openRuns).toBe(0);
+      // The action's own timer still runs even though the run has finished.
+      await vi.advanceTimersByTimeAsync(10);
+      expect(ticks).toBe(3);
+      expect(deck.handover.openRuns).toBe(0);
     } finally {
       clearInterval(timer);
     }

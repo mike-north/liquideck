@@ -12,6 +12,8 @@ import { cp, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/pro
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { crc32 } from "node:zlib";
 
 import { strFromU8, unzipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -24,7 +26,7 @@ import { useTemporaryHome } from "./temporary-home.js";
 // Workers, plugin processes and children started here never see the home folder of whoever runs the tests.
 useTemporaryHome();
 
-const WHOLE_DECK = new URL("../../../fixtures/acceptance-deck/src/deck.ts", import.meta.url).pathname;
+const WHOLE_DECK = fileURLToPath(new URL("../../../fixtures/acceptance-deck/src/deck.ts", import.meta.url));
 
 /** A local TCP port with nothing listening on it. */
 async function unusedPort(): Promise<number> {
@@ -75,6 +77,18 @@ describe("packDeck", () => {
     for (const file of fixed) expect(files).toContain(file);
     expect(files).toEqual(fixed.sort());
     expect(files).not.toContain("com.liquideck.plugin.sdPlugin/bin/describe.js");
+  });
+
+  it.each(["plugin.png", "plugin@2x.png"])("writes a valid checksum for every PNG chunk in %s", async (name) => {
+    const icon = await readFile(join(result.stageDir, "imgs", name));
+    // After the signature, each chunk stores its data length, four-byte type, data and big-endian CRC.
+    let offset = 8;
+    do {
+      const length = icon.readUInt32BE(offset);
+      const checksumAt = offset + 8 + length;
+      expect(icon.readUInt32BE(checksumAt)).toBe(crc32(icon.subarray(offset + 4, checksumAt)));
+      offset = checksumAt + 4;
+    } while (offset < icon.length);
   });
 
   it("keeps core and the deck out of the installed shell", async () => {
@@ -181,7 +195,7 @@ describe("packDeck", () => {
   it("refuses a deck with no pages at the command line, since no profile could describe it", async () => {
     const other = await mkdtemp(join(tmpdir(), "liquideck-pack-"));
     try {
-      await expect(packDeck({ deckModule: new URL("./secret-deck/no-pages.ts", import.meta.url).pathname, outDir: other, profileName: "x" })).rejects.toThrow(/at least one page/);
+      await expect(packDeck({ deckModule: fileURLToPath(new URL("./secret-deck/no-pages.ts", import.meta.url)), outDir: other, profileName: "x" })).rejects.toThrow(/at least one page/);
     } finally {
       await rm(other, { recursive: true, force: true });
     }
@@ -190,7 +204,7 @@ describe("packDeck", () => {
   it("refuses a module whose default export is not a deck", async () => {
     const other = await mkdtemp(join(tmpdir(), "liquideck-pack-"));
     try {
-      await expect(packDeck({ deckModule: new URL("./secret-deck/not-a-deck.ts", import.meta.url).pathname, outDir: other, profileName: "x" })).rejects.toThrow();
+      await expect(packDeck({ deckModule: fileURLToPath(new URL("./secret-deck/not-a-deck.ts", import.meta.url)), outDir: other, profileName: "x" })).rejects.toThrow();
     } finally {
       await rm(other, { recursive: true, force: true });
     }

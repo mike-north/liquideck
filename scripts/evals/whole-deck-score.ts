@@ -21,7 +21,7 @@ import type { ReadingAnswer, WholeDeckResults } from "./results.ts";
 import type { RunPaths, RunRecord } from "./run-dir.ts";
 import type { WholeDeckScenario } from "./scenario.ts";
 import { openSealedRunner } from "./sealed-runner.ts";
-import { assertObserverCwd, assertSubjectUnchanged } from "./subject-end.ts";
+import { assertCompletedSubject, assertObserverCwd } from "./subject-end.ts";
 import { retainWholeDeckLoadChecks } from "./whole-deck-diagnostics.ts";
 import { readWholeDeckMapping } from "./whole-deck-mapping.ts";
 import { parseWholeDeckObservations, wholeDeckCoverage } from "./whole-deck-observation.ts";
@@ -65,15 +65,13 @@ function assertRunnerHealthy(runner: { readonly broken: string | undefined }): v
  */
 export async function scoreWholeDeck(paths: RunPaths, record: RunRecord, scenario: WholeDeckScenario, initial: WholeDeckResults, givenFile: string, options: { readonly mappingFile?: string; readonly answersFile?: string; readonly executable?: ClaudeExecutable }): Promise<void> {
   assertObserverCwd();
+  const end = await assertCompletedSubject(paths, record);
   // Admission must not spend the sole attempt or create producer artifacts for a changed pin.
   if (options.executable !== undefined) await assertClaudeExecutable(options.executable);
   const file = await wholeDeckResultsFile(paths, givenFile);
   if (scenario.study === undefined) throw new Error("The current whole-deck observation contract is required.");
   const pending = await readPublicationFile(join(paths.dir, "whole-deck-publication.json"));
   if (pending === null && options.mappingFile === undefined) throw new Error("The whole-deck observer prerequisite requires an explicit checked --mapping before prospective scoring is available.");
-  const end = record.subjectEnd;
-  await assertSubjectUnchanged(paths, end);
-  if (end === undefined) throw new Error("Missing whole-deck subject-end evidence.");
   const recovered = await recoverWholeDeckPublication(paths, end, file);
   if (recovered === "recovered") { console.log(`completed retained sealed whole-deck publication for ${file}`); return; }
   if (recovered === "complete" || await readPublicationFile(join(paths.dir, "mechanical-results.json")) !== null) throw new Error("This whole-deck run already has retained sealed results; use final hand grading without replaying observations or reader.");
@@ -100,6 +98,7 @@ export async function scoreWholeDeck(paths: RunPaths, record: RunRecord, scenari
   if (initial.readingTest.answers.length > 0 || initial.readingTest.dispatch !== null || [initial.readingTest.accuracy, initial.readingTest.right, initial.readingTest.parts, initial.readingTest.crossRight, initial.readingTest.crossParts, initial.delivered.grades, initial.intentShare.share].some((value) => value !== null) || initial.checkpoints.some((entry) => entry.result !== null) || initial.study?.uptake.result !== null && initial.study?.uptake.result !== undefined) throw new Error("Existing hand grades or reader answers must follow retained sealed scoring; a new mechanical pass cannot replace them.");
   if (initial.run.commit !== null && initial.run.commit !== record.commit) throw new Error("Existing whole-deck results belong to another source identity.");
   const attempt = `${JSON.stringify({ subjectEnd: end, runRecordSha256: digest(await readFile(paths.record, "utf8")), resultsFile: resolve(file), beforeSha256: before === null ? null : digest(before), mappingFile, mappingSha256: digest(mappingBytes), readerContextSha256: scope.contextSha256, suppliedAnswersSha256: supplied === undefined ? null : digest(supplied) })}\n`;
+  await assertCompletedSubject(paths, record);
   // This is an exclusive claim, not idempotent publication: identical
   // concurrent inputs must never admit a second project execution.
   try {
@@ -111,20 +110,22 @@ export async function scoreWholeDeck(paths: RunPaths, record: RunRecord, scenari
   try {
     const runner = await openSealedRunner(paths);
     try {
+      // The sealed copy must still describe the admitted turn before it runs.
+      await assertCompletedSubject(paths, record);
       const judged = await judgeProject(paths, scenario, runner);
       await retainWholeDeckLoadChecks(paths, end, judged, digest(attempt), await runner.diagnostics());
       const { deck, checks } = judged;
-      await assertSubjectUnchanged(paths, end);
+      await assertCompletedSubject(paths, record);
       assertRunnerHealthy(runner);
       if (deck === undefined) throw new Error("The whole deck could not be loaded, so no reading truth is available.");
       const admitted = await readWholeDeckMapping(mappingFile, paths.project, deck.loaded);
       if (admitted.bytes !== mappingBytes) throw new Error("The whole-deck mapping changed after input admission.");
       const admissionSha256 = await retainWholeDeckAdmission(paths, end, admitted.bytes, deck.loaded.sources, admitted.inspections);
-      await keepCode(paths, file);
+      await keepCode(paths, record, file);
       const observations = await observeWholeDeck(deck.loaded, admitted, runner);
       const checked = parseWholeDeckObservations(observations, admitted.bytes);
       const observationBytes = `${JSON.stringify(encodeValue(checked), null, 2)}\n`;
-      await assertSubjectUnchanged(paths, end);
+      await assertCompletedSubject(paths, record);
       if (await inputFile(mappingFile, paths.project) !== admitted.bytes) throw new Error("The admitted mapping changed while observations were made.");
       await installPublicationFile(join(paths.dir, "whole-deck-observations.json"), observationBytes);
       const processInputs = await captureWholeDeckProcessInputs(paths);
@@ -143,7 +144,7 @@ export async function scoreWholeDeck(paths: RunPaths, record: RunRecord, scenari
       await installPublicationFile(join(paths.dir, "whole-deck-predictions.json"), predictions);
       const filled = fillWholeDeck(initial, record, checks, { answers: parsed, dispatch: dispatched.dispatch }, undefined);
       const result = `${JSON.stringify({ ...filled, readingTest: { ...filled.readingTest, coverage: wholeDeckCoverage(checked) } }, null, 2)}\n`;
-      await assertSubjectUnchanged(paths, end);
+      await assertCompletedSubject(paths, record);
       assertRunnerHealthy(runner);
       // Retain the entire result intent before closing the child, so an
       // interrupted close/publication cannot require another paid reader.

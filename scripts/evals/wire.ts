@@ -37,13 +37,16 @@ export const MAX_ERROR_CHARS = 4000;
 /** The tags of {@link encodeValue}, each an object's one key. */
 const TAGS = ["$date", "$undefined", "$number", "$object"] as const;
 
-/** Whether a value is an object made by `{}` or `JSON.parse`, not an array or an instance of a class. */
+/** Whether a value is an object made by `{}` in any JavaScript realm or by `JSON.parse`, not an array or an instance of a class. */
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return false;
   }
-  const prototype: unknown = Object.getPrototypeOf(value);
-  return (prototype === Object.prototype || prototype === null) && Object.getOwnPropertySymbols(value).length === 0;
+  const prototype = Object.getPrototypeOf(value) as object | null;
+  // Every realm's Object.prototype ends the chain and has its own isPrototypeOf;
+  // the prototype of a class, even one that extends null, does not.
+  const plain = prototype === null || (Object.getPrototypeOf(prototype) === null && Object.hasOwn(prototype, "isPrototypeOf"));
+  return plain && Object.getOwnPropertySymbols(value).length === 0;
 }
 
 /**

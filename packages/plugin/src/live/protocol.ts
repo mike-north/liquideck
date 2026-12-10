@@ -1,6 +1,6 @@
 /** Plain-data messages across the worker boundary. No deck marker or SDK object crosses it. */
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "@liquideck/stream-deck-app";
-import type { KeptReceipt, ReactionHistory, ReactionHistoryUnavailableCause } from "@liquideck/core";
+import type { Handover, KeptReceipt, ReactionHistory } from "@liquideck/core";
 import type { ConsoleLevel } from "../deck-console.js";
 
 /** Event delivery preserves the seam's method-specific arguments.
@@ -16,6 +16,30 @@ export type AppEvent = { [K in keyof AppListeners]: { readonly type: "event"; re
  * @internal
  */
 export type AppCommand = { [K in Exclude<keyof StreamDeckApp, "listen">]: { readonly type: "command"; readonly id: number; readonly method: K; readonly args: Parameters<StreamDeckApp[K]> } }[Exclude<keyof StreamDeckApp, "listen">];
+
+/** Identify output bound to a slot appearance and charged to the shared image budget.
+ *
+ * @param output - A worker or shell output command.
+ * @returns Whether the command paints a key or a touch-strip slice.
+ *
+ * @internal
+ */
+export function isImageCommand(output: AppCommand): output is Extract<AppCommand, { readonly method: "setKeyImage" | "setSliceImage" }> {
+  return output.method === "setKeyImage" || output.method === "setSliceImage";
+}
+
+/** The hand-over requests understood by the installed shell and its worker.
+ * Named payload fields preserve the installed wire format while using core's
+ * types for history and its absence.
+ *
+ * @internal
+ */
+export type HandoverCall =
+  | { readonly type: "openRuns"; readonly id: number }
+  | { readonly type: "commit"; readonly history: Parameters<Handover["commit"]>[0] }
+  | { readonly type: "commitWithoutHistory"; readonly cause: Parameters<Handover["commitWithoutHistory"]>[0] }
+  | { readonly type: "retire" | "invalidateKeptReceipt" };
+
 /** Shell-to-worker messages, including the activation barrier and graceful stop.
  * An open-run query is ordered behind previously forwarded input on the same
  * port; its id identifies that fresh sample rather than a cached idle report.
@@ -26,8 +50,9 @@ export type AppCommand = { [K in Exclude<keyof StreamDeckApp, "listen">]: { read
  * first `retire` request, then release stops core before revoking file access.
  * `released` carries source-bound saved revisions independently of the frozen
  * reaction frontier; `hold` forwards them before kept reads. `invalidateKeptReceipt`
- * discards earlier file evidence after an uncertain old writer finally stops.
- * It changes no held data and dispatches no repair save. `commit` starts the candidate's reactions
+ * discards earlier ordinary file evidence after all uncertain writers stop
+ * and opens the protected slots for their first read. It changes no held
+ * ordinary data and dispatches no repair save. `commit` starts the candidate's reactions
  * after the predecessor answers `retire`, independently of that later
  * kept-data hand-over. Retirement retires reactions without aborting explicit
  * work and returns their observations plus the per-source held/saved revision
@@ -38,7 +63,11 @@ export type AppCommand = { [K in Exclude<keyof StreamDeckApp, "listen">]: { read
  *
  * @internal
  */
-export type ToWorker = AppEvent | { readonly type: "reply"; readonly id: number; readonly error?: string } | { readonly type: "replay"; readonly appearances: readonly SlotAppearance[] } | { readonly type: "openRuns"; readonly id: number } | { readonly type: "commit"; readonly history: ReactionHistory | undefined } | { readonly type: "commitWithoutHistory"; readonly cause: ReactionHistoryUnavailableCause } | { readonly type: "hold"; readonly receipt: KeptReceipt | "unknown"; readonly inherited: boolean; readonly confirmed: boolean } | { readonly type: "retire" | "release" | "stop" | "invalidateKeptReceipt" };
+export type ToWorker = AppEvent | HandoverCall
+  | { readonly type: "reply"; readonly id: number; readonly error?: string }
+  | { readonly type: "replay"; readonly appearances: readonly SlotAppearance[] }
+  | { readonly type: "hold"; readonly receipt: Parameters<Handover["receiveKeptReceipt"]>[0]; readonly inherited: boolean; readonly confirmed: boolean }
+  | { readonly type: "release" | "stop" };
 /** What the shell starts a deck worker with, as its `workerData`: the profile
  * name the shell checked against the build, which keys the folder the deck's
  * kept data lives in.

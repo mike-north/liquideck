@@ -17,7 +17,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { get } from "node:http";
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
@@ -213,10 +213,16 @@ describe("the dev server", () => {
         expect(address.address).toBe("127.0.0.1");
         expect(navigation.origin).toBe(`http://127.0.0.1:${String(address.port)}`);
 
-        for (const path of ["/", "/index.html", "/main.js", "/secrets.js", "/@vite/client", "/@id/liquideck:deck"]) {
+        for (const path of ["/", "/index.html", "/main.js", "/secrets.js", "/@vite/client", `/@fs${deckModule}`]) {
           const response = await fetch(`${navigation.origin}${path}`);
           expect(response.status, path).toBe(200);
-          served.push(await response.text());
+          const body = await response.text();
+          if (path === "/main.js") {
+            // A parser-inserted module waits for its static deck dependency
+            // before the document dispatches DOMContentLoaded.
+            expect.soft(body.split("//# sourceMappingURL=")[0]).toContain(`import deck from "/@fs${await realpath(deckModule)}"`);
+          }
+          served.push(body);
         }
         const { credential } = previewCredential(navigation, () => storage, (clean) => { navigation.hash = clean.hash; });
         expect(credential).toMatch(/^[a-f0-9]{64}$/);
@@ -277,14 +283,16 @@ describe("the dev server", () => {
       const launcher = join(launchDirectory, "preview.html");
       const dotenv = join(project, ".env");
       const name = "mactsApiKey";
+      // The user's store keeps each exact name in a `v1-` hex file.
+      const entry = (secret: string): string => `v1-${Buffer.from(secret, "ascii").toString("hex")}`;
       await mkdir(directory, { recursive: true });
       await mkdir(relocated, { mode: 0o700 });
-      await writeFile(join(relocated, name), SENTINEL, { mode: 0o600 });
+      await writeFile(join(relocated, entry(name)), SENTINEL, { mode: 0o600 });
       await writeFile(launcher, SENTINEL, { mode: 0o600 });
-      await mkdir(join(relocated, "trapped"));
+      await mkdir(join(relocated, entry("trapped")));
       await writeFile(dotenv, `TEST_VALUE=${SENTINEL}`, { mode: 0o600 });
       await symlink(relocated, join(directory, "secrets"));
-      await symlink(join(relocated, name), join(project, "alias"));
+      await symlink(join(relocated, entry(name)), join(project, "alias"));
       await symlink(launcher, join(project, "launch-alias"));
       const deckModule = join(project, "deck.ts");
       await writeFile(deckModule, "export default { kind: \"deck\" };\n");
@@ -294,7 +302,7 @@ describe("the dev server", () => {
         const server = await startDevServer({ deckModule, secretStore: userSecrets, open: launch.open, port: 0 });
         try {
           const address = server.httpServer?.address() as AddressInfo;
-          for (const file of [join(directory, "secrets", name), join(relocated, name), join(project, "alias"), launcher, join(project, "launch-alias"), dotenv]) {
+          for (const file of [join(directory, "secrets", entry(name)), join(relocated, entry(name)), join(project, "alias"), launcher, join(project, "launch-alias"), dotenv]) {
             for (const query of ["", "?raw&import"]) {
               const response = await getAs(address, `/@fs${file}${query}`, {});
               expect(response.status, `${file}${query}`).toBe(403);
@@ -304,9 +312,17 @@ describe("the dev server", () => {
           const authorization = `Bearer ${new URLSearchParams(launch.url().hash.slice(1)).get(PREVIEW_FIELD) ?? ""}`;
           const answer = await getAs(address, `/__liquideck/secrets/${name}`, { "Sec-Fetch-Site": "same-origin", Authorization: authorization });
           expect(answer).toEqual({ status: 200, body: SENTINEL });
+          // A file under the old raw-name format is never read, even for the authorized
+          // preview: the page gets the ordinary instruction to store the secret.
+          await writeFile(join(relocated, "legacyKey"), SENTINEL, { mode: 0o600 });
+          const legacy = await getAs(address, "/__liquideck/secrets/legacyKey", { "Sec-Fetch-Site": "same-origin", Authorization: authorization });
+          expect(legacy).toEqual({
+            status: 404,
+            body: "Copy it, then run `pbpaste | pnpm exec liquideck-secrets set legacyKey` in the deck's project.",
+          });
           const trapped = await getAs(address, "/__liquideck/secrets/trapped", { "Sec-Fetch-Site": "same-origin", Authorization: authorization });
           expect(trapped.status).toBe(500);
-          expect(trapped.body).toContain("EISDIR");
+          expect(trapped.body).toContain("Secret file must be a regular file with exactly one link");
         } finally {
           await server.close();
         }

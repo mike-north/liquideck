@@ -8,7 +8,7 @@
 - Throwaway plugin `experiments/03-dials-and-touch-strip/` (`@elgato/streamdeck` 3.0.4, `@elgato/schemas` 0.6.0, Elgato CLI 1.10.4, Stream Deck app 7.6.0.23012, Node 24), one action `com.liquideck.exp03-dials.probe` with `Controllers: ["Keypad","Encoder"]` (Keypad only for the orientation check), linked with `streamdeck link`. Every SDK event is appended with its full payload and a timestamp to `events.jsonl`; an operator file `control.json` selects which of 17 layout steps every dial shows, so layouts could be cycled on camera without touching the deck.
 - Camera: iPhone Continuity Camera through OBS ("Video Capture Device"), un-mirrored. Orientation check first: the probe on key r0 c0 drawing solid white appeared top-left in the feed (`evidence/00-orientation-r0c0-obs.png`).
 - Throwaway "Profile 1" on the + XL, probe dragged onto all six dials through the app GUI. Step 1: a hand-rendered 200×100 test pattern (1 px white border, coloured corner markers, crosshair, ruler ticks every 10 px, 1 px checkerboard patch) as a full-slice `pixmap`. Step 2: 17 layout variants — PNG at 1× and 2×, SVG as inline string and as base64 data URI, a custom layout with `text`+`pixmap`+`bar`+`gbar`, the built-in `$B1`, rects of 400×200, 400×100 and x=100 w=200, two pixmaps side by side with a text overlay, empty feedback, partial feedback after a layout switch. Each was photographed (`evidence/NN-*-strip-crop.png`).
-- Steps 3–4 (Mike at the deck, three passes): slow and fast rotation on every dial, two dials at once, short presses, a 3 s hold, rotation while pressed, 20 taps at many positions, one held tap, then swipes and flicks alone on a one-page profile, then the same swipes after a second page was added to Profile 1 (probe on both pages' dials, each event echoed as text on its slice so Mike could see it register). `timeline.mjs` renders the input events with gaps, hold times and tick bursts (`evidence/phase*-timeline.txt`).
+- Steps 3–4 (the tester at the deck, three passes): slow and fast rotation on every dial, two dials at once, short presses, a 3 s hold, rotation while pressed, 20 taps at many positions, one held tap, then swipes and flicks alone on a one-page profile, then the same swipes after a second page was added to Profile 1 (probe on both pages' dials, each event echoed as text on its slice so the tester could see it register). `timeline.mjs` renders the input events with gaps, hold times and tick bursts (`evidence/phase*-timeline.txt`).
 
 ## What we learned
 
@@ -50,7 +50,7 @@ All under `experiments/03-dials-and-touch-strip/`:
 - 20 Hz input quantisation: no event timing finer than 50 ms exists, so "fast vs slow" rotation is encoded purely in `ticks` per event.
 - `touchTap.item` (undocumented) tells the plugin which layout item was tapped, so a strip slice can act as a small set of buttons without the plugin doing hit-testing.
 - Nothing arrives between `dialDown` and `dialUp`; a long press is the plugin's own timer.
-- The app answers no accessibility queries while its profile pop-up menu is open, which blocked GUI automation of the final profile switch (Mike had to close the menu).
+- The app answers no accessibility queries while its profile pop-up menu is open, which blocked GUI automation of the final profile switch (the tester had to close the menu).
 
 ## Open questions
 - Does the 50 ms input grid come from the device firmware or the app? A second app version or a raw HID capture (out of scope for this lab) would tell.

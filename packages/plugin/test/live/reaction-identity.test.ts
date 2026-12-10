@@ -1,6 +1,7 @@
 /** Reading identity follows its dependencies, so unrelated effects cannot reset push history. */
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, expect, it } from "vitest";
 import { readingIdentities } from "../../src/live/reaction-identity.js";
 
@@ -9,7 +10,7 @@ afterEach(async () => { for (const path of cleanup.splice(0)) await rm(path, { r
 
 /** Only syntax is inspected: this project never executes a source or action. */
 async function fingerprint(read = "view.data(calendar).value?.on", effect = "first", declaration = "") {
-  const scratch = new URL("../../../../scratch/", import.meta.url).pathname;
+  const scratch = fileURLToPath(new URL("../../../../scratch/", import.meta.url));
   await mkdir(scratch, { recursive: true });
   const root = await mkdtemp(join(scratch, "reading-identity-"));
   cleanup.push(root);
@@ -39,7 +40,7 @@ it("changes identity when a captured constant changes", async () => {
 });
 
 it("does not invent a reading identity for a function returned by an unresolved factory", async () => {
-  const scratch = new URL("../../../../scratch/", import.meta.url).pathname;
+  const scratch = fileURLToPath(new URL("../../../../scratch/", import.meta.url));
   await mkdir(scratch, { recursive: true });
   const root = await mkdtemp(join(scratch, "reading-identity-"));
   cleanup.push(root);
@@ -52,7 +53,7 @@ it("does not invent a reading identity for a function returned by an unresolved 
 
 /** Source transport details do not change the meaning of a derived item. */
 async function contractIdentity(kind: string, name: string, shape: string, fetch = "1") {
-  const root = await mkdtemp(join(new URL("../../../../scratch/", import.meta.url).pathname, "contract-identity-"));
+  const root = await mkdtemp(join(fileURLToPath(new URL("../../../../scratch/", import.meta.url)), "contract-identity-"));
   cleanup.push(root);
   const path = join(root, "deck.ts");
   await writeFile(path, `import { reaction, defineSource, defineFeed, defineKeptSource } from '@liquideck/core';
@@ -74,7 +75,7 @@ it("preserves the reading identity when only source transport changes", async ()
 
 /** Inspect source syntax in an isolated author project without evaluating it. */
 async function authoredIdentity(declarations: string, read = "view.data(source).value", imports = "import { reaction, defineSource, defineFeed, defineKeptSource } from '@liquideck/core';") {
-  const root = await mkdtemp(join(new URL("../../../../scratch/", import.meta.url).pathname, "authored-identity-"));
+  const root = await mkdtemp(join(fileURLToPath(new URL("../../../../scratch/", import.meta.url)), "authored-identity-"));
   cleanup.push(root);
   const path = join(root, "deck.ts");
   await writeFile(path, `${imports}

@@ -31,7 +31,7 @@ it.each([
     loads.push(source.name);
     return source.name === focus.name ? focusLoad.promise : dndLoad.promise;
   } }, log: line => { logs.push(line); } });
-  candidate.commit(old.retire());
+  candidate.handover.commit(old.handover.retire());
   if (changed) { candidate.perform(manual.select()); }
   expect(logs).toEqual(kind === "polled" ? ["the reaction conditional: waiting on push: conditionalFocus has not caught up"] : []);
   expect(loads).not.toContain(dnd.name);
@@ -75,7 +75,7 @@ it.each([true, false])("keeps synchronous replay inside the load recovery turn (
   await flush();
   old.perform(quiet()); old.perform(quiet()); old.perform(quiet()); await flush();
   old.advanceTo(later(1_000)); oldWorld.failing.save = "disk full"; old.perform(end()); await flush();
-  const history = old.retire();
+  const history = old.handover.retire();
   expect(snapshotOf(history).readings[0]?.item).toBe("idle");
   expect(snapshotOf(history).kept.find(report => report.name === focus.name)?.held?.revision).toBe(1);
   expect(snapshotOf(history).kept.find(report => report.name === focus.name)?.saved?.revision).toBe(0);
@@ -92,7 +92,7 @@ it.each([true, false])("keeps synchronous replay inside the load recovery turn (
     candidate.perform(end());
     during.push([...logs]);
   } });
-  candidate.commit(receipt ? olderEvidence(history) : history); await flush();
+  candidate.handover.commit(receipt ? olderEvidence(history) : history); await flush();
   load.resolve({ running: true }); await flush();
   expect(replayed).toBe(true);
   expect(during).toEqual([[], []]);
@@ -112,7 +112,7 @@ it("does not retry a failed kept read on clock beats even when that reaction rea
   const candidate = mountDeck(definition, {  at: later(1_000), committed: false, world: { ...nextWorld.world, load: () => {
     attempts += 1; return Promise.reject(new Error("read failed"));
   } }, log: () => undefined });
-  candidate.commit(old.retire()); await flush();
+  candidate.handover.commit(old.handover.retire()); await flush();
   candidate.advanceTo(later(1_125)); await flush(); candidate.advanceTo(later(2_000)); await flush();
   expect(attempts).toBe(1);
   old.stop(); candidate.stop();
@@ -134,7 +134,7 @@ it("retries shared failed reads on ordinary input and consulted successful repor
     attempts += 1;
     return attempts === 1 ? Promise.reject(new Error("read failed")) : attempt.promise;
   } }, log: () => undefined });
-  candidate.commit(old.retire()); await flush();
+  candidate.handover.commit(old.handover.retire()); await flush();
   candidate.perform(unrelated.pulse());
   expect(attempts).toBe(2);
   nextWorld.answer(reports, { n: 1 }); await flush();
@@ -154,7 +154,7 @@ it("names an omitted carried source separately from missing revision evidence", 
   const old = mountDeck(definition, {  at: MONDAY, world: recordingWorld().world }); await flush();
   const logs: string[] = [];
   const candidate = mountDeck(definition, {  at: later(2_000), committed: false, world: recordingWorld().world, log: line => { logs.push(line); } });
-  candidate.commit(old.retire());
+  candidate.handover.commit(old.handover.retire());
   expect(logs).toEqual(["the reaction dropped: starting fresh on push: a carried kept source is no longer read"]);
   old.stop(); candidate.stop();
 });
@@ -173,7 +173,7 @@ it.each(["released", "unconfirmed-writer"] as const)("holds history without retr
     canRetryLoad: () => false,
     load: () => { attempts += 1; return Promise.reject(new Error(`storage ${authority}`)); },
   }, log: line => { logs.push(line); } });
-  const history = old.retire(); candidate.commit(history); await flush();
+  const history = old.handover.retire(); candidate.handover.commit(history); await flush();
   expect(logs.filter(line => line.startsWith("the reaction"))).toEqual([]);
   candidate.replugged(); await flush();
   expect(attempts).toBe(1);
@@ -182,7 +182,7 @@ it.each(["released", "unconfirmed-writer"] as const)("holds history without retr
   expect(attempts).toBe(1);
   expect(nextWorld.runs).toEqual([]);
   expect(logs.filter(line => line.startsWith("the reaction"))).toHaveLength(0);
-  expect(snapshotOf(candidate.retire()).readings).toEqual(snapshotOf(history).readings);
+  expect(snapshotOf(candidate.handover.retire()).readings).toEqual(snapshotOf(history).readings);
   old.stop(); candidate.stop();
 });
 
@@ -219,14 +219,14 @@ it("retains a point through a failed selector and uses it when that selector rec
   oldWorld.answer(focus, { running: true }); await flush();
   const nextWorld = recordingWorld(); const logs: string[] = []; let polls = 0;
   const candidate = mountDeck(definition, {  at: later(1_000), committed: false, world: { ...nextWorld.world, fetch: (source, reads) => ++polls === 1 ? Promise.reject(new Error("selector unavailable")) : nextWorld.world.fetch(source, reads) }, log: line => { logs.push(line); } });
-  const history = old.retire(); candidate.commit(history); await flush();
+  const history = old.handover.retire(); candidate.handover.commit(history); await flush();
   candidate.perform(manual.select());
   expect(logs.filter(line => line.startsWith("the reaction"))).toEqual(["the reaction failed selector: waiting on push: failedSelector has not caught up"]);
   expect(nextWorld.keptReads.size).toBe(0);
   expect(nextWorld.runs).toEqual([]);
   candidate.advanceTo(later(2_000)); nextWorld.answer(focus, { running: true }); await flush();
   expect(nextWorld.runs.map(({ request }) => request.payload)).toEqual(["manual"]);
-  const carried = snapshotOf(candidate.retire()).readings[0];
+  const carried = snapshotOf(candidate.handover.retire()).readings[0];
   expect(carried?.item).toBe("manual");
   expect(snapshotOf(history).readings[0]?.item).toBe("false");
   expect(logs.filter(line => line.startsWith("the reaction"))).toEqual([
@@ -251,7 +251,7 @@ it("does not grant a kept retry when a different source's report fails", async (
     load: () => { attempts += 1; return Promise.reject(new Error("kept unavailable")); },
     fetch: () => failure.promise,
   }, log: () => undefined });
-  candidate.commit(old.retire()); await flush();
+  candidate.handover.commit(old.handover.retire()); await flush();
   failure.reject(new Error("report failed")); await flush(); await flush();
   expect(attempts).toBe(1);
   old.stop(); candidate.stop();

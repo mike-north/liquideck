@@ -74,7 +74,7 @@ Desk research that fed the briefs: [docs/research/elgato-hardware-and-prior-art.
 5. **Automating the Elgato app's GUI is fragile** (pop-up menus and a wedging
    accessibility tree). Design so that agents never need the GUI after install.
 
-## Open items that need Mike
+## Open items that need the tester
 
 - A 120 fps recording from a stable mount with a millisecond clock in frame, to
   measure absolute send-to-display latency and anything above 30 fps

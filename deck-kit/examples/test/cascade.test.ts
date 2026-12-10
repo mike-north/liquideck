@@ -2,8 +2,8 @@
  * The cascade, as the design says: a tap on a ring lays its list over
  * row 1; a tap on a task offers Done, Open and Back; Done hides the task at
  * once, because `completeTask` expects it gone, and a refusal brings it
- * back; Open opens the task in OmniFocus and closes the row once it has
- * opened, keeping the task on the row when it cannot. Twenty seconds with no
+ * back. Open closes the row after the launch command succeeds. A failed
+ * launch command leaves the selected task visible. Twenty seconds with no
  * tap closes the row.
  */
 import { openUrl } from "@liquideck/core";
@@ -29,7 +29,7 @@ describe("the cascade", () => {
     expect(words(live.key(1, 0).texts)).toContain("Send the invoice");
   });
 
-  test("opens the task in OmniFocus on Open, and closes the row once it has opened", async ({ live }) => {
+  test("requests the task URL on Open and closes the row after the launch command succeeds", async ({ live }) => {
     await live.key(0, 0).tap();
     await live.key(1, 0).tap();
     await live.key(1, 2).tap();
@@ -40,7 +40,7 @@ describe("the cascade", () => {
     expect(live.key(1, 0).shows).toBeNull();
   });
 
-  test("keeps the task on the row when OmniFocus cannot open it", async ({ live }) => {
+  test("keeps the task on the row when the launch command fails", async ({ live }) => {
     await live.key(0, 0).tap();
     await live.key(1, 0).tap();
     await live.key(1, 2).tap();

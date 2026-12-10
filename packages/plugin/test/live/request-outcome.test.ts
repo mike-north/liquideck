@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { buildDeck } from "../../src/live/build-deck.js";
@@ -74,7 +75,7 @@ it("reclaims the claim of a terminated producer", async () => {
   const p = await project();
   const home = join(p.root, "home");
   await mkdir(home);
-  const cli = new URL("../../dist/cli.js", import.meta.url).pathname;
+  const cli = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
   const child = spawn(process.execPath, [cli, "push", p.options.deckModule, "--out", p.root, "--timeout", "30"], {
     cwd: p.root, env: { HOME: home, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" }, stdio: "ignore",
   });
@@ -140,7 +141,20 @@ it("requires the current wire version", () => {
   expect(PROTOCOL).toBe(12);
 });
 
-it("diagnoses an older shell that answers through mount status", async () => {
+it("selects a build for an installed protocol 12 shell and accepts its matching answer", async () => {
+  const p = await project();
+  const { folder, id, profileKey } = p.built;
+  await writeJson(join(folder, "status.json"), { id, state: "running", protocol: 12, profileKey, at: new Date(0).toISOString() });
+  outcomeGate.selected = async selectedFolder => {
+    const request = await readJson<PushRequest>(join(selectedFolder, "request.json"));
+    if (!request?.select) throw new Error("The shell needs a selecting request.");
+    await writeJson(join(selectedFolder, "response.json"), { id: request.id, requestId: request.requestId, at: request.at, state: "running", protocol: 12, profileKey });
+  };
+  expect(await pushDeck(p.options)).toEqual({ code: 0, message: `Running deck ${id}.` });
+  expect(await readCurrent(folder)).toBe(id);
+});
+
+it("diagnoses a protocol 11 shell that answers through mount status", async () => {
   const p = await project();
   await writeJson(join(p.built.folder, "status.json"), { id: p.built.id, state: "running", protocol: 11, profileKey: p.built.profileKey, at: new Date(0).toISOString() });
   outcomeGate.publish = (folder, request) => writeJson(join(folder, "status.json"), { id: request.id, state: "refused", protocol: 11, profileKey: p.built.profileKey, at: request.at });
@@ -224,12 +238,12 @@ it("returns an already published response when selection finishes after the budg
 
 /** The producer builds real code and recovery artifacts; its shell replies remain controlled data. */
 async function project() {
-  const temporary = new URL("../../../../temp/", import.meta.url).pathname;
+  const temporary = fileURLToPath(new URL("../../../../temp/", import.meta.url));
   await mkdir(temporary, { recursive: true });
   const root = await mkdtemp(join(temporary, "request-outcome-"));
   cleanup.push(() => rm(root, { recursive: true, force: true }));
   await writeFile(join(root, "package.json"), JSON.stringify({ name: "Counter", type: "module" }));
-  const deckModule = new URL("../../../../fixtures/counter-only/src/deck.ts", import.meta.url).pathname;
+  const deckModule = fileURLToPath(new URL("../../../../fixtures/counter-only/src/deck.ts", import.meta.url));
   const options = { deckModule, outDir: root, profileName: "Counter", timeoutMs: 100 };
   const built = await buildDeck(options);
   cleanup.push(built.release);
