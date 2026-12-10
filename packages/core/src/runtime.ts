@@ -73,7 +73,7 @@
  * those changed, and then only if what `read` returned differs by value
  * from what it returned before.
  */
-import { keptReceiptOf, type ReactionHistory, type KeptRevision } from "./reaction-history.js";
+import { keptReceiptOf, type ReactionHistory } from "./reaction-history.js";
 import { doFollowOn, doPayload, doTarget, effectsOf, makeActionDo, type ActionTarget, type DoTarget, type GroupInternals, type RunContext } from "./actions.js";
 import { BEAT_MS, beatAtOrAfter, beatAtOrBefore, earliest, snapToBeat } from "./clock.js";
 import { controlSpec, type Key, type KeySpec, type Press } from "./controls.js";
@@ -81,24 +81,26 @@ import { assertListedDue } from "./due-registration.js";
 import type { Handover } from "./handover.js";
 import { deckSpec, type Deck, type DeckSpec, type DialNumber } from "./layout.js";
 import { DeckDrawing, type ShownControl } from "./runtime-drawing.js";
+import { KeptStore, keptChange, planKeptChanges, restoreFields, takeBackWrites, unreadable, type KeptHold, type KeptPlanRun, type SaveOutcome, type TakeBack as KeptTakeBack } from "./runtime-kept.js";
 import { DeckLayout, type ClaimedAction, type ControlAt } from "./runtime-layout.js";
 import { ReactionTracker, type ReactionEntry, type ReactionRetry, type ReportValue } from "./runtime-reactions.js";
 import { SourceHub, type Overlay, type SourceState as HubSourceState } from "./runtime-sources.js";
 import { type Deps, type Tracked } from "./runtime-view.js";
-import { keptDiagnostics, keptJson, normalizeKept, readKeptDiagnostics } from "./kept-data.js";
+import { keptJson, readKeptDiagnostics } from "./kept-data.js";
 import { isPlainRecord } from "./plain-record.js";
 import { reportDigest } from "./report-digest.js";
-import { diagnostic as composeDiagnostic, joinDiagnostics, type Diagnostic } from "./diagnostic.js";
+import type { Diagnostic } from "./diagnostic.js";
 import { logSecretReads } from "./log-secret-reads.js";
-import { isRefusalError, logRefusal, prefixRefusal, refusal, refusalError, refusalForLog, refusalMessage, refusalText, refusalValue, thrownRefusal, type Refusal } from "./refusal.js";
-import { expectedChangeInternals, sourceInternals, type DueWork, type ExpectedChangeInternals, type KeptInternals } from "./source.js";
+import { isRefusalError, logRefusal, prefixRefusal, refusal, refusalError, refusalForLog, refusalMessage, refusalText, thrownRefusal, type Refusal } from "./refusal.js";
+import { expectedChangeInternals, sourceInternals, type DueWork, type ExpectedChangeInternals } from "./source.js";
 import { inPhase, stateDefinition, type StateDefinition } from "./state.js";
 import { HOLD_MS, controlId, type Control, type Frame } from "./surface.js";
-import { sameValue } from "./same-value.js";
 import type { Do, Effects, KeptSource, Reading, Source, StateRef, View } from "./types.js";
 import { pendingUndo, undoRegistrationOf } from "./undo.js";
 import type { World } from "./world.js";
 import { logSink } from "./log-sink.js";
+
+export { planKeptChanges } from "./runtime-kept.js";
 
 export type { ShownControl } from "./runtime-drawing.js";
 export { sameValue } from "./same-value.js";
@@ -651,52 +653,11 @@ export interface MountedDeck {
 
 // ================================================================ internals
 
-/** A hub record with the kept store and reaction tracker data for this runtime. */
-export type SourceState = HubSourceState<KeptHold, ReportValue>;
+/** A source record shares storage with the kept store and keeps live undo authority here. */
+export type SourceState = HubSourceState<RuntimeKeptHold, ReportValue>;
 
-/** A protected slot reports its read reason in the storage log. Waiters report that it is unavailable. */
-function unreadable(state: SourceState): Refusal {
-  const hold = state.kept;
-  const reason = hold?.internals.protected === true ? undefined : hold?.readFailure;
-  return refusal(`${state.source.name} could not be read: ${refusalText(reason ?? "it has not loaded")}`);
-}
-
-/** What the deck holds of a kept source, beside its value in the source's state. */
-interface KeptHold {
-  readonly internals: KeptInternals;
-  /** Applied revision, confirmed file revision, and the initial load token. */
-  current: KeptRevision | undefined;
-  saved: KeptRevision | undefined;
-  /** Saved and loaded JSON identities bind receipts to the actual file, not memory or time. */
-  savedDigest: string | undefined;
-  loadedDigest: string | undefined;
-  loadedRevision: KeptRevision | undefined;
-  /** New writes use this build's branch of the transferred lineage. */
-  lineage: readonly string[];
-  /** Applied kept-value writes order this lineage, independently of status changes or permission to take fields back. */
-  writes: number;
-  /** Pre-commit write tokens are rebound once predecessor evidence arrives. */
-  readonly applied: KeptRevision[];
-  /** A shape reset is successor data, never the predecessor's saved revision. */
-  reset: boolean;
-  /** The successful load's synchronous delivery and accepted replay have not finished yet. */
-  recovering: boolean;
-  /** Whether its data is loaded, is being read from the world, or could not be read. */
-  status: "loading" | "loaded" | "unreadable";
-  /** The last read refusal. Protected slots retain text so even an absent message marks them stale. */
-  readFailure: unknown;
-  /** Why the last save failed; `undefined` once a save worked. A kept source is stale while this is set. */
-  saveFailure: string | undefined;
-  /** What waits for the read in progress to settle, in the order it began waiting. */
-  readonly waiting: (() => void)[];
-  /** The take-backs still possible, one per open press that changed it; the reading is expected while any is. */
-  readonly takeBacks: Set<TakeBack>;
-  /** How many presses that change it wait to start, for kept data to load or behind an earlier press; the reading is expected while any does. */
-  pressesWaiting: number;
-  /** Whether a save is in flight; saves of one kept source go one at a time. */
-  saving: boolean;
-  /** The next save, asked for while one was in flight, and what waits for it to settle. */
-  queued: KeptSave | undefined;
+/** The runtime's protected command state accompanies its source's storage hold. */
+interface RuntimeKeptHold extends KeptHold {
   /** The protected slot is reserved from command admission through save settlement. */
   undoEditing: boolean;
   /** The next recovery wake after a read, service or save failure. */
@@ -705,6 +666,9 @@ interface KeptHold {
   undoWork: UndoWork | undefined;
 }
 
+/** The field pair for a run that can still undo its press's expected change. */
+type TakeBack = KeptTakeBack<SourceState>;
+
 /** The same ID can be attempted again only after the previous run loses authority. */
 interface UndoWork {
   readonly id: string;
@@ -712,29 +676,6 @@ interface UndoWork {
   confirmed: boolean;
   /** An explicit or automatic attempt occupies the same slot through its save. */
   run: Run | undefined;
-}
-
-/** A covering save's observed result; fulfillment alone is not persistence evidence. */
-interface SaveOutcome {
-  readonly kept: boolean;
-  readonly why?: string;
-}
-
-/** One issued or coalesced physical save, with attribution to every change it covers. */
-interface KeptSave {
-  readonly settled: Promise<SaveOutcome>;
-  readonly observers: ((outcome: SaveOutcome) => void)[];
-  /** Final stop may report its known queued refusal; later physical outcomes only resolve waiters. */
-  settle(outcome: SaveOutcome, report: boolean): void;
-}
-
-/** A press's change to a kept source that may still be taken back: one per kept source the press changed, however many changes it made to it. */
-interface TakeBack<State = SourceState> {
-  readonly state: State;
-  /** The value from just before the press. */
-  readonly before: unknown;
-  /** The press's result, so each changed field can be compared against what is held now. */
-  readonly written: unknown;
 }
 
 /**
@@ -1003,200 +944,6 @@ const UNDO_WAIT_MS = 10_000;
 /** Space recovery attempts while storage or the service is unavailable. */
 const UNDO_RETRY_MS = 1_000;
 
-/** An absent optional field has no value; an inherited property is never kept data. */
-function ownField(record: Readonly<Record<string, unknown>>, field: string): unknown {
-  return Object.hasOwn(record, field) ? record[field] : undefined;
-}
-
-/** The matching fields that can be taken back, and the counts used to report the outcome. */
-interface FieldRestoration {
-  /** A replacement is produced only for a restoration with at least one matching field. */
-  readonly value: Record<string, unknown> | undefined;
-  /** The number of top-level fields whose values the press changed. */
-  readonly changed: number;
-  /** The number still matching the press's written values. */
-  readonly restored: number;
-}
-
-/**
- * Restore a press's still-matching changed fields without touching other
- * current fields. Nested values are indivisible. Live take-back requires
- * records, while readiness and reporting can skip a non-record triple.
- * A report compares only the fields the press changed and reads the held
- * value as each field is counted. A restoration uses its captured input.
- */
-function restoreFields(before: unknown, written: unknown, current: { readonly value: unknown }, mode: "restore" | "preview" | "report"): FieldRestoration {
-  if (!isPlainRecord(before) || !isPlainRecord(written) || !isPlainRecord(current.value)) {
-    if (mode !== "restore") return { value: undefined, changed: 0, restored: 0 };
-    throw new TypeError("Kept-source data must be a plain object.");
-  }
-  const value = mode === "report" ? undefined : { ...current.value };
-  // Null-prototype records must not acquire inherited fields during a
-  // take-back. The spread supplies fresh, writable own data properties.
-  if (value !== undefined && Object.getPrototypeOf(current.value) === null) Object.setPrototypeOf(value, null);
-  let changed = 0;
-  let restored = 0;
-  for (const field of new Set([...Object.keys(before), ...Object.keys(written)])) {
-    const oldValue = ownField(before, field);
-    const writtenValue = ownField(written, field);
-    if (sameValue(oldValue, writtenValue)) continue;
-    changed += 1;
-    // A report compares the values held now, including any changes during
-    // the reads that established whether the press changed this field.
-    if (!sameValue(ownField(current.value, field), mode === "report" ? ownField(written, field) : writtenValue)) continue;
-    restored += 1;
-    if (value === undefined) continue;
-    // Preserve optional-field absence and make every name an own data
-    // property, including __proto__, rather than invoking a prototype setter.
-    if (Object.hasOwn(before, field)) Object.defineProperty(value, field, { value: oldValue, enumerable: true, configurable: true, writable: true });
-    else Reflect.deleteProperty(value, field);
-  }
-  return { value: restored === 0 ? undefined : value, changed, restored };
-}
-
-/** The source data and shape needed to plan kept changes independently of the running deck. */
-interface KeptPlanState {
-  readonly value: unknown;
-  /** Other sources take overlays instead of kept changes. */
-  readonly kept: { readonly internals: Pick<KeptInternals, "schema"> } | undefined;
-}
-
-/** An admitted patch or body write whose source is resolved when the planner reaches it. */
-interface KeptChange<Input> {
-  readonly source: Input;
-  readonly change: (data: unknown) => unknown;
-}
-
-/** A run contributes its still-open expectations in the order they were written. */
-interface KeptPlanRun<State> {
-  readonly takeBacks: readonly TakeBack<State>[];
-}
-
-/** One write taking back at least one field, kept in cancellation order. */
-interface PlannedRestoration<State> {
-  readonly state: State;
-  readonly value: Readonly<Record<string, unknown>>;
-}
-
-/** Capture restoration writes in order. Each cancellation sees what earlier cancellations restored. */
-function takeBackWrites<State extends KeptPlanState>(runs: readonly KeptPlanRun<State>[]): readonly PlannedRestoration<State>[] {
-  const after = new Map<State, Readonly<Record<string, unknown>>>();
-  const restorations: PlannedRestoration<State>[] = [];
-  for (const run of runs) {
-    for (const { state, before, written } of run.takeBacks) {
-      const current = { value: after.get(state) ?? state.value };
-      const { value } = restoreFields(before, written, current, "restore");
-      if (value === undefined) continue;
-      restorations.push({ state, value });
-      after.set(state, value);
-    }
-  }
-  return restorations;
-}
-
-/** The last restoration of each source is the base for a live press or body write. */
-function valuesAfterTakeBacks<State extends KeptPlanState>(runs: readonly KeptPlanRun<State>[]): ReadonlyMap<State, unknown> {
-  return new Map(takeBackWrites(runs).map(({ state, value }) => [state, value]));
-}
-
-/** Apply one updater and retain shape diagnostics for the caller that reports the refusal. */
-function keptChange(state: KeptPlanState, value: unknown, change: (data: unknown) => unknown): { readonly value: unknown } | Refusal {
-  let next: unknown;
-  try {
-    next = change(value);
-  } catch (error) {
-    return refusal(refusalMessage(error));
-  }
-  const violations = state.kept === undefined ? [] : keptDiagnostics(state.kept.internals.schema, next);
-  if (violations.length === 0) return { value: normalizeKept(next) };
-  return refusal(composeDiagnostic("a write outside its shape was refused: ", joinDiagnostics(violations, "; ")));
-}
-
-/** An ordered expectation and the runtime's way to resolve each source as it reaches it. */
-interface KeptSequence<Input, State> {
-  readonly ordered: Iterable<KeptChange<Input>>;
-  readonly stateOf: (source: Input) => State;
-}
-
-/** A press plans its explicit writes after the runs it would cancel. */
-interface KeptPressPlan<Input, State> extends KeptSequence<Input, State> {
-  readonly kind: "press";
-  readonly runs: readonly KeptPlanRun<State>[];
-}
-
-/** Readiness advances one staged value per source across a due effect set. */
-interface KeptReadinessPlan<Input, State> extends KeptSequence<Input, State> {
-  readonly kind: "readiness";
-  /** Only an exclusive effect has predecessors to simulate. */
-  readonly superseded: KeptPlanRun<State> | undefined;
-  readonly staged: Map<State, unknown>;
-}
-
-/** A body write has one known destination and one updater. */
-interface KeptWritePlan<Input, State> extends KeptChange<Input> {
-  readonly kind: "write";
-  readonly runs: readonly KeptPlanRun<State>[];
-  readonly state: State;
-}
-
-/** Readiness carries this action's first input and latest written value to a later exclusive sibling. */
-interface PreviewedChange {
-  readonly before: unknown;
-  written: unknown;
-}
-
-/** Plan the ordered values a press will write. @internal */
-export function planKeptChanges<Input, State extends KeptPlanState, Rejected>(plan: KeptPressPlan<Input, State>, refuse: (source: Input, why: Refusal) => Rejected): ReadonlyMap<State, unknown> | Rejected;
-/** Update readiness's staged values and return this action's take-back pairs. @internal */
-export function planKeptChanges<Input, State extends KeptPlanState, Rejected>(plan: KeptReadinessPlan<Input, State>, refuse: (source: Input, why: Refusal) => Rejected): ReadonlyMap<State, PreviewedChange> | Rejected;
-/** Plan the validated value of a single body write. @internal */
-export function planKeptChanges<Input, State extends KeptPlanState, Rejected>(plan: KeptWritePlan<Input, State>, refuse: (source: Input, why: Refusal) => Rejected): { readonly value: unknown } | Rejected;
-/**
- * Simulate cancellation and validate against the resulting data. The original
- * expectation iterator owns its close, so refusal handling happens inside it.
- * Only readiness needs before/written pairs. Presses and body writes carry
- * their validated results into dispatch without a second lookup by source.
- * @internal
- */
-export function planKeptChanges<Input, State extends KeptPlanState, Rejected>(
-  plan: KeptPressPlan<Input, State> | KeptReadinessPlan<Input, State> | KeptWritePlan<Input, State>,
-  refuse: (source: Input, why: Refusal) => Rejected,
-): ReadonlyMap<State, unknown> | { readonly value: unknown } | Rejected {
-  if (plan.kind === "write") {
-    const { runs, state, source, change } = plan;
-    const after = valuesAfterTakeBacks(runs);
-    const next = keptChange(state, after.has(state) ? after.get(state) : state.value, change);
-    return "refused" in next ? refuse(source, next) : next;
-  }
-
-  const after = plan.kind === "press" ? valuesAfterTakeBacks(plan.runs) : undefined;
-  const values = plan.kind === "readiness" ? plan.staged : new Map<State, unknown>();
-  if (plan.kind === "readiness" && plan.superseded !== undefined) {
-    const prior = plan.superseded.takeBacks;
-    for (const { state, before, written } of prior) {
-      const current = { value: values.has(state) ? values.get(state) : state.value };
-      const { value } = restoreFields(before, written, current, "preview");
-      if (value !== undefined) values.set(state, value);
-    }
-  }
-  const changes = plan.kind === "readiness" ? new Map<State, PreviewedChange>() : undefined;
-  const { ordered, stateOf } = plan;
-  for (const { source, change } of ordered) {
-    const state = stateOf(source);
-    if (state.kept === undefined) continue;
-    const value = values.has(state) ? values.get(state) : after?.has(state) ? after.get(state) : state.value;
-    const next = keptChange(state, value, change);
-    if ("refused" in next) return refuse(source, next);
-    if (changes !== undefined) {
-      const existing = changes.get(state);
-      if (existing === undefined) changes.set(state, { before: value, written: next.value });
-      else existing.written = next.value;
-    }
-    values.set(state, next.value);
-  }
-  return changes ?? values;
-}
-
 /** Validate an obligation without consuming its attempt or losing its method receiver. */
 function dueWorkOf(given: unknown): { readonly at: number; readonly work: DueWork } | undefined {
   if (given === undefined) return undefined;
@@ -1298,7 +1045,9 @@ class Running {
   /** The drawing caches and surface output for this mount. */
   private readonly drawing: DeckDrawing;
   /** Source discovery, polling, feed connections and non-kept expectations for this mount. */
-  private readonly sources: SourceHub<KeptHold, ReportValue, Run>;
+  private readonly sources: SourceHub<RuntimeKeptHold, ReportValue, Run>;
+  /** Demand-loaded kept values and serial covering saves for this mount. */
+  private readonly kept: KeptStore<SourceState>;
   private readonly values = new Map<StateDefinition, StateEntry>();
   private readonly stateVersions = new Map<StateDefinition, number>();
   /** Executions still unsettled (including aborted ones), or runs with a held expected change. */
@@ -1365,7 +1114,7 @@ class Running {
       log: line => { this.log(line); },
       fingerprint: report => this.fingerprint(report),
       eventFingerprints: report => this.eventFingerprints(report),
-      canRetryKeptLoad: source => this.canRetryKeptLoad(this.sources.known(source)),
+      canRetryKeptLoad: source => this.kept.canRetryLoad(this.sources.known(source)),
       pressOn: (item, press, what) => { this.pressOn(item, press, what); },
       beat: () => this.beat(), fresh: read => this.fresh(read),
       view: (deps, retry) => this.view(deps, retry),
@@ -1392,14 +1141,41 @@ class Running {
       view: (deps) => this.view(deps),
       fresh: (read) => this.fresh(read),
     });
+    this.kept = new KeptStore(this.world, {
+      owner: this.owner,
+      stopped: () => this.stopped,
+      committed: () => this.reactionTracker.committed,
+      stateOf: source => this.sources.stateOf(source),
+      reported: state => { this.reported(state); },
+      bumpSource: state => { this.bumpSource(state); },
+      log: line => { this.log(line); },
+      logFailure: (state, why) => { this.sources.logFailure(state, why); },
+      logRecovery: state => { this.sources.logRecovery(state); },
+      runWithErrorReporting: work => { this.runWithErrorReporting(work); },
+      abortError,
+      protectedValue: state => this.reading(state).value,
+      protectedLoadFailed: state => {
+        if (state.kept !== undefined) state.kept.undoRetryAt = this.clock + UNDO_RETRY_MS;
+      },
+      finishUndoLoad: state => {
+        const hold = state.kept;
+        if (hold?.undoWork?.confirmed === true) return true;
+        if (hold !== undefined) hold.undoRetryAt = undefined;
+        return false;
+      },
+      bindKept: state => { this.reactionTracker.bindKept(state); },
+      keptRevision: revision => this.reactionTracker.keptRevision(revision),
+      settleLoad: (state, succeeded) => { this.settleKeptLoad(state, succeeded); },
+      settleSave: () => { this.requestSettle("reported"); },
+    });
     this.sources = new SourceHub(spec, this.world, {
       clock: () => this.clock,
       now: () => this.now(),
       stopped: () => this.stopped,
       hasUndo: source => this.undoEntries.has(source),
-      makeKept: internals => this.makeKeptHold(internals),
-      loadKept: state => { this.load(state); },
-      readKept: source => this.readKept(source),
+      makeKept: internals => ({ ...this.kept.makeHold(internals), undoEditing: false, undoRetryAt: undefined, undoWork: undefined }),
+      loadKept: state => { this.kept.load(state); },
+      readKept: source => this.kept.read(source),
       reported: state => { this.reported(state); },
       touched: () => { this.touched(); },
       nextInOrder: () => this.nextInOrder(),
@@ -1703,7 +1479,7 @@ class Running {
         const state = self.sources.stateOf(source);
         // Actual reaction reads may recover failed loads. `load` marks the
         // source loading before calling the world, so readers share one attempt.
-        if (retry !== undefined && state.kept?.status === "unreadable" && self.reactionTracker.mayRetry(source, retry)) self.load(state);
+        if (retry !== undefined && state.kept?.status === "unreadable" && self.reactionTracker.mayRetry(source, retry)) self.kept.load(state);
         deps?.sources.set(source, state.version);
         return self.reading(state) as Reading<Data>;
       },
@@ -1725,8 +1501,8 @@ class Running {
         : hold.status === "loaded" ? state.value : undefined;
       return {
         value,
-        stale: hold.readFailure !== undefined || hold.saveFailure !== undefined,
-        expected: undone || hold.undoEditing || hold.takeBacks.size > 0 || hold.pressesWaiting > 0,
+        stale: this.kept.isStale(hold),
+        expected: undone || hold.undoEditing || this.kept.isExpected(hold),
         missingSecret: undefined,
       };
     }
@@ -1736,11 +1512,6 @@ class Running {
   private nextInOrder(): number {
     this.order += 1;
     return this.order;
-  }
-
-  /** Explicit data effects invalidate reads without claiming a new world report. */
-  private sourceInput(state: SourceState): void {
-    this.bumpSource(state);
   }
 
   // ------------------------------------------------------------ UI state
@@ -1780,16 +1551,6 @@ class Running {
     this.sources.bumpSource(state);
   }
 
-  /** The kept store shares source failure deduplication with polls and feeds. */
-  private logFailure(state: SourceState, why: string | Diagnostic): void {
-    this.sources.logFailure(state, why);
-  }
-
-  /** Clear the shared failure record once kept storage has recovered. */
-  private logRecovery(state: SourceState): void {
-    this.sources.logRecovery(state);
-  }
-
   /** Let a run go once its execution settled and it lays no expected change over the data. */
   private release(run: Run): void {
     if (run.settled && !this.sources.hasOverlays(run)) this.held.delete(run);
@@ -1797,10 +1558,7 @@ class Running {
 
   /** Reopen sources, retry kept data and show everything again after a device replug. */
   private replugged(): void {
-    this.sources.replug((state, hold) => {
-      if (hold.status === "unreadable") this.load(state);
-      else if (!hold.internals.protected && hold.saveFailure !== undefined && hold.status === "loaded") void this.save(state);
-    });
+    this.sources.replug((state, hold) => { this.kept.retry(state, hold); });
     this.drawing.resendRendered();
     this.fireDue();
   }
@@ -2283,7 +2041,7 @@ class Running {
       const state = this.sources.known(entry.source);
       if (state?.kept?.status !== "loaded" || entry.checked) continue;
       entry.checked = true;
-      state.kept.recovering = false;
+      this.kept.setRecovering(state.kept, false);
       this.reactionTracker.invalidateInheritedFor(entry.source.name);
     }
     this.requestSettle("sync", { kind: "reactions" });
@@ -2314,11 +2072,8 @@ class Running {
     // never reads kept data its own press has not written. A later press
     // that must follow it waits behind it, so presses keep input order.
     this.waitingPresses.push({ arrivedAt, target, effect, expected, kept, operation });
-    for (const state of kept) {
-      if (state.kept !== undefined) state.kept.pressesWaiting += 1;
-      this.bumpSource(state);
-    }
-    for (const state of kept) if (state.kept?.status === "unreadable") this.load(state);
+    for (const state of kept) this.kept.trackWaitingPress(state, 1);
+    for (const state of kept) if (state.kept?.status === "unreadable") this.kept.load(state);
     this.startWaitingPresses();
   }
 
@@ -2369,10 +2124,7 @@ class Running {
         continue;
       }
       this.waitingPresses.splice(this.waitingPresses.indexOf(press), 1);
-      for (const state of press.kept) {
-        if (state.kept !== undefined) state.kept.pressesWaiting -= 1;
-        this.bumpSource(state);
-      }
+      for (const state of press.kept) this.kept.trackWaitingPress(state, -1);
       this.startLoadedRun(press.arrivedAt, press.target, press.effect, press.expected, press.operation);
       progress = true;
     }
@@ -2458,10 +2210,10 @@ class Running {
       // Cancellation and earlier saves can run callbacks. Take-back owns
       // the value actually displaced by this write, at the point it happens.
       const before = state.value;
-      void this.keepValue(state, written);
+      void this.kept.keepValue(state, written);
       const takeBack: TakeBack = { state, before, written };
       run.takeBacks.push(takeBack);
-      hold.takeBacks.add(takeBack);
+      this.kept.trackTakeBack(hold, takeBack);
     }
     for (const { source, change } of expected) {
       if (sourceInternals(source).kind === "kept") continue;
@@ -2494,174 +2246,23 @@ class Running {
     this.sources.dropOverlays(run);
   }
 
-  // ------------------------------------------------------------ kept data
-
-  /** A new kept source begins with a shared load and belongs to this build's lineage. */
-  private makeKeptHold(internals: KeptInternals): KeptHold {
-    return { internals, status: "loading", readFailure: undefined, saveFailure: undefined, writes: 0, current: undefined, saved: undefined, savedDigest: undefined, loadedDigest: undefined, loadedRevision: undefined, lineage: [this.owner], applied: [], reset: false, recovering: false, waiting: [], takeBacks: new Set(), pressesWaiting: 0, saving: false, queued: undefined, undoEditing: false, undoRetryAt: undefined, undoWork: undefined };
-  }
-
-  /** Retain failed protected storage as unresolved work even when the reason has no message. */
-  private failKeptLoad(state: SourceState, hold: KeptHold, error: unknown): void {
-    hold.status = "unreadable";
-    if (hold.internals.protected) {
-      hold.undoRetryAt = this.clock + UNDO_RETRY_MS;
-      hold.readFailure = refusalMessage(error);
-    } else {
-      state.value = undefined;
-      hold.readFailure = refusalValue(error);
-    }
-    this.logFailure(state, `could not be read: ${refusalText(hold.readFailure)}`);
-  }
-
-  /** An ownership check that throws leaves a protected read closed until another check succeeds. */
-  private canRetryKeptLoad(state: SourceState | undefined): boolean {
-    try {
-      return this.world.canRetryLoad?.() !== false;
-    } catch (error) {
-      const hold = state?.kept;
-      if (state === undefined || hold?.internals.protected !== true) throw error;
-      this.failKeptLoad(state, hold, error);
-      return false;
-    }
-  }
-
-  /**
-   * Read what is kept for a kept source from the world. Data that no longer
-   * fits an ordinary shape is logged once and replaced by `initial`. A
-   * failed protected read retains any earlier confirmed value for display,
-   * marked stale and unavailable to commands. Either way, waiting work resumes.
-   */
-  private load(state: SourceState, waiting?: () => void): void {
-    const hold = state.kept;
-    if (hold === undefined) return;
-    // Retry authority applies equally to reaction reads, replug and explicit
-    // kept-data operations. A closed store cannot be bypassed by another path.
-    if (hold.status === "unreadable" && !this.canRetryKeptLoad(state)) {
-      waiting?.();
-      return;
-    }
-    if (waiting !== undefined) hold.waiting.push(waiting);
-    hold.status = "loading";
-    const loaded = (read: ReturnType<typeof readKeptDiagnostics> | undefined) => {
-      this.reported(state);
-      hold.status = "loaded";
-      hold.recovering = true;
-      const revision: KeptRevision = { lineage: hold.lineage, revision: 0 };
-      hold.current = revision;
-      hold.loadedRevision = revision;
-      hold.saved = revision;
-      // A refused value has no identity. Absence is a distinct storage state,
-      // while present data is fingerprinted only after validation and conversion
-      // to the same JSON form the save path records.
-      hold.loadedDigest = undefined;
-      if (read === undefined) {
-        state.value = hold.internals.initial;
-        hold.loadedDigest = reportDigest(undefined);
-      } else if ("data" in read) {
-        state.value = read.data;
-        hold.loadedDigest = reportDigest(keptJson(read.data));
-      } else {
-        state.value = hold.internals.initial;
-        hold.reset = true;
-        hold.saved = undefined;
-        this.log(composeDiagnostic(`${state.source.name}: what was kept does not fit its shape (`, joinDiagnostics(read.violations, "; "), "); starting from its initial value"));
+  /** Resume admitted input before settlement and release inherited comparisons only after that boundary. */
+  private settleKeptLoad(state: SourceState, succeeded: boolean): void {
+    if (this.stopped) return;
+    this.runWithErrorReporting(() => { this.startWaitingPresses(); });
+    try { this.requestSettle("reported"); }
+    finally {
+      if (succeeded && state.kept !== undefined) {
+        this.kept.setRecovering(state.kept, this.dueEntries.get(state.source)?.checked === false);
+        // A carried comparison still depends on this boundary even when its
+        // latest branch no longer reads the source. Invalidate it once.
+        this.reactionTracker.invalidateInheritedFor(state.source.name);
       }
-      hold.savedDigest = hold.loadedDigest;
-      this.reactionTracker.bindKept(state);
-      if (hold.undoWork?.confirmed !== true) hold.undoRetryAt = undefined;
-      if (hold.readFailure !== undefined || (hold.internals.protected && hold.saveFailure !== undefined)) {
-        hold.readFailure = undefined;
-        if (hold.internals.protected && hold.undoWork?.confirmed !== true) hold.saveFailure = undefined;
-        if (hold.saveFailure === undefined) this.logRecovery(state);
-      }
-    };
-    const settled = (succeeded: boolean) => {
-      this.bumpSource(state);
-      for (const waiting of hold.waiting.splice(0)) this.runWithErrorReporting(waiting);
-      if (this.stopped) return;
-      this.runWithErrorReporting(() => { this.startWaitingPresses(); });
-      try { this.requestSettle("reported"); }
-      finally {
-        if (succeeded) {
-          hold.recovering = this.dueEntries.get(state.source)?.checked === false;
-          // A carried comparison still depends on this boundary even when its
-          // latest branch no longer reads the source. Invalidate it once.
-          this.reactionTracker.invalidateInheritedFor(state.source.name);
-        }
-      }
-      if (succeeded) this.requestSettle("reported");
-    };
-    let asked: Promise<unknown>;
-    try {
-      asked = this.world.load(hold.internals.source);
-    } catch (error) {
-      asked = Promise.reject(isRefusalError(error) ? error : new Error(refusalMessage(error)));
     }
-    asked.then(
-      (json) => {
-        const read = json === undefined ? undefined : readKeptDiagnostics(hold.internals.schema, json);
-        // An unreadable undo could still be owed. Never replace it with an empty slot.
-        if (hold.internals.protected && read !== undefined && "violations" in read) {
-          try { this.runWithErrorReporting(() => { this.failKeptLoad(state, hold, new Error("the saved undo does not fit its shape")); }); } finally { settled(false); }
-        } else {
-          try { this.runWithErrorReporting(() => { loaded(read); }); } finally { settled(true); }
-        }
-      },
-      (error: unknown) => { try { this.runWithErrorReporting(() => { this.failKeptLoad(state, hold, error); }); } finally { settled(false); } },
-    );
+    if (succeeded) this.requestSettle("reported");
   }
 
-  /**
-   * Call `then` once a kept source's data has loaded, or once a read of it
-   * has failed: at once when it is loaded, after the read in progress, or
-   * after reading it again when it could not be read.
-   */
-  private whenLoaded(state: SourceState, then: () => void): void {
-    const hold = state.kept;
-    if (hold === undefined || hold.status === "loaded") then();
-    else if (hold.status === "unreadable") this.load(state, then);
-    else hold.waiting.push(then);
-  }
-
-  /** The deck's state of a kept source, starting it when first asked. */
-  private keptState(source: Source<unknown>): SourceState {
-    if (sourceInternals(source).kind !== "kept") throw new TypeError(`${source.name} is not a kept source; read and write take a kept source.`);
-    return this.sources.stateOf(source);
-  }
-
-  /** Ordinary write authority excludes protected slots, including from untyped and due actions. */
-  private writableKeptState(source: Source<unknown>): SourceState {
-    const internals = sourceInternals(source);
-    if (internals.kind === "kept" && internals.protected) throw new TypeError(`${source.name} is a protected undo slot; it cannot be changed by write.`);
-    return this.keptState(source);
-  }
-
-  /** A change applied to kept data, checked against the shape: the new value, or why it is refused. */
-  private readonly keptChange = keptChange;
-
-  /** What a kept source holds, once loaded: a run's and a fetch's `read`. */
-  private readKept(source: Source<unknown>, signal?: AbortSignal): Promise<unknown> {
-    return new Promise((resolve, reject) => {
-      if (signal?.aborted === true) { reject(abortError(signal)); return; }
-      const state = this.keptState(source);
-      const forget = () => { signal?.removeEventListener("abort", aborted); };
-      const delivered = () => {
-        forget();
-        if (state.kept?.status === "loaded") resolve(state.kept.internals.protected ? this.reading(state).value : state.value);
-        else reject(refusalError(unreadable(state)));
-      };
-      const aborted = () => {
-        forget();
-        const waiting = state.kept?.waiting;
-        const index = waiting?.indexOf(delivered) ?? -1;
-        if (waiting !== undefined && index >= 0) waiting.splice(index, 1);
-        if (signal !== undefined) reject(abortError(signal));
-      };
-      signal?.addEventListener("abort", aborted, { once: true });
-      this.whenLoaded(state, delivered);
-    });
-  }
+  // ------------------------------------------------------------ protected undo
 
   /** A protected command may use only the current committed mount. */
   private ensureUndoActive(run: Run): void {
@@ -2684,7 +2285,7 @@ class Running {
       if (at === undefined || at > this.clock) continue;
       const hold = state.kept;
       if (hold?.status === "unreadable" && hold.undoWork?.confirmed !== true) {
-        this.load(state);
+        this.kept.load(state);
         continue;
       }
       const target = this.undoEntries.get(state.source);
@@ -2740,12 +2341,12 @@ class Running {
     // reversal. Publish it after the enclosing turn, without waiting for I/O.
     this.requestSettle("deferred");
     try {
-      if (hold.status !== "loaded") await this.readKept(hold.internals.source, run.controller.signal);
+      if (hold.status !== "loaded") await this.kept.read(hold.internals.source, run.controller.signal);
       this.ensureUndoActive(run);
       const before = state.value;
       const proposed = change(before);
       if (proposed === before) return before;
-      const next = this.keptChange(state, before, () => proposed);
+      const next = keptChange(state, before, () => proposed);
       if ("refused" in next) throw new Error(next.refused);
       // Read the proposed JSON by the same shape as a fresh mount. The
       // callbacks and readings can only observe what that JSON reproduces.
@@ -2760,23 +2361,13 @@ class Running {
       } catch (error: unknown) {
         // A failed reply may follow publication. Retain the confirmed value
         // for display and require a fresh load before another command.
-        hold.status = "unreadable";
-        hold.saved = undefined;
-        hold.savedDigest = undefined;
+        this.kept.invalidateSave(hold);
         hold.undoRetryAt = this.clock + UNDO_RETRY_MS;
-        hold.saveFailure = refusalMessage(error);
-        this.logFailure(state, `could not be kept: ${hold.saveFailure}`);
+        this.kept.failSave(state, hold, refusalMessage(error));
         // The storage log owns the adapter reason. The action reports which step it could not complete.
         throw new Error("could not save the undo slot", { cause: error });
       }
-      hold.writes += 1;
-      hold.current = { lineage: hold.lineage, revision: hold.writes };
-      hold.saved = this.reactionTracker.keptRevision(hold.current);
-      hold.savedDigest = digest;
-      if (hold.saveFailure !== undefined) {
-        hold.saveFailure = undefined;
-        this.logRecovery(state);
-      }
+      this.kept.confirmUndoSave(state, hold, digest);
       state.value = canonical.data;
       return canonical.data;
     } finally {
@@ -2790,7 +2381,7 @@ class Running {
   /** The world sees only callbacks authorized by a registered slot's saved record. */
   private async performUndo(run: Run, command: NonNullable<ActionTarget["undo"]>, payload: unknown, dispatch: (record: unknown, guard: () => void) => Promise<Effects | undefined>): Promise<Effects | undefined> {
     this.ensureUndoActive(run);
-    const state = this.keptState(command.source);
+    const state = this.kept.keptState(command.source);
     if (command.kind === "undo") return this.reverseUndo(run, state, payload, dispatch);
     if (state.kept?.undoWork?.confirmed === true) throw new Error("the undo completion is still waiting to be saved");
     const record = pendingUndo(await this.editUndo(run, state, before => {
@@ -2816,7 +2407,7 @@ class Running {
   private async reverseUndo(run: Run, state: SourceState, id: unknown, dispatch: (record: unknown, guard: () => void) => Promise<Effects | undefined>): Promise<Effects | undefined> {
     const hold = state.kept;
     if (hold?.internals.protected !== true || typeof id !== "string") throw new Error("no undo with that ID is owed");
-    if (hold.status !== "loaded" && hold.undoWork?.confirmed !== true) await this.readKept(state.source, run.controller.signal);
+    if (hold.status !== "loaded" && hold.undoWork?.confirmed !== true) await this.kept.read(state.source, run.controller.signal);
     this.ensureUndoActive(run);
     const record = pendingUndo(state.value);
     const previous = hold.undoWork;
@@ -2843,10 +2434,7 @@ class Running {
       });
       hold.undoWork = undefined;
       hold.undoRetryAt = undefined;
-      if (hold.saveFailure !== undefined) {
-        hold.saveFailure = undefined;
-        this.logRecovery(state);
-      }
+      this.kept.clearSaveFailure(state, hold);
       return effects;
     } finally {
       work.run = undefined;
@@ -2905,7 +2493,7 @@ class Running {
     };
     let state: SourceState;
     try {
-      state = this.writableKeptState(source);
+      state = this.kept.writableKeptState(source);
     } catch (error) {
       const rejected = isRefusalError(error) ? error : new Error(refusalMessage(error));
       fail(refusalForLog(rejected), rejected);
@@ -2930,7 +2518,7 @@ class Running {
       const { value } = next;
       for (const takeBack of run.takeBacks.filter((each) => each.state === state)) this.endTakeBack(run, takeBack);
       this.overtakeDueWrites(state, calledAt);
-      void this.keepValue(state, value).then(() => { resolve(); });
+      void this.kept.keepValue(state, value).then(() => { resolve(); });
       // The enclosing operation or due check settles its reactions once its
       // changes are complete; a standalone write must wake the deck itself.
       if (this.operation === undefined) this.requestSettle("sync", { kind: "changed", ordinaryWrite: true });
@@ -2940,7 +2528,7 @@ class Running {
       drop(early);
       return written;
     }
-    this.whenLoaded(state, () => {
+    this.kept.whenLoaded(state, () => {
       const late = ended(false);
       if (late === undefined && this.mustHold(run, state, calledAt)) this.heldWrites.push({ run, state, calledAt, apply: () => { apply(true); }, drop });
       else apply(false);
@@ -3056,9 +2644,7 @@ class Running {
       if (request === undefined) return;
       const index = this.dueWrites.indexOf(request);
       if (index >= 0) this.dueWrites.splice(index, 1);
-      const waiting = request.state.kept?.waiting;
-      const indexOfLoad = waiting?.indexOf(loaded) ?? -1;
-      if (waiting !== undefined && indexOfLoad >= 0) waiting.splice(indexOfLoad, 1);
+      this.kept.forgetLoadWaiter(request.state, loaded);
       run.controller.signal.removeEventListener("abort", aborted);
     };
     if (this.stopped || run.controller.signal.aborted || run.status !== "open" || piece.cancelled !== undefined) {
@@ -3075,7 +2661,7 @@ class Running {
         refuse(refusal("it would wait after this build detached"));
         return promise;
       }
-      state = this.writableKeptState(source);
+      state = this.kept.writableKeptState(source);
     } catch (error) {
       if (!isRefusalError(error)) refuse(refusal(refusalMessage(error)));
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- A world's load can stop the deck synchronously.
@@ -3087,7 +2673,7 @@ class Running {
     const request: DueWrite = { run, piece, state, calledAt: this.nextInOrder(), waits: new Set(), refuse, apply: () => {
       remove();
       if (state.kept?.status !== "loaded") { refuse(unreadable(state)); return; }
-      const next = this.keptChange(state, state.value, change);
+      const next = keptChange(state, state.value, change);
       if ("refused" in next) {
         const why = prefixRefusal(`${source.name}: `, next);
         // Capture a shape error's stack before the log callback can run.
@@ -3095,7 +2681,7 @@ class Running {
         return;
       }
       for (const takeBack of run.takeBacks.filter(each => each.state === state)) this.endTakeBack(run, takeBack);
-      void this.keepValue(state, next.value).then(() => { resolve(); });
+      void this.kept.keepValue(state, next.value).then(() => { resolve(); });
     } };
     subscription.request = request;
     this.touchOperation(run.operation, source);
@@ -3104,7 +2690,7 @@ class Running {
     void tracked.catch(() => undefined);
     this.dueWrites.push(request);
     run.controller.signal.addEventListener("abort", aborted, { once: true });
-    this.whenLoaded(state, loaded);
+    this.kept.whenLoaded(state, loaded);
     // Grace permits only a non-waiting application from this active body.
     // Otherwise one microtask batches ready calls across independently dispatched pieces.
     if (this.retired) {
@@ -3114,94 +2700,6 @@ class Running {
     }
     else this.requestSettle("deferred");
     return tracked;
-  }
-
-  /** Hold a kept source's new value and save it; a write. Resolves once the save that covers it has settled. */
-  private keepValue(state: SourceState, value: unknown, observe?: (outcome: SaveOutcome) => void): Promise<SaveOutcome> {
-    state.value = value;
-    if (state.kept !== undefined) {
-      const hold = state.kept;
-      // Bind the accepted value to its revision before invalidating reads or
-      // beginning its save. Field restoration uses values, never this counter.
-      hold.writes += 1;
-      hold.current = { lineage: hold.lineage, revision: hold.writes };
-      if (!this.reactionTracker.committed) hold.applied.push(hold.current);
-    }
-    this.sourceInput(state);
-    return this.save(state, observe);
-  }
-
-  /**
-   * Save what a kept source holds. Saves go one at a time: one asked for
-   * while another is in flight waits, and saves the latest value when it
-   * goes, so the writes in between are never saved on their own. A failed
-   * save leaves the value held and the kept source stale; it never rejects.
-   */
-  private save(state: SourceState, observe?: (outcome: SaveOutcome) => void): Promise<SaveOutcome> {
-    const hold = state.kept;
-    if (hold === undefined) return Promise.resolve({ kept: true });
-    if (hold.queued === undefined) {
-      const { promise: settled, resolve } = Promise.withResolvers<SaveOutcome>();
-      const observers: KeptSave["observers"] = [];
-      hold.queued = { settled, observers, settle: (outcome, report) => {
-        try { if (report) for (const observer of observers) this.runWithErrorReporting(() => { observer(outcome); }); }
-        finally { resolve(outcome); }
-      } };
-    }
-    if (observe !== undefined) hold.queued.observers.push(observe);
-    const { settled } = hold.queued;
-    if (!hold.saving) this.saveNext(state);
-    return settled;
-  }
-
-  private saveNext(state: SourceState): void {
-    const hold = state.kept;
-    const round = hold?.queued;
-    if (hold === undefined || round === undefined) return;
-    hold.queued = undefined;
-    hold.saving = true;
-    // Capture the operation with its serialized value, before any later write.
-    const revision = hold.current;
-    // Admission validated this value; serialization gives the digest its own
-    // JSON graph, shared with the load path's validated storage identity.
-    const data = keptJson(state.value);
-    const digest = reportDigest(data);
-    let saving: Promise<void>;
-    try {
-      saving = this.world.keep(hold.internals.source, data);
-    } catch (error) {
-      saving = Promise.reject(error instanceof Error ? error : new Error(String(error)));
-    }
-    const finish = (outcome: SaveOutcome) => {
-      hold.saving = false;
-      this.bumpSource(state);
-      round.settle(outcome, !this.stopped);
-      if (!this.stopped && hold.queued !== undefined) this.runWithErrorReporting(() => { this.saveNext(state); });
-      if (!this.stopped) this.requestSettle("reported");
-    };
-    saving.then(
-      () => {
-        try {
-          this.runWithErrorReporting(() => {
-            hold.saved = this.reactionTracker.keptRevision(revision);
-            hold.savedDigest = digest;
-            // An older issued save cannot recover a newer queued save that
-            // stop refused. Its own successful revision is still recorded.
-            if (hold.saveFailure === undefined || this.stopped) return;
-            hold.saveFailure = undefined;
-            if (hold.readFailure === undefined) this.logRecovery(state);
-          });
-        } finally { finish({ kept: true }); }
-      },
-      (error: unknown) => {
-        try {
-          this.runWithErrorReporting(() => {
-            hold.saveFailure = error instanceof Error ? error.message : String(error);
-            this.logFailure(state, `could not be kept: ${hold.saveFailure}`);
-          });
-        } finally { finish({ kept: false, why: error instanceof Error ? error.message : String(error) }); }
-      },
-    );
   }
 
   /** A run failed or was superseded: restore only its changed fields that still equal what it wrote. */
@@ -3226,7 +2724,7 @@ class Running {
       const observe = piece === undefined || failure === undefined ? undefined : (outcome: SaveOutcome) => {
         if (!outcome.kept) this.dueLog(piece, `take-back of ${state.source.name} was not kept: ${outcome.why ?? "the save did not complete"}`, true);
       };
-      void this.keepValue(state, value, observe);
+      void this.kept.keepValue(state, value, observe);
     }
   }
 
@@ -3237,8 +2735,7 @@ class Running {
 
   private endTakeBack(run: Run, takeBack: TakeBack): void {
     run.takeBacks = run.takeBacks.filter((each) => each !== takeBack);
-    takeBack.state.kept?.takeBacks.delete(takeBack);
-    this.bumpSource(takeBack.state);
+    this.kept.endTakeBack(takeBack);
   }
 
   /** Hand a run to the world with its context, then, once it has worked, perform what it resolves to and then the follow-on its `Do` was given, each admitted on its own. */
@@ -3262,7 +2759,7 @@ class Running {
       now: this.now(),
       signal,
       after,
-      read: <Data>(source: KeptSource<Data>) => this.readKept(source, run.operation.due === undefined ? undefined : signal) as Promise<Data>,
+      read: <Data>(source: KeptSource<Data>) => this.kept.read(source, run.operation.due === undefined ? undefined : signal) as Promise<Data>,
       write: <Data>(source: KeptSource<Data>, change: (data: Data) => Data) => this.writeKept(source, change as (data: unknown) => unknown, run),
     };
     const dispatch = (bodyPayload: unknown, guard?: () => void) => this.world.perform({
@@ -3573,17 +3070,7 @@ class Running {
       held.drop(signal.aborted ? abortError(signal) : new Error("The deck stopped."));
     }
     this.sources.abortConnections();
-    for (const state of this.sources.values()) {
-      const hold = state.kept;
-      // Cleanup may finish an issued write, but cannot dispatch a queued save.
-      if (hold?.queued !== undefined) {
-        const failure = "the deck stopped before its queued save";
-        hold.saveFailure = failure;
-        hold.queued.settle({ kept: false, why: failure }, true);
-        hold.queued = undefined;
-        this.runWithErrorReporting(() => { this.logFailure(state, `could not be kept: ${failure}`); });
-      }
-    }
+    this.kept.cancelQueuedSaves(this.sources.values());
     this.timers.clear();
   }
 
@@ -3598,7 +3085,7 @@ class Running {
         receiveKeptReceipt: receipt => { self.reactionTracker.receiveKeptReceipt(receipt); },
         invalidateKeptReceipt: () => { self.reactionTracker.invalidateKeptReceipt(); },
         get retirement() {
-          const saving = [...self.sources.values()].some(state => state.kept?.saving === true || state.kept?.queued !== undefined);
+          const saving = self.kept.hasPendingSaves(self.sources.values());
           return { pending: saving || self.waitingPresses.length > 0 || self.heldWrites.length > 0 || [...self.held].some(run => !run.settled),
             saving, receipt: keptReceiptOf(self.reactionTracker.storageReports()) };
         },
