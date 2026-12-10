@@ -1,6 +1,6 @@
 /** Settlement order at the public input, world and surface boundaries. */
 import { expect, it } from "vitest";
-import { STREAM_DECK_PLUS_XL, action, defineActions, defineDeck, defineFeed, defineKeptSource, mountDeck, page, reaction, type MountedDeck } from "../../src/index.js";
+import { STREAM_DECK_PLUS_XL, action, defineActions, defineDeck, defineFeed, defineKeptSource, mountDeck, page, reaction, state, type MountedDeck } from "../../src/index.js";
 import { MONDAY, flush, onePage, recordingWorld } from "./helpers.js";
 
 it("publishes a synchronous feed report inside input while its reaction waits for input to finish", async () => {
@@ -62,5 +62,29 @@ it("publishes both kept-load boundaries after waiting input starts and before th
     save.resolve();
     await Promise.resolve();
     expect(trace).toEqual(["increment", "changed 4", "changed 4", "changed 4"]);
+  } finally { mounted.stop(); }
+});
+
+it("settles a run with its follow-on before publishing the operation's deferred wake", async () => {
+  const count = defineKeptSource({ name: "count", shape: { n: "integer" }, initial: { n: 0 } });
+  const { increment } = defineActions({ increment: action(() => undefined, { expect: () => count.patch(({ n }) => ({ n: n + 1 })) }) });
+  const recording = recordingWorld();
+  const trace: string[] = [];
+  const progress = state({ initial: false, on: { finish: () => { trace.push("follow-on"); return true; } } });
+  const mounted = mountDeck(onePage(), {
+    at: MONDAY, world: recording.world,
+    changed: () => { trace.push(`changed with ${String(mounted.handover.openRuns)} open runs`); },
+  });
+
+  try {
+    mounted.read(count);
+    await flush();
+    mounted.perform(increment().whenWorked(progress.finish()));
+    await flush();
+    trace.length = 0;
+    recording.runs[0]?.work();
+    queueMicrotask(() => { trace.push("host microtask"); });
+    await flush();
+    expect(trace).toEqual(["follow-on", "changed with 0 open runs", "host microtask", "changed with 0 open runs"]);
   } finally { mounted.stop(); }
 });

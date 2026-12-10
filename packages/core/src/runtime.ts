@@ -1538,10 +1538,15 @@ class Running {
     try { work(); } catch (error) { this.reportLogFailure(error); }
   }
 
-  /** World callbacks can report failures without unwinding their source's delivery. */
-  private requestSettle(delivery: "sync" | "reported"): void {
-    if (delivery === "reported") this.settleStep(() => { this.notify(); });
-    else this.notify();
+  /** Deliver settlement at its caller's synchronous or queued boundary. */
+  private requestSettle(delivery: "sync" | "reported" | "deferred"): void {
+    if (delivery === "deferred") {
+      queueMicrotask(() => { this.requestSettle("reported"); });
+    } else if (delivery === "reported") {
+      this.settleStep(() => { this.notify(); });
+    } else {
+      this.notify();
+    }
   }
 
   /** Async settlement carries retry authority only when a successful report was received. */
@@ -1834,9 +1839,7 @@ class Running {
     operation.pending -= 1;
     if (operation.pending !== 0) return;
     this.operations.delete(operation);
-    if (operation.sources.size > 0 || operation.due !== undefined) queueMicrotask(() => {
-      this.settleStep(() => { this.notify(); });
-    });
+    if (operation.sources.size > 0 || operation.due !== undefined) this.requestSettle("deferred");
   }
 
   /**
@@ -3286,7 +3289,7 @@ class Running {
       } finally {
         if (run.operation.due !== undefined) this.noteRunsSettled(run.operation.due);
         this.endOperation(run.operation);
-        this.settleStep(() => { this.notify(); });
+        this.requestSettle("reported");
       }
     };
     void execution.then(next => { this.settleStep(() => { settle(next); }); }, (why: unknown) => { this.settleStep(() => { settle(undefined, { why }); }); });
