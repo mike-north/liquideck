@@ -1,0 +1,125 @@
+# Run the workspace checks and Vitest projects on separate runners while
+# publishing one required status for their combined result.
+name: Fixture timing
+
+on:
+  push:
+    branches: [perf/split-slow-fixtures]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fixture-timing-${{ github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Workspace checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm run build
+      - name: Lint
+        run: pnpm run check:lint
+      - name: Markdown formatting
+        run: pnpm run check:md-format
+      - name: Type-check packages, including tests
+        run: pnpm -r --parallel --aggregate-output check:types
+      - name: Type-check workspace scripts
+        run: pnpm run check:types
+      - name: Fixture scenarios
+        run: pnpm run check:fixtures
+      - name: Scenario manifests
+        run: pnpm run check:evals
+      - name: Integrations guide
+        run: pnpm run check:integrations-guide
+      - name: Deck-kit plugin
+        run: pnpm run check:deck-kit
+      - name: Starter project
+        run: pnpm run check:starter
+      - name: API Extractor
+        run: pnpm run check:api-report
+      - name: Declaration rollup
+        run: pnpm run check:declaration-rollup
+      - name: dependency-cruiser
+        run: pnpm run check:depcruise
+      - name: syncpack
+        run: pnpm run check:syncpack
+      - name: publint
+        run: pnpm run check:publint
+      - name: Are The Types Wrong
+        run: pnpm run check:attw
+      - name: API Documenter
+        run: pnpm run build:docs
+
+  # Separate job IDs give the required check an individual conclusion for each suite.
+  test-core:
+    name: Test (core)
+    runs-on: ubuntu-latest
+    env:
+      SUITE: core
+    steps: &test-steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      # Core and workspace are the longest projects. The complementary
+      # selection covers every other project, including projects added later.
+      # Vitest prepares the build in each checkout under the temp check.
+      - name: Test
+        run: |
+          case "$SUITE" in
+            core) set -- --project=@liquideck/core ;;
+            workspace) set -- --project=workspace ;;
+            remaining) set -- '--project=!@liquideck/core' '--project=!workspace' ;;
+            *) exit 2 ;;
+          esac
+          node scripts/temp-check/check.ts pnpm run test "$@"
+
+  test-workspace:
+    name: Test (workspace)
+    runs-on: ubuntu-latest
+    env:
+      SUITE: workspace
+    steps: *test-steps
+
+  test-remaining:
+    name: Test (remaining)
+    runs-on: ubuntu-latest
+    env:
+      SUITE: remaining
+    steps: *test-steps
+
+  ci:
+    name: Fixture timing summary
+    runs-on: ubuntu-latest
+    needs: [checks, test-core, test-workspace, test-remaining]
+    # Run even if a dependency never received a runner.
+    if: ${{ always() }}
+    steps:
+      - name: Require all CI jobs to pass
+        env:
+          CHECKS_RESULT: ${{ needs.checks.result }}
+          CORE_RESULT: ${{ needs.test-core.result }}
+          WORKSPACE_RESULT: ${{ needs.test-workspace.result }}
+          REMAINING_RESULT: ${{ needs.test-remaining.result }}
+        run: |
+          if [ "$CHECKS_RESULT" != success ] || [ "$CORE_RESULT" != success ] ||
+             [ "$WORKSPACE_RESULT" != success ] || [ "$REMAINING_RESULT" != success ]; then
+            printf 'Workspace checks: %s\nCore tests: %s\nWorkspace tests: %s\nRemaining tests: %s\n' \
+              "$CHECKS_RESULT" "$CORE_RESULT" "$WORKSPACE_RESULT" "$REMAINING_RESULT"
+            exit 1
+          fi
