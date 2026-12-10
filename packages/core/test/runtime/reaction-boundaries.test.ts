@@ -9,7 +9,6 @@ import { MONDAY, flush, label, later, recordingWorld } from "./helpers.js";
 const { mark } = defineActions({ mark: action<string>(() => undefined) });
 
 it("closes a feed when its synchronous starting data makes a mount-time read throw", () => {
-  const connections: Connection[] = [];
   const feed = defineFeed({ name: "startup", shape: { n: "integer" }, keep: 1, connect: () => new Promise(() => undefined) });
   const world = recordingWorld();
   const deck = defineDeck({
@@ -19,9 +18,9 @@ it("closes a feed when its synchronous starting data makes a mount-time read thr
       return undefined;
     }, enter: [] })],
   });
-  expect(() => mountDeck(deck, {  at: MONDAY, world: { ...world.world, connect: (_source, connection) => { connections.push(connection); return new Promise(() => undefined); } } })).toThrow("cannot read connected data");
-  expect(connections).toHaveLength(1);
-  expect(connections[0]?.signal.aborted).toBe(true);
+  expect(() => mountDeck(deck, { at: MONDAY, world: world.world })).toThrow("cannot read connected data");
+  expect(world.connected.map(({ feed }) => feed)).toEqual([feed]);
+  expect(world.connected[0]?.port.signal.aborted).toBe(true);
 });
 
 it.each(["turn", "press", "touch", "page"] as const)("enters from %s input without a redraw", kind => {
