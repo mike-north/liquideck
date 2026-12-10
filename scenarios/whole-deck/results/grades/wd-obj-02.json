@@ -1,7 +1,7 @@
 {
   "build": "wd-obj-02",
-  "buildDir": "/private/tmp/claude-501/-Users-mnorth-Development-liquideck--claude-worktrees-liquideck-project-management-b81c46/df364351-aab2-4a8b-8e71-b6cf09d5c937/scratchpad/runs/wd-obj-02/project",
-  "closingReport": "/private/tmp/claude-501/-Users-mnorth-Development-liquideck--claude-worktrees-liquideck-project-management-b81c46/df364351-aab2-4a8b-8e71-b6cf09d5c937/scratchpad/wd-obj-02-turn-2.out",
+  "buildDir": "<local path, not published>",
+  "closingReport": "<local path, not published>",
   "gradedAt": "2026-11-02",
   "instruments": {
     "checklistItems": 255,

@@ -72,29 +72,31 @@ port.on("message", (message: ToWorker) => {
     // before another message can observe the count.
     if (hosted === undefined) send({ type: "failed", reason: "The deck has not mounted to report its open runs." });
     else {
-      const report = hosted.retirement;
-      send({ type: "openRuns", id: message.id, count: hosted.openRuns, pending: report.pending, saving: report.saving });
+      const report = hosted.handover.retirement;
+      send({ type: "openRuns", id: message.id, count: hosted.handover.openRuns, pending: report.pending, saving: report.saving });
     }
   }
-  else if (message.type === "commit") hosted?.commit(message.history);
-  else if (message.type === "commitWithoutHistory") hosted?.commitWithoutHistory(message.cause);
+  // Pass named wire fields directly so commitment uses the host's value.
+  else if (message.type === "commit") hosted?.handover.commit(message.history);
+  else if (message.type === "commitWithoutHistory") hosted?.handover.commitWithoutHistory(message.cause);
   else if (message.type === "retire") {
     if (hosted === undefined) send({ type: "failed", reason: "The deck has not mounted to report its history." });
-    else send({ type: "retired", history: hosted.retire() });
+    else send({ type: "retired", history: hosted.handover.retire() });
   }
   else if (message.type === "hold") {
-    if (message.inherited) hosted?.receiveKeptReceipt(message.receipt);
+    if (message.inherited) hosted?.handover.receiveKeptReceipt(message.receipt);
     kept?.hold(message.confirmed);
   }
   else if (message.type === "invalidateKeptReceipt") {
     receiptEvidence.invalidated = true;
-    hosted?.invalidateKeptReceipt();
+    hosted?.handover.invalidateKeptReceipt();
+    kept?.confirmProtectedAccess();
   }
   else if (message.type === "release") {
     // The ordered host drain has ended. Stop fences further body writes and
     // core-queued saves before the store waits for issued operations to settle.
     hosted?.stop();
-    void (kept?.release() ?? Promise.resolve()).then(() => { send({ type: "released", receipt: hosted?.retirement.receipt ?? "unknown" }); });
+    void (kept?.release() ?? Promise.resolve()).then(() => { send({ type: "released", receipt: hosted?.handover.retirement.receipt ?? "unknown" }); });
   }
   else if (message.type === "stop") {
     hosted?.stop();
@@ -146,7 +148,7 @@ try {
   let home: string | undefined;
   try { home = userHome(process.env); folder = keptFolder(home, profileName); }
   catch (error) { folder = asError(error); }
-  const files = keptFiles(folder, home === undefined ? undefined : { home, profileName });
+  const files = keptFiles(folder, home);
   kept = files;
   const deck = await loadDeckModule(new URL("./deck.js", import.meta.url));
   const secrets = userSecrets;
@@ -155,6 +157,6 @@ try {
     now,
     timer: replayTimer(frameWaiters, () => { scheduleVersion += 1; }),
     world: liveWorld({ secrets, kept: files.storage }), log: (line, cause) => { send({ type: "log", level: cause === undefined ? "warn" : "error", line: cause === undefined ? line : `${line}: ${inspect(cause)}` }); } });
-  if (receiptEvidence.invalidated) hosted.invalidateKeptReceipt();
+  if (receiptEvidence.invalidated) hosted.handover.invalidateKeptReceipt();
   send({ type: "mounted" });
 } catch (error) { send({ type: "failed", reason: error instanceof Error ? error.message : String(error) }); }

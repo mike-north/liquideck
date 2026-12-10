@@ -17,7 +17,7 @@ vi.mock("node:worker_threads", async () => {
     constructor() { super(); control.emit.mockImplementation(message => { this.emit("message", message); }); }
     postMessage(message: ToWorker): void {
       control.sends.push(message);
-      if (message.type === "retire" && control.history) control.emit({ type: "retired", history: mountDeck(defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [])] }), {  at: new Date(0), world: liveWorld({ secrets: noSecrets }) }).retire() });
+      if (message.type === "retire" && control.history) control.emit({ type: "retired", history: mountDeck(defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [])] }), {  at: new Date(0), world: liveWorld({ secrets: noSecrets }) }).handover.retire() });
       if (message.type === "openRuns") {
         const report: Extract<FromWorker, { readonly type: "openRuns" }> = { type: "openRuns", id: message.id, count: 0, pending: control.pending, saving: control.saving };
         control.reports.push(report);
@@ -106,7 +106,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("retirement c
     expect(ended).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(ended).toBe(true);
-    expect(control.sends.filter(message => message.type === "retire")).toHaveLength(1);
+    expect(control.sends.filter(message => message.type === "retire")).toEqual([{ type: "retire" }]);
     await settling;
   });
 

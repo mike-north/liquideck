@@ -13,6 +13,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import ts from "typescript";
 
+import { isOneOf } from "../../packages/core/src/one-of-shape.ts";
 import { isRecord } from "../fixtures/scenario.ts";
 import { SCORING_ZONE } from "./truth.ts";
 
@@ -272,14 +273,15 @@ export function parseTranslationPlan(raw: unknown, family: string): TranslationP
 /**
  * Only declared optional record fields may receive optional reads, including in
  * unused branches. List elements and complete reports are never optional fields;
- * feed sequences each carry the source's report shape.
+ * feed sequences each carry the source's report shape. String choices
+ * have no child report fields.
  * @internal
  */
 export function validateOptionalReads(plan: TranslationPlan, shape: unknown): void {
   const visit = (expr: Expression, target: unknown, optional = false): void => {
     if (expr.op === "optionalRead" && !optional) throw new Error("Optional reads require a declared optional report field.");
     if (expr.op === "record") for (const [field, value] of Object.entries(expr.fields)) {
-      const record = isRecord(target) ? target : {};
+      const record = isRecord(target) && !isOneOf(target) ? target : {};
       // A required spelling takes precedence: an optional alias cannot make a
       // required destination disappear in an ambiguous source shape.
       const required = Object.hasOwn(record, field);

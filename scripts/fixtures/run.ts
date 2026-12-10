@@ -15,7 +15,7 @@ import type { CheckResult } from "./checks.ts";
 import { CHANGE_DIR, readScenario } from "./scenario.ts";
 import type { Scenario } from "./scenario.ts";
 import { trustedRunner } from "./trusted-runner.ts";
-import { applyChange, changedPaths, prepareWorkdir } from "./workdir.ts";
+import { applyChange, changedScopePaths, prepareWorkdir } from "./workdir.ts";
 
 /** Where the workspace keeps its fixtures, scenarios and work copies. */
 export interface WorkspacePaths {
@@ -72,7 +72,7 @@ export async function runChecks(paths: WorkspacePaths, scenario: Scenario, workd
   const fixtureDir = join(paths.fixturesDir, scenario.fixture);
   const results: CheckResult[] = [];
 
-  results.push(checkDiffInScope(await changedPaths(fixtureDir, workdir), scenario.allowedPaths));
+  results.push(checkDiffInScope(await changedScopePaths(fixtureDir, workdir), scenario.allowedPaths));
   results.push(await checkProjectPlaces(workdir));
 
   // A scenario's work copy is this repository's fixture with its recorded change, so it runs as trusted code.

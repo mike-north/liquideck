@@ -28,11 +28,11 @@
 ## What we learned
 
 ### Check 1 and check 4: page switching and `willAppear` on a flip
-- **A swipe flips the page, and `willAppear` carries the new page** (high confidence: logs and camera, 4 real swipes by Mike).
+- **A swipe flips the page, and `willAppear` carries the new page** (high confidence: logs and camera, 4 real swipes by the tester).
   - Each swipe gave 42 `willDisappear` plus 42 `willAppear` within about 1 ms. Every appear carried the new page's `Settings.page`, and the runtime followed on the first appear (`runtimePage` in the log).
   - On camera (`evidence/60`–`66-flip-*.jpg`): 10:59:54 work→home, 10:59:58 home→tasks, 11:00:01 tasks→home, 11:00:12 home→tasks.
   - Right-to-left is next and left-to-right is previous; there was no wrap at either end in what we did.
-- **Import fires `willAppear` with the page** (high). `open` on the generated profile gave 42 appears with `Settings.page "p0"` at 09:43:20.853. The import dialog appeared at about 09:43:1x and was answered by 09:43:20.853, likely by Mike (unconfirmed).
+- **Import fires `willAppear` with the page** (high). `open` on the generated profile gave 42 appears with `Settings.page "p0"` at 09:43:20.853. The import dialog appeared at about 09:43:1x and was answered by 09:43:20.853, likely by the tester (unconfirmed).
 - **A deck-side `showPage` moves the runtime, not the device** (high).
   - At 11:00:08 a tap on home's "‹ Work" (r3c8) switched the runtime to `work`. Work's images were painted onto the device's home slots, and the device stayed on home.
   - The next swipe (R→L, 11:00:12) went device home→tasks. From what the user saw (work), R→L should have led to home. The runtime then followed to `tasks`.
@@ -44,7 +44,7 @@
   - `Name` is the path inside the plugin without the extension (`profiles/devchecks`).
 - **The first switch to a declared, not-yet-installed profile installs a plugin-owned copy and lands on page 0, ignoring the index** (medium).
   - 10:02:23.578: request for page 1. 10:02:25.695: 42 appears with `p0`.
-  - An install prompt may have appeared and been answered (likely by Mike) in those 2.1 s; this is unconfirmed. So "ignores the index" may really be "the index is lost when a prompt intervenes".
+  - An install prompt may have appeared and been answered (likely by the tester) in those 2.1 s; this is unconfirmed. So "ignores the index" may really be "the index is lost when a prompt intervenes".
   - The retry at 10:02:55 honoured page 1.
   - The installed copy sat beside the `open`-imported one as a second profile ("devchecks copy").
 - **The app caches a plugin's declared `Profiles` until the plugin is relinked** (high).
@@ -54,7 +54,7 @@
   - A helper clicked Install Profile(s). The switch completed at 10:07:24.005, with 42 appears carrying `work`: **the app held the pending switch until the prompt was answered** and then honoured it (page 0 was what was asked). No device-choice dialog followed.
 - **The runtime refuses a device page it doesn't know and keeps its own** (high). With the devchecks profile still on the device, the acceptance runtime logged "The device shows the page "p0", but no page has that name. The pages are "work", "home", "tasks"." once per slot (42 times) and stayed on `work`.
 - **Unplanned replugs** at 10:25:43→10:25:56 and 10:26:02→10:26:16 (device disconnect/connect) produced no slot events and needed no handling, as finding 02 also found.
-- **Unlinking leaves the plugin's installed profiles in place**, with "?" placeholders on the keys. The same is true of `open`-imported ones. Mike deleted them by hand.
+- **Unlinking leaves the plugin's installed profiles in place**, with "?" placeholders on the keys. The same is true of `open`-imported ones. The tester deleted them by hand.
 
 **Recommendation for check 1:** use **one profile with one profile page per `page()`, and let the runtime follow device flips**; this is proven above. To make a deck-side `showPage` move the device too, **declare that profile in the plugin's manifest and have the surface call `switchToProfile(device, profile, pageIndex)`**. Reject one profile per page: a one-page profile swallows swipes (finding 03), so swipe navigation would break, and the user's profile list would fill with LiquiDeck profiles.
 
@@ -92,10 +92,10 @@ Camera latency on its own (the 1-key rows) is 180–270 ms of drain. Anything we
   - 540 is about 15% under the measured ceiling for realistic images and far under the ceiling for small ones.
   - 16 fps × 33 = 528 is what the runtime actually sends at the cap.
   - Nothing measured calls for a change, so **no constant was changed on this branch**; only their docs need updating (see the code changes below).
-- **Strip strobing (Mike's observation)** (medium).
+- **Strip strobing (the tester's observation)** (medium).
   - Neighbouring slices fading together show a median spread of 0.10–0.14 of the fade's range in each camera frame, about one 62.5 ms frame apart.
   - That is expected, because every slice is a separate `setFeedback` painted in turn. It is visible as a slight shimmer between neighbours on a full-strip fade.
-  - The multi-second single-slice drains in run2 (d1/d2 at 3.7 s and 4.5 s, with every other control near 250 ms) look like glare: Mike's face and hands are reflected in the strip glass in those frames. They are not counted as backlog.
+  - The multi-second single-slice drains in run2 (d1/d2 at 3.7 s and 4.5 s, with every other control near 250 ms) look like glare: the tester's face and hands are reflected in the strip glass in those frames. They are not counted as backlog.
 
 ### Check 3: full-slice SVG through `layouts/slice.json`
 Confirmed (high confidence; `evidence/20-slice-pattern.jpg`, `21-slice-layer.jpg`, `22-slice-after-layer.jpg` and their `-strip-crop.jpg` crops).
@@ -179,11 +179,11 @@ Everything is in `experiments/08-device-checks/`.
 
 ## Session notes
 - **Left installed.** OBS was launched for this session and left running. The four `exp0N` lab plugins stayed linked, as asked.
-- **Clean-up.** The dev plugin is unlinked. Mike and a helper deleted the test profiles and put the + XL back on `sample-deck`. After the #170 run, the + XL is on `sample-deck` from the shipped build of main, with live keys.
+- **Clean-up.** The dev plugin is unlinked. The tester and a helper deleted the test profiles and put the + XL back on `sample-deck`. After the #170 run, the + XL is on `sample-deck` from the shipped build of main, with live keys.
 - **Ground rules.** Nothing under `~/Library/Application Support` was read or written by the agent. No secret store was read: both builds used a sentinel store. Only the + XL was touched.
 
 ## After #170: install path and page switching
-Run on 2026-11-03, 12:28–13:13, against main at 81ea79b (PR #170). Mike approved it, did the taps and swipes, and clicked the app's dialogs. Same app, SDK, CLI, camera and ground rules as above.
+Run on 2026-11-03, 12:28–13:13, against main at 81ea79b (PR #170). The run was approved; a person performed the taps and swipes and answered the app's dialogs. Same app, SDK, CLI, camera and ground rules as above.
 
 **Verdict:** confirmed. The plugin installs its profile itself, and the + XL moves onto it at install. The first switch after install honours its page index, and swipes and deck-side page changes keep the device and the runtime on the same page.
 
@@ -210,14 +210,14 @@ Run on 2026-11-03, 12:28–13:13, against main at 81ea79b (PR #170). Mike approv
 ### Steps
 | # | Step | Result | Evidence |
 |---|---|---|---|
-| 1 | Remove LiquiDeck profiles; unlink; pack | **done** | Mike deleted `sample-deck` between 12:38:17 and 12:38:41 (window snapshots). `streamdeck unlink -d com.liquideck.plugin` at 12:28:37: "No plugin found", as expected, since the plugin was removed in the earlier run. `82-`, `83-pr170-prefs-*.jpg`, `84-pr170-deck-after-delete.jpg`. |
-| 2 | Open the plugin, click Install; profile listed with no separate import | **pass** | `open` at 12:39:00. By 12:39:06 the app showed one dialog: "Are you sure you want to install "LiquiDeck" plugin?" (Cancel / Install), `86-pr170-install-dialog.jpg`. Mike clicked Install between 12:39:06 and 12:39:34 (no exact time). **No other prompt**: no profile prompt and no device choice. "Acceptance deck: PR 170" was in the + XL's list afterwards, `89-pr170-prefs-after-install.jpg`. |
+| 1 | Remove LiquiDeck profiles; unlink; pack | **done** | The tester deleted `sample-deck` between 12:38:17 and 12:38:41 (window snapshots). `streamdeck unlink -d com.liquideck.plugin` at 12:28:37: "No plugin found", as expected, since the plugin was removed in the earlier run. `82-`, `83-pr170-prefs-*.jpg`, `84-pr170-deck-after-delete.jpg`. |
+| 2 | Open the plugin, click Install; profile listed with no separate import | **pass** | `open` at 12:39:00. By 12:39:06 the app showed one dialog: "Are you sure you want to install "LiquiDeck" plugin?" (Cancel / Install), `86-pr170-install-dialog.jpg`. The tester clicked Install between 12:39:06 and 12:39:34 (no exact time). **No other prompt**: no profile prompt and no device choice. "Acceptance deck: PR 170" was in the + XL's list afterwards, `89-pr170-prefs-after-install.jpg`. |
 | 3 | Does the + XL move onto the profile at install, and to which page? | **pass**: it moves, to page 1 of 3 | Plugin start 12:39:34.185, `deviceConnect` 12:39:34.392, then 42 appears with `Settings.page "work"` (page index 0) at 12:39:39.242, with nobody touching the deck. `87-pr170-deck-after-install.jpg`, `88-pr170-app-after-install.jpg` (app on "Acceptance deck: PR 170", page 1). |
 | 4 | Select it if needed; keys draw; exactly one profile | **pass** | No selection was needed. All keys and slices drew. The list held exactly one such profile, with no "copy" (`89-`). |
 | 5 | First switch since install, from a tap | **pass** | Tap on "Home ›" (r3c8): key down 12:51:29.985, key up 12:51:30.085. Page request index 1 at key-up; flip to `home` 30 ms later (12:51:30.115). No "Failed to ask the device" in the whole run. `91-pr170-step5-after.jpg`. |
 | 6 | Tap back, then swipe; both follow, no flicker back | **pass** | Tap "‹ Work": request index 0 at key-up 12:56:19.210, flip 123 ms later. Swipe 1 at 12:57:19.987 was **left to right**, the opposite of what was asked, across the whole strip: `work` → `tasks`. Swipe 2 at 13:03:13.295 was right to left, across the whole strip: `tasks` → `work`. Both times the runtime followed on the first appear, no page request was echoed back, and the page held (`93`–`97-pr170-*`, contact sheets `95-` and `97-`). |
 | 7 | Quick swipe straight after a tap; deck ends on the device's page | **pass** (no race in fact) | Tap "Home ›": request index 1 at 13:05:18.173, flip to `home` 50 ms later. A right-to-left swipe across the whole strip then flipped `home` → `tasks` at 13:05:19.040, 816 ms after the tap's flip. The deck and device ended on `tasks` (`99a-`, sheet `99b-`). The swipe came well after the switch had landed, so a switch still in flight wasn't tested. |
-| 8 | Uninstall; profile stays with "?"; delete it; put the + XL back | **pass** | `streamdeck unlink -d com.liquideck.plugin` at 13:07:28: "Uninstalled successfully". The profile stayed, with "?" on all 36 keys and 6 slices (`a0-`, `a2-`). Mike deleted it between 13:12:16 and 13:12:21. The shipped sample-deck plugin was opened at 13:12:23 and Install clicked by 13:12:31. By 13:12:39 the + XL was on `sample-deck` with live keys, the only LiquiDeck profile (`a3-`, `a4-`, `a6-`). |
+| 8 | Uninstall; profile stays with "?"; delete it; put the + XL back | **pass** | `streamdeck unlink -d com.liquideck.plugin` at 13:07:28: "Uninstalled successfully". The profile stayed, with "?" on all 36 keys and 6 slices (`a0-`, `a2-`). The tester deleted it between 13:12:16 and 13:12:21. The shipped sample-deck plugin was opened at 13:12:23 and Install clicked by 13:12:31. By 13:12:39 the + XL was on `sample-deck` with live keys, the only LiquiDeck profile (`a3-`, `a4-`, `a6-`). |
 
 **The profile's displayed name is the deck's name, not the file name.** The app lists and shows "Acceptance deck: PR 170", the `Name` inside the profile, while the file is `Acceptance deck- PR 170.streamDeckProfile`. No user sees the file name, so it only needs to be stable and distinct within the plugin. Deriving it from the deck's name with `safeFileName` is fine as it is.
 

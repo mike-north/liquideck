@@ -1,5 +1,6 @@
 /** Manual source evidence can settle only a sealed, pending explicit-window claim. */
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, expect, it } from "vitest";
@@ -8,7 +9,8 @@ import type { CountKeysResults } from "./results.ts";
 import { emptyResults } from "./results.ts";
 import { runPaths } from "./run-dir.ts";
 import { readAgentScenario } from "./scenario.ts";
-import { freezeSubject, OBSERVER_CWD, recordScored } from "./subject-end.ts";
+import { OBSERVER_CWD, recordScored } from "./subject-end.ts";
+import { syntheticTurn } from "./synthetic-turn.ts";
 import { finalizeWindows } from "./window-evidence.ts";
 import { OPENING, midnight, source, standIn } from "./stand-in-deck.ts";
 import { checkKeys, deckInstant, inScoringZone, locateKeys } from "./truth.ts";
@@ -19,14 +21,14 @@ const CODE = "// Calendar window\nconst soon = days(now, 1, 2);\n";
 
 /** Fully local retained scoring evidence; no project code is executed. */
 async function setup(code = CODE) {
-  await mkdir(join(OBSERVER_CWD, "temp"), { recursive: true });
-  const dir = await mkdtemp(join(OBSERVER_CWD, "temp", "window-evidence-"));
+  const dir = await mkdtemp(join(tmpdir(), "window-evidence-"));
   temporary.push(dir);
   const paths = runPaths(dir);
   await mkdir(join(paths.project, "src", "sources"), { recursive: true });
   await writeFile(join(paths.project, "src", "sources", "tasks.ts"), code);
-  const subjectEnd = await freezeSubject(paths, new Date().toISOString());
-  await writeFile(paths.record, JSON.stringify({ scenario: "omnifocus-counts", arm: "jsx", turns: [], commit: "source-identity", subjectEnd }));
+  const turn = await syntheticTurn(paths);
+  const { subjectEnd } = turn;
+  await writeFile(paths.record, JSON.stringify({ scenario: "omnifocus-counts", arm: "jsx", commit: "source-identity", ...turn }));
   const scenario = await readAgentScenario(join(OBSERVER_CWD, "scenarios", "omnifocus-counts"));
   if (scenario.grading !== "count-keys") throw new Error("test requires count keys");
   const empty = emptyResults(scenario);
@@ -158,9 +160,10 @@ it("rejects tampered mechanical evidence and stale or modified result mechanics"
 it("refuses a source citation through a symlink without reading its target", async () => {
   const { paths, file, evidence } = await setup();
   await symlink("/outside-never-read", join(paths.project, "src", "sources", "external.ts"));
-  const subjectEnd = await freezeSubject(paths, new Date().toISOString());
+  const turn = await syntheticTurn(paths);
+  const { subjectEnd } = turn;
   const record = JSON.parse(await readFile(paths.record, "utf8")) as Record<string, unknown>;
-  await writeFile(paths.record, JSON.stringify({ ...record, subjectEnd }));
+  await writeFile(paths.record, JSON.stringify({ ...record, ...turn }));
   await recordScored(paths, subjectEnd, file);
   evidence.subjectEndSha256 = subjectEnd.manifestSha256;
   const citation = evidence.windows[0]?.citations[0];

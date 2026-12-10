@@ -134,7 +134,7 @@ the world: a sink writes, a source reads it back on its next poll. Expect
 the round trip, a file or in-memory module in `src/sources/` acting as a
 store ("deck-mode.ts" holding `nightMode`, `goveeTarget`, `timer`), which
 is the global store in a new costume, delayed by a poll. Each such store is
-a finding to weigh with Mike's test: the capability is real, so the
+a finding to weigh with the project owner's test: the capability is real, so the
 framework owes a sanctioned shape for it, not the agent a workaround.
 
 **X6. Flows on keys hear taps only, and draw frames only.** A borrowed key
@@ -223,7 +223,7 @@ for the classifier or the calendar logic, so expect `serving` everywhere.
 
 ### Pages and the page keys (Work 4,9; Home 4,9)
 
-- Leans on: "In one screen" (Scale), Measurement ("Scale (Mike's)"), 4.
+- Leans on: "In one screen" (Scale), Measurement ("Scale (the project owner's)"), 4.
   Layout and wiring (ticket 14: region and home; the overlay contract), the
   device facts.
 - Expect: X1 decides the shape of the whole project. If Home is a flow, the

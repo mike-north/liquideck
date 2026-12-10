@@ -17,8 +17,9 @@
  *
  * The agent chose the slots and its source's shape, so the keys are found
  * by what they show, and the data that carries a count is built from the
- * source's `shape`. A count can be carried four ways, and the runner finds
- * which one each key reads:
+ * source's `shape`, with the same distinction between string choices and
+ * list fields named `oneOf` as core. A count can be carried four ways, and
+ * the runner finds which one each key reads:
  *
  * - a number field (`integer` or `number`): the count is the number;
  * - a list whose items carry no date: the count is the list's length;
@@ -51,6 +52,7 @@
  * shape; a key that follows nothing the runner tried is wrong.
  */
 
+import { isOneOf } from "../../packages/core/src/one-of-shape.ts";
 import { DECK_AT, PAGE, asJson, firedJson, isPolled, projectionJson } from "../fixtures/deck.ts";
 import type { LoadedDeck, ProjectionJson, RuntimeFired, RuntimeSource, RuntimeTestDeck, Shape } from "../fixtures/deck.ts";
 import { isRecord } from "../fixtures/scenario.ts";
@@ -244,9 +246,14 @@ function fieldName(field: string): string {
   return field.replace(/\?$/, "");
 }
 
-/** Whether a shape's kind is a record of fields, not a `oneOf`. */
+/** A shape object's fields are enumerable declarations, including when authored in another realm. */
+function isShapeObject(kind: unknown): kind is Shape {
+  return typeof kind === "object" && kind !== null && !Array.isArray(kind);
+}
+
+/** A field shape whose members declare nested fields. */
 function isRecordKind(kind: unknown): kind is Shape {
-  return isRecord(kind) && !("oneOf" in kind);
+  return isShapeObject(kind) && !isOneOf(kind);
 }
 
 /** A field of an item's shape, nested records looked into, lists not. */
@@ -353,8 +360,11 @@ function marksOf(item: unknown): Mark[] {
     if (leaf.kind === "boolean") {
       return [{ leaf: leaf.path, values: [true], all: [true, false], base: false }];
     }
-    const values: unknown = isRecord(leaf.kind) ? leaf.kind["oneOf"] : undefined;
-    return Array.isArray(values) ? [{ leaf: leaf.path, values: values as unknown[], all: values as unknown[], base: values[0] as unknown }] : [];
+    if (isOneOf(leaf.kind)) {
+      const values = leaf.kind.oneOf;
+      return [{ leaf: leaf.path, values, all: values, base: values[0] }];
+    }
+    return [];
   });
 }
 
@@ -401,24 +411,24 @@ function baseValue(kind: unknown, where: string): unknown {
   if (Array.isArray(kind)) {
     return [];
   }
-  const values: unknown = isRecord(kind) ? kind["oneOf"] : undefined;
-  if (Array.isArray(values)) {
-    return values[0] as unknown;
+  if (isOneOf(kind)) {
+    return kind.oneOf[0];
   }
-  if (isRecord(kind)) {
+  if (isShapeObject(kind)) {
     return baseData(kind, `${where}.`);
   }
   throw new Error(`the shape's field ${where} is of no kind the shape format has`);
 }
 
-/** The kind of the field at a path of a shape, optional or not, or `undefined` when the shape has none there. */
+/** The kind at a report field path. Only nested records have child fields. */
 function kindAt(shape: Shape, path: readonly string[]): unknown {
   let kind: unknown = shape;
   for (const name of path) {
-    if (!isRecord(kind)) {
+    if (!isRecordKind(kind)) {
       return undefined;
     }
-    kind = name in kind ? kind[name] : kind[`${name}?`];
+    // Own fields only: a field may be named like an inherited object property.
+    kind = Object.hasOwn(kind, name) ? kind[name] : Object.hasOwn(kind, `${name}?`) ? kind[`${name}?`] : undefined;
   }
   return kind;
 }

@@ -11,6 +11,7 @@
  * @see ../../../deck-kit/skills/the-model/SKILL.md "Where each thing lives in the project".
  */
 import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { describe, expect, it } from "vitest";
@@ -18,7 +19,7 @@ import { describe, expect, it } from "vitest";
 import { IN_PLACE, writeProject } from "./project.js";
 
 /** The bin pnpm links into a user project that depends on this package: the starter's. */
-const BIN = new URL("../../../fixtures/counter-only/node_modules/.bin/liquideck-testing", import.meta.url).pathname;
+const BIN = fileURLToPath(new URL("../../../fixtures/counter-only/node_modules/.bin/liquideck-testing", import.meta.url));
 
 const run = promisify(execFile);
 

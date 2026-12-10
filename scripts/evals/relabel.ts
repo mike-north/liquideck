@@ -13,12 +13,13 @@
  * are.
  */
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { readRunRecord, relabelRecord, runPaths, writeRunRecord } from "./run-dir.ts";
 import { readAgentScenario } from "./scenario.ts";
 
-const root = new URL("../../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { reason: { type: "string" } } });
 const [dir, scenarioName] = positionals;
 

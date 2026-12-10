@@ -259,12 +259,19 @@ describe("teaching that affects integration designs", () => {
     expect(text).toMatch(/(separate|manual).{0,40}gesture/);
   });
 
-  it("keeps one-task opening in package route order even when counts and perspectives use other routes", async () => {
+  it("recommends the explicit task URL and explains why the SDK's item route cannot promise that target", async () => {
     const guide = await prose("deck-kit/integrations/omnifocus.md");
     const jobs = guide.slice(guide.indexOf("## Which route suits which job"));
     expect(jobs).toMatch(/Opening one task.{0,120}route 1.{0,100}no.{0,80}opening operation/);
-    expect(jobs).toMatch(/Opening one task.{0,220}route 2.{0,60}openItem/);
-    expect(jobs).toMatch(/Opening one task.{0,350}route 3.{0,100}(reason|missing operation)/i);
+    expect(jobs).toMatch(/Opening one task.{0,200}route 3.{0,80}omnifocus:\/\/\/task\//);
+    expect(guide).toMatch(/openItem.{0,160}item type.{0,220}backing task.{0,120}share an ID/);
+    expect(guide).not.toMatch(/openItem` wraps the task URL|use route 2's `openItem/);
+  });
+
+  it.each(["deck-kit/integrations/omnifocus.md", "deck-kit/skills/build-a-key/SKILL.md", "deck-kit/skills/the-model/SKILL.md", "packages/core/src/open.ts"])("teaches invalid task IDs as failed actions and preserves repeating IDs in %s", async (path) => {
+    const text = await prose(path);
+    expect(text).toContain("ab7XE6LYJBv.0");
+    expect(text).toMatch(/openTask failed/);
   });
 
   it("teaches first-fetch failure beside view.data in both authoring skills and the public contract", async () => {

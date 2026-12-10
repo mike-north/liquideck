@@ -133,6 +133,15 @@ describe("runtime log protection", () => {
     expect(lines).toEqual(["a line"]);
   });
 
+  it("returns an immediate formatting failure to the caller that submitted the line", () => {
+    const lines: string[] = [];
+    const sink = logSink({ log: line => lines.push(line) });
+    const failure = new Error("cannot format this line");
+    expect(() => { sink.write({ parts: [{ text: "a line", format: () => { throw failure; } }] }); }).toThrow(failure);
+    sink.write("the next line");
+    expect(lines).toEqual(["the next line"]);
+  });
+
   it("does not delay an earlier line for a read started afterward", () => {
     const lines: string[] = [];
     const sink = logSink({ log: line => lines.push(line) });

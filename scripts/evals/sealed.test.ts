@@ -17,6 +17,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -57,8 +58,21 @@ describe("the wire's value form", () => {
     expect(across([{ $undefined: true, other: 1 }])).toEqual([{ $undefined: true, other: 1 }]);
   });
 
+  it("carries a plain object declared in another JavaScript realm, as a shape's list item may be", () => {
+    const foreign: unknown = runInNewContext('({ choice: { oneOf: [{ label: "string" }] } })');
+    expect(across(foreign)).toEqual({ choice: { oneOf: [{ label: "string" }] } });
+  });
+
   it("refuses what is not a value: a class instance, a function, a bigint", () => {
     expect(() => encodeValue({ seen: new Map() })).toThrow(/value\.seen is a class instance/);
+    const foreignInstance: unknown = runInNewContext("({ seen: new (class Seen {})() })");
+    expect(() => encodeValue(foreignInstance)).toThrow(/value\.seen is a class instance/);
+    // A class whose prototype has none, as with `extends null`, is as deep as a plain object.
+    class Bare {
+      get oneOf(): string[] { return ["on"]; }
+    }
+    Object.setPrototypeOf(Bare.prototype, null);
+    expect(() => encodeValue({ mode: new Bare() })).toThrow(/value\.mode is a class instance/);
     expect(() => encodeValue([() => 1])).toThrow(/value\[0\] is a function/);
     expect(() => encodeValue(1n)).toThrow(/bigint/);
   });

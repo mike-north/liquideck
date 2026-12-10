@@ -10,25 +10,7 @@
  * @see https://www.w3.org/TR/png/
  */
 
-import { deflateSync } from "node:zlib";
-
-/** The CRC-32 table the PNG chunk checksum uses. */
-const CRC_TABLE: readonly number[] = Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k += 1) {
-    c = (c & 1) === 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  }
-  return c >>> 0;
-});
-
-/** CRC-32 over a byte sequence, as PNG chunks carry. */
-function crc32(bytes: Uint8Array): number {
-  let crc = 0xffffffff;
-  for (const byte of bytes) {
-    crc = (CRC_TABLE[(crc ^ byte) & 0xff] ?? 0) ^ (crc >>> 8);
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
+import { crc32, deflateSync } from "node:zlib";
 
 /** A 32-bit big-endian integer as four bytes. */
 function uint32(value: number): Uint8Array {

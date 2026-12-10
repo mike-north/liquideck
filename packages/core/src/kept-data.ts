@@ -12,7 +12,8 @@
  * what a world kept with it, and the live world uses it to tell when text it
  * read no longer fits, so it can set that text aside.
  */
-import { listSlots } from "./list-slots.js";
+import { isRealCalendarDay } from "./calendar-day.js";
+import { listIndex, listSlots } from "./list-slots.js";
 import { isPlainRecord } from "./plain-record.js";
 import { schemaDiagnostics, type DataSchema, type ObjectSchema } from "./schema.js";
 import { diagnostic, renderDiagnostic, type Diagnostic } from "./diagnostic.js";
@@ -99,12 +100,11 @@ function inspectPlainData(value: unknown, path: string, violations: string[], an
         return;
       }
       // JSON keeps list indices, but not attached fields or symbol keys.
-      const extra = Reflect.ownKeys(value).some((field) => {
-        if (field === "length") return false;
-        if (typeof field === "symbol") return true;
-        const index = Number(field);
-        return !Number.isInteger(index) || index < 0 || index >= value.length || String(index) !== field;
-      });
+      // Reject indices at or above length. An unordered comparison (for example,
+      // a Proxy reporting NaN) does not by itself make a key an attached field.
+      const withinLength = (index: number): boolean => !(index >= value.length);
+      const extra = Reflect.ownKeys(value).some((field) =>
+        field !== "length" && (typeof field === "symbol" || listIndex(field, -1, withinLength) === undefined));
       if (extra) violations.push(refusePlain(path, "a list with attached fields was given"));
       for (const index of listSlots(value)) {
         const itemPath = `${path}[${String(index)}]`;
@@ -174,10 +174,10 @@ export function normalizeKept(data: unknown): unknown {
 const ISO_DATE_TIME = /^(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
 /**
- * Validate the raw stored or served value, then read it by its schema: each date-time field's ISO
- * string becomes a `Date`, then the result is checked as a source's data
- * is. A string that is not an ISO date-time is left a string, so the check
- * names it as "expected a date".
+ * Validate the raw stored or served value, then read it by its schema. A
+ * valid ISO date-time string in a date field becomes a `Date`. An invalid
+ * string stays as written so the shape check reports "expected a date" and
+ * the live world can set the original text aside.
  *
  * @param schema - The kept source's compiled shape.
  * @param json - What a world kept as JSON, or unconverted test-deck starting data.
@@ -223,7 +223,7 @@ function withDates(schema: DataSchema, value: unknown): unknown {
     );
   }
   if (schema.type === "array") return Array.isArray(value) ? value.map((item: unknown) => withDates(schema.items, item)) : value;
-  if ("format" in schema && typeof value === "string" && ISO_DATE_TIME.test(value)) {
+  if ("format" in schema && typeof value === "string" && ISO_DATE_TIME.test(value) && isRealCalendarDay(value.slice(0, value.indexOf("T")))) {
     const moment = new Date(value);
     return Number.isNaN(moment.getTime()) ? value : moment;
   }

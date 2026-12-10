@@ -7,6 +7,7 @@
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { WillAppearEvent } from "@elgato/streamdeck";
 import { unzipSync } from "fflate";
 import { afterEach, expect, it, vi } from "vitest";
@@ -113,7 +114,7 @@ function retainedSdk() {
 async function project() {
   const root = await mkdtemp(join(tmpdir(), "retained-profile-"));
   cleanup.push(() => rm(root, { recursive: true, force: true }));
-  const fixture = new URL("../../../../fixtures/counter-only", import.meta.url).pathname;
+  const fixture = fileURLToPath(new URL("../../../../fixtures/counter-only", import.meta.url));
   await cp(join(fixture, "src"), join(root, "src"), { recursive: true });
   await symlink(join(fixture, "node_modules"), join(root, "node_modules"), "dir");
   await mkdir(join(root, "home"));

@@ -29,6 +29,7 @@ import { execFile } from "node:child_process";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -64,7 +65,7 @@ const SETTINGS = agentSettings({
   toolchain: ["/Users/someone/.nodenv/versions/24.14.0/bin/node"],
 });
 
-const ROOT = new URL("../../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SCENARIOS = join(ROOT, "scenarios");
 const OMNIFOCUS_COUNTS = join(SCENARIOS, "omnifocus-counts");
 
@@ -86,7 +87,7 @@ describe("the omnifocus-counts scenario", () => {
     await expect(readScenario(OMNIFOCUS_COUNTS)).rejects.toThrow(/agent-driven scenario/);
   });
 
-  it("names the model every run uses, Mike's call: Sonnet 5.5", async () => {
+  it("names Sonnet 5.5 as the model every run uses", async () => {
     expect((await readAgentScenario(OMNIFOCUS_COUNTS)).model).toBe("claude-sonnet-5-5");
   });
 

@@ -10,6 +10,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { DeckDescription } from "@liquideck/core";
+import { hasCode } from "./error-code.js";
 
 /** The shell/worker contract, including installed slot settings. Changing it requires a shell reinstall.
  * Installed appearances must carry their generated profile key as well as a
@@ -85,6 +86,48 @@ export function parseShellConfig(raw: unknown): ShellConfig {
     throw new TypeError(`bin/live.json is malformed (folder: ${JSON.stringify(folder)}, profileKey: ${JSON.stringify(profileKey)}); pack and install the deck again.`);
   }
   return { folder, profileKey };
+}
+
+/** The push formats the shell can recognize before deciding whether to act on a build. */
+type ParsedPushRequest =
+  | {
+    readonly kind: "current";
+    /** The requested build, which the shell validates when it handles the attempt. */
+    readonly id: unknown;
+    /** The producer attempt's opaque identity. */
+    readonly requestId: string;
+    /** Whether the producer also selects the build. */
+    readonly select: boolean;
+    /** Publication metadata that does not govern current request handling. */
+    readonly at: unknown;
+  }
+  | {
+    readonly kind: "legacy";
+    /** The build to check for a protocol mismatch. */
+    readonly id: string;
+    /** The publication time distinguishes repeat legacy notifications for the same build. */
+    readonly at: string;
+  };
+
+/** Recognize exact push attempts and older notifications that can only receive a protocol refusal.
+ * Current attempts are classified by their request identity and selection flag.
+ * The build id stays unvalidated until the shell can act on the request.
+ *
+ * @param raw - The decoded contents of `request.json`, or undefined before publication.
+ * @returns A recognized request, or undefined when neither format matches.
+ *
+ * @internal
+ */
+export function parsePushRequest(raw: unknown): ParsedPushRequest | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const { id, requestId, select, at } = raw as Record<string, unknown>;
+  if (typeof requestId === "string" && requestId.length > 0 && typeof select === "boolean") {
+    return { kind: "current", id, requestId, select, at };
+  }
+  if (typeof requestId !== "string" && typeof id === "string" && typeof at === "string") {
+    return { kind: "legacy", id, at };
+  }
+  return undefined;
 }
 
 /** Whether untrusted installed configuration is a well-formed profile key: an integer device type,
@@ -167,7 +210,7 @@ export interface PushResponse extends LiveStatus {
 export async function readOptional(path: string): Promise<string | undefined> {
   try { return await readFile(path, "utf8"); }
   catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
+    if (hasCode(error, "ENOENT")) return undefined;
     throw error;
   }
 }
