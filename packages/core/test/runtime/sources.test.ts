@@ -519,6 +519,33 @@ describe("a feed", () => {
     expect(connections.map((each) => each.at)).toEqual([0, 1_000, 62_000, 124_000, 181_000]);
   });
 
+  it("uses the outstanding delay when a quiet connection ends and resets the delay for the following retry", async () => {
+    const { running, connections } = pushed();
+    connections[0]?.end(new Error("refused"));
+    await flush();
+    running.advanceTo(later(1_000));
+
+    connections[1]?.end();
+    await flush();
+    running.advanceTo(later(3_000));
+    connections[2]?.end(new Error("refused"));
+    await flush();
+    running.advanceTo(later(4_000));
+    expect(connections.map(each => each.at)).toEqual([0, 1_000, 3_000, 4_000]);
+  });
+
+  it("reconnects immediately on replug and retries that connection after one second if it fails", async () => {
+    const { running, connections } = pushed();
+    connections[0]?.end(new Error("refused"));
+    await flush();
+    running.advanceTo(later(250));
+    running.replugged();
+    connections[1]?.end(new Error("refused again"));
+    await flush();
+    running.advanceTo(later(1_250));
+    expect(connections.map(each => each.at)).toEqual([0, 250, 1_250]);
+  });
+
   it("drops an event outside its shape, keeping the rest", () => {
     const { running, connections } = pushed();
     connections[0]?.emit({ text: "kept" });
