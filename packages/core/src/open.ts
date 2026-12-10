@@ -124,12 +124,12 @@ const opening = defineActions({
  * the value changing which item opens: an id of `../../forecast` written in
  * as it is makes `omnifocus:///task/../../forecast`, which is parsed and
  * opened as `omnifocus:///forecast`, and a `?` or `#` in an id starts a
- * query or a fragment. Put `encodeURIComponent` around each value, as
- * `openTask` does, so a `/`, `?` or `#` in it stays inside one segment of
- * the path. It leaves `.` and `..` as they are, and the URL still resolves
- * them: an id of `..` makes `omnifocus:///task/..`, which opens as
- * `omnifocus:///`. So refuse a value that can be `.` or `..` before writing
- * it in, as `openTask` does.
+ * query or a fragment. Encode free-form segment values with `encodeURIComponent`.
+ * Encoding leaves complete dot segments as they are, so the URL still
+ * resolves `omnifocus:///task/..` to `omnifocus:///`. The example checks the
+ * task ID against the SDK's ID alphabet and the URL segment's rules before
+ * constructing the URL. The press calls the helper with its selected ID.
+ * An invalid ID starts an ordinary failed action, logged as `openTask failed: …`.
  *
  * The action does not depend on `PATH`: its run calls `/usr/bin/open` by
  * that absolute path, so it works wherever the `PATH` is minimal, as it is in
@@ -137,8 +137,10 @@ const opening = defineActions({
  * parsed: a space in a path made of segments, as in
  * `omnifocus:///perspective/Due Soon`, is sent as `%20`, while a URL whose
  * path is not made of segments, such as a `mailto:` URL, keeps the space.
- * The run fails, and the deck logs `openUrl failed: …`, when macOS cannot
- * open the URL, such as when no app handles its scheme.
+ * The run succeeds when `/usr/bin/open` exits successfully. The app can
+ * still fail to resolve the intended item after macOS accepts the URL.
+ * A failed command, such as when no app handles the scheme, is logged as
+ * `openUrl failed: …`.
  *
  * macOS only, as the deck is. In the simulator nothing opens: the run
  * fails and the deck logs `openUrl failed: …`, in the browser's console.
@@ -156,17 +158,27 @@ const opening = defineActions({
  * `src/sources/`, beside the app's source, and a key fires them:
  * ```ts
  * // src/sources/omnifocus.ts
+ * import { action, defineActions, openUrl } from "@liquideck/core";
+ *
  * export const openForecast = () => openUrl("omnifocus:///forecast");
- * export const openTask = (id: string) => {
- *   // Encoding keeps a `/`, `?` or `#` inside the id; it leaves `.` and `..`, which the URL would resolve.
- *   if (id === "." || id === "..") throw new RangeError(`${JSON.stringify(id)} is not a task id.`);
- *   return openUrl(`omnifocus:///task/${encodeURIComponent(id)}`);
- * };
+ *
+ * // The SDK 0.8.0 ID alphabet includes repeating instances such as ab7XE6LYJBv.0.
+ * // Excluding complete dot segments keeps every match unchanged in the URL path.
+ * const TASK_URL_ID = /^(?!\.{1,2}$)[A-Za-z0-9._-]+$/u;
+ *
+ * // Give invalid IDs an action-failure log without requesting a launch.
+ * const { openTask: refuseTaskOpen } = defineActions({
+ *   openTask: action((id: string) => {
+ *     throw new Error(`${JSON.stringify(id)} is not a task id.`);
+ *   }),
+ * });
+ *
+ * export const openTask = (id: string) => (TASK_URL_ID.test(id) ? openUrl(`omnifocus:///task/${id}`) : refuseTaskOpen(id));
  *
  * // src/keys/rings.tsx: a ring's hold opens Forecast.
  * hold: openForecast(),
- * // src/keys/cascade.tsx: a task's Open key opens the task.
- * tap: ({ task }) => openTask(task.id),
+ * // src/keys/cascade.tsx: close the row after the launch command succeeds.
+ * tap: () => openTask(task.id).whenWorked(cascade.close()),
  * ```
  *
  * @param url - The URL to open: absolute, with a scheme, not `file:`.

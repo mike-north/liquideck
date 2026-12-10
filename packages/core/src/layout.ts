@@ -14,6 +14,7 @@ import { makeDo } from "./actions.js";
 import type { Container, Dial, Key, StripLayer } from "./controls.js";
 import type { Style } from "./draw/style.js";
 import type { Do, KeptSource } from "./types.js";
+import type { Undo } from "./undo.js";
 
 /** The Stream Deck + XL's facts: a 9 × 4 grid of 144-pixel keys, six dials and a strip of six 200 × 100 slices. */
 export const DEVICE = deviceFacts(STREAM_DECK_PLUS_XL);
@@ -206,6 +207,16 @@ export interface DeckSpec {
    */
   readonly dueSources?: readonly KeptSource<unknown>[];
   /**
+   * Every {@link defineUndo} slot belonging to this deck. The whole list is
+   * checked before any slot loads. Each listed slot loads at mount, including
+   * when no control reads it. Commands and mounted reads require that exact
+   * slot to be listed. Defaults to no undo slots.
+   *
+   * @throws Error from `mountDeck` for repeated slots or saved names.
+   * @throws TypeError from `mountDeck` for an entry not made by `defineUndo`.
+   */
+  readonly undos?: readonly Undo<unknown>[];
+  /**
    * The name of the page the deck starts on, from the deck clock when it
    * mounts. Left out, the first page. `mountDeck` throws for a name no page
    * has.
@@ -259,7 +270,7 @@ export function deckSpec(deck: Deck): DeckSpec {
  * });
  * ```
  *
- * @param spec - The device, pages, start page, dials, strip layer and style.
+ * @param spec - The deck's layout, reactions, scheduled sources and undo slots.
  * @returns The deck, for a surface to mount.
  *
  * @public

@@ -1,8 +1,8 @@
 # Live reload: a deck change reaches the device without a reinstall
 
 Design for issue #31, written 2026-11-03 against `main` at 14e1fca. The original design below used documentary evidence; the dated owner observation
-in §5 supersedes its U1–U7 unknowns where explicitly stated. The repair author
-performed no hardware or app access. Evidence comes from
+in §5 supersedes its U1–U7 unknowns where explicitly stated. The repair was
+made without hardware or app access. Evidence comes from
 `docs/process.md`, `docs/research/elgato-hardware-and-prior-art.md`, `findings/02`
 and `findings/04`, finding 08 (`findings/08-device-checks.md`, which lives on the
 `worktree-device-checks` branch and is not yet on `main`), the plugin package, the
@@ -98,7 +98,7 @@ folder.
   (finding 08, with `AutoInstall: false`). With `AutoInstall: true` after a
   relink: **unknown**.
 - **What it needs.** `@elgato/cli` in every user project (a new package, needing
-  Mike's approval). Removing the installed copy first with `streamdeck unlink
+  the project owner's approval). Removing the installed copy first with `streamdeck unlink
 -d`, which orphans its profile with "?" keys (finding 04); whether a relink then
   adds a second "copy" is **unknown**, as is whether `link` needs developer mode.
   Linked plugins start with `--inspect` (finding 04), so end users would run with
@@ -420,13 +420,13 @@ deep-link fallback (tickets 2 to 4).
   and environment per finding 04.
 - `pnpm run check` and `pnpm run build:docs` exit 0.
 
-**A widening Mike accepted on 2026-11-05:** the shell runs whatever JavaScript
+**Accepted on 2026-11-05:** the shell runs whatever JavaScript
 appears in the project's `dist/live/`, with no click. It is the same user and the
 same trust as the project's code, which already runs in the plugin, but it is a
 deliberate change.
 
-**`push` is the last step of an agent's change once the deck is installed.** Mike
-settled this on 2026-11-05 too. Teaching it in deck-kit and the starter follows
+**`push` is the last step of an agent's change once the deck is installed.**
+This was settled on 2026-11-05. Teaching it in deck-kit and the starter follows
 ticket 1, because the command has to exist first.
 
 **Later tickets:**
@@ -437,8 +437,7 @@ ticket 1, because the command has to exist first.
 3. Let the old deck's open runs settle for up to one second before stopping it,
    using core's scalar open-run report and fresh worker queries as below.
 4. The deep-link trigger, only if U4 fails: **unnecessary** after the owner's
-   2026-11-09 U4 pass. Root searched all 200 GitHub issue bodies and found no
-   dedicated fallback issue. Broader reload issue #31 stays open.
+   2026-11-09 U4 pass. Broader reload issue #31 stays open.
 
 ### Settling a detached predecessor
 
@@ -451,12 +450,14 @@ insufficient while an accepted press, held write or queued/coalesced save
 remains. A new report, commit or serial successor never restarts the deadline. Refusal before commitment restores the previous
 deck's state and images without treating it as retired.
 
-`MountedDeck.openRuns` reports unsettled action executions, as the world reports
-their outcomes. `HostedDeck.openRuns` relays that same read-only scalar. It
-includes overlapping and serial executions, including aborted or superseded
-ones that have not settled; an abort signal alone is not an outcome. It excludes
-a completed execution whose optimistic expected change is still held for source
-confirmation, source fetches, feed connections and timers that outlive a run.
+`handover.openRuns` reports unsettled action executions on both mounted and
+hosted decks. The hosted deck shares the mounted deck's hand-over object. The count
+includes overlapping and serial executions. An ordinary execution that ignores
+abort remains counted until its outcome reaches the deck. An undo attempt
+waiting for its service stops being counted once abort settles the deck's wait,
+even if the service promise remains pending. The count excludes completed runs
+held for source confirmation, fetches, feed connections and timers that outlive
+a run.
 No action, payload, secret or runtime object crosses the report boundary.
 
 Every retirement sample is a query ordered after previously forwarded input on
@@ -467,11 +468,12 @@ a false idle interval. The shell never substitutes zero for an absent, malformed
 or stale report: the fixed grace still bounds an unresponsive worker.
 
 When accepted work and covering saves settle, or at the retirement deadline,
-the shell releases the files and stops the old deck. Release stops core before
+the shell asks the old deck to release its files. Release stops core before
 waiting for issued storage operations; stop refuses further core-queued saves.
 The worker reports the final saved revisions and their JSON digests separately
-from the frozen reaction frontier. The successor receives that receipt before
-its kept reads proceed. Save failure settles the drain without a retry. At
+from the frozen reaction frontier. When replacing an outgoing deck, the
+successor receives a receipt or `"unknown"` before its kept reads proceed.
+Save failure settles the drain without a retry. At
 the deadline, unsettled accepted work, a pending save or an unanswered ordered
 report emits:
 
@@ -481,16 +483,17 @@ kept data: save drain reached the retirement deadline; some accepted changes may
 
 An unanswered release is bounded at two seconds from that request; an already
 failed predecessor instead uses its native-join bound. Neither wait adds save
-admission time. Hand-over without confirmed release or termination emits:
+admission time. When the outgoing worker remains unconfirmed at this
+release hand-over, the shell logs:
 
 ```text
 kept data: previous worker did not confirm release; handing over with unconfirmed saves
 ```
 
-The outstanding native result remains owned across later pushes, and the
-profile's provenance stays unknown while that old writer may still replace a
-file. The successor does not sweep the unconfirmed predecessor's temporary
-saves. Late confirmation
+The shell tracks that writer across later pushes and keeps ownership of the
+outstanding native result. That writer can still replace a file, so pushes that
+replace an outgoing deck receive `"unknown"`. The successor does not sweep
+temporary saves while the writer is tracked. Late confirmation
 invalidates possibly overwritten successor save evidence without resaving held
 values. Only a successful later save restores source evidence; overwritten
 newer values are not automatically repaired. Failure or shutdown cancels the grace immediately. The existing 250 ms
@@ -498,6 +501,90 @@ stop-acknowledgement bound and ten-second native-termination join remain bounded
 and owned, including failed joins retained for shutdown. A leaked timer cannot
 extend the grace and is reclaimed by native worker termination. The replacement
 stays usable during this wait, and later pushes retain ownership of any unconfirmed native join.
+
+#### Hand-over on protocol 12
+
+The public `Handover` object sits behind the same protocol 12 messages.
+The wire comparison covers the shell at `ab2a7b76` and this change at
+`c957aa69`. Request kinds, named fields and reply payloads match. This
+comparison and the emulated tests are the basis for keeping protocol 12 here.
+A shell installed from `ab2a7b76` is
+expected to accept a compatible push and keep its profile without reinstalling.
+A push on that installed shell remains unverified, and earlier protocol 12
+revisions are outside the comparison. The producer test uses an advertised
+protocol 12 status and a matching reply after selection. The separate
+emulated-app label test checks changed pictures, the same slot and profile,
+and no added install, page request or error output. [Wire format at `ab2a7b76`](https://github.com/mike-north/liquideck/blob/ab2a7b767e244ff5fbcddcaf2f8de4d9b316e09e/packages/plugin/src/live/protocol.ts), [wire format at `c957aa69`](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/src/live/protocol.ts), [protocol 12 selection](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/request-outcome.test.ts#L144), [changed label push](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/shell.test.ts#L162).
+
+**Replug.** At four seconds on the test clock, the successor shows and has
+saved `pushed 2`. The outgoing worker's save of `1` is still held at its
+rename, and release is unconfirmed. Replug redraws `pushed 2`, with no kept
+read, save, receipt message or late-confirmation warning. It leaves the old
+temporary save in place. Once the test lets the rename finish, disk reads
+`1`, the picture stays `pushed 2`, and exactly one overwritten-save warning
+appears. The test tracks file work and messages, with no assertion on the
+number of open action executions at replug. [Replug during unconfirmed release](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/kept-sources.test.ts#L1056).
+
+**Restart.** Three presses put `old 3` on screen while the save of `1` is
+issued and held and the save of `3` remains queued. The push shows
+`pushed loading`. Shutdown starts during that drain, before the test advances
+the retirement clock. The issued save can finish. The queued save is refused
+with `count: could not be kept: the deck stopped before its queued save`, and
+the retirement deadline warning is absent. Starting a fresh shell from the
+same installed bundle shows `pushed 1` and leaves `1` on disk. The test
+checks the saves and warnings. It leaves action-run counts on restart
+unmeasured. [Restart during the drain](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/kept-sources.test.ts#L1201).
+
+**Push.** Three presses show `count 3` while covering saves are held. With
+the retirement clock held, the successor shows `pushed loading`. It accepts
+an independent press and logs `ORDINARY_INPUT` before the files are available.
+Once the test releases the saves, the picture and disk reach `3` without a
+save-failure warning. A separate controlled drain test supplies a zero-run
+report with a pending covering save and verifies that zero alone cannot end
+the drain. [Coalesced saves during push](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/kept-sources.test.ts#L841), [drain with zero executions](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/retirement.test.ts#L54).
+
+The ordered-run test queues a press on the blocked outgoing worker before
+activation. It expects a stale zero at 100 ms to leave the worker alive, then
+a fresh reply to report one execution and no save. The expected log records
+the old action's start and completion without an abort, while the successor
+shows `NEW0`. The live ordering remains unverified. No design decision for
+the protocol 12 hand-over waits on this observation. To verify it, observe a
+push with old input queued ahead of retirement and capture the fresh reply,
+the old action's settlement and the worker's exit in order.
+[Ordered run report](../../packages/plugin/test/live/settling.test.ts#L620).
+
+The protected-slot test starts with a saved undo and holds the outgoing deck's
+completion save. After the one-second drain and two-second release wait, the
+successor shows the ordinary count but its undo key still shows
+`undo loading`. When the writer finishes and confirms release, the saved slot
+clears and the key shows `undo ready`. The next press logs `LIGHT_STARTED`
+and records a fresh undo. [Protected slot after release](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/kept-sources.test.ts#L867).
+
+**Reinstall.** At four seconds on the test clock the successor has saved `2`
+and the old save of `1` still has a temporary file. Shutdown cannot confirm
+termination within its bounds and logs the incomplete worker join. The test
+removes the installed bundle, packs again for the same profile and home, and
+starts a fresh shell. It shows `reinstalled 2`, reads the saved file once,
+sweeps the temporary file, and performs no repair save or invalidation. The
+new shell emits neither an unconfirmed-save nor an overwritten-save warning.
+When the old rename is released, it fails on the old worker and disk stays
+at `2`. The test traces file operations and logs, with no action-run count
+across the install. [Reinstall after unconfirmed shutdown](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/kept-sources.test.ts#L1127).
+
+The reaction test starts with the input already on and checks that the action
+output file is empty. It then observes one recorded entry after an off-to-on
+transition and checks that the count stays at one after starting a fresh
+emulated app and shell, and again after a same-data push. [Reaction continuity](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/reactions.test.ts#L255-L314).
+
+The evidence is from emulated app tests and controlled shell replies. To
+verify the installed case, run the same four events on Stream Deck with an
+existing protocol 12 installation. Record slot identity and pictures, action
+starts, completions and aborts, file contents before and after a held save,
+and timestamped shell logs. On push, also check that the existing profile
+survives without another install. Physical timing and full log parity across
+these events remain unverified.
+
+#### Protocol history
 
 Protocol 12 changes push request and response correlation from a request time to
 an opaque request id and adds the request's selection intent. An older shell
@@ -617,12 +704,12 @@ unknowns (whether `link` needs developer mode, how a relink treats an
 
 ### Owner observation, 2026-11-09; retained-profile repair
 
-Source: the product lead's full `scratch/answers/hw-sitting-2026-11-09.md` in the
-operator worktree. Base: `9dfc307b6b2f2937430418755566027dbb9ffb45`.
-App: Stream Deck 7.6.0 (23012); Mike's spare Stream Deck + XL;
-`~/Documents/liquideck-hw-sitting`, label/counter/toggle only. The product lead
-observed the camera and `dist/live/status.json`; the local repair author did not
-access hardware, the app or its state.
+The observations below summarize the hardware sitting; its full record is
+unpublished. Base: `9dfc307b6b2f2937430418755566027dbb9ffb45`.
+App: Stream Deck 7.6.0 (23012); a spare Stream Deck + XL;
+`~/Documents/liquideck-hw-sitting`, label/counter/toggle only. Observations used
+the camera and `dist/live/status.json`; the repair involved no access to the
+hardware, app or its state.
 
 | Check | Owner's observation                                                                                                                                                                                                 |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

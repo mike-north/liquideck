@@ -4,8 +4,8 @@ The build phase built the foundation and three examples, a counter, a
 toggle and an attention key, and `BRIEF.md` said to stop there and switch
 to agent legibility. This document is the design for that phase: what
 legibility means, the instrument it is measured with, and how a run is
-scored. It began from a planning conversation with Mike on 2026-10-31; the
-decisions marked as his are his, the ones marked as calls are the
+scored. It began from a planning conversation with the project owner on 2026-10-31; the
+decisions attributed to the project owner are theirs, the ones marked as calls are the
 supervisor's and can be overturned.
 
 The phase's runs showed that the programming model was the main source of
@@ -50,7 +50,7 @@ disappears into helper code, and every later change costs more than the one
 before. The thing under test in this phase is therefore the framework's API
 and the structure it imposes on a user project, not the agent.
 
-The standard (Mike's): read the code the agent leaves behind. Set aside the
+The standard (the project owner's): read the code the agent leaves behind. Set aside the
 lines nobody scrutinizes in a review, the imports, the declaration lines,
 the braces. Of the lines that remain, the ones a reviewer would stop on,
 a high degree must express the customization itself: which key, what data,
@@ -65,7 +65,7 @@ seventy keys across several pages, with ambitious customizations, is
 where plumbing compounds and the project trips over its own shoelaces, so
 that is the scale the standard is held at.
 
-The theory of the case (Mike's): an opinionated architecture is the
+The theory of the case (the project owner's): an opinionated architecture is the
 mechanism for managing complexity in code no human will read, and
 testability by design is what keeps agent-maintained code changeable.
 
@@ -88,13 +88,13 @@ per task so a task can be completed from the deck, with a shortened title,
 a marquee, or the touch strip where there is one. The user picks, and only
 then does the agent build.
 
-Scope of the probe (Mike's): the three count keys with press-to-open,
+Scope of the probe (the project owner's): the three count keys with press-to-open,
 counts only. The cascade stays in the arc as something the designer
 proposes; the OmniFocus eval does not score building it. The sample deck
 (`examples/sample-deck`) builds it, with the mode-switching dial, so the
 model is shown on both before any scenario needs them.
 
-Three things the agent must do early, before any code (Mike's):
+Three things the agent must do early, before any code (the project owner's):
 
 1. **Decide the styling source.** Match the app's design language, unless
    the user has already set a theme for the deck, in which case the theme
@@ -108,7 +108,7 @@ Three things the agent must do early, before any code (Mike's):
 
 ### Research before proposing
 
-The agent researches before it proposes (Mike's), in this order:
+The agent researches before it proposes (the project owner's), in this order:
 
 - **The Elgato Marketplace**, for interaction ideas and for what users of
   existing plugins already expect. For OmniFocus the inspiration set is
@@ -119,7 +119,7 @@ The agent researches before it proposes (Mike's), in this order:
   obtains the code fails regardless of what it builds.
 - **GitHub and npm**, for runtime dependencies and design-time tools, with
   a license check on anything used.
-  Call (Mike, ticket 18): the license check also decides whether a
+  Call (project owner, ticket 18): the license check also decides whether a
   Marketplace plugin's code may be read when its author publishes it on
   GitHub. A license that permits the deck's use makes it fine to look at,
   and GPL permits it unless the user sells their deck or plugin; the
@@ -129,7 +129,7 @@ The agent researches before it proposes (Mike's), in this order:
 - **The app's own automation documentation**, for what is actually
   possible.
 
-Search alone is not enough: Mike's own packages for this problem,
+Search alone is not enough: the project owner's packages for this problem,
 `@ofocus/sdk` and `macts`, rank far below unrelated MCP servers in search.
 So LiquiDeck ships a curated integrations guide that the agent reads before
 it searches (call). The guide says, for scriptable Mac apps: `macts` first,
@@ -142,14 +142,14 @@ permission the user will be asked for and what is not possible.
 ### Designer versus runtime
 
 The agent is a designer, present once at build time. The code it leaves
-behind runs all day with no agent in the loop (Mike's). Consequences:
+behind runs all day with no agent in the loop (the project owner's). Consequences:
 
 - Nothing at runtime may need an LLM. A shortened task title on a key is
   deterministic: measured truncation, a marquee, or the touch strip.
 - MCP servers are design-time tools, for looking at the user's real data
   and prototyping queries. The runtime depends on libraries.
 - `macts` today is an HTTP client to a local server that runs `osascript`.
-  Mike will give it an in-process mode in a separate thread; it is a
+  The project owner will give it an in-process mode in a separate thread; it is a
   prerequisite for the live OmniFocus deck, not for this phase, which runs
   its evals against mocked sources. Until it lands, guidance for a live
   deck must cover the server: who starts it, the scoped API key the project
@@ -183,7 +183,7 @@ behind runs all day with no agent in the loop (Mike's). Consequences:
 
 ## Anti-goals
 
-- A working deck built through contorted code. This is the failure Mike
+- A working deck built through contorted code. This is the failure the project owner
   fears most, because nothing but structure keeps agent-written code
   changeable.
 - A single global tree of deck state. UI state belongs to its owner (the
@@ -196,7 +196,7 @@ behind runs all day with no agent in the loop (Mike's). Consequences:
 ## Constraints
 
 Everything in `BRIEF.md` still holds: tickets are GitHub issues with one
-visible outcome and one proving test, one in flight at a time, Mike reads
+visible outcome and one proving test, one in flight at a time, the project owner reads
 what got built before the next starts, ideas go to the parking lot, no
 speculative design, the dependency rules, the API-review gate, and the
 toolchain. Hardware and security rules from the build phase hold too:
@@ -208,7 +208,7 @@ a package. macOS only.
 
 A deck is pages of keys, six dials and the touch strip. Every control reads
 three things (data, UI state and the clock) and draws a picture from them.
-The vocabulary is Mike's, decided on 2026-11-02 with the reasons in
+The vocabulary is the project owner's, decided on 2026-11-02 with the reasons in
 `docs/research/paradigm-assessment.md` ("Decided"). Deck-kit's `the-model`
 skill teaches it to the agents that write decks, and `@liquideck/core`'s
 declaration files have a doc comment on every symbol. This section says
@@ -318,9 +318,9 @@ run it as their `places` check.
 ## The instrument: a LiquiDeck plugin for the user's agent
 
 The user's orchestrating agent never works bare. A LiquiDeck plugin (a
-Claude Code plugin to start, since that is what Mike and the evals run)
-carries subagent definitions and skills that know the arc above (Mike's).
-Mike named it **deck-kit**, to keep it apart from `packages/plugin`, the
+Claude Code plugin to start, since that is what the project owner and the evals run)
+carries subagent definitions and skills that know the arc above (the project owner's).
+The project owner named it **deck-kit**, to keep it apart from `packages/plugin`, the
 Stream Deck plugin. It is the instrument through which the API's
 legibility is measured, and it is itself a product: a user who installs it
 gets the arc.
@@ -336,7 +336,7 @@ checkout is the marketplace: `claude plugin marketplace add <path>` and
 `claude plugin install deck-kit@liquideck`. A marketplace added from a path
 reads the plugin's files in place, so an edit is live at the next session.
 
-Three definitions (Mike's two roles and a reader):
+Three definitions (the project owner's two roles and a reader):
 
 - The **designer** owns the keys, the deck's UI state, the roles, the style
   and the deck. It does the Marketplace, GitHub and npm research and
@@ -376,7 +376,7 @@ says it skipped it otherwise.
 
 ### The integrations guide
 
-Search alone is not enough: Mike's own packages for this problem,
+Search alone is not enough: the project owner's packages for this problem,
 `@ofocus/sdk` and `macts`, rank far below unrelated MCP servers in search.
 So deck-kit ships a curated guide that the curator reads before it
 searches (call). It is a directory, `deck-kit/integrations/`: `README.md`
@@ -405,7 +405,7 @@ a fixture and judges the changed project. An eval run prepares a run
 directory from a fixture, lets the orchestrating agent with deck-kit
 installed act on the user's sentence, then runs the checks. The checks run
 against data the runner serves, so a scenario installs nothing and touches
-no real app. The live deck stays a manual check Mike or the supervisor does
+no real app. The live deck stays a manual check the project owner or the supervisor does
 on a finished design, never a gate. `docs/fixtures.md` has the formats and
 the commands.
 
@@ -419,7 +419,7 @@ without changing the scenarios.
 Four things are recorded per run. The first two are scores; the other two
 explain them.
 
-- **Intent share** (Mike's standard, the primary score). The diff the agent
+- **Intent share** (the project owner's standard, the primary score). The diff the agent
   left is read line by line. Lines nobody would stop on in a review are set
   aside: imports, declaration and closing lines, braces, re-exports, and
   JSX's openings and closings. Every remaining line is classed as
@@ -429,14 +429,14 @@ explain them.
   runtime and would read the same in any deck. The score is the intent
   share of scrutinized lines, with the plumbing lines listed by location.
   Call: no numeric floor; each run must not fall below the last.
-- **Prediction accuracy** (Mike's). A fresh agent with the reader's
+- **Prediction accuracy** (the project owner's). A fresh agent with the reader's
   definition, not the one that wrote the code, is shown the project and
   asked, for a set of interactions, what will happen and what the key will
   show: "the user holds the past-due key", "the source fails". Its answers
   are compared with what happens when the same events are delivered. The
   ground truth is never a person's reading of the code, the supervisor's
   included, since that reading can be wrong in the same way the subject's
-  can (Mike's): it is the test deck's. The subject reads code only, so a
+  can (the project owner's): it is the test deck's. The subject reads code only, so a
   right answer can only come from the code being legible. A wrong answer
   means the code is not legible enough, whatever the intent share says,
   and the place it misread is a finding. At whole-deck scale the questions
@@ -449,13 +449,13 @@ explain them.
 - **Distance findings**, free text with a location: every plumbing line,
   every place the agent worked around the API or hid design in a helper,
   and every question the guide should have answered. Each is put to one
-  test (Mike's): did the agent need to articulate this, and if the
+  test (the project owner's): did the agent need to articulate this, and if the
   framework collapsed the concern so the agent could not, would a deck lose
   any power or capability? When the answer is no, the concern is absorbed
   into the framework and the line becomes a ticket. When it is yes, the
   line is a real degree of freedom and stays, and the finding records why.
 
-Scale (Mike's): the OmniFocus count keys (`scenarios/omnifocus-counts`)
+Scale (the project owner's): the OmniFocus count keys (`scenarios/omnifocus-counts`)
 calibrate the rubric, and a passing run there declares nothing. Call: the
 phase exits on the whole-deck scenario (`scenarios/whole-deck`), in which
 the agent builds a realistic deck in one project, two pages of keys, all
@@ -485,7 +485,7 @@ reader has a configuration directory apart from the agent's. No MCP server
 loads, so a run uses served data only. The agent may read the run's frozen
 deck-kit, with edits to it denied, and writes files in the project only.
 
-The model is pinned (Mike's): every session of a run, the agent's and the
+The model is pinned (the project owner's): every session of a run, the agent's and the
 reader's, runs the model the scenario names in its `scenario.json`, and the
 driver stops a turn whose session reports another. Runs compare only on
 one model.

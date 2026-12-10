@@ -17,6 +17,7 @@
 import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -28,7 +29,7 @@ const temporary: string[] = [];
 
 /** Scrutinize synthetic source without resolving or executing any of its imports. */
 async function importChange(before: string | undefined, after: string, file = "key.ts"): Promise<ScrutinizedLine[]> {
-  const parent = new URL("../../temp/", import.meta.url).pathname;
+  const parent = fileURLToPath(new URL("../../temp/", import.meta.url));
   await mkdir(parent, { recursive: true });
   const root = await mkdtemp(join(parent, "scrutinized-import-"));
   temporary.push(root);

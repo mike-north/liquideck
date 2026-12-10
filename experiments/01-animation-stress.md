@@ -26,7 +26,7 @@ Animating every key plus the touch strip at a target frame rate, under CPU load,
 ## Step 2 — only if step 1 shows jank
 - Give each test frame a machine-readable frame ID. A simple block pattern is easier to decode reliably than digits.
 - Log when the plugin sent each frame.
-- Ask Mike to record a 120 fps video from a stable mount.
+- Ask the tester to record a 120 fps video from a stable mount.
 - Analyse the video with a deterministic script (for example OpenCV: crop each key, decode the pattern, build a per-key timeline). Don't inspect frames by eye.
 - Report delivered fps, dropped frames, hold times, and send-to-display latency, broken down by number of animating keys and by CPU load.
 

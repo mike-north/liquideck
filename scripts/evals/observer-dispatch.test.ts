@@ -38,6 +38,20 @@ it("launches the reader with a worktree cwd and an absolute project path in its 
   expect(await readFile(join(paths.reader, "prompt.md"), "utf8")).toBe(options?.input);
 });
 
+it("retains reader output but refuses a reply when the reader could not receive its prompt", async () => {
+  await mkdir(join(OBSERVER_CWD, "temp"), { recursive: true });
+  const dir = await mkdtemp(join(OBSERVER_CWD, "temp", "observer-input-failure-"));
+  temporary.push(dir);
+  const paths = runPaths(dir);
+  const stdout = '{"structured_output":{"answers":[]}}';
+  const failedInput = { code: 0, stdout, stderr: "reader closed stdin", inputError: "Error: write EPIPE" };
+  vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", "sentinel-not-a-credential");
+  vi.mocked(runClaude).mockResolvedValueOnce(failedInput);
+
+  await expect(dispatchReader(paths, "sentinel-model", "the questions", {})).rejects.toThrow(/EPIPE[\s\S]*reader closed stdin/);
+  expect(await readFile(join(paths.reader, "result.json"), "utf8")).toBe(stdout);
+});
+
 it.each(["count-keys", "whole-deck"])("gives %s readers one unambiguous absolute study target while retaining the worktree cwd", async (grading) => {
   await mkdir(join(OBSERVER_CWD, "temp"), { recursive: true });
   const dir = await mkdtemp(join(OBSERVER_CWD, "temp", "observer-mode-"));

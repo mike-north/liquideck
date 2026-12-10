@@ -1,6 +1,7 @@
 /** Coverage denominators follow the accepted corpus, never a missing observation or a static key. */
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -54,7 +55,7 @@ describe("retained whole-deck corpus and coverage", () => {
     expect(() => parseWholeDeckObservations(changed, mappingBytes)).toThrow();
   });
   it("validates explicit coverage in prospective results without extending historical result shapes", async () => {
-    const scenario = await readAgentScenario(new URL("../../scenarios/whole-deck", import.meta.url).pathname);
+    const scenario = await readAgentScenario(fileURLToPath(new URL("../../scenarios/whole-deck", import.meta.url)));
     const empty = emptyResults(scenario);
     if (!("readingTest" in empty)) throw new Error("whole-deck required");
     const coverage = wholeDeckCoverage(observed);

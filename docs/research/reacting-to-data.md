@@ -47,7 +47,7 @@ The short answer:
 | --- | --- |
 | The model and its vocabulary | `BRIEF.md`, "The model"; `deck-kit/skills/the-model/SKILL.md`, “UI state, its owner and its lifetime” |
 | Meeting scenario background | `docs/research/delivery-misses-032.md`, proposal 6; historical context, not validation of this design |
-| The designs this sits beside | `docs/research/kept-sources.md` (§3 push hand-over, §4 writes, §7 test deck) and `docs/research/due-work.md` (§5 and its hand-over dependencies), the design for kept obligations at a moment. Due work has not landed |
+| The designs this sits beside | `docs/research/kept-sources.md` (§3 push hand-over, §4 writes, §7 test deck) and `docs/research/due-work.md` (§5 and its hand-over dependencies), the design for kept obligations at a moment |
 | What can start an action today | `packages/core/src/runtime.ts`, `MountedDeck.perform` and `Running.performAfterRun`; `packages/core/src/world.ts` (the World port contract) |
 | The closest existing shape | `packages/core/src/controls.ts`, `ContainerSpec.shows`; `packages/core/src/runtime.ts`, `Running.nextDue`, `fireDue`, `advanceTo` and `resolveContainers` |
 | Replug | `packages/core/src/runtime.ts`, `Running.replugged` (refetch while retaining data) |
@@ -352,9 +352,9 @@ use the single deck clock defined by BRIEF.md. The host dates I/O between those
 clock updates without advancing simulated time. A standalone mount that does
 not exchange history can omit it and use its exact deck clock.
 
-Two commit paths describe different host situations. `commit()` with no token
+Two hand-over calls describe different host situations. `handover.commit()` with no token
 is an initial mount or reinstall with no expected predecessor. The separate
-`commitWithoutHistory(cause)` reports that an expected reply was lost and must
+`handover.commitWithoutHistory(cause)` reports that an expected reply was lost and must
 name why every reaction starts fresh, after its required reads succeed. The
 data comparison starts afresh in both cases; there is no claim of a different
 entry policy. Keeping the cause mandatory on the failure path prevents a host
@@ -374,7 +374,7 @@ entry while a serial result and `whenWorked` both remain performed.
 The plugin waits up to one second for a retirement reply. If it receives no
 reply, it cannot assume the old runtime processed retirement. It stops and
 joins that worker's native termination before sending the new deck
-`commitWithoutHistory("timeout")`. The candidate keeps drawing while its
+`handover.commitWithoutHistory("timeout")`. The candidate keeps drawing while its
 reactions remain held. After the running acknowledgement, control input waits
 for that same hand-over; appearances still reach the mounted surface. A
 successful hand-over sends the waiting input to the build that accepted it.
@@ -413,13 +413,14 @@ Kept data adds a storage-order requirement. The predecessor retains file access
 through retirement and the covering-save drain, including accepted queues and
 saves coalesced in core. The host shares one second from its first retire
 request across history waiting, work and saves; zero open runs cannot bypass
-a queued save. It then stops new writes and releases the files before allowing
-the successor to read. Retirement freezes reaction history immediately;
-release supplies separate saved-revision receipts bound to the loaded JSON.
-Failed saves settle without retrying. A deadline or unconfirmed release is
-logged, and an unconfirmed old writer makes the profile's provenance unknown
-across later pushes. Late confirmation invalidates possibly overwritten save
-evidence without automatically rewriting held values; only a later successful
+a queued save. The host stops the outgoing deck, finishes the bounded file
+release wait and delivers evidence before enabling kept reads.
+Retirement freezes reaction history immediately; release supplies separate
+saved-revision receipts bound to the loaded JSON. Failed saves settle without
+retrying. A deadline or unconfirmed release is logged during this hand-over.
+The host delivers `"unknown"` when replacing an outgoing deck while an
+earlier writer may still save. Late confirmation invalidates possibly
+overwritten save evidence without automatically rewriting held values; only a later successful
 save establishes new evidence. A carried read compares only after
 its required kept loads succeed and have comparable applied revisions. Older
 saved data, an unprovable revision, a changed shape or an omitted kept dependency
@@ -482,10 +483,14 @@ including when it waits for data. A later ordinary local change after a
 completed comparison does not emit it. It cannot establish whether the reset,
 new data or an explicit preparation input caused the difference.
 
-The commitment and retire messages serve reactions here. Due work has not
-landed and has no caller on this path. Its
-[design](due-work.md#reactions-remain-ordinary-presses) reuses the reactions'
-event boundaries and ordinary press path.
+Commitment starts reactions and checks scheduled due work and protected undo.
+As kept reads finish, the successor can check the work owed from its loaded
+records. Retirement ends new reaction entries and due admissions, refuses new
+protected undo commands and cancels retries. A reversal waiting for its slot
+to load stays counted until the read settles or the deck stops. Retirement
+prevents it from reaching the service. Saves already issued can settle during
+the drain. [Scheduled due work](due-work.md#reactions-remain-ordinary-presses)
+shares the event boundaries and ordinary press path with reactions.
 
 The cost of not surviving a restart is that an entry the deck did not see is
 lost. A meeting that starts while the plugin is down does not set the lights
@@ -539,7 +544,7 @@ answer different questions:
 | What it says | Work the deck owes at a moment | What to do on entering a state |
 | Derived from | One kept source's data | Anything a key reads: data, UI state, the page, the clock |
 | Performed | When the clock reaches the moment | When the item read changes to a new one |
-| Performed once because | Its effects change the kept data, so it is no longer due | The deck remembers the last item, in memory |
+| Performed once because | The deck attempts each due moment at most once per mount. If the saved record still owes it, a later mount can admit it again | The deck remembers the last item, in memory |
 | Found when the deck starts | Performed, late, and logged | A starting point, not performed |
 | Survives a restart | Yes: it is a function of kept data | No. Items may cross a push as [transient hand-over evidence under chosen small A](push-hand-over.md#4-comparison-memory-lifecycle-and-the-clock), without changing UI ownership or BRIEF |
 | Made by | The curator, on a kept source in `src/sources/` | The designer, in `src/keys/`, listed on the deck |
@@ -558,7 +563,7 @@ first report is a starting point and Do Not Disturb stays on, which is the
 bug owed work fixes. Due work cannot do the meeting lights (option D). So
 they are two concepts.
 
-The two designs can reuse the same mechanisms when due work is built:
+Reactions and scheduled due work share these mechanisms:
 
 - both perform through the press path, with the same checks and the same
   `fired`;
@@ -566,9 +571,10 @@ The two designs can reuse the same mechanisms when due work is built:
   one rule for a clock walk: at its end;
 - both wait for the plugin's commitment signal, and only the committed build
   performs them;
-- both log a refusal in the same form as a run's follow-on effects.
+- both log refusals. Reaction logs name the reaction, and due-work logs
+  name the kept source and the moment the work was due.
 
-The [due-work proposal](due-work.md) waits outside input order before entering
+Scheduled [due work](due-work.md) waits outside input order before entering
 an externally busy group and waits for kept reads after the built retirement
 drain. Within an admitted set it retains ordinary exclusive-group supersession.
 A reaction caused by a due change is still an ordinary press: it may supersede
@@ -583,13 +589,14 @@ the state in a kept source and give it `due`. If no, it is a reaction.
 
 **Dependencies.** Reactions use the existing source/load and press paths.
 A kept load is a first report; kept storage authority also constrains push
-history. Reactions do not wait for due work, and expose none of its proposed
-members. The due-work design states how due work and reactions share an event
+history. Reactions have their own authoring API and do not wait for due work.
+The due-work design states how due work and reactions share an event
 ([reactions remain ordinary presses](due-work.md#reactions-remain-ordinary-presses))
 and how [kept revisions qualify transferred reaction points](due-work.md#kept-revisions-qualify-transferred-reaction-points).
 
-The [due-work proposal](due-work.md#hand-over-dependencies) specifies
-retirement-time file release and a covering-save drain for that composition.
+Under the [due-work hand-over rules](due-work.md#hand-over-dependencies),
+the outgoing deck keeps file access through the covering-save drain, then
+stops before its files are released.
 
 ## 6. How a test shows it
 
@@ -708,8 +715,9 @@ The host names use the existing lifecycle vocabulary:
 
 | Public name | Naming argument |
 | --- | --- |
-| `committed` and `commit` | The plugin already commits an accepted build; these expose that authority boundary for automatic entries |
-| `retire()` | Permanently withdraws automatic-entry authority while admitted work settles; “detach” suggests a connection change that does not describe that lifetime |
+| `Handover` | Groups commitment and retirement of reactions, scheduled due work and protected undo with the host's work to drain and hand over kept files |
+| `committed` and `commit` | Name the authority boundary for reaction entries, scheduled due work and protected undo on the build the plugin accepts |
+| `retire()` | Ends new reaction entries and due admissions, refuses new protected undo commands, and cancels their retries. Reversals waiting for their slot still count as open. Requested ordinary runs and issued saves can settle during the drain |
 | `MountOptions.now` | Uses the existing `HostOptions.now` wall-clock name; “readingTime” collides with source `Reading` and obscures that this is a clock provider |
 | `commitWithoutHistory` | Names the exceptional absence of an expected token; the cause is required, unlike a first mount's ordinary `commit()` |
 | `ReactionHistory` | Names transient previous-item evidence. [Chosen small A](push-hand-over.md#4-comparison-memory-lifecycle-and-the-clock) retains source floors as hand-over evidence, not owned UI state, and makes no BRIEF change |
@@ -745,8 +753,9 @@ results from run 032.
 
 A requirement may combine these cases, but an entry that may be forgotten and
 an obligation that must survive a restart need different starting rules.
-Push continuity still has the limits in §4. Deck-kit teaches §5's question
-without offering a due-work API before it exists.
+Push continuity still has the limits in §4. Deck-kit teaches how to register
+kept sources with `due` in the deck's `dueSources` for obligations that must
+survive a restart. [Due work in deck-kit](../../deck-kit/skills/the-model/SKILL.md).
 
 ## 9. Proposed public API
 
@@ -755,17 +764,49 @@ subject to API review. This is the surface the implementation exposes, without
 aliases. The runtime owns transfer records; hosts carry them without inspecting
 or persisting them.
 
+### One hand-over object
+
+Before #530, `MountedDeck` and `HostedDeck` each declared the same seven
+members for commitment, retirement, kept receipts and open runs.
+`hostInspectableDeck` and `hostDeck` each forwarded all seven. The shell and
+worker also spelled out the calls and their arguments at the message boundary.
+
+- **Keep the separate members.** Existing host calls would carry on as they
+  were. Each change to the hand-over contract would still have to go through
+  the two host wrappers.
+- **Have `HostedDeck` extend a shared `Pick<MountedDeck, ...>`.** This shares
+  the TypeScript signatures and keeps existing host calls. Each wrapper still
+  has to forward the methods and live property reads.
+- **Pass through one `Handover`.** The mounted and hosted decks expose the same
+  object, including its live retirement and open-run reads. Hosts move their
+  calls under `handover`.
+
+The single object gives hosts one place to learn the order of commitment,
+retirement and file release. Removing both copies of the forwarding code is
+worth a one-time change to host calls. Removing the old members keeps the
+contract in one place. Both host entry points are tested for object
+identity. [Hosted reaction tests](../../packages/stream-deck-app/test/reactions.test.ts#L20).
+
+The installed protocol is a separate decision. Protocol 12 already delivers
+the history, missing-history cause, retirement and file evidence in order.
+Grouping those messages would change the installed shell's contract and
+force a reinstall for an API change used by hosts. The shell keeps sending
+the same messages and the worker calls the shared object behind them.
+New calls that cross the wire still require explicit message kinds and
+worker dispatch. [Wire and lifecycle evidence](live-reload.md#hand-over-on-protocol-12).
+
 ### `@liquideck/core`
 
 | Symbol | Responsibility |
 | --- | --- |
 | `reaction({ name?, read, enter })`, `ReactionSpec`, `Reaction` | Define a tracked item and its entry effects; a reaction has no picture or placement |
 | `DeckSpec.reactions` | List deck-wide reactions once, in evaluation order |
-| `MountOptions.committed` | Default true; false draws and accepts explicit work while automatic entries are held |
+| `MountOptions.committed` | Default true; false draws and accepts ordinary explicit work while reaction entries, scheduled due work and protected undo wait for commitment |
 | `MountOptions.now` | A host observation clock shared by successive mounts. It orders reports across builds, independently of simulated deck-clock walks |
-| `MountedDeck.commit(history?)` | Enable automatic entries. Missing history means an initial mount; valid retired history continues matching items subject to report/kept-data checks |
-| `MountedDeck.commitWithoutHistory(cause)` | Establish fresh starting points after the expected history reply failed or timed out, naming that cause in the log |
-| `MountedDeck.retire()` | Permanently end automatic entries, return cloneable history, and let admitted work, its results and follow-ons settle until stop |
+| `MountedDeck.handover` | The deck's `Handover` for commitment, retirement, open runs and kept-data evidence |
+| `Handover.commit(history?)` | Enable reaction entries and check scheduled due work and protected undo. Without history the reactions start fresh. Valid retired history continues matching items subject to report and kept-data checks |
+| `Handover.commitWithoutHistory(cause)` | Check scheduled due work and protected undo as in `commit`. Establish fresh reaction starting points when the outgoing deck failed before replying or the host stopped waiting, and name that cause in the log |
+| `Handover.retire()` | End new reaction entries and due admissions permanently, refuse new protected undo commands, cancel retries, and return cloneable reaction history. A reversal waiting for its slot still counts as open. Requested ordinary runs, their results and follow-ons, admitted presses, and issued saves can settle during the drain |
 | `ReactionHistory` | Opaque transient history for a push; received from retire, passed unchanged to commit, safe to structured-clone between workers |
 | `ReactionHistoryUnavailableCause` | `failed` or `timeout` for the host's unavailable-history report |
 | `World.canRetryLoad()` | Optional permission for another failed kept-source load; omission permits it. It performs no load and grants no storage revision evidence |
@@ -791,9 +832,11 @@ begin empty and later events can enter. Reads leave all source objects unchanged
 A failed entry is logged and is not retried. Work required after the deck was
 down is due work; the reaction API introduces no due-work member.
 
-Commit ignores calls on committed, retired or stopped decks. Retire returns
-the same token on repeated calls, including after stop, and cannot be undone by
-commit. An unknown unavailable-history cause is logged and treated as failure;
+Both commit calls leave reaction commitment alone on committed, retired or
+stopped decks. An already committed deck that is neither retired nor stopped
+still checks for new due work at once. A retired deck may reconcile due work
+that already began. Retire keeps returning the same token, including after
+stop. During commitment an unknown cause is logged and treated as failure, and
 a malformed history token is treated as unavailable. See §4 for source and
 storage ordering and the seven push limits.
 
@@ -813,23 +856,26 @@ not a push. `checkPlaces` permits reactions in `src/keys/` and their list in
 ### `@liquideck/stream-deck-app`
 
 `HostOptions.committed` passes the held-mount choice to core. `HostOptions.now`
-also supplies the observation clock. `HostedDeck.commit(history?)`,
-`commitWithoutHistory(cause)` and `retire()` mirror core while the surface
-routes slots, pages and timers. Both hosts must share the clock and honor
-core's kept-save ordering. These operations are public for callers that host
-prepared decks on app slots.
+also supplies the observation clock. `HostedDeck.handover` is the hosted
+deck's own `Handover` object. Both hosts must share the clock and honor core's
+kept-save ordering while the surface routes slots, pages and timers.
 
 ### `@liquideck/plugin` and `@liquideck/simulator`
 
-The plugin's shell/worker protocol carries retirement requests, history and
-settlement replies, release receipts and receipt invalidation, plus commitment
-with history or an unavailable-history cause. Protocol 11 requires reinstalling
-a shell from an older protocol. The shell serializes activations and retires the
-old reaction authority, then waits for accepted work and covering saves until
-they settle or one second passes from the first retire request. The predecessor
-stops before releasing its files; the successor receives the receipt before its
-first kept read. Available reactions and ordinary successor input do not wait
-for kept-file access. The public kept-file store supplies the retry query
+The protocol 12 shell sends commitment, retirement, open-run queries and
+receipt invalidation in their existing messages. The worker delegates to
+`HostedDeck.handover`. The shell serializes activations. Retirement ends new
+reaction entries, due admissions and protected undo commands. The shell
+allows accepted work and covering saves to settle within one second of the
+first retire request. The outgoing deck stops before releasing its files. When
+replacing an outgoing deck, the shell delivers a release receipt or `"unknown"`
+before allowing kept reads. The shell holds protected reads for writers tracked
+during release hand-over. An active worker that fails outside that hand-over
+stays owned for cleanup. If its termination times out and the shell has no
+tracked writers, the next deck can open protected reads. The host contract
+requires confirmed release or termination of every earlier writer before
+opening those reads. Available reactions and ordinary successor input do not
+wait for kept-file access. The public kept-file store supplies the retry query
 through `KeptStore`. Reactions add no simulator command or authoring member:
 the simulator mounts committed, and a page reload starts fresh.
 
@@ -959,6 +1005,6 @@ than additional open questions about the reaction API.
   in this note, with executable repository examples and runtime tests named in
   §6. Those tests establish only their asserted boundaries; they do not verify
   that historical run or every authored deck and real event.
-- **Due work remains separate.** Reactions use available kept-source behavior
-  but do not supply due-work APIs or assume they have landed. Future reuse of
-  commitment and walk rules needs its own validation.
+- **Due work has its own authoring API.** Decks register kept obligations
+  through `dueSources`. Reactions and due work share the commitment boundary
+  and clock-walk rules described in §5.

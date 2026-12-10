@@ -4,10 +4,10 @@
 declare const historyBrand: unique symbol;
 
 /**
- * Reaction history for a push, returned by {@link MountedDeck.retire}.
- * Forward it unchanged to {@link MountedDeck.commit}. Structured cloning
- * preserves it across workers. It is opaque and is not a persistence format
- * or author-maintained data.
+ * Reaction history for a push, returned by {@link Handover.retire}.
+ * Structured cloning preserves this opaque token across workers.
+ * Its lifetime is the hand-over, and its contents are owned by the runtime.
+ * See {@link Handover} for how to pass it to a successor during a push.
  *
  * @public
  */
@@ -22,25 +22,8 @@ declare const keptReceiptBrand: unique symbol;
 /**
  * A retiring deck's record of what it last saved for each of its kept sources:
  * the revision it held, the revision it saved and a digest of the saved file,
- * never the kept values. A host carries it from one deck to the next deck of
- * the same profile at a push, so the next deck knows which saved revision it
- * loads. The token is opaque: the host never reads, builds or persists it.
- *
- * The host's contract:
- *
- * - Take it from the predecessor's {@link RetirementReport.receipt} only after
- *   {@link MountedDeck.stop}, once the predecessor's store has confirmed that
- *   it released the files and its issued saves have settled. Only that sample
- *   is a release receipt; one taken while the predecessor can still write is
- *   not, and waiting does not make it one.
- * - Deliver it unchanged to the successor's {@link MountedDeck.receiveKeptReceipt}
- *   before the successor's first kept read, and only within the same profile.
- *   Structured cloning preserves it across workers.
- * - When release is unconfirmed, or no receipt arrived, deliver `"unknown"`
- *   instead. A host that later confirms that release calls
- *   {@link MountedDeck.invalidateKeptReceipt} on the successor.
- * - Never write it into a kept data file or keep it across shells: a fresh
- *   shell's first deck starts with no receipt.
+ * never the kept values. Structured cloning preserves the opaque token.
+ * See {@link Handover} for the sampling and delivery rules.
  *
  * With it, the successor ties a kept value it loads to the saved revision only
  * when the load is valid, the source's name matches, the loaded JSON matches
@@ -50,23 +33,12 @@ declare const keptReceiptBrand: unique symbol;
  * work in the world succeeded.
  *
  * @example
- * A host's release step at a push, once the predecessor's drain has settled
- * or the retirement deadline ({@link MountedDeck.retirement}) has passed:
+ * One push from A to B, with no earlier writers. The host has stopped the
+ * outgoing deck and completed its bounded wait for release. `releaseConfirmed`
+ * says whether its store confirmed release with its issued saves settled.
  * ```ts
- * import type { KeptReceipt, MountedDeck } from "@liquideck/core";
- *
- * async function handOverKeptData(
- *   predecessor: MountedDeck,
- *   successor: MountedDeck,
- *   releaseFiles: () => Promise<boolean>,
- * ): Promise<void> {
- *   predecessor.stop();
- *   // Resolves true once the predecessor's store confirms release, with its
- *   // issued saves settled; false when that confirmation did not arrive.
- *   const released = await releaseFiles();
- *   const receipt: KeptReceipt | "unknown" = released ? predecessor.retirement.receipt : "unknown";
- *   successor.receiveKeptReceipt(receipt);
- * }
+ * const receipt = releaseConfirmed ? outgoing.handover.retirement.receipt : "unknown";
+ * successor.handover.receiveKeptReceipt(receipt);
  * ```
  *
  * @public
@@ -79,13 +51,10 @@ export interface KeptReceipt {
 /**
  * One sample of a deck's retirement drain: whether accepted work and covering
  * saves remain, and what the deck has saved so far. A host reads it through
- * {@link MountedDeck.retirement} to decide when to stop a retiring deck and
- * release its kept files, within the retirement deadline stated there.
- * Zero open runs alone does not mean settled: queued presses, held writes and
- * saves count too. See {@link RetirementReport.pending} and
- * {@link RetirementReport.saving} for the settlement conditions.
- *
- * A settled failure is no promise of durability.
+ * {@link Handover.retirement} to decide when to stop a retiring deck and
+ * release its kept files, within the deadline stated in {@link Handover}.
+ * See {@link RetirementReport.pending} and {@link RetirementReport.saving}
+ * for the settlement conditions.
  *
  * @public
  */
@@ -93,10 +62,9 @@ export interface RetirementReport {
   /**
    * Whether an admitted press, held write, unsettled action execution or covering
    * save remains. Includes {@link RetirementReport.saving}: a pending save always
-   * makes this true. After retirement and once the host stops forwarding input,
-   * false means accepted work and saves have settled, so the host may stop the
-   * deck and release its files. Settlement includes failure; it does not promise
-   * that every held value was saved.
+   * makes this true. After retirement with input forwarding stopped, false
+   * means accepted work and saves have settled. Settlement includes failures
+   * and may leave some held values unsaved.
    */
   readonly pending: boolean;
   /**
@@ -108,22 +76,17 @@ export interface RetirementReport {
   readonly saving: boolean;
   /**
    * What this deck had saved for each kept source when the sample was taken,
-   * as a {@link KeptReceipt}. It is a release receipt, which a host may forward
-   * to a successor, only when sampled after {@link MountedDeck.stop} and the
-   * store's confirmed release, with issued saves settled. A sample taken
-   * earlier records saved evidence while work can still write; it is not a
-   * release receipt and waiting does not make it one. {@link KeptReceipt}
-   * states the host's contract.
+   * as a {@link KeptReceipt}. An early sample reflects evidence while work
+   * can still write. See {@link Handover} for when the sample can serve
+   * as a release receipt.
    */
   readonly receipt: KeptReceipt;
 }
 
 /**
- * Why expected history was unavailable. `failed` means the predecessor
- * failed before answering {@link MountedDeck.retire}; `timeout` means the host
- * ended its wait. The host owns that deadline and must end the predecessor's
- * authority before committing another deck. Unknown JavaScript causes are
- * logged and handled as `failed` by {@link MountedDeck.commitWithoutHistory}.
+ * Why expected history was unavailable. `failed` means the outgoing deck
+ * failed before answering {@link Handover.retire}; `timeout` means the host
+ * ended its wait. See {@link Handover} for the missing-history path.
  *
  * @public
  */
@@ -225,6 +188,18 @@ export function historyOf(snapshot: ReactionSnapshot): ReactionHistory {
 
 /** An untrusted clone must be a record before any fields are inspected. */
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+/** Source and reaction records identify their subject by name across builds. */
+const named = (part: unknown): part is Record<string, unknown> => record(part) && typeof part["name"] === "string";
+/** Transferred digests use the lowercase hexadecimal encoding produced by reportDigest. */
+const DIGEST = /^[a-f0-9]{64}$/u;
+/** The type check and the encoding check each read the field on the transferred report. */
+function hasDigest(report: Record<string, unknown>): boolean {
+  return typeof report["digest"] === "string" && DIGEST.test(report["digest"]);
+}
+/** A reading or storage receipt can lack digest evidence altogether. */
+function hasOptionalDigest(report: Record<string, unknown>): boolean {
+  return report["digest"] === undefined || hasDigest(report);
+}
 /** Only finite clock values and operation counters can establish ordering. */
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 /** Undefined revisions explicitly represent missing persistence evidence. */
@@ -232,19 +207,22 @@ function revision(value: unknown): boolean {
   return value === undefined || (record(value) && Array.isArray(value["lineage"]) && value["lineage"].length > 0
     && value["lineage"].every(part => typeof part === "string") && finite(value["revision"]) && Number.isSafeInteger(value["revision"]) && value["revision"] >= 0);
 }
+/** History and storage receipts carry the same persistence state for each kept source. */
+function validKeptReport(part: unknown): part is Record<string, unknown> {
+  return named(part) && revision(part["held"]) && revision(part["saved"]) && typeof part["saving"] === "boolean";
+}
 /** Validate every nested member that commitment subsequently consumes. */
 function validSnapshot(value: unknown): value is ReactionSnapshot {
   if (!record(value)) return false;
-  const named = (part: unknown): part is Record<string, unknown> => record(part) && typeof part["name"] === "string";
   const definition = (part: unknown): boolean => named(part) && typeof part["reading"] === "string";
   const point = (part: unknown): boolean => named(part) && definition(part) && finite(part["at"])
     && (part["item"] === undefined || typeof part["item"] === "string" || typeof part["item"] === "number")
-    && Array.isArray(part["sources"]) && part["sources"].every(source => named(source) && (source["at"] === undefined || finite(source["at"])) && (source["digest"] === undefined || (typeof source["digest"] === "string" && /^[a-f0-9]{64}$/u.test(source["digest"]))))
+    && Array.isArray(part["sources"]) && part["sources"].every(source => named(source) && (source["at"] === undefined || finite(source["at"])) && hasOptionalDigest(source))
     && Array.isArray(part["kept"]) && part["kept"].every(source => named(source) && revision(source["revision"]));
   return Array.isArray(value["reactions"]) && value["reactions"].every(definition)
     && Array.isArray(value["readings"]) && value["readings"].every(point)
-    && Array.isArray(value["reports"]) && value["reports"].every(part => named(part) && finite(part["at"]) && typeof part["digest"] === "string" && /^[a-f0-9]{64}$/u.test(part["digest"]))
-    && Array.isArray(value["kept"]) && value["kept"].every(part => named(part) && revision(part["held"]) && revision(part["saved"]) && typeof part["saving"] === "boolean");
+    && Array.isArray(value["reports"]) && value["reports"].every(part => named(part) && finite(part["at"]) && hasDigest(part))
+    && Array.isArray(value["kept"]) && value["kept"].every(validKeptReport);
 }
 
 /** Safely recognize a runtime token after structured cloning; malformed JS input is unavailable history. @internal */
@@ -272,8 +250,7 @@ export function decodeKeptReceipt(receipt: unknown): readonly KeptRevisionReport
   try {
     if (!record(receipt) || receipt["version"] !== 1 || !Array.isArray(receipt["kept"])) return undefined;
     const reports: unknown[] = receipt["kept"];
-    if (!reports.every(part => record(part) && typeof part["name"] === "string" && revision(part["held"]) && revision(part["saved"])
-      && typeof part["saving"] === "boolean" && (part["digest"] === undefined || (typeof part["digest"] === "string" && /^[a-f0-9]{64}$/u.test(part["digest"]))))) return undefined;
+    if (!reports.every(part => validKeptReport(part) && hasOptionalDigest(part))) return undefined;
     return reports as readonly KeptRevisionReport[];
   } catch { return undefined; }
 }

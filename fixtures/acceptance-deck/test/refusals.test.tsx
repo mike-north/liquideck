@@ -2,7 +2,7 @@
  * The two refusals of decision 3, each with an error that names the fix:
  * UI state made while drawing, and one stateful key placed twice.
  *
- * @see /Users/mnorth/Development/liquideck/.claude/worktrees/paradigm-assessment/docs/research/paradigm-assessment.md, "Decided"
+ * These refusals preserve the boundary between drawing and UI state.
  */
 import { STREAM_DECK_PLUS_XL, Words, at, defineDeck, key, page, state } from "@liquideck/core";
 import { startDeck } from "@liquideck/testing";

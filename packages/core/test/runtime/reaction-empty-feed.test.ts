@@ -17,7 +17,7 @@ it("waits for an event before evaluating an empty-feed fallback on replacement",
   now = T0 + 1_000; a.conns[0]?.emit({ where: "home" }); await flush();
   now = T0 + 5_000; const b = feedWorld(); const logs: string[] = [];
   const candidate = mountDeck(deck("new"), {  at: new Date(now), committed: false, world: b.world, now: () => now, log: line => { logs.push(line); } }); await flush();
-  now = T0 + 6_000; candidate.commit(old.retire()); await flush();
+  now = T0 + 6_000; candidate.handover.commit(old.handover.retire()); await flush();
   expect(marks(b)).toEqual([]);
   now = T0 + 20_000; b.conns[0]?.emit({ where: "home" }); await flush();
   const performed = marks(a, b);
@@ -36,7 +36,7 @@ it("retains the inherited item while the new connection has no events", async ()
   now = T0 + 1_000; a.conns[0]?.emit({ where: "home" }); await flush();
   now = T0 + 5_000; const b = feedWorld(); const logs: string[] = [];
   const candidate = mountDeck(deck("new"), {  at: new Date(now), committed: false, world: b.world, now: () => now, log: line => { logs.push(line); } }); await flush();
-  now = T0 + 6_000; candidate.commit(old.retire()); await flush();
+  now = T0 + 6_000; candidate.handover.commit(old.handover.retire()); await flush();
   expect(marks(b)).toEqual([]);
   now = T0 + 20_000; b.conns[0]?.emit({ where: "home" }); await flush();
   const performed = marks(a, b);
@@ -53,6 +53,6 @@ it("continues a UI-derived reading when both connections are empty",async()=>{
   const definition=defineDeck({device:STREAM_DECK_PLUS_XL,pages:[page("home",[])],reactions:[reaction({name:"empty pair",read,enter:mark})]});
   const aw=feedWorld();const a=mountDeck(definition,{ at:MONDAY,world:aw.world,now:()=>now});await flush();
   now+=5_000;const bw=feedWorld();const b=mountDeck(definition,{ at:new Date(now),committed:false,world:bw.world,now:()=>now});await flush();
-  now+=1_000;b.commit(a.retire());now+=1_000;b.perform(mode.next());await flush();
+  now+=1_000;b.handover.commit(a.handover.retire());now+=1_000;b.perform(mode.next());await flush();
   expect(marks(bw)).toEqual([1]);a.stop();b.stop();
 });

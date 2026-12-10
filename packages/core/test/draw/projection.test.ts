@@ -62,6 +62,12 @@ describe("projectTree", () => {
     ).toBe("#ff453a");
   });
 
+  it("prefers a shape's fill to its stroke and skips a gradient reference to reach its stroke", () => {
+    const shape = { type: "rect", width: 10, height: 10, stroke: "#246", fill: "#abc" } as const;
+    expect(projectTree(shape).color).toBe("#abc");
+    expect(projectTree({ ...shape, fill: "url(#halo)" }).color).toBe("#246");
+  });
+
   it("reads a face of its own's dimming from its words, under every group above them", () => {
     // A count on a tinted face, its words in a group at 0.35 when the count is zero.
     const face = (count: number): Node => ({

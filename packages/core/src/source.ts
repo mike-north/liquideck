@@ -46,6 +46,8 @@ export interface KeptInternals {
   readonly source: KeptSource<unknown>;
   readonly schema: ObjectSchema;
   readonly initial: unknown;
+  /** An undo slot belongs to its start and completion commands, never ordinary writes or patches. */
+  readonly protected: boolean;
   /** Pure obligation selection from the currently held data. */
   readonly due: ((data: unknown) => DueWork | undefined) | undefined;
 }
@@ -89,12 +91,13 @@ export function expectedChangeInternals(expected: ExpectedChange): ExpectedChang
 }
 
 /** The authoring face of a source: its name, its shape, the names of its secrets and `patch`. */
-function sourceFace<Data>(name: string, shape: DataShape, secrets: readonly string[]): Source<Data> {
+function sourceFace<Data>(name: string, shape: DataShape, secrets: readonly string[], protectedSlot = false): Source<Data> {
   const source: Source<Data> = {
     name,
     shape,
     secrets: Object.freeze([...secrets]),
     patch(change) {
+      if (protectedSlot) throw new TypeError(`${name} is a protected undo slot; it cannot be changed by expect.`);
       const expected: ExpectedChange = Object.freeze({ source: name });
       expectedChanges.set(expected, { source: source, change: change as (data: unknown) => unknown });
       return expected;
@@ -203,10 +206,15 @@ export interface FeedSpec<Shape extends DataShape, Secret extends string = never
 /**
  * Define a polled source: data the deck fetches on a cadence. A source is a
  * definition and holds no data; each running deck keeps what it last
- * fetched. Data outside the shape is a failed fetch, including a value
- * outside a `oneOf`. Once reported, values must remain unchanged: reads and
- * expected changes share them. Return new objects for later data instead of
- * editing earlier reports, including their nested dates and lists.
+ * fetched. The deck validates and keeps the same plain-data snapshot. As
+ * with {@link defineFeed} events, records keep own enumerable string fields,
+ * lists keep their items, and dates keep their timestamps as plain `Date`
+ * values. The copy drops custom prototypes and methods, shared object
+ * identity, non-enumerable record properties, symbol keys, extra list
+ * properties, and `Date` subclasses and their extra properties.
+ * The producer may reuse its result objects without changing accepted
+ * reports. Unreadable data or data outside the shape, including a value
+ * outside a `oneOf`, is a failed fetch.
  *
  * @example
  * ```ts
@@ -242,6 +250,9 @@ export function defineSource<const Shape extends DataShape, const Secret extends
  * Define a feed: one pushed to (a WebSocket, a file watch) rather
  * than polled. Its data is the last `keep` events, oldest first, each
  * stamped with when it arrived on the deck clock and numbered.
+ * Events use the same plain-data snapshot rules as {@link defineSource} reports.
+ * The deck's own `at` and `seq` stamps then replace event fields with those
+ * names, whatever the shape declares; see {@link Stamped}.
  *
  * - Before the first connection the data is `undefined`; connected with
  *   nothing yet it is `[]`.
@@ -481,6 +492,16 @@ export interface DueWork {
  * @public
  */
 export function defineKeptSource<const Shape extends DataShape>(spec: KeptSourceSpec<Shape>): KeptSource<DataOf<Shape>> {
+  return keptSource(spec);
+}
+
+/** The empty slot and its schema share ordinary kept-source ownership and loading. */
+export function undoSource<const Shape extends DataShape>(name: string, shape: Shape): KeptSource<DataOf<{ readonly "pending?": { readonly id: "string"; readonly at: "date"; readonly data: Shape } }>> {
+  return keptSource({ name, shape: { "pending?": { id: "string", at: "date", data: shape } }, initial: {} }, true);
+}
+
+/** Register a kept source with exactly one authority for changes to its value. */
+function keptSource<const Shape extends DataShape>(spec: KeptSourceSpec<Shape>, protectedSlot = false): KeptSource<DataOf<Shape>> {
   if (!SECRET_NAME.test(spec.name)) {
     throw new RangeError(`A kept source is named ${JSON.stringify(spec.name)}; its name is 1 to 64 letters and digits, starting with a letter, such as "focus", because it also names the file the data is kept in.`);
   }
@@ -489,7 +510,7 @@ export function defineKeptSource<const Shape extends DataShape>(spec: KeptSource
   if (violations.length > 0) {
     throw new RangeError(`Kept source ${JSON.stringify(spec.name)} has an initial value outside its shape: ${violations.join("; ")}`);
   }
-  const source = sourceFace<DataOf<Shape>>(spec.name, spec.shape, []) as KeptSource<DataOf<Shape>>;
-  sources.set(source, { kind: "kept", source, schema, initial: normalizeKept(spec.initial), due: spec.due === undefined ? undefined : data => spec.due?.(data as DataOf<Shape>) });
+  const source = sourceFace<DataOf<Shape>>(spec.name, spec.shape, [], protectedSlot) as KeptSource<DataOf<Shape>>;
+  sources.set(source, { kind: "kept", source, schema, initial: normalizeKept(spec.initial), protected: protectedSlot, due: spec.due === undefined ? undefined : data => spec.due?.(data as DataOf<Shape>) });
   return source;
 }

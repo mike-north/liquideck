@@ -281,7 +281,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("lifecycle of
     void contextOf(f.recording, "endP").write(f.q, data => ({ ...data, note: 5 })).catch(() => undefined);
     await contextOf(f.recording, "endQ").write(f.q, data => ({ ...data, at: undefined })).catch(() => undefined);
     f.load.reject(new Error("unavailable")); await deliver(); for (const run of f.recording.runs) run.work(); await deliver();
-    f.running.retire(); await deliver(); f.running.stop();
+    f.running.handover.retire(); await deliver(); f.running.stop();
     const successor = mount([f.q, f.p], s(3), f.recording.world); await deliver();
     expect(actions(f.recording).filter(name => name === "endQ")).toHaveLength(2);
     expect(successor.logs).toContain(`q: what was due at ${iso(s(0.5))}: endQ began late, at ${iso(s(3))}`); successor.running.stop();

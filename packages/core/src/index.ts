@@ -44,6 +44,7 @@ export { oneOf, type DataOf, type DataShape, type FieldKind, type FieldValue, ty
 export type { ActionDo, Do, Effects, ExpectedChange, Feed, KeptSource, MissingSecret, Reading, Source, SourceData, Stamped, StateRef, View } from "./types.js";
 export { defineRoles, type Role, type Roles } from "./roles.js";
 export { defineFeed, defineKeptSource, defineSource, type ConnectContext, type DueWork, type FeedSpec, type KeptSourceSpec, type SourceSpec } from "./source.js";
+export { defineUndo, type Undo, type UndoRecord } from "./undo.js";
 export type { FetchContext } from "./source-client.js";
 export { action, defineActions, type Action, type ActionGroupOptions, type ActionOptions, type ActionSpec, type Actions, type Run, type RunContext } from "./actions.js";
 export { openUrl } from "./open.js";
@@ -67,6 +68,7 @@ export {
 } from "./controls.js";
 export { across, at, columns, defineDeck, page, showPage, step, type Deck, type DeckSpec, type DialNumber, type Page, type Placement } from "./layout.js";
 export { assertDueSourceRegistration } from "./due-registration.js";
+export type { Handover } from "./handover.js";
 export { mountDeck, type MountOptions, type MountedDeck, type ShownControl } from "./runtime.js";
 export { liveWorld, type Connection, type KeptStore, type LiveWorldOptions, type RunRequest, type World } from "./world.js";
 export { HOLD_MS, IMAGES_PER_SECOND, controlId, describeDeck, type Control, type ControlImage, type DeckDescription, type Frame, type KeyControl, type SliceControl } from "./surface.js";

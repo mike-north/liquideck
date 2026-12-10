@@ -11,13 +11,14 @@
  * `userSecrets.read` under a controlled `process.env`, so the real home
  * folder's secrets are never resolved.
  */
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { userSecrets } from "@liquideck/secrets";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { userHome } from "../src/live/user-home.js";
+import { storeSecret } from "./store-secret.js";
 
 const SENTINEL = "SENTINEL_HOME_RULE_312";
 const PROBE = "homeRule312Probe";
@@ -54,8 +55,7 @@ describe("a normal HOME", () => {
   });
 
   it("is the home the secret store reads its secret from", async () => {
-    await mkdir(join(home, ".config", "liquideck", "secrets"), { recursive: true });
-    await writeFile(join(home, ".config", "liquideck", "secrets", PROBE), `${SENTINEL}\n`);
+    await storeSecret(home, PROBE, SENTINEL);
     await expect(secretsUnder(home)).resolves.toBe(SENTINEL);
   });
 });
