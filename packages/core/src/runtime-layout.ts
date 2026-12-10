@@ -349,8 +349,8 @@ export class DeckLayout {
     return cell?.key === undefined ? undefined : { key: cell.key, showing: undefined };
   }
 
-  /** Check a held cell without letting an unrelated container's failure block cleanup. */
-  keyStillThere(row: number, column: number, key: Key, scope: ContentScope | undefined, needsOriginalKey: boolean): boolean {
+  /** Check the exact key that owes cleanup without resolving unrelated containers. */
+  keyStillThere(row: number, column: number, key: Key, scope: ContentScope | undefined): boolean {
     const page = this.host.page();
     const cell = this.cells.get(page)?.get(`${String(row)},${String(column)}`);
     for (const instance of cell?.containers ?? []) {
@@ -359,7 +359,6 @@ export class DeckLayout {
     const showing = cell?.containers.find((instance) => instance.scope !== undefined);
     if (showing?.scope !== scope) return false;
     if (showing === undefined) return cell?.key === key;
-    // Ordinary gestures follow their showing. An ending is owed to the exact key.
-    return !needsOriginalKey || this.findControl(page, row, column)?.key === key;
+    return this.findControl(page, row, column)?.key === key;
   }
 }

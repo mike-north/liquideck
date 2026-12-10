@@ -53,6 +53,27 @@ describe("an unanswered page request", () => {
     expect(fired).toEqual(['fire "work"']);
   });
 
+  it("delivers a held turn-only dial's ticks to the observed page while a request is pending", () => {
+    const deck = defineDeck({
+      device: STREAM_DECK_PLUS_XL,
+      pages: [page("work", [at(0, 0, key({ show: () => label("next"), tap: showPage("home") }))]), page("home", [])],
+      dials: { 1: dial({ show: () => label("dial"), turn: (ticks, _it, view) => fire(`${view.page} ${String(ticks)}`) }) },
+    });
+    const { app, fired, hosted, time } = host(deck, { switchDelayMs: 100 });
+    app.dialDown(1);
+    app.turn(1, 1);
+    app.tap(KEY_0_0);
+    expect(hosted.deck.page).toBe("home");
+    expect(app.shownPage()).toBe(0);
+    app.turn(1, 2);
+    app.dialUp(1);
+    expect(fired).toEqual(['fire "work 1"', 'fire "work 2"']);
+    time.advance(100);
+    expect(app.shownPage()).toBe(1);
+    expect(hosted.deck.page).toBe("home");
+    expect(app.pageRequests).toHaveLength(1);
+  });
+
   it("follows an answer within the bound after a press on the visible page", () => {
     let answer: (() => void) | undefined;
     const { app, hosted, time, fired } = host(deck(), { app: emulated => ({ ...emulated,
@@ -490,6 +511,26 @@ describe("slots", () => {
 describe("presses", () => {
   const pressable = () => oneKey(key({ show: () => label("k"), down: fire("down"), up: fire("up"), tap: fire("tap"), hold: fire("hold") }));
 
+  it("redraws the surviving key when losing a held slot changes its state", () => {
+    const status = state({ initial: "idle", on: { end: () => "ended" } });
+    const deck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [
+      at(0, 0, key({ show: () => label("mic"), end: status.end() })),
+      at(0, 1, key({ read: view => view.state(status), show: label })),
+    ])] });
+    let events: AppListeners | undefined;
+    const { app, time, hosted } = host(deck, { app: emulated => ({ ...emulated, listen(listeners) { events = listeners; emulated.listen(listeners); } }) });
+    if (events === undefined) throw new Error("Surface must listen");
+    const survivor = app.slotAt({ kind: "key", row: 0, column: 1 });
+    const image = () => Buffer.from(app.imageAt(survivor)?.split(",")[1] ?? "", "base64").toString("utf8");
+    app.keyDown(KEY_0_0);
+    time.advance(1_000);
+    expect(image()).toContain("idle");
+    events.slotDisappeared(app.slotAt(KEY_0_0));
+    expect(hosted.deck.key(0, 1).texts).toEqual(["ended"]);
+    time.advance(1_000);
+    expect(image()).toContain("ended");
+  });
+
   it.each(["deck request", "swipe"])("ends the old key and dial on a %s before their physical ups", (route) => {
     const deck = defineDeck({
       device: STREAM_DECK_PLUS_XL,
@@ -685,7 +726,7 @@ describe("presses", () => {
     expect(fired).toEqual(['fire "live"', 'fire "mic cancelled"']);
   });
 
-  it("resumes ticks from a held turn-only dial once a refused request returns core to its page", async () => {
+  it("keeps delivering turns from a held turn-only dial before and after a page request is refused", async () => {
     const deck = defineDeck({
       device: STREAM_DECK_PLUS_XL,
       pages: [page("work", [at(0, 0, key({ show: () => label("next"), tap: showPage("home") }))]), page("home", [])],
@@ -699,15 +740,15 @@ describe("presses", () => {
     expect(hosted.deck.page).toBe("home");
     expect(app.shownPage()).toBe(0);
     app.turn(1, 2);
-    expect(hosted.deck.page).toBe("home");
-    expect(fired).toEqual(['fire "turn 1"']);
+    expect(hosted.deck.page).toBe("work");
+    expect(fired).toEqual(['fire "turn 1"', 'fire "turn 2"']);
 
     request.reject(new Error("refused"));
     await Promise.resolve();
     expect(hosted.deck.page).toBe("work");
     app.turn(1, 3);
     app.dialUp(1);
-    expect(fired).toEqual(['fire "turn 1"', 'fire "turn 3"']);
+    expect(fired).toEqual(['fire "turn 1"', 'fire "turn 2"', 'fire "turn 3"']);
   });
 
   it("ends the held key when another press closes its container on the device's current page", () => {

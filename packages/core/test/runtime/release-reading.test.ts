@@ -18,7 +18,7 @@
  *
  * @see ../../src/controls.ts (`KeySpec`, `DialSpec`)
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { HOLD_MS, STREAM_DECK_PLUS_XL, action, at, container, defineActions, defineDeck, defineSource, dial, key, mountDeck, page, reaction, showPage, state, type Deck, type Key, type Message, type Reading } from "../../src/index.js";
 import { MONDAY, flush, label, recordingWorld, type RecordingWorld } from "./helpers.js";
@@ -178,6 +178,35 @@ describe("ending a press", () => {
     expect(seen(world)).toEqual(["live", "mute"]);
   });
 
+  it("ends the old press even when opening the replacement showing fails", () => {
+    const showing = state({ initial: "mic", on: { replace: () => "replacement" } });
+    const control = key({
+      read: () => "original reading", show: () => label("mic"), down: saw("live"), tap: saw("tap"),
+      end: (reason, reading) => saw(`${reason}: ${reading}`),
+    });
+    const panel = container({
+      area: { rows: 1, columns: 1 },
+      shows: view => view.state(showing),
+      content: item => {
+        if (item === "replacement") throw new Error("cannot build replacement");
+        return [control];
+      },
+    });
+    const deck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [at(0, 0, panel)])] });
+    const { running, world } = mount(deck);
+    const report = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      running.keyDown(0, 0);
+      running.perform(showing.replace());
+      expect(report).toHaveBeenCalledWith(expect.stringContaining("cannot build replacement"));
+      expect(seen(world)).toEqual(["live", "cancelled: original reading"]);
+      running.keyUp(0, 0);
+      expect(seen(world)).toEqual(["live", "cancelled: original reading"]);
+    } finally {
+      report.mockRestore();
+    }
+  });
+
   it("settles a press hidden by a reaction before the next reaction pass", () => {
     const requested = state({ initial: false, on: { close: () => true } });
     const visible = state({ initial: true, on: { hide: () => false } });
@@ -299,6 +328,20 @@ describe("a dial's release, when a fetch lands between its down and its release"
 });
 
 describe("a release after a message changed what the control reads", () => {
+  it("looks up the ordinary dial once at release and uses its down reading", () => {
+    const reads: string[] = [];
+    let current = dial({ read: () => { reads.push("read original"); return "original"; }, show: () => label("original"), press: saw("old press") });
+    const { running, world } = mount(defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [])], dials: {
+      get 1() { reads.push("lookup 1"); return current; },
+    } }));
+    reads.length = 0;
+    running.dialDown(1);
+    current = dial({ read: () => { reads.push("read replacement"); return "replacement"; }, show: () => label("replacement"), press: reading => saw(`new press: ${reading}`) });
+    running.dialUp(1);
+    expect(reads).toEqual(["lookup 1", "read original", "lookup 1"]);
+    expect(seen(world)).toEqual(["new press: original"]);
+  });
+
   it("gives the dial's press what it read at down, not the message's new state", () => {
     const count = state({ initial: 0, on: { add: (n: number) => n + 1 } });
     const counted = dial({ read: (view) => view.state(count), show: (n) => label(String(n)), press: (n) => saw(`press ${String(n)}`) });
@@ -635,6 +678,26 @@ describe("a key a container builds from the view, whose keys are built anew when
     expect(() => { running.keyUp(0, 0); }).toThrow("cannot lay out the panel");
     running.perform(broken.repair());
     running.keyUp(0, 0);
+    expect(seen(world)).toEqual([]);
+  });
+
+  it("reads both containers in layout order when an ordinary held key releases", () => {
+    const reads: string[] = [];
+    const showing = state({ initial: "held", on: { change: () => "other" } });
+    const control = key({ show: () => label("key"), tap: saw("tap") });
+    const containerAt = (name: string) => container({
+      area: { rows: 1, columns: 1 },
+      shows: view => { reads.push(name); return view.state(showing); },
+      content: () => [control],
+    });
+    const deck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("p", [at(0, 0, containerAt("first")), at(0, 1, containerAt("second"))])] });
+    const { running, world } = mount(deck);
+    running.keyDown(0, 1);
+    reads.length = 0;
+    running.perform(showing.change());
+    expect.soft(reads).toEqual([]);
+    running.keyUp(0, 1);
+    expect(reads).toEqual(["first", "second"]);
     expect(seen(world)).toEqual([]);
   });
 

@@ -462,9 +462,10 @@ export interface MountedDeck {
    * reads now is kept for those handlers. Otherwise it is not read.
    *
    * @param number - The dial, 1 to 6 from the left.
+   * @returns `true` when a press was accepted. A turn-only dial accepts no press.
    * @throws Error when finding or reading the dial fails. This refuses the press and its release performs nothing.
    */
-  dialDown(number: DialNumber): void;
+  dialDown(number: DialNumber): boolean;
   /**
    * A dial came up. A matching down gets `press` before `HOLD_MS` or `hold`
    * otherwise, then `end`, using what the dial read at down. Page changes
@@ -2891,7 +2892,8 @@ class Running {
   }
 
   /**
-   * Match held keys to the current layout when an event settles, before drawing.
+   * Match keys that owe cleanup to the current layout when an event settles.
+   * Ordinary releases resolve their showing through the normal input path.
    * A container resolve or an ending can change what other held keys cover.
    */
   private settlePresses(): void {
@@ -2900,11 +2902,16 @@ class Running {
     do {
       before = this.revision;
       for (const [id, down] of this.keyDowns) {
-        this.runWithErrorReporting(() => {
-          if (this.layout.keyStillThere(down.row, down.column, down.key, down.showing, down.end !== undefined)) return;
-          this.keyDowns.delete(id);
-          this.pressEnds.push(down);
-        });
+        if (down.end === undefined) continue;
+        try {
+          if (this.layout.keyStillThere(down.row, down.column, down.key, down.showing)) continue;
+        } catch (error) {
+          this.reportLogFailure(error);
+          // Resolving the cell can close its old scope before a replacement factory throws.
+          if (down.showing === undefined || this.layout.hasOpenScope(down.showing)) continue;
+        }
+        this.keyDowns.delete(id);
+        this.pressEnds.push(down);
       }
       for (const down of this.pressEnds.splice(0)) this.cancelPress(down);
     } while (this.revision !== before);
@@ -3034,26 +3041,32 @@ class Running {
     });
   }
 
-  /** A dial press keeps the same reading for its release and ending. */
-  private dialDown(number: DialNumber): void {
+  /** Accept a press only when the dial has a gesture or ending to perform. */
+  private dialDown(number: DialNumber): boolean {
     const previous = this.takeDown(this.dialDowns, number);
     if (previous !== undefined) this.cancelPress(previous);
     this.layout.resolveContainers();
     const spec = this.layout.dialSpec(number);
-    if (spec === undefined || [spec.press, spec.hold, spec.end].every(press => press === undefined)) return;
+    if (spec === undefined || [spec.press, spec.hold, spec.end].every(press => press === undefined)) return false;
     const what = `the dial ${String(number)}`;
     const it = this.readForPress(spec.read?.bind(spec), what);
     this.dialDowns.set(number, { at: this.clock, spec, what, it, end: spec.end });
+    return true;
   }
 
   /** The dial's down is consumed once, even if another page has the same dial number. */
   private dialUp(number: DialNumber): void {
     const down = this.takeDown(this.dialDowns, number);
     if (down === undefined) return;
-    const { spec } = down;
     this.event(() => {
-      // An ordinary dial gesture keeps the same layout refusal as on down and turn.
-      if (down.end === undefined) this.layout.resolveContainers();
+      let spec = down.spec;
+      if (down.end === undefined) {
+        // Ordinary releases look up the current handler and use the reading from down.
+        this.layout.resolveContainers();
+        const current = this.layout.dialSpec(number);
+        if (current === undefined) return;
+        spec = current;
+      }
       this.releasePress(down, this.wasHeld(down) ? (spec.hold ?? spec.press) : spec.press);
     });
   }
@@ -3139,7 +3152,11 @@ class Running {
       },
       keyDown: (row, column) => { self.event(() => { self.keyDown(row, column); }); },
       keyUp: (row, column) => { self.keyUp(row, column); },
-      dialDown: (number) => { self.event(() => { self.dialDown(number); }); },
+      dialDown: (number) => {
+        let accepted = false;
+        self.event(() => { accepted = self.dialDown(number); });
+        return accepted;
+      },
       dialUp: (number) => { self.dialUp(number); },
       dialTurn: (number, ticks) => { self.event(() => { self.dialTurn(number, ticks); }); },
       touch: (slice) => { self.event(() => { self.touch(slice); }); },

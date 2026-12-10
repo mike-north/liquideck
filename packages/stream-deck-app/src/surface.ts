@@ -501,12 +501,13 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
   /**
    * A down chooses the observed page and gives its own slot authority to release.
    * Core may keep the press even when its down handler fails.
+   * A down that reports no press leaves subsequent turns free to follow the device page.
    */
-  function slotDown(slot: string, what: string, deliver: () => void, outcome?: string): void {
+  function slotDown(slot: string, what: string, deliver: () => boolean, outcome?: string): void {
     input(what, () => {
       showSlotPage(slot);
       pressedSlots.set(slot, true);
-      deliver();
+      if (!deliver()) pressedSlots.delete(slot);
     }, outcome);
   }
 
@@ -597,14 +598,18 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
         try { sync(); }
         catch (error) { options.log("Failed to update the clock for a disappearing held slot", error); }
         // The arriving slots establish which page the device now shows.
-        // Leave page requests to the normal input or frame path.
+        // Redraw any surviving controls the ending changed on the normal frame path.
         try { running.cancelPress(control); }
         catch (error) { options.log("A held slot disappearing was refused", error); }
+        finally { schedule(0); }
       }
     },
     keyDown(slot) {
       const control = controls.get(slot);
-      if (control?.kind === "key") slotDown(slot, "A key going down", () => { running.keyDown(control.row, control.column); }, "failed");
+      if (control?.kind === "key") slotDown(slot, "A key going down", () => {
+        running.keyDown(control.row, control.column);
+        return true;
+      }, "failed");
     },
     keyUp(slot) {
       const control = controls.get(slot);
@@ -625,7 +630,7 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     },
     dialDown(slot) {
       const control = controls.get(slot);
-      if (control?.kind === "slice") slotDown(slot, "A dial going down", () => { running.dialDown(control.dial); });
+      if (control?.kind === "slice") slotDown(slot, "A dial going down", () => running.dialDown(control.dial));
     },
     dialUp(slot) {
       const control = controls.get(slot);
