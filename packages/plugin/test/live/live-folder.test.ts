@@ -1,12 +1,12 @@
-/** Live-folder outcomes: push notification formats, atomic pointers, two generations and content identity. */
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+/** Live-folder outcomes: push notifications, status reads, atomic pointers, two generations and content identity. */
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it } from "vitest";
 
 import { buildDeck } from "../../src/live/build-deck.js";
-import { PROTOCOL, parsePushRequest, readCurrent, writeCurrent } from "../../src/live/live-folder.js";
+import { PROTOCOL, parsePushRequest, readCurrent, readStatus, writeCurrent } from "../../src/live/live-folder.js";
 import { BuildPruner } from "../../src/live/build-storage.js";
 import { useTemporaryHome } from "../temporary-home.js";
 
@@ -46,6 +46,15 @@ it.each([
   ["a non-boolean selection flag", { ...publication, requestId: "attempt", select: "false" }],
 ])("ignores %s when classifying push requests", (_label, raw) => {
   expect(parsePushRequest(raw)).toBeUndefined();
+});
+
+it("reports absent status before publication and propagates a broken folder path", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "live-status-"));
+  roots.push(folder);
+  expect(await readStatus(folder)).toBeUndefined();
+  const file = join(folder, "plain-file");
+  await writeFile(file, "");
+  await expect(readStatus(file)).rejects.toMatchObject({ code: "ENOTDIR" });
 });
 
 it("publishes a complete content-addressed build and does nothing when current already names it", async () => {

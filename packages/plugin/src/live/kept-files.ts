@@ -39,6 +39,7 @@ import { lstat, mkdir, open, readdir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { KeptStore } from "@liquideck/core";
 
+import { hasCode } from "./error-code.js";
 import { atomicWrite, readOptional } from "./live-folder.js";
 
 /** The state directory shared by all profiles' kept values. */
@@ -81,7 +82,7 @@ async function directoryEntries(path: string): Promise<Dirent[]> {
       throw new Error(`Kept data needs a directory at ${path}. Use a directory in place of any symbolic link or other file.`);
     }
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") { return []; }
+    if (hasCode(error, "ENOENT")) { return []; }
     throw error;
   }
   return readdir(path, { withFileTypes: true });

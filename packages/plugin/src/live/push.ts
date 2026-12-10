@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { packInstallable } from "../pack/pack-deck.js";
 import { buildDeck, type DeckBuildOptions } from "./build-deck.js";
+import { hasCode } from "./error-code.js";
 import { PROTOCOL, PROFILE_RECOVERY, profileDifference, readJson, readStatus, writeCurrent, writeJson, type PushResponse } from "./live-folder.js";
 
 /** Push has only the timeout in addition to the shared pack inputs.
@@ -25,11 +26,6 @@ export interface PushResult {
   readonly code: 0 | 1 | 2 | 3;
   /** The outcome to print. */
   readonly message: string;
-}
-
-/** Recognize expected claim races without hiding unrelated I/O failures. */
-function hasCode(error: unknown, code: string): boolean {
-  return error instanceof Error && "code" in error && error.code === code;
 }
 
 /**
