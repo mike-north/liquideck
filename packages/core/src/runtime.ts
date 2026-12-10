@@ -1403,7 +1403,7 @@ class Running {
       release: run => { this.release(run); },
       refreshLogSecrets: () => { this.refreshLogSecrets(); },
       log: line => { this.log(line); },
-      notify: () => { this.notify(); },
+      requestSettle: delivery => { this.requestSettle(delivery); },
       settleStep: work => { this.settleStep(work); },
     });
     this.checkRegisteredSources();
@@ -1533,14 +1533,15 @@ class Running {
     }
   }
 
-  /** Report a failed callback without allowing the error sink to interrupt progress. */
-  private reportSettlementError(error: unknown): void {
-    this.reportLogFailure(error);
+  /** Contain a failed callback so its independent siblings can still run. */
+  private settleStep(work: () => void): void {
+    try { work(); } catch (error) { this.reportLogFailure(error); }
   }
 
-  /** Run independent settlement work even when a callback fails. */
-  private settleStep(work: () => void): void {
-    try { work(); } catch (error) { this.reportSettlementError(error); }
+  /** World callbacks can report failures without unwinding their source's delivery. */
+  private requestSettle(delivery: "sync" | "reported"): void {
+    if (delivery === "reported") this.settleStep(() => { this.notify(); });
+    else this.notify();
   }
 
   /** Async settlement carries retry authority only when a successful report was received. */

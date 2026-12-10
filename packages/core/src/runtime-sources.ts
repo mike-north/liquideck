@@ -135,8 +135,8 @@ interface SourceHost<Kept, Report, Run> {
   refreshLogSecrets(): void;
   /** Route a source diagnostic through the runtime's protected output. */
   log(line: string | Diagnostic): void;
-  /** Give the runtime report settlement and its existing callback error boundary. */
-  notify(): void;
+  /** Settle a source observation; report callback failures for world deliveries. */
+  requestSettle(delivery: "sync" | "reported"): void;
   /** Report callback failure at the mount's asynchronous settlement boundary. */
   settleStep(work: () => void): void;
 }
@@ -249,7 +249,7 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
         if (!due(created.nextPollAt) && !due(created.nextConnectAt)) return;
         if (due(created.nextPollAt)) this.poll(created);
         if (due(created.nextConnectAt)) this.connect(created);
-        this.host.notify();
+        this.host.requestSettle("sync");
       });
     }
     return state;
@@ -420,7 +420,7 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
           // the poll or skipping the host's notification.
           this.host.settleStep(() => { this.failSource(state, thrownDiagnostic(error)); });
         }
-        this.host.settleStep(() => { this.host.notify(); });
+        this.host.requestSettle("reported");
       },
       (error: unknown) => {
         if (this.host.stopped() || state.openFetch !== thisFetch) return;
@@ -431,7 +431,7 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
         this.host.settleStep(() => {
           this.failSource(state, diagnosticOf(error) ?? (error instanceof Error ? error.message : String(error)), missingSecretOf(error));
         });
-        this.host.settleStep(() => { this.host.notify(); });
+        this.host.requestSettle("reported");
       },
     );
   }
@@ -483,7 +483,7 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
       if (why !== undefined) this.logFailure(state, why);
       state.nextConnectAt = this.host.clock() + state.backoffMs;
       state.backoffMs = failed ? Math.min(60_000, state.backoffMs * 2) : 1_000;
-      this.host.settleStep(() => { this.host.notify(); });
+      this.host.requestSettle("reported");
     };
     this.world
       .connect(state.source as Feed<unknown>, {
@@ -491,7 +491,7 @@ export class SourceHub<Kept, Report, Run extends OverlayRun<Run>> {
           if (state.connection === controller && !controller.signal.aborted) {
             state.backoffMs = 1_000;
             this.receive(state, event);
-            this.host.settleStep(() => { this.host.notify(); });
+            this.host.requestSettle("reported");
           }
         },
         signal: controller.signal,
