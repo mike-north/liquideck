@@ -126,6 +126,8 @@ export interface ReactionHost {
     values(): Iterable<SourceState>;
   };
   event(work: () => void, entered?: ReadonlySet<ReactionEntry>, input?: boolean): void;
+  /** Read a fresh baseline through the deck's settlement boundary. */
+  requestBaseline(): void;
   log(line: string): void;
   fingerprint(report: ReportValue): string;
   eventFingerprints(report: ReportValue): readonly string[];
@@ -153,8 +155,6 @@ export class ReactionTracker {
   private readonly firstReports = new Set<Source<unknown>>();
   /** Successful source events grant shared retries until the current reaction event settles. */
   private readonly retryReports = new Set<Source<unknown>>();
-  /** Effects may change another reaction, so settling is iterative, never recursive. */
-  private reacting = false;
   private readonly reactions: ReactionEntry[];
   private committedState: boolean;
   private readonly host: ReactionHost;
@@ -250,13 +250,13 @@ export class ReactionTracker {
     }
     this.committedState = true;
     if (history === undefined && unavailable === undefined) {
-      this.readReactions(true);
+      this.host.requestBaseline();
       return;
     }
     if (unavailable !== undefined) {
       const why = unavailable === "failed" ? "the predecessor failed" : "the predecessor did not reply within its grace";
       for (const entry of this.reactions) this.freshReaction(entry, why);
-      this.readReactions(true);
+      this.host.requestBaseline();
       return;
     }
     if (snapshot === undefined) return;
@@ -583,8 +583,7 @@ export class ReactionTracker {
    * First reports reset only the reactions that read that particular source.
    */
   readReactions(baseline = false, mounting = false, alreadyEntered?: ReadonlySet<ReactionEntry>, input = false): void {
-    if (this.host.stopped || this.host.retired || this.reacting) return;
-    this.reacting = true;
+    if (this.host.stopped || this.host.retired) return;
     const entered = new Set(alreadyEntered);
     const repeated = new Set<ReactionEntry>();
     try {
@@ -659,7 +658,6 @@ export class ReactionTracker {
     } finally {
       this.firstReports.clear();
       this.retryReports.clear();
-      this.reacting = false;
     }
   }
 
