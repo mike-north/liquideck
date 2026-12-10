@@ -1,7 +1,7 @@
 /** Settlement order at the public input, world and surface boundaries. */
 import { expect, it } from "vitest";
-import { STREAM_DECK_PLUS_XL, action, defineActions, defineDeck, defineFeed, mountDeck, page, reaction, type MountedDeck } from "../../src/index.js";
-import { MONDAY, flush, recordingWorld } from "./helpers.js";
+import { STREAM_DECK_PLUS_XL, action, defineActions, defineDeck, defineFeed, defineKeptSource, mountDeck, page, reaction, type MountedDeck } from "../../src/index.js";
+import { MONDAY, flush, onePage, recordingWorld } from "./helpers.js";
 
 it("publishes a synchronous feed report inside input while its reaction waits for input to finish", async () => {
   const feed = defineFeed({ name: "updates", shape: { n: "integer" }, keep: 1, connect: () => new Promise(() => undefined) });
@@ -34,5 +34,33 @@ it("publishes a synchronous feed report inside input while its reaction waits fo
     trace.length = 0;
     recording.connected[0]?.port.emit({ n: 2 });
     expect(trace).toEqual(["reaction 2", "changed 2"]);
+  } finally { mounted.stop(); }
+});
+
+it("publishes both kept-load boundaries after waiting input starts and before the next microtask", async () => {
+  const count = defineKeptSource({ name: "count", shape: { n: "integer" }, initial: { n: 0 } });
+  const { increment } = defineActions({ increment: action(() => undefined, { expect: () => count.patch(({ n }) => ({ n: n + 1 })) }) });
+  const loaded = Promise.withResolvers<unknown>();
+  const save = Promise.withResolvers<void>();
+  const recording = recordingWorld();
+  const trace: string[] = [];
+  const mounted: MountedDeck = mountDeck(onePage(), {
+    at: MONDAY,
+    world: { ...recording.world, load: () => loaded.promise, keep: () => save.promise, perform: request => {
+      trace.push(request.action);
+      return recording.world.perform(request);
+    } },
+    changed: () => { trace.push(`changed ${String(mounted.read(count).value?.n)}`); },
+  });
+
+  try {
+    mounted.perform(increment());
+    expect(trace).toEqual([]);
+    loaded.resolve({ n: 3 });
+    await Promise.resolve();
+    expect(trace).toEqual(["increment", "changed 4", "changed 4"]);
+    save.resolve();
+    await Promise.resolve();
+    expect(trace).toEqual(["increment", "changed 4", "changed 4", "changed 4"]);
   } finally { mounted.stop(); }
 });

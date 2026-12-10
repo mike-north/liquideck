@@ -2548,7 +2548,7 @@ class Running {
       for (const waiting of hold.waiting.splice(0)) this.settleStep(waiting);
       if (this.stopped) return;
       this.settleStep(() => { this.startWaitingPresses(); });
-      try { this.settleStep(() => { this.notify(); }); }
+      try { this.requestSettle("reported"); }
       finally {
         if (succeeded) {
           hold.recovering = this.dueEntries.get(state.source)?.checked === false;
@@ -2557,7 +2557,7 @@ class Running {
           this.reactionTracker.invalidateInheritedFor(state.source.name);
         }
       }
-      if (succeeded) this.settleStep(() => { this.notify(); });
+      if (succeeded) this.requestSettle("reported");
     };
     let asked: Promise<unknown>;
     try {
@@ -3153,7 +3153,7 @@ class Running {
       this.bumpSource(state);
       round.settle(outcome, !this.stopped);
       if (!this.stopped && hold.queued !== undefined) this.settleStep(() => { this.saveNext(state); });
-      if (!this.stopped) this.settleStep(() => { this.notify(); });
+      if (!this.stopped) this.requestSettle("reported");
     };
     saving.then(
       () => {
