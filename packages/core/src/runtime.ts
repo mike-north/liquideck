@@ -1271,11 +1271,12 @@ export function mountDeck(deck: Deck, options: MountOptions): MountedDeck {
 /** Deliver inline, report callback failures inline, or report at a microtask boundary. */
 type SettlementDelivery = "sync" | "reported" | "deferred";
 
-/** Input carries retry authority and, at hand-over, already-performed reaction entries. */
+/** Checkpoints preserve the delivery, retry authority and phase required by their caller. */
 type SettlementRequest =
-  | { readonly kind: "changed" }
+  | { readonly kind: "changed"; readonly ordinaryWrite?: true }
   | { readonly kind: "input"; readonly work: () => void; readonly entered: ReadonlySet<ReactionEntry> | undefined; readonly input: boolean }
-  | { readonly kind: "reactions"; readonly baseline?: boolean; readonly mounting?: boolean; readonly entered?: ReadonlySet<ReactionEntry> | undefined; readonly input?: boolean };
+  | { readonly kind: "reactions"; readonly baseline?: boolean; readonly mounting?: boolean; readonly entered?: ReadonlySet<ReactionEntry> | undefined; readonly input?: boolean }
+  | { readonly kind: "due" | "due-recheck" };
 
 /** One mount coordinates the state and callbacks shared by its world and surface. */
 class Running {
@@ -1334,7 +1335,7 @@ class Running {
   /** A mount is one owning build, in both browser and worker runtimes. */
   private readonly owner = globalThis.crypto.randomUUID();
   /** Phases owned by the current synchronous call stack. */
-  private readonly settling = new Set<"input" | "reactions">();
+  private readonly settling = new Set<"input" | "reactions" | "due">();
   /** Registration order breaks ties between independent scheduled moments. */
   private readonly dueEntries = new Map<Source<unknown>, DueEntry>();
   /** The exact saved sources this mount may use, with their key-independent recovery actions. */
@@ -1342,18 +1343,10 @@ class Running {
   /** Conservative whole-operation waits never enter the ordinary press/write walk. */
   private readonly operations = new Set<Operation>();
   private operation: Operation | undefined;
-  /** Due checks may synchronously trigger reaction reads, but never recursively plan. */
-  private checkingDue = false;
-  /**
-   * A begun piece was cancelled during the current due check, while or after
-   * that check judged its entry. The check judges it again before it
-   * returns, so the judgement is made at the cancel's clock.
-   */
-  private dueCancelledInCheck = false;
+  /** A cancellation during due admission needs another judgement at the same clock. */
+  private dueDirty = false;
   /** Parked due writes are deliberately absent from the ordinary input walk. */
   private readonly dueWrites: DueWrite[] = [];
-  /** Applying a write may notify reactions synchronously, without re-entering this walk. */
-  private checkingDueWrites = false;
 
   constructor(spec: DeckSpec, options: MountOptions) {
     this.hostNow = options.now ?? (() => this.clock);
@@ -1437,7 +1430,7 @@ class Running {
       this.requestSettle("sync", { kind: "reactions", mounting: true });
       // Mount has no enclosing input event. Give a caller's immediate stop
       // priority over equal/past work learned during the initial turn.
-      queueMicrotask(() => { this.settleStep(() => { this.checkDueWork(); }); });
+      this.requestSettle("deferred", { kind: "due" });
     } catch (error) {
       // A refused mount has no returned handle to dispose its connections.
       this.stop();
@@ -1542,9 +1535,11 @@ class Running {
   }
 
   /**
-   * Each phase is owned by its outermost call. Nested input runs in the
-   * enclosing input's phase and the owner settles it once. World reports
-   * still reach the surface during input, and can enter idle phases after it.
+   * The outermost call owns each active phase. Nested input joins its event,
+   * while nested reaction and due requests leave that phase to its owner.
+   * A report during input can still reach the surface. Outside input it
+   * checks idle phases before publishing. Deferred requests retain their
+   * positions in the host's microtask queue.
    */
   private requestSettle(delivery: SettlementDelivery, request: SettlementRequest = { kind: "changed" }): void {
     if (delivery === "deferred") {
@@ -1558,14 +1553,19 @@ class Running {
 
     const { kind } = request;
     if (kind === "changed") {
-      if (this.stopped) return;
+      if (this.stopped || (request.ordinaryWrite === true && this.settling.has("due"))) return;
       if (!this.settling.has("input")) {
         this.requestSettle("sync", { kind: "reactions" });
-        this.checkDueWork();
+        this.requestSettle("sync", { kind: "due" });
       }
       this.changed();
       return;
     }
+    if (kind === "due-recheck") {
+      if (this.settling.has("due")) this.dueDirty = true;
+      return;
+    }
+    if (kind === "due" && (this.settling.has("input") || !this.reactionTracker.committed || this.stopped)) return;
     if (this.settling.has(kind)) {
       if (kind === "input") request.work();
       return;
@@ -1573,20 +1573,18 @@ class Running {
 
     this.settling.add(kind);
     try {
-      if (kind === "input") request.work();
-      else this.reactionTracker.readReactions(request.baseline, request.mounting, request.entered, request.input);
+      switch (kind) {
+        case "input": request.work(); break;
+        case "reactions": this.reactionTracker.readReactions(request.baseline, request.mounting, request.entered, request.input); break;
+        case "due": this.checkDueWork(); break;
+      }
     } finally {
       this.settling.delete(kind);
       if (kind === "input") {
         this.requestSettle("sync", { kind: "reactions", entered: request.entered, input: request.input });
-        this.checkDueWork();
-      }
+        this.requestSettle("sync", { kind: "due" });
+      } else if (kind === "due") this.dueDirty = false;
     }
-  }
-
-  /** Request settlement synchronously from a write. */
-  private notify(): void {
-    this.requestSettle("sync");
   }
 
   /** Remember learning separately from changes, including recovery after initial failure. */
@@ -1968,11 +1966,8 @@ class Running {
       ended = true;
       this.supersede(run, why.refused);
     }
-    // A cancel inside a due check comes while or after that check judged the
-    // piece's entry, so the check judges it again before returning. Every
-    // other cancel is followed by its caller's own settlement in the same turn.
     if (ended) this.noteRunsSettled(piece);
-    if (ended && piece.begun && this.checkingDue) this.dueCancelledInCheck = true;
+    if (ended && piece.begun) this.requestSettle("sync", { kind: "due-recheck" });
   }
 
   /** Lifecycle boundaries withdraw reached work; future descriptions belong to the next mount. */
@@ -2127,24 +2122,12 @@ class Running {
 
   /** Event-end admission uses only current data and the clock walk's endpoint. */
   private checkDueWork(): void {
-    if (this.checkingDue || this.settling.has("input") || !this.reactionTracker.committed || this.stopped) return;
-    this.checkingDue = true;
-    try {
-      if (!this.retired) this.checkUndoWork();
-      if (this.dueEntries.size === 0) return;
-      do {
-        this.dueCancelledInCheck = false;
-        this.checkDueWorkOnce();
-      } while (this.mustCheckDueAgain());
-    } finally {
-      this.checkingDue = false;
-      this.dueCancelledInCheck = false;
-    }
-  }
-
-  /** Whether the running due check must judge a piece it cancelled while or after judging its entry. */
-  private mustCheckDueAgain(): boolean {
-    return this.dueCancelledInCheck && !this.stopped;
+    if (!this.retired) this.checkUndoWork();
+    if (this.dueEntries.size === 0) return;
+    do {
+      this.dueDirty = false;
+      this.checkDueWorkOnce();
+    } while (this.dueDirty && !this.stopped);
   }
 
   /** One pass of a due check: judge every entry, then admit what is ready. */
@@ -2933,7 +2916,7 @@ class Running {
       void this.keepValue(state, value).then(() => { resolve(); });
       // The enclosing operation or due check settles its reactions once its
       // changes are complete; a standalone write must wake the deck itself.
-      if (!this.stopped && this.operation === undefined && !this.checkingDue) this.notify();
+      if (this.operation === undefined) this.requestSettle("sync", { kind: "changed", ordinaryWrite: true });
     };
     const early = ended(false);
     if (early !== undefined) {
@@ -2998,42 +2981,33 @@ class Running {
     if (other === undefined) return false;
     refuse(refusal(`what ${other.entry.source.name} had due at ${new Date(other.at).toISOString()} is changing ${source.name}`));
     this.cancelDue(piece, refusal(`the remaining work was cancelled after ${run.action}'s cross-piece conflict`));
-    // With no operation current, notify now, so the cancelled piece is not
-    // left for whatever moves the clock or wakes the deck next. If no due
-    // check or event is running either, that settles it before the write
-    // returns; if one is, that check or event settles it when it ends, in the
-    // same turn. A write made inside an operation leaves it to whatever
-    // started that operation, which settles it when it ends, in the same turn.
-    // Settling here would run reactions inside the enclosing operation and
-    // attribute their runs to it.
-    if (!this.stopped && this.operation === undefined) this.notify();
+    // Inside an operation, its caller settles the cancellation. Reaction
+    // runs belong to the deck and must stay outside that operation.
+    if (this.operation === undefined) this.requestSettle("sync");
     return true;
   }
 
   /** Ready requests are ordered among themselves only; waiting requests never hold ordinary input. */
   private checkDueWrites(): void {
-    if (this.checkingDueWrites || this.settling.has("input") || this.stopped) return;
-    this.checkingDueWrites = true;
-    try {
-      const listed = [...this.dueEntries.keys()];
-      const ordered = [...this.dueWrites].sort((one, other) => one.piece.at - other.piece.at
-        || listed.indexOf(one.piece.entry.source) - listed.indexOf(other.piece.entry.source) || one.calledAt - other.calledAt);
-      for (const request of ordered) {
-        if (!this.dueWrites.includes(request)) continue;
-        if (request.run.controller.signal.aborted || request.piece.cancelled !== undefined || request.run.status !== "open") {
-          // The write inherits the cancellation's plain message, like a run's abort reason.
-          request.refuse(refusal(request.piece.cancelled?.refused ?? "its run has ended"));
-          continue;
-        }
-        const why = this.dueWriteWait(request);
-        if (why === undefined) request.apply();
-        else if (this.retired) request.refuse(refusal("it would wait after this build detached"));
-        else if (!request.waits.has(why)) {
-          request.waits.add(why);
-          this.dueLog(request.piece, `${request.run.action}: its write of ${request.state.source.name} is waiting: ${why}`, true);
-        }
+    if (this.stopped) return;
+    const listed = [...this.dueEntries.keys()];
+    const ordered = [...this.dueWrites].sort((one, other) => one.piece.at - other.piece.at
+      || listed.indexOf(one.piece.entry.source) - listed.indexOf(other.piece.entry.source) || one.calledAt - other.calledAt);
+    for (const request of ordered) {
+      if (!this.dueWrites.includes(request)) continue;
+      if (request.run.controller.signal.aborted || request.piece.cancelled !== undefined || request.run.status !== "open") {
+        // The write inherits the cancellation's plain message, like a run's abort reason.
+        request.refuse(refusal(request.piece.cancelled?.refused ?? "its run has ended"));
+        continue;
       }
-    } finally { this.checkingDueWrites = false; }
+      const why = this.dueWriteWait(request);
+      if (why === undefined) request.apply();
+      else if (this.retired) request.refuse(refusal("it would wait after this build detached"));
+      else if (!request.waits.has(why)) {
+        request.waits.add(why);
+        this.dueLog(request.piece, `${request.run.action}: its write of ${request.state.source.name} is waiting: ${why}`, true);
+      }
+    }
   }
 
   /**
@@ -3059,7 +3033,7 @@ class Running {
     };
     // The callback subscribes to the shared read, not the storage operation.
     // Removing it on cancellation prevents a later read from reviving authority.
-    const loaded = () => { queueMicrotask(() => { this.settleStep(() => { this.notify(); }); }); };
+    const loaded = () => { this.requestSettle("deferred"); };
     const remove = () => {
       const request = subscription.request;
       if (request === undefined) return;
@@ -3117,11 +3091,11 @@ class Running {
     // Grace permits only a non-waiting application from this active body.
     // Otherwise one microtask batches ready calls across independently dispatched pieces.
     if (this.retired) {
-      this.checkDueWork();
+      this.requestSettle("sync", { kind: "due" });
       // A reentrant event cannot leave a new grace request parked either.
       if (this.dueWrites.includes(request)) request.refuse(refusal("it would wait after this build detached"));
     }
-    else queueMicrotask(() => { this.settleStep(() => { this.notify(); }); });
+    else this.requestSettle("deferred");
     return tracked;
   }
 
@@ -3601,8 +3575,8 @@ class Running {
     const self = this;
     return {
       handover: {
-        commit: (history) => { self.commit(history); self.checkDueWork(); },
-        commitWithoutHistory: (cause) => { self.commitWithoutHistory(cause); self.checkDueWork(); },
+        commit: (history) => { self.commit(history); self.requestSettle("sync", { kind: "due" }); },
+        commitWithoutHistory: (cause) => { self.commitWithoutHistory(cause); self.requestSettle("sync", { kind: "due" }); },
         retire: () => self.retire(),
         receiveKeptReceipt: receipt => { self.reactionTracker.receiveKeptReceipt(receipt); },
         invalidateKeptReceipt: () => { self.reactionTracker.invalidateKeptReceipt(); },

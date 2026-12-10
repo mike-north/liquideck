@@ -123,3 +123,33 @@ it("admits due work from a feed report during a reaction before resuming the rea
     expect(trace).toEqual(["emit", `due at ${deadline.toISOString()}`, "ring", "changed", "emit returned", "respond"]);
   } finally { mounted.stop(); }
 });
+
+it("admits a ready due write at its queued wake, before save confirmation", async () => {
+  const deadline = later(1_000);
+  const { ring } = defineActions({ ring: action(() => undefined) });
+  const timer = defineKeptSource({ name: "timer", shape: { at: "date" }, initial: { at: deadline }, due: ({ at }) => ({ at, perform: () => ring() }) });
+  const count = defineKeptSource({ name: "count", shape: { n: "integer" }, initial: { n: 0 } });
+  const save = Promise.withResolvers<void>();
+  const recording = recordingWorld();
+  const trace: string[] = [];
+  const mounted: MountedDeck = mountDeck(defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [])], dueSources: [timer] }), {
+    at: MONDAY, log: () => undefined, world: { ...recording.world, keep: () => save.promise },
+    changed: () => { trace.push(`changed ${String(mounted.read(count).value?.n)}`); },
+  });
+
+  try {
+    mounted.read(count);
+    await flush();
+    mounted.advanceTo(deadline);
+    const context = recording.runs[0]?.request.context;
+    if (context === undefined) throw new Error("due action did not start");
+    trace.length = 0;
+    const written = context.write(count, ({ n }) => { trace.push("apply write"); return { n: n + 1 }; });
+    expect(trace).toEqual([]);
+    await Promise.resolve();
+    expect(trace).toEqual(["apply write", "changed 1", "changed 1"]);
+    save.resolve();
+    await written;
+    expect(trace).toEqual(["apply write", "changed 1", "changed 1", "changed 1"]);
+  } finally { save.resolve(); mounted.stop(); }
+});
