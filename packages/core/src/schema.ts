@@ -395,10 +395,11 @@ function shortenedPrefix(text: string, json: boolean): string {
   return take(text, SHOWN_PREFIX_LENGTH);
 }
 
-/** Protect the complete text before shortening it and retain its original length. */
-function abbreviated(text: string, safe: string, json = false): string {
-  return text.length > SHOWN_PREFIX_LENGTH || safe.length > SHOWN_PREFIX_LENGTH
+/** Keep the full text for protection. At display time, shorten its protected form and report the original length. */
+function valueDiagnostic(text: string, json = false): Diagnostic {
+  const format = (safe: string): string => text.length > SHOWN_PREFIX_LENGTH || safe.length > SHOWN_PREFIX_LENGTH
     ? `${shortenedPrefix(safe, json)}… (${String(text.length)} characters)` : safe;
+  return { parts: [{ text, format }] };
 }
 
 /** Describe a thrown value without allowing its conversion to throw again. @internal */
@@ -409,8 +410,7 @@ export function describeThrown(error: unknown, protect: (text: string) => string
 /** Capture a thrown value before its eventual recipient formats it. */
 export function thrownDiagnostic(error: unknown): Diagnostic {
   try {
-    const text = error instanceof Error ? error.message : String(error);
-    return { parts: [{ text, format: safe => abbreviated(text, safe) }] };
+    return valueDiagnostic(error instanceof Error ? error.message : String(error));
   } catch {
     return diagnostic("<unprintable value>");
   }
@@ -433,11 +433,14 @@ function showDiagnostic(value: unknown): Diagnostic {
           ? `${opening}${shortenedPrefix(content, true)}…${closing} (${String(value.length)} characters)` : safe;
       } }] };
     }
-    if (typeof value === "bigint") { const text = `${String(value)}n`; return { parts: [{ text, format: safe => abbreviated(text, safe) }] }; }
-    if (typeof value === "symbol") { const text = String(value); return { parts: [{ text, format: safe => abbreviated(text, safe) }] }; }
+    if (typeof value === "bigint") {
+      return valueDiagnostic(`${String(value)}n`);
+    }
+    if (typeof value === "symbol") {
+      return valueDiagnostic(String(value));
+    }
     if (value instanceof Date) {
-      const text = `Date(${isMoment(value) ? Date.prototype.toISOString.call(value) : "invalid"})`;
-      return { parts: [{ text, format: safe => abbreviated(text, safe) }] };
+      return valueDiagnostic(`Date(${isMoment(value) ? Date.prototype.toISOString.call(value) : "invalid"})`);
     }
     if (value === undefined || (typeof value === "number" && !Number.isFinite(value))) {
       const text = String(value);
@@ -445,12 +448,11 @@ function showDiagnostic(value: unknown): Diagnostic {
     }
     const json: unknown = JSON.stringify(value);
     return typeof json === "string"
-      ? { parts: [{ text: json, format: safe => abbreviated(json, safe, true) }] }
+      ? valueDiagnostic(json, true)
       : diagnostic("<unprintable value>");
   } catch {
     try {
-      const text = String(value) || "<unprintable value>";
-      return { parts: [{ text, format: safe => abbreviated(text, safe) }] };
+      return valueDiagnostic(String(value) || "<unprintable value>");
     } catch {
       return diagnostic("<unprintable value>");
     }
