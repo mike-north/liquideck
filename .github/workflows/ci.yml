@@ -62,14 +62,13 @@ jobs:
       - name: API Documenter
         run: pnpm run build:docs
 
-  tests:
-    name: Test (${{ matrix.suite }})
+  # Separate job IDs give the required check an individual conclusion for each suite.
+  test-core:
+    name: Test (core)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        suite: [core, workspace, remaining]
-    steps:
+    env:
+      SUITE: core
+    steps: &test-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -82,8 +81,6 @@ jobs:
       # selection covers every other project, including projects added later.
       # Vitest prepares the build in each checkout under the temp check.
       - name: Test
-        env:
-          SUITE: ${{ matrix.suite }}
         run: |
           case "$SUITE" in
             core) set -- --project=@liquideck/core ;;
@@ -93,19 +90,37 @@ jobs:
           esac
           node scripts/temp-check/check.ts pnpm run test "$@"
 
+  test-workspace:
+    name: Test (workspace)
+    runs-on: ubuntu-latest
+    env:
+      SUITE: workspace
+    steps: *test-steps
+
+  test-remaining:
+    name: Test (remaining)
+    runs-on: ubuntu-latest
+    env:
+      SUITE: remaining
+    steps: *test-steps
+
   ci:
     name: ci
     runs-on: ubuntu-latest
-    needs: [checks, tests]
-    # The required status must report failure if any dependency did not pass.
+    needs: [checks, test-core, test-workspace, test-remaining]
+    # Run even if a dependency never received a runner.
     if: ${{ always() }}
     steps:
       - name: Require all CI jobs to pass
         env:
           CHECKS_RESULT: ${{ needs.checks.result }}
-          TESTS_RESULT: ${{ needs.tests.result }}
+          CORE_RESULT: ${{ needs.test-core.result }}
+          WORKSPACE_RESULT: ${{ needs.test-workspace.result }}
+          REMAINING_RESULT: ${{ needs.test-remaining.result }}
         run: |
-          if [ "$CHECKS_RESULT" != success ] || [ "$TESTS_RESULT" != success ]; then
-            printf 'Workspace checks: %s\nTest jobs: %s\n' "$CHECKS_RESULT" "$TESTS_RESULT"
+          if [ "$CHECKS_RESULT" != success ] || [ "$CORE_RESULT" != success ] ||
+             [ "$WORKSPACE_RESULT" != success ] || [ "$REMAINING_RESULT" != success ]; then
+            printf 'Workspace checks: %s\nCore tests: %s\nWorkspace tests: %s\nRemaining tests: %s\n' \
+              "$CHECKS_RESULT" "$CORE_RESULT" "$WORKSPACE_RESULT" "$REMAINING_RESULT"
             exit 1
           fi

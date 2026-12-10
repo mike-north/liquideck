@@ -27,9 +27,10 @@ checkout lock until it exits. A waiting run then reclaims the lock.
 Linux CI runs the named workspace checks alongside three Vitest jobs for core,
 workspace scripts, and the remaining projects. Each test job builds its own
 checkout through Vitest setup and checks for temporary files left behind.
-The required `ci` check passes after all four jobs succeed. The local gate
-also runs layout checks for the sample and acceptance decks and
-`check:sdk-only`.
+The required `ci` check requires a success result from each of the four
+individual jobs. A failed, cancelled, skipped, or missing result fails it.
+The local gate also runs layout checks for the sample and acceptance decks
+and `check:sdk-only`.
 The local pieces:
 
 | Script                              | What it checks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
