@@ -6,7 +6,7 @@
  * boundary.
  */
 import { scrubberOf } from "./source-client.js";
-import type { SecretRecorder } from "./secret-recorder.js";
+import { availableSecretLabel, type SecretRecorder } from "./secret-recorder.js";
 import { renderProtectedDiagnostic, type Diagnostic } from "./diagnostic.js";
 
 /** An output waits for its own pending secret reads. */
@@ -21,9 +21,7 @@ export function logSink(options: { readonly log?: (line: string) => void }): { w
   const record: SecretRecorder = (name, value) => {
     if (value === undefined || value === "") return;
     if (Object.values(values).includes(value)) return;
-    let label = name;
-    while (Object.hasOwn(values, label)) label += "_";
-    values[label] = value;
+    values[availableSecretLabel(values, name)] = value;
   };
   const scrub = () => scrubberOf(values);
   const report = (error: unknown) => {

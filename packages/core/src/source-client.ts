@@ -12,7 +12,7 @@ import { checkSecretNames, declareSecretNames } from "./secret-names.js";
 import type { ObjectSchema } from "./schema.js";
 import { readDeclaredSecrets, settleReadSteps } from "./secret-reads.js";
 import { MissingSecretError, type SecretStore } from "./secret-store.js";
-import { secretStoreValues } from "./secret-recorder.js";
+import { availableSecretLabel, secretStoreValues } from "./secret-recorder.js";
 import { logSourceToConsole } from "./source-console.js";
 import type { DataOf, DataShape } from "./shape.js";
 import type { KeptSource, MissingSecret, SourceEvent, SourceLogEntry } from "./types.js";
@@ -351,9 +351,7 @@ function* fetchOutcome<Data>(definition: SourceDefinition<Data>, store: SecretSt
       const known: Record<string, string> = { ...secrets };
       for (const [name, secret] of Object.entries(recordedValues())) {
         if (Object.values(known).includes(secret)) continue;
-        let label = name;
-        while (Object.hasOwn(known, label)) label += "_";
-        Object.defineProperty(known, label, { value: secret, enumerable: true });
+        Object.defineProperty(known, availableSecretLabel(known, name), { value: secret, enumerable: true });
       }
       const matcher = scrubberOf(known);
       const protect = (text: string) => matcher.text(text);
