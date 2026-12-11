@@ -283,7 +283,11 @@ dependency in JSX, and no canvas: even a game is many small positioned
 shapes.
 
 A key's tap and hold are separate; a hold left out does what a tap does,
-and a tap left out does nothing. A dial turns, presses, holds and is
+and a tap left out does nothing. Keys and dials can define `end` for a matching
+release or for a press ended by a page change or physical slot loss. A
+container that closes or changes its showing ends its held presses. Within
+one showing, a press with `end` ends if its key is removed or replaced, and
+the original key receives the ending. A dial turns, presses, holds and is
 touched, and its slice of the strip is 200×100. A container covers an area
 of a page while it shows something, and gives the keys beneath it back,
 in their current state, when it stops.

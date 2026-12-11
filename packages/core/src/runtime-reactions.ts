@@ -128,6 +128,8 @@ export interface ReactionHost {
   event(work: () => void, entered?: ReadonlySet<ReactionEntry>, input?: boolean): void;
   /** Read a fresh baseline through the deck's settlement boundary. */
   requestBaseline(): void;
+  /** End any presses hidden by preceding effects before reactions observe the deck again. */
+  settlePresses(): void;
   log(line: string): void;
   fingerprint(report: ReportValue): string;
   eventFingerprints(report: ReportValue): readonly string[];
@@ -590,6 +592,7 @@ export class ReactionTracker {
       let before: number;
       do {
         before = this.host.revision;
+        this.host.settlePresses();
         if (this.reactions.length > 0) this.host.layout.resolveContainers();
         for (const entry of this.reactions) {
           // Reports elsewhere on the deck do not authorize work for this reaction.

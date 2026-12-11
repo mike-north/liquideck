@@ -309,6 +309,31 @@ activation. Older shells log a rejection for an image released after
 activation. The key or slice can stay stale until another redraw sends an
 image for that slot.
 
+### Held controls
+
+A deck-side page change or a swipe that withdraws a held slot ends the
+press. Closing a container or changing its showing also ends its held
+presses. Within one showing, replacing or removing a key ends its press
+if it defines `end`. A key without `end` can finish its press across a
+redraw of the same showing. The original `end` handler gets `cancelled`
+and the reading from the original down. A matching release runs the
+ordinary gesture and `end` with `released`. An up without a matching down
+does nothing.
+
+Update the deck project's own `@liquideck` packages to versions that include
+this change before running `push`. The core and app surface are bundled into
+the pushed worker and use the existing page and input events, so a compatible
+installed shell can run the new worker without a reinstall. The mic example
+queues volume writes in the worker so that a cancellation mute follows an
+earlier unmute. If the mute command fails, the mic stays live. The failure
+is logged and the example does not retry.
+
+Known gaps are replacement of a running build by a push while a press is
+held, device disconnects, and unusual or displaced app slot reports.
+Cleanup across those boundaries is outside the held-press guarantee.
+
+### Worker replacement
+
 A replacement starts with initial UI state and fetches its sources again.
 The shell validates the actual slots through mount, replay, image acknowledgements
 and status preparation. The acknowledgement covers a finite initial replay;

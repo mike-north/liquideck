@@ -96,7 +96,10 @@ it("retires reactions while admitted results and follow-ons and later input stil
   const time = fakeTime();
   let tap = () => undefined;
   const app: StreamDeckApp = {
-    listen(listeners) { listeners.slotAppeared({ slot: "key", kind: "key", deviceId: "test", pageIndex: 0, coordinates: { row: 0, column: 0 } }); tap = () => { listeners.keyUp("key"); }; },
+    listen(listeners) {
+      listeners.slotAppeared({ slot: "key", kind: "key", deviceId: "test", pageIndex: 0, coordinates: { row: 0, column: 0 } });
+      tap = () => { listeners.keyDown("key"); listeners.keyUp("key"); };
+    },
     setKeyImage: () => Promise.resolve(), setSliceImage: () => Promise.resolve(), showDevicePage: () => Promise.resolve(), alertSlot: () => Promise.resolve(),
   };
   const logs: string[] = [];

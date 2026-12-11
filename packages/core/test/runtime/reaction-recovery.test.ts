@@ -140,6 +140,7 @@ it("does not grant retries from successful reports outside the reaction's reads"
   } }, log: () => undefined });
   b.handover.commit(a.handover.retire()); await flush(); expect(attempts).toBe(1);
   bWorld.answer(reports, { n: 1 }); await flush(); expect(attempts).toBe(1);
+  b.keyUp(0, 0); b.dialUp(1); await flush(); expect(attempts).toBe(1);
   b.perform(input.pulse()); await flush(); expect(attempts).toBe(2);
   a.stop(); b.stop();
 });

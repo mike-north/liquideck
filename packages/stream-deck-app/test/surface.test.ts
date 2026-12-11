@@ -21,7 +21,7 @@
  *
  * @see https://docs.elgato.com/streamdeck/sdk/references/events-received
  */
-import { BEAT_MS, FRAME_MS, HOLD_MS, IMAGES_PER_SECOND, Lines, STREAM_DECK_PLUS_XL, Words, action, at, defineActions, defineDeck, defineSource, describeDeck, dial, key, noSecrets, openUrl, page, showPage, state, stripLayer, type Deck, type Node, type World } from "@liquideck/core";
+import { BEAT_MS, FRAME_MS, HOLD_MS, IMAGES_PER_SECOND, Lines, STREAM_DECK_PLUS_XL, Words, action, at, container, defineActions, defineDeck, defineSource, describeDeck, dial, key, noSecrets, openUrl, page, showPage, state, stripLayer, type Deck, type Node, type World } from "@liquideck/core";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -51,6 +51,51 @@ describe("an unanswered page request", () => {
     app.tap({ row: 3, column: 8 });
     app.tap({ row: 0, column: 0 });
     expect(fired).toEqual(['fire "work"']);
+  });
+
+  it("delivers a held turn-only dial's ticks to the observed page while a request is pending", () => {
+    const deck = defineDeck({
+      device: STREAM_DECK_PLUS_XL,
+      pages: [page("work", [at(0, 0, key({ show: () => label("next"), tap: showPage("home") }))]), page("home", [])],
+      dials: { 1: dial({ show: () => label("dial"), turn: (ticks, _it, view) => fire(`${view.page} ${String(ticks)}`) }) },
+    });
+    const { app, fired, hosted, time } = host(deck, { switchDelayMs: 100 });
+    app.dialDown(1);
+    app.turn(1, 1);
+    app.tap(KEY_0_0);
+    expect(hosted.deck.page).toBe("home");
+    expect(app.shownPage()).toBe(0);
+    app.turn(1, 2);
+    app.dialUp(1);
+    expect(fired).toEqual(['fire "work 1"', 'fire "work 2"']);
+    time.advance(100);
+    expect(app.shownPage()).toBe(1);
+    expect(hosted.deck.page).toBe("home");
+    expect(app.pageRequests).toHaveLength(1);
+  });
+
+  it("delivers turns from a held press-capable dial after navigation cancels its press", () => {
+    const deck = defineDeck({
+      device: STREAM_DECK_PLUS_XL,
+      pages: [page("work", [at(0, 0, key({ show: () => label("next"), tap: showPage("home") }))]), page("home", [])],
+      dials: { 1: dial({
+        show: () => label("dial"), press: fire("press"), end: reason => fire(reason),
+        turn: (ticks, _it, view) => fire(`${view.page} ${String(ticks)}`),
+      }) },
+    });
+    const { app, fired, hosted, time } = host(deck, { switchDelayMs: 100 });
+    app.dialDown(1);
+    app.turn(1, 1);
+    app.tap(KEY_0_0);
+    expect(hosted.deck.page).toBe("home");
+    expect(app.shownPage()).toBe(0);
+    app.turn(1, 2);
+    app.dialUp(1);
+    expect(fired).toEqual(['fire "work 1"', 'fire "cancelled"', 'fire "work 2"']);
+    time.advance(100);
+    expect(hosted.deck.page).toBe("home");
+    expect(app.shownPage()).toBe(1);
+    expect(app.pageRequests).toHaveLength(1);
   });
 
   it("follows an answer within the bound after a press on the visible page", () => {
@@ -489,6 +534,295 @@ describe("slots", () => {
 
 describe("presses", () => {
   const pressable = () => oneKey(key({ show: () => label("k"), down: fire("down"), up: fire("up"), tap: fire("tap"), hold: fire("hold") }));
+
+  it("redraws the surviving key when losing a held slot changes its state", () => {
+    const status = state({ initial: "idle", on: { end: () => "ended" } });
+    const deck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [
+      at(0, 0, key({ show: () => label("mic"), end: status.end() })),
+      at(0, 1, key({ read: view => view.state(status), show: label })),
+    ])] });
+    let events: AppListeners | undefined;
+    const { app, time, hosted } = host(deck, { app: emulated => ({ ...emulated, listen(listeners) { events = listeners; emulated.listen(listeners); } }) });
+    if (events === undefined) throw new Error("Surface must listen");
+    const survivor = app.slotAt({ kind: "key", row: 0, column: 1 });
+    const image = () => Buffer.from(app.imageAt(survivor)?.split(",")[1] ?? "", "base64").toString("utf8");
+    app.keyDown(KEY_0_0);
+    time.advance(1_000);
+    expect(image()).toContain("idle");
+    events.slotDisappeared(app.slotAt(KEY_0_0));
+    expect(hosted.deck.key(0, 1).texts).toEqual(["ended"]);
+    time.advance(1_000);
+    expect(image()).toContain("ended");
+  });
+
+  it.each(["deck request", "swipe"])("ends the old key and dial on a %s before their physical ups", (route) => {
+    const deck = defineDeck({
+      device: STREAM_DECK_PLUS_XL,
+      pages: [page("home", [
+        at(0, 0, key({ show: () => label("mic"), down: fire("live"), tap: fire("old tap"), end: (reason: string) => fire(`mic ${reason}`) })),
+        at(0, 1, key({ show: () => label("next"), tap: showPage("away") })),
+      ]), page("away", [at(0, 0, key({ show: () => label("other"), tap: fire("new tap"), end: (reason: string) => fire(`new ${reason}`) }))])],
+      dials: { 1: dial({ show: () => label("dial"), press: fire("press"), turn: () => fire("turn"), end: (reason: string) => fire(`dial ${reason}`) }) },
+    });
+    const { app, time, hosted, fired } = host(deck, { switchDelayMs: 100 });
+    app.keyDown(KEY_0_0);
+    app.dialDown(1);
+    app.turn(1, 1);
+    if (route === "swipe") {
+      app.swipe("next");
+    } else {
+      app.tap({ row: 0, column: 1 });
+      expect(hosted.deck.page).toBe("away");
+      expect(app.shownPage()).toBe(0);
+    }
+    expect(fired).toEqual(['fire "live"', 'fire "turn"', 'fire "mic cancelled"', 'fire "dial cancelled"']);
+    if (route === "deck request") {
+      app.keyUp(KEY_0_0);
+      app.dialUp(1);
+    } else {
+      // The emulator delivers the observed flip and supplies no up for the withdrawn slots.
+      expect(app.shownPage()).toBe(1);
+    }
+    expect(hosted.deck.page).toBe("away");
+    expect(fired).toEqual(['fire "live"', 'fire "turn"', 'fire "mic cancelled"', 'fire "dial cancelled"']);
+    const beforeAnswer = fired.length;
+    if (route === "deck request") {
+      app.turn(1, 1);
+      expect(fired.slice(beforeAnswer)).toEqual(['fire "turn"']);
+    }
+    const beforeNextPress = fired.length;
+    time.advance(100);
+    app.tap(KEY_0_0);
+    app.dialDown(1);
+    app.dialUp(1);
+    expect(fired.slice(beforeNextPress)).toEqual(['fire "new tap"', 'fire "new released"', 'fire "press"', 'fire "dial released"']);
+  });
+
+  it("syncs a dial up only when its down had a press to finish", () => {
+    const time = fakeTime();
+    let wallStep = 0;
+    const deck = defineDeck({
+      device: STREAM_DECK_PLUS_XL, pages: [page("home", [])],
+      dials: {
+        1: dial({ show: () => label("turn"), turn: () => fire("turn") }),
+        2: dial({ show: () => label("press"), press: fire("press") }),
+      },
+    });
+    const { app, fired, hosted } = host(deck, { time, wallNow: () => time.now() + wallStep });
+    app.dialDown(2);
+    app.dialDown(1);
+    const downClock = hosted.deck.clock.getTime();
+    wallStep = BEAT_MS;
+    app.dialUp(1);
+    expect(hosted.deck.clock.getTime()).toBe(downClock);
+    expect(fired).toEqual([]);
+    app.dialUp(2);
+    expect(hosted.deck.clock.getTime()).toBe(downClock + BEAT_MS);
+    expect(fired).toEqual(['fire "press"']);
+  });
+
+  it.each([false, true])("ends presses when a swipe withdraws their slots before core changes page (clock callback throws: %s)", (clockThrows) => {
+    const time = fakeTime();
+    let wallStep = 0;
+    let brokenAt = Infinity;
+    const fragile = container({
+      area: { rows: 1, columns: 1 },
+      shows: view => {
+        if (view.now.getTime() >= brokenAt) throw new Error("cannot show the unrelated container");
+        return undefined;
+      },
+      content: () => [],
+    });
+    const deck = defineDeck({
+      device: STREAM_DECK_PLUS_XL,
+      pages: [page("work", [
+        at(0, 0, key({ show: () => label("mic"), down: fire("live"), tap: fire("tap"), end: reason => fire(`mic ${reason}`) })),
+        at(0, 1, key({ show: () => label("home"), tap: showPage("home") })),
+        at(0, 2, key({ show: () => label("tasks"), tap: showPage("tasks") })),
+        at(0, 3, fragile),
+      ]), page("home", [at(0, 0, key({ show: () => label("home"), tap: fire("home tap") }))]),
+      page("tasks", [at(0, 0, key({ show: () => label("tasks"), tap: fire("tasks tap") }))])],
+      dials: { 1: dial({ show: () => label("dial"), press: fire("press"), end: reason => fire(`dial ${reason}`) }) },
+    });
+    const switchDelays = [SWITCH_DELAY_MS.longest, 50, 100];
+    const { app, hosted, fired, logged } = host(deck, {
+      time, wallNow: () => time.now() + wallStep,
+      switchDelayMs: request => switchDelays[request.pageIndex] ?? SWITCH_DELAY_MS.longest,
+    });
+    app.tap({ row: 0, column: 1 });
+    app.tap({ row: 0, column: 2 });
+    expect(app.pageRequests.map(request => request.pageIndex)).toEqual([1, 2]);
+    expect(app.shownPage()).toBe(0);
+    app.keyDown(KEY_0_0);
+    app.dialDown(1);
+    expect(hosted.deck.page).toBe("work");
+    expect(fired).toEqual(['fire "live"']);
+
+    // Move only wall time so slot loss, before a scheduled draw, first brings the deck clock to the broken beat.
+    if (clockThrows) {
+      brokenAt = (Math.floor(hosted.deck.clock.getTime() / BEAT_MS) + 1) * BEAT_MS;
+      wallStep = brokenAt - time.now();
+    }
+    // The swipe looks like an intermediate request answer to page tracking.
+    app.swipe("next");
+    expect(app.shownPage()).toBe(1);
+    expect(hosted.deck.page).toBe("work");
+    expect(fired).toEqual(['fire "live"', 'fire "mic cancelled"', 'fire "dial cancelled"']);
+    if (clockThrows) expect(logged).toEqual(expect.arrayContaining([expect.stringContaining("cannot show the unrelated container")]));
+    brokenAt = Infinity;
+
+    // Both queued flips land before the app answers the request back to work.
+    expect(app.pageRequests.map(request => request.pageIndex)).toEqual([1, 2, 0]);
+    time.advance(100);
+    expect(app.shownPage()).toBe(2);
+    expect(hosted.deck.page).toBe("work");
+    time.advance(SWITCH_DELAY_MS.longest - 100);
+    expect(app.shownPage()).toBe(0);
+    // The emulator supplies no up after a flip withdraws a held slot.
+    expect(fired).toEqual(['fire "live"', 'fire "mic cancelled"', 'fire "dial cancelled"']);
+  });
+
+  it.each(["key", "dial"] as const)("consumes a physical %s release and attempts cleanup once when the release clock cannot resolve the layout", (control) => {
+    const time = fakeTime();
+    let wallStep = 0;
+    let brokenAt = Infinity;
+    const fragile = container({
+      area: { rows: 1, columns: 1 },
+      shows: view => {
+        if (view.now.getTime() >= brokenAt) throw new Error("cannot show the unrelated container");
+        return undefined;
+      },
+      content: () => [],
+    });
+    const deck = defineDeck({
+      device: STREAM_DECK_PLUS_XL,
+      pages: [page("home", [
+        at(0, 0, key({ show: () => label("mic"), down: fire("live"), hold: fire("key hold"), end: reason => fire(`key ${reason}`) })),
+        at(0, 1, fragile),
+      ])],
+      dials: { 1: dial({ show: () => label("dial"), hold: fire("dial hold"), end: reason => fire(`dial ${reason}`) }) },
+    });
+    let events: AppListeners | undefined;
+    const { app, fired, logged } = host(deck, {
+      time, wallNow: () => time.now() + wallStep,
+      app: emulated => ({ ...emulated, listen(listeners) { events = listeners; emulated.listen(listeners); } }),
+    });
+    if (events === undefined) {
+      throw new Error("Surface must listen");
+    }
+    if (control === "key") {
+      app.keyDown(KEY_0_0);
+    } else {
+      app.dialDown(1);
+    }
+    const up = control === "key" ? () => { app.keyUp(KEY_0_0); } : () => { app.dialUp(1); };
+    const beforeRelease = control === "key" ? ['fire "live"'] : [];
+    expect(fired).toEqual(beforeRelease);
+
+    // The up reaches the failing beat before any scheduled frame can reach it.
+    brokenAt = (Math.floor((time.now() + HOLD_MS) / BEAT_MS) + 1) * BEAT_MS;
+    wallStep = brokenAt - time.now();
+    const afterRelease = [...beforeRelease, `fire "${control} cancelled"`];
+    expect.soft(up).not.toThrow();
+    expect.soft(fired).toEqual(afterRelease);
+    expect.soft(logged).toContainEqual(expect.stringContaining("cannot show the unrelated container"));
+
+    // The emulator rejects impossible physical ups; replay the duplicate at the app listener.
+    brokenAt = Infinity;
+    time.flush();
+    if (control === "key") {
+      events.keyUp(app.slotAt(KEY_0_0));
+    } else {
+      events.dialUp(app.slotAt({ kind: "slice", dial: 1 }));
+    }
+    expect(fired).toEqual(afterRelease);
+  });
+
+  it("follows a swipe that withdraws a held key before an action's page request is sent", async () => {
+    const result = Promise.withResolvers<ReturnType<typeof showPage>>();
+    const { navigate } = defineActions({ navigate: action(() => result.promise) });
+    const deck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [
+      page("work", [
+        at(0, 0, key({ show: () => label("mic"), down: fire("live"), end: reason => fire(`mic ${reason}`) })),
+        at(0, 1, key({ show: () => label("home"), tap: navigate() })),
+      ]),
+      page("home", []),
+      page("tasks", []),
+    ] });
+    const { world, fired } = recording();
+    const switchDelayMs = 100;
+    const { app, time, hosted } = host(deck, { switchDelayMs, world: {
+      ...world,
+      perform: request => request.action === "navigate" ? result.promise : world.perform(request),
+    } });
+    app.keyDown(KEY_0_0);
+    app.tap({ row: 0, column: 1 });
+    expect(fired).toEqual(['fire "live"']);
+
+    // Settle the action while the app still shows work and the scheduled frame has yet to run.
+    result.resolve(showPage("home"));
+    await result.promise;
+    expect(hosted.deck.page).toBe("home");
+    expect(app.shownPage()).toBe(0);
+    expect(app.pageRequests).toEqual([]);
+
+    app.swipe("previous");
+    expect(app.shownPage()).toBe(2);
+    expect(fired).toEqual(['fire "live"', 'fire "mic cancelled"']);
+
+    // Give any request sent during the swipe time to override the device's page.
+    time.advance(switchDelayMs + BEAT_MS);
+    expect(app.shownPage()).toBe(2);
+    expect(hosted.deck.page).toBe("tasks");
+    expect(app.pageRequests).toEqual([]);
+    expect(fired).toEqual(['fire "live"', 'fire "mic cancelled"']);
+  });
+
+  it("keeps delivering turns from a held turn-only dial before and after a page request is refused", async () => {
+    const deck = defineDeck({
+      device: STREAM_DECK_PLUS_XL,
+      pages: [page("work", [at(0, 0, key({ show: () => label("next"), tap: showPage("home") }))]), page("home", [])],
+      dials: { 1: dial({ show: () => label("dial"), turn: ticks => fire(`turn ${String(ticks)}`) }) },
+    });
+    const request = Promise.withResolvers<undefined>();
+    const { app, hosted, fired } = host(deck, { app: emulated => ({ ...emulated, showDevicePage: () => request.promise }) });
+    app.dialDown(1);
+    app.turn(1, 1);
+    app.tap(KEY_0_0);
+    expect(hosted.deck.page).toBe("home");
+    expect(app.shownPage()).toBe(0);
+    app.turn(1, 2);
+    expect(hosted.deck.page).toBe("work");
+    expect(fired).toEqual(['fire "turn 1"', 'fire "turn 2"']);
+
+    request.reject(new Error("refused"));
+    await Promise.resolve();
+    expect(hosted.deck.page).toBe("work");
+    app.turn(1, 3);
+    app.dialUp(1);
+    expect(fired).toEqual(['fire "turn 1"', 'fire "turn 2"', 'fire "turn 3"']);
+  });
+
+  it("ends the held key when another press closes its container on the device's current page", () => {
+    const open = state({ initial: true, on: { close: () => false } });
+    const menu = container({
+      area: { rows: 1, columns: 1 },
+      shows: view => view.state(open) ? "mic" : undefined,
+      content: () => [key({ show: () => label("mic"), down: fire("live"), end: (reason: string) => fire(`mic ${reason}`) })],
+    });
+    const deck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [
+      at(0, 0, key({ show: () => label("beneath"), tap: fire("beneath") })), at(0, 0, menu),
+      at(0, 1, key({ show: () => label("close"), tap: open.close() })),
+    ])] });
+    const { app, fired } = host(deck);
+    app.keyDown(KEY_0_0);
+    app.tap({ row: 0, column: 1 });
+    expect(fired).toEqual(['fire "live"', 'fire "mic cancelled"']);
+    app.keyUp(KEY_0_0);
+    expect(fired).toEqual(['fire "live"', 'fire "mic cancelled"']);
+    app.tap(KEY_0_0);
+    expect(fired.at(-1)).toBe('fire "beneath"');
+  });
 
   it("reach the deck as down and up, a tap when released before HOLD_MS on the wall clock", () => {
     const { time, app, fired } = host(pressable());

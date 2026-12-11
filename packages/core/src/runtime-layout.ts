@@ -4,7 +4,7 @@
  * runtime chooses when to validate, resolve containers and look up controls.
  */
 import { doFollowOn, doTarget, effectsOf, type ActionTarget } from "./actions.js";
-import { controlSpec, type ContainerSpec, type Dial, type DialSpec, type Key, type Press, type StripLayerSpec } from "./controls.js";
+import { controlSpec, type ContainerSpec, type Dial, type DialSpec, type Key, type Press, type PressEnd, type StripLayerSpec } from "./controls.js";
 import { DEVICE, pagePlacements, placementsOf, type DeckSpec, type DialNumber } from "./layout.js";
 import { newDeps, type Deps, type Tracked } from "./runtime-view.js";
 import { inPhase, type ContentScope, type StateDefinition } from "./state.js";
@@ -44,33 +44,12 @@ interface ContainerInstance {
   keys: (Tracked & { readonly value: readonly Key[] }) | undefined;
 }
 
-/**
- * Which control sits at a key's place, so a release can tell the control
- * pressed from another that sits there now. "The same control" is:
- *
- * - for a key placed on a page, that key, whichever page shows it;
- * - for a place a container covers, the same showing of that container: one
- *   opening of it, from its content running for an item to its closing
- *   (the place, kept with the down, fixes the cell of its area). A container
- *   that closes and shows the same item again is another showing only if a
- *   draw saw it closed in between; with none, it is the same showing. One
- *   container placed on two pages is two. The key the content lays there
- *   does not decide it: content that is a function of the view builds new
- *   keys whenever what it read changes, or lays another key, and the place
- *   is still the control the user pressed.
- *
- * A dial needs no such record: the dial of a number is one control for the
- * whole run.
- */
-export type ControlAt = { readonly kind: "placed"; readonly key: Key } | { readonly kind: "contained"; readonly showing: ContentScope };
-
-/**
- * The control at a key's place, and the key it lays there now: a placed key
- * is its own control; a container's showing may lay no key at a cell.
- */
-type FoundControl =
-  | { readonly at: Extract<ControlAt, { readonly kind: "placed" }>; readonly key: Key }
-  | { readonly at: Extract<ControlAt, { readonly kind: "contained" }>; readonly key: Key | undefined };
+/** A cell's occupant. A container's showing owns the cell even when it lays no key there. */
+export interface KeyAt {
+  readonly key: Key | undefined;
+  /** The opening that owns this cell, stable across content redraws until the showing changes. */
+  readonly showing: ContentScope | undefined;
+}
 
 /** What is placed at one cell of a page. */
 interface Cell {
@@ -104,8 +83,8 @@ const isMessage = (effect: Do) => doTarget(effect).kind === "message";
 /** Each effect, then every effect in its follow-on, at any depth: everything a set can come to perform. */
 const withFollowOns = (effects: readonly Do[]): readonly Do[] => effects.flatMap((effect) => [effect, ...withFollowOns(doFollowOn(effect))]);
 
-/** Every `Do` a press holds when it is a value, not a function, its follow-ons' included. */
-const valueEffects = (press: Press<unknown>): readonly Do[] => (typeof press === "function" ? [] : withFollowOns(effectsOf(press)));
+/** The declared effects of a press or ending, including its action follow-ons. */
+const valueEffects = (press: Press<unknown> | PressEnd<unknown>): readonly Do[] => (typeof press === "function" ? [] : withFollowOns(effectsOf(press)));
 
 /** Layout and action names for the lifetime of one mounted deck. */
 export class DeckLayout {
@@ -140,9 +119,10 @@ export class DeckLayout {
     return this.openScopes.has(scope);
   }
 
-  /** Whether a container's visibility on this page must be reconsidered on the next beat. */
-  containerReadsClock(): boolean {
-    return (this.containers.get(this.host.page()) ?? []).some((instance) => instance.shown?.deps.now === true);
+  /** Whether the next beat may change a showing, or change its content while a key owes cleanup. */
+  containerReadsClock(watchesContent: boolean): boolean {
+    return (this.containers.get(this.host.page()) ?? []).some((instance) => instance.shown?.deps.now === true ||
+      (watchesContent && instance.keys?.deps.now === true));
   }
 
   /** Place every control, refusing what the grid and the pages forbid. */
@@ -251,7 +231,7 @@ export class DeckLayout {
   }
 
   /**
-   * What can be decided before anything runs: a value press naming an
+   * What can be decided before anything runs: a value press or ending naming an
    * unknown page, and one key placed twice whose presses could change UI
    * state. A press that is a value is read, the follow-ons of its actions
    * too: it is refused when it, or a follow-on in it, sends a message. Its
@@ -265,7 +245,7 @@ export class DeckLayout {
   checkPresses(): void {
     // Follow-ons are checked once every value press has claimed its own names, so a follow-on meets them whichever control is read first; their own names are only seen, never claimed (see checkFollowOns).
     const followOns: { readonly effects: readonly Do[]; readonly who: string }[] = [];
-    const check = (presses: readonly (Press<unknown> | undefined)[], who: string) => {
+    const check = (presses: readonly (Press<unknown> | PressEnd<unknown> | undefined)[], who: string) => {
       for (const press of presses) {
         if (press === undefined || typeof press === "function") continue;
         const effects = effectsOf(press);
@@ -279,7 +259,7 @@ export class DeckLayout {
     };
     for (const [placed, where] of this.places) {
       const { spec } = controlSpec(placed);
-      const presses = [spec.tap, spec.hold, spec.down, spec.up].filter((press) => press !== undefined);
+      const presses = [spec.tap, spec.hold, spec.down, spec.up, spec.end].filter((press) => press !== undefined);
       check(presses, `The key at ${where[0] ?? ""}`);
       const [first, second] = where;
       if (first === undefined || second === undefined) continue;
@@ -290,7 +270,7 @@ export class DeckLayout {
     }
     for (const [number, dialControl] of Object.entries(this.spec.dials ?? {})) {
       const { spec } = controlSpec(dialControl);
-      check([spec.press, spec.hold, spec.tap], `Dial ${number}`);
+      check([spec.press, spec.hold, spec.tap, spec.end], `Dial ${number}`);
     }
     if (this.spec.strip !== undefined) check([controlSpec(this.spec.strip).spec.tap], "The strip layer");
     const seen = new Map<string, ClaimedAction>();
@@ -357,15 +337,28 @@ export class DeckLayout {
   }
 
   /** The control at a cell of a page, and the key it lays there now, as {@link keyAt} finds it; `undefined` where nothing sits. */
-  findControl(page: string, row: number, column: number): FoundControl | undefined {
+  findControl(page: string, row: number, column: number): KeyAt | undefined {
     const cell = this.cells.get(page)?.get(`${String(row)},${String(column)}`);
     if (page === this.host.page()) {
       const showing = cell?.containers.find((instance) => instance.scope !== undefined);
       if (showing?.scope !== undefined) {
         const index = (row - showing.row) * showing.spec.area.columns + (column - showing.column);
-        return { at: { kind: "contained", showing: showing.scope }, key: this.containerKeys(showing)[index] };
+        return { key: this.containerKeys(showing)[index], showing: showing.scope };
       }
     }
-    return cell?.key === undefined ? undefined : { at: { kind: "placed", key: cell.key }, key: cell.key };
+    return cell?.key === undefined ? undefined : { key: cell.key, showing: undefined };
+  }
+
+  /** Check the exact key that owes cleanup without resolving unrelated containers. */
+  keyStillThere(row: number, column: number, key: Key, scope: ContentScope | undefined): boolean {
+    const page = this.host.page();
+    const cell = this.cells.get(page)?.get(`${String(row)},${String(column)}`);
+    for (const instance of cell?.containers ?? []) {
+      this.resolveContainer(instance);
+    }
+    const showing = cell?.containers.find((instance) => instance.scope !== undefined);
+    if (showing?.scope !== scope) return false;
+    if (showing === undefined) return cell?.key === key;
+    return this.findControl(page, row, column)?.key === key;
   }
 }
