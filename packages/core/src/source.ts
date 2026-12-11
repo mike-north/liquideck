@@ -20,8 +20,8 @@
  */
 import { keptViolations, normalizeKept } from "./kept-data.js";
 import { schemaFor, type ObjectSchema } from "./schema.js";
-import { declareSecretNames } from "./secret-names.js";
-import { SECRET_NAME, checkSecretNames, compileSource, type FetchContext, type SourceDefinition } from "./source-client.js";
+import { SECRET_NAME, checkSecretNames, declareSecretNames } from "./secret-names.js";
+import { compileSource, type FetchContext, type SourceDefinition } from "./source-client.js";
 import type { DataOf, DataShape } from "./shape.js";
 import type { Effects, ExpectedChange, Feed, KeptSource, Source, Stamped } from "./types.js";
 
