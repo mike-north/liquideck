@@ -8,7 +8,7 @@
 import { schemaDiagnostics, schemaFor } from "./schema.js";
 import { diagnostic, joinDiagnostics, renderProtectedDiagnostic, type Diagnostic } from "./diagnostic.js";
 import { diagnosticError } from "./diagnostic-error.js";
-import { declareSecretNames } from "./secret-names.js";
+import { checkSecretNames, declareSecretNames } from "./secret-names.js";
 import type { ObjectSchema } from "./schema.js";
 import { readDeclaredSecrets, settleReadSteps } from "./secret-reads.js";
 import { MissingSecretError, type SecretStore } from "./secret-store.js";
@@ -112,25 +112,6 @@ export interface SourceDefinition<Data> {
 }
 
 /**
- * Check the secret names a source or feed declares.
- *
- * @param who - What declares them, as its error names it: `Source "tasks"`.
- * @param secrets - The declared names.
- * @throws RangeError for a name that is not 1 to 64 letters and digits
- * starting with a letter, or that is declared twice.
- */
-export function checkSecretNames(who: string, secrets: readonly string[]): void {
-  for (const [index, name] of secrets.entries()) {
-    if (!SECRET_NAME.test(name)) {
-      throw new RangeError(`${who} declares the secret ${JSON.stringify(name)}; a secret's name is letters and digits, starting with a letter, such as "mactsApiKey".`);
-    }
-    if (secrets.indexOf(name) !== index) {
-      throw new RangeError(`${who} declares the secret ${JSON.stringify(name)} twice.`);
-    }
-  }
-}
-
-/**
  * Compile a polled source's spec into the definition the live world mounts.
  *
  * The shape is compiled into the schema each fetch's result is checked
@@ -161,14 +142,6 @@ export function compileSource<const Shape extends DataShape, const Secret extend
     fetch: (context) => spec.fetch(context),
   };
 }
-
-/**
- * What a secret's name may be: letters and digits, starting with a letter,
- * at most 64 of them. Such a name reads as a property in a fetch
- * (`secrets.mactsApiKey`) and is safe for any store to keep it under, as a
- * file name or a key, unchanged.
- */
-export const SECRET_NAME = /^[A-Za-z][A-Za-z0-9]{0,63}$/;
 
 /**
  * How often the deck fetches a polled source that named no cadence: every
