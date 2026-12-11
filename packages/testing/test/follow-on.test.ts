@@ -28,7 +28,7 @@ import { mode } from "./follow-on/src/state/mode.js";
 const AT = "2026-11-02T10:40";
 
 describe("a follow-on on an action's Do", () => {
-  it("is performed only after the action's run has worked", async () => {
+  it("ends meeting mode and fires the chime only after the calls source reports that leaving worked", async () => {
     const live = await startDeck(deck, { at: AT });
     await live.key(0, 0).tap();
     // The run is open: the mode has not ended and the chime has not started.
@@ -37,6 +37,7 @@ describe("a follow-on on an action's Do", () => {
     // The app reports the user out of the call: the run has worked.
     await live.serve(calls, { inCall: false });
     expect(live.key(0, 0).texts).toEqual(["ended"]);
+    expect(live.fired).toEqual([{ action: "leave" }, { action: "chime" }]);
   });
 
   it("is performed, and the deck shows what it changed, once workRun works the run", async () => {
@@ -74,14 +75,6 @@ describe("a follow-on on an action's Do", () => {
     await live.serve(calls, { inCall: true });
     expect(live.key(0, 0).texts).toEqual(["meeting"]);
     expect(live.fired).toEqual([{ action: "leave" }, { action: "rejoin" }]);
-  });
-
-  it("shows its order in fired: the action at the press, the follow-on's action once the run has worked", async () => {
-    const live = await startDeck(deck, { at: AT });
-    await live.key(0, 0).tap();
-    expect(live.fired).toEqual([{ action: "leave" }]);
-    await live.serve(calls, { inCall: false });
-    expect(live.fired).toEqual([{ action: "leave" }, { action: "chime" }]);
   });
 
   it("needs nothing of the deck in the source: the source imports no key and no UI state", async () => {
