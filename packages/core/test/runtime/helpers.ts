@@ -90,7 +90,6 @@ export interface RecordingWorld {
 /**
  * The first dispatch of a named action, restricted to the given payload when supplied.
  * A missing match fails the scenario at the step that needs the run.
- * @internal
  */
 export function runOf(recording: RecordingWorld, name: string, payload?: unknown): RecordedRun {
   const found = recording.runs.find(({ request }) => request.action === name && (payload === undefined || request.payload === payload));
@@ -102,7 +101,6 @@ export function runOf(recording: RecordingWorld, name: string, payload?: unknown
 
 /**
  * The context the world received for the matching dispatch, used to exercise the action's writes and cancellation.
- * @internal
  */
 export function contextOf(recording: RecordingWorld, name: string, payload?: unknown): RunRequest["context"] {
   return runOf(recording, name, payload).request.context;

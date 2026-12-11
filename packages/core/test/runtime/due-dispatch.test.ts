@@ -1,7 +1,7 @@
 /** Public mount proofs for data-owned obligations; all time is the controlled deck clock. */
 import { describe, expect, it, vi } from "vitest";
 import { action, at, defineActions, container, defineDeck, defineKeptSource, defineSource, dial, exact, key, stripLayer, mountDeck, page, reaction, showPage, STREAM_DECK_PLUS_XL, type DueWork, type Effects, type KeptSource, type View, type World } from "../../src/index.js";
-import { MONDAY, label, later, recordingWorld } from "./helpers.js";
+import { MONDAY, label, later, recordingWorld, runOf } from "./helpers.js";
 
 /** Promise delivery without a wall-clock sleep or executing a recorded action body. */
 async function deliver(): Promise<void> { for (let turn = 0; turn < 30; turn += 1) await Promise.resolve(); }
@@ -423,8 +423,7 @@ it("an ordinary write during due admission defers reaction reads until the opera
   const world: World = { ...recording.world, perform: request => {
     const execution = recording.world.perform(request);
     if (request.action === "due") {
-      const earlier = recording.runs.find(run => run.request.action === "ordinary");
-      if (earlier === undefined) throw new Error("Missing ordinary run");
+      const earlier = runOf(recording, "ordinary");
       inside = true;
       void earlier.request.context.write(flag, () => ({ on: true }));
       inside = false;
@@ -452,8 +451,7 @@ it("an ordinary write during due-write release defers reaction reads until the d
     perform: request => { const execution = recording.world.perform(request); if (request.action === "due") void request.context.write(trigger, () => ({ n: 1 })); return execution; },
     keep: (source, data) => {
       if (source === trigger) {
-        const earlier = recording.runs.find(run => run.request.action === "ordinary");
-        if (earlier === undefined) throw new Error("Missing ordinary run");
+        const earlier = runOf(recording, "ordinary");
         inside = true; void earlier.request.context.write(flag, () => ({ on: true })); inside = false;
       }
       return recording.world.keep(source, data);
@@ -558,10 +556,8 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due cancella
     const f = fixture(() => [first(), second()]);
     const { move } = defineActions({ move: action(() => undefined, { expect: () => f.clock.patch(data => ({ ...data, at: later(4000) })) }) });
     const running = f.mount(); await deliver(); running.advanceTo(later(1000));
-    const remaining = f.recording.runs.find(run => run.request.action === "second");
-    if (remaining === undefined) throw new Error("missing second run");
-    const firstRun = f.recording.runs.find(run => run.request.action === "first");
-    if (firstRun === undefined) throw new Error("missing first run");
+    const remaining = runOf(f.recording, "second");
+    const firstRun = runOf(f.recording, "first");
     if (cancellation === "supersession") running.perform(replace());
     else firstRun.fail("failed");
     await deliver();
