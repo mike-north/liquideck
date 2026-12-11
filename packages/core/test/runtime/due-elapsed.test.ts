@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { action, defineActions, defineDeck, defineKeptSource, mountDeck, page, reaction, showPage, STREAM_DECK_PLUS_XL, type DataOf, type DueWork, type KeptSource, type MountedDeck, type RunContext, type World } from "../../src/index.js";
-import { MONDAY, later, recordingWorld, type RecordingWorld } from "./helpers.js";
+import { MONDAY, contextOf, later, recordingWorld, runOf, type RecordingWorld } from "./helpers.js";
 import { heldDueHolds } from "../../src/runtime.js";
 
 /** Deliver deferred outcomes using microtasks only; the mounted clock owns all timing. */
@@ -74,13 +74,6 @@ function mount(sources: readonly KeptSource<unknown>[], moment: Date, recording:
   return { running, recording, logs };
 }
 
-/** The recorded run of an action, matched by payload when given; fails loudly rather than skipping a step. */
-function runOf(recording: RecordingWorld, name: string, payload?: unknown): RecordingWorld["runs"][number] {
-  const found = recording.runs.find(run => run.request.action === name && (payload === undefined || run.request.payload === payload));
-  if (found === undefined) throw new Error(`Missing run of ${name}${payload === undefined ? "" : ` (${JSON.stringify(payload)})`}`);
-  return found;
-}
-const contextOf = (recording: RecordingWorld, name: string, payload?: unknown): Omit<RunContext<string>, "secrets"> => runOf(recording, name, payload).request.context;
 /** Each remind run's payload, in dispatch order. */
 const reminded = (recording: RecordingWorld): readonly unknown[] => recording.runs.filter(run => run.request.action === "remind").map(run => run.request.payload);
 
