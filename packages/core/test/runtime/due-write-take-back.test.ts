@@ -1,7 +1,7 @@
 /** Ordinary edits validate against the same ordered field restoration they actually perform. */
 import { describe, expect, it } from "vitest";
-import { action, defineActions, defineDeck, defineKeptSource, mountDeck, page, STREAM_DECK_PLUS_XL, type DueWork, type Effects, type KeptSource, type RunContext } from "../../src/index.js";
-import { MONDAY, later, recordingWorld } from "./helpers.js";
+import { action, defineActions, defineDeck, defineKeptSource, mountDeck, page, STREAM_DECK_PLUS_XL, type DueWork, type Effects, type KeptSource } from "../../src/index.js";
+import { MONDAY, contextOf, later, recordingWorld } from "./helpers.js";
 
 /** Deliver controlled world replies without a wall-clock delay. */
 async function deliver(): Promise<void> { for (let turn = 0; turn < 40; turn += 1) await Promise.resolve(); }
@@ -9,12 +9,6 @@ async function deliver(): Promise<void> { for (let turn = 0; turn < 40; turn += 
 const deckOf = (sources: readonly KeptSource<unknown>[]) => defineDeck({ device: STREAM_DECK_PLUS_XL, dueSources: sources, pages: [page("home", [])] });
 /** Keep scheduling separate from annotation fields unless the test exercises consumption. */
 const timer = (perform: () => Effects) => defineKeptSource({ name: "timer", shape: { at: "date" }, initial: { at: later(1000) }, due: (data): DueWork => ({ at: data.at, perform }) });
-/** A missing dispatch is a fixture failure, never an omitted assertion. */
-function contextOf(world: ReturnType<typeof recordingWorld>, name: string): Omit<RunContext<string>, "secrets"> {
-  const context = world.runs.find(run => run.request.action === name)?.request.context;
-  if (context === undefined) throw new Error(`No dispatched ${name}`);
-  return context;
-}
 
 describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due field restoration repetition %i", () => {
   it.each(["one action", "two actions"] as const)("overtaking aborts every remaining body after group cancellation and leaves the end owed (%s)", async admission => {

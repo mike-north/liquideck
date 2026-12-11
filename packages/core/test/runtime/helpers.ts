@@ -88,6 +88,27 @@ export interface RecordingWorld {
 }
 
 /**
+ * The first dispatch of a named action, restricted to the given payload when supplied.
+ * A missing match fails the scenario at the step that needs the run.
+ * @internal
+ */
+export function runOf(recording: RecordingWorld, name: string, payload?: unknown): RecordedRun {
+  const found = recording.runs.find(({ request }) => request.action === name && (payload === undefined || request.payload === payload));
+  if (found === undefined) {
+    throw new Error(`Missing run of ${name}${payload === undefined ? "" : ` (${JSON.stringify(payload)})`}`);
+  }
+  return found;
+}
+
+/**
+ * The context the world received for the matching dispatch, used to exercise the action's writes and cancellation.
+ * @internal
+ */
+export function contextOf(recording: RecordingWorld, name: string, payload?: unknown): RunRequest["context"] {
+  return runOf(recording, name, payload).request.context;
+}
+
+/**
  * A world that records what the deck asks of it and answers only when the
  * test says: the runtime's own tests see the deck's side of each exchange.
  * What it keeps for kept sources it holds in memory and answers at once.

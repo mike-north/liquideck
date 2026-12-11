@@ -1,7 +1,7 @@
 /** Ordinary precedence includes field restoration; retirement withdraws waiting write authority. */
 import { describe, expect, it } from "vitest";
-import { action, defineActions, defineDeck, defineKeptSource, mountDeck, page, STREAM_DECK_PLUS_XL, type DueWork, type Effects, type KeptSource, type RunContext } from "../../src/index.js";
-import { MONDAY, later, recordingWorld } from "./helpers.js";
+import { action, defineActions, defineDeck, defineKeptSource, mountDeck, page, STREAM_DECK_PLUS_XL, type DueWork, type Effects, type KeptSource } from "../../src/index.js";
+import { MONDAY, contextOf, later, recordingWorld } from "./helpers.js";
 
 /** Deliver controlled promise outcomes without advancing wall time. */
 async function deliver(): Promise<void> { for (let turn = 0; turn < 40; turn += 1) await Promise.resolve(); }
@@ -9,12 +9,6 @@ async function deliver(): Promise<void> { for (let turn = 0; turn < 40; turn += 
 const deckOf = (sources: readonly KeptSource<unknown>[]) => defineDeck({ device: STREAM_DECK_PLUS_XL, dueSources: sources, pages: [page("home", [])] });
 /** A separate timer lets expected annotation fields have an independent take-back. */
 const timer = (perform: () => Effects) => defineKeptSource({ name: "timer", shape: { "at?": "date" }, initial: { at: later(1000) }, due: (data): DueWork | undefined => data.at === undefined ? undefined : { at: data.at, perform } });
-/** Public run contexts keep the tests independent of runtime queue representation. */
-function contextOf(world: ReturnType<typeof recordingWorld>, name: string): Omit<RunContext<string>, "secrets"> {
-  const context = world.runs.find(run => run.request.action === name)?.request.context;
-  if (context === undefined) throw new Error(`No dispatched ${name}`);
-  return context;
-}
 
 describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due write boundaries repetition %i", () => {
   it.each(["body", "expectation"] as const)("an overtaking ordinary change starts from restored fields (%s)", async origin => {

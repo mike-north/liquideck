@@ -1,7 +1,7 @@
 /** Due writes observe ordinary precedence without acquiring a place ahead of input. */
 import { describe, expect, it, vi } from "vitest";
-import { action, defineActions, defineDeck, defineKeptSource, mountDeck, page, showPage, STREAM_DECK_PLUS_XL, type DueWork, type Effects, type KeptSource, type RunContext, type World } from "../../src/index.js";
-import { MONDAY, later, recordingWorld } from "./helpers.js";
+import { action, defineActions, defineDeck, defineKeptSource, mountDeck, page, showPage, STREAM_DECK_PLUS_XL, type DueWork, type Effects, type KeptSource, type World } from "../../src/index.js";
+import { MONDAY, contextOf, later, recordingWorld } from "./helpers.js";
 
 /** Deliver deferred outcomes using microtasks only; the mounted clock owns all timing. */
 async function deliver(): Promise<void> { for (let turn = 0; turn < 40; turn += 1) await Promise.resolve(); }
@@ -9,12 +9,6 @@ async function deliver(): Promise<void> { for (let turn = 0; turn < 40; turn += 
 const deckOf = (sources: readonly KeptSource<unknown>[]) => defineDeck({ device: STREAM_DECK_PLUS_XL, dueSources: sources, pages: [page("home", []), page("other", [])] });
 /** Optional owed moment and an independent annotation exercise own-source acknowledgement. */
 const timer = (name: string, at: Date, perform: () => Effects) => defineKeptSource({ name, shape: { "at?": "date", note: "integer" }, initial: { at, note: 0 }, due: (data): DueWork | undefined => data.at === undefined ? undefined : { at: data.at, perform } });
-/** Fail a fixture loudly rather than silently omitting a context operation. */
-function contextOf(recording: ReturnType<typeof recordingWorld>, actionName: string): Omit<RunContext<string>, "secrets"> {
-  const context = recording.runs.find(run => run.request.action === actionName)?.request.context;
-  if (context === undefined) throw new Error(`Missing ${actionName}`);
-  return context;
-}
 
 describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due writes repetition %i", () => {
   it.each([false, true])("a waiting due write cannot hold a superseding press, even on a never-ending read (%s)", async release => {
