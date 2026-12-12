@@ -21,7 +21,7 @@ async function retainedFloor() {
   now = T0 + 30_000; a.advanceTo(new Date(now)); aw.answer(primary, { v: "X" }); await flush();
   now = T0 + 35_000; b.advanceTo(new Date(now)); await flush(); bw.answer(aux, { ok: "broken" }); bw.answer(primary, { v: "X" }); await flush();
   now = T0 + 60_000; a.advanceTo(new Date(now)); aw.answer(primary, { v: "V" }); await flush();
-  now = T0 + 62_000; b.commit(structuredClone(a.retire())); await flush();
+  now = T0 + 62_000; b.handover.commit(structuredClone(a.handover.retire())); await flush();
   return { a, b, bw, primary, aux, definition, setNow: (time: number) => { now = T0 + time; }, now: () => now };
 }
 /** Decode the rendered key so the visible source value is checked independently of effects. */
@@ -49,7 +49,7 @@ it("keeps the boundary through a replug until a fresh report", async () => {
 
 it.each(["restart", "reinstall"])("learns fresh data after %s without carrying the boundary", async () => {
   const f = await retainedFloor();
-  const reports = snapshotOf(f.b.retire()).reports;
+  const reports = snapshotOf(f.b.handover.retire()).reports;
   expect(reports.find(report => report.name === "primary")?.at).toBe(T0 + 60_000);
   f.b.stop(); f.a.stop();
   f.setNow(70_000); const freshWorld = recordingWorld();

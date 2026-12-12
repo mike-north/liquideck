@@ -5,6 +5,7 @@
  */
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { emulateStreamDeckApp, profileLayout, type AppListeners } from "@liquideck/stream-deck-app";
 import { afterEach, expect, it, vi } from "vitest";
@@ -234,11 +235,11 @@ export default defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [a
 
 /** A disposable project entirely inside the worktree, with sentinel data and a temporary home. */
 async function project() {
-  const scratch = new URL("../../../../scratch/", import.meta.url).pathname;
+  const scratch = fileURLToPath(new URL("../../../../scratch/", import.meta.url));
   await mkdir(scratch, { recursive: true });
   const root = await mkdtemp(join(scratch, "reaction-project-"));
   cleanup.push(() => rm(root, { recursive: true, force: true }));
-  await symlink(new URL("../../../../examples/sample-deck/node_modules", import.meta.url).pathname, join(root, "node_modules"), "dir");
+  await symlink(fileURLToPath(new URL("../../../../examples/sample-deck/node_modules", import.meta.url)), join(root, "node_modules"), "dir");
   await mkdir(join(root, "src")); await mkdir(join(root, "home"));
   await writeFile(join(root, "package.json"), JSON.stringify({ name: "reaction-deck", type: "module" }));
   const input = join(root, "input.json");

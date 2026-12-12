@@ -1,7 +1,7 @@
 # API review
 
 How a change to a published package's public API gets its review. The rule is
-in `BRIEF.md` (Toolchain): any change to the public API needs Mike's approval,
+in `BRIEF.md` (Toolchain): any change to the public API needs the project owner's approval,
 or an API-review agent's when one exists, and that reviewer is strict about
 naming and documentation. This page is the reviewer.
 
@@ -18,7 +18,7 @@ The supervisor runs the review before signing off such a pull request:
 /api-review <n>
 ```
 
-`/api-review <n> --dry-run` reviews without posting. Mike can run either too.
+`/api-review <n> --dry-run` reviews without posting. The project owner can run either too.
 A push to the pull request moves its head, so the review runs again before the
 sign-off is repeated.
 
@@ -55,15 +55,15 @@ touching a report. It loses on each of the three counts that mattered:
 - **Standing infrastructure.** A workflow is a runner, a secret to rotate, an
   action version to track, and private-repository minutes. The local review uses repository instructions and scripts without another
   hosted runner.
-- **How Mike reads it.** A workflow can only post as the Actions bot, as a
+- **How the project owner reads it.** A workflow can only post as the Actions bot, as a
   comment or a submitted review. A pending review created by a bot token is
   visible to nobody but the bot. API findings join one **pending** pipeline review from
-  Mike's own account, inline on report lines where possible and alongside the
-  applicable teaching/design findings. It appears in his review panel as a
-  drafted review he adopts, edits or discards; submission is independent of the
+  the project owner's own account, inline on report lines where possible and alongside the
+  applicable teaching/design findings. It appears in the owner's review panel as a
+  drafted review the owner adopts, edits or discards; submission is independent of the
   merge gate. That
-  matches how he has approved API changes so far: by reading the "Public API
-  added" section and the report diff himself.
+  matches how the owner has approved API changes so far: by reading the "Public API
+  added" section and the report diff directly.
 
 The cost is that the review is a step the supervisor runs, not something the
 repository enforces. The build process (`docs/process.md`) makes it part of
@@ -107,8 +107,8 @@ request must say why and carry a changeset.
 
 Severities are `critical`, `important` and `suggestion`. The verdict is
 **changes requested** when any finding is critical or important, otherwise
-**clean**. The reviewer never approves: clean means it found nothing Mike
-needs to see before he approves.
+**clean**. The reviewer never approves: clean means it found nothing the project owner
+needs to see before approving.
 
 ## What it posts
 
@@ -148,8 +148,8 @@ every inline comment retain its marker. GitHub allows only one pending review
 per user on a pull request.
 
 The merge gate is every applicable reviewer's clean verdict at the current head
-and green CI. The combined review may still be pending at merge. Mike submits
-it when he reads it; submission is not a prerequisite for sign-off.
+and green CI. The combined review may still be pending at merge. The project owner submits
+it after reading it; submission is not a prerequisite for sign-off.
 
 When the plugin is absent or `--dry-run` is given, the API reviewer's Markdown
 stays at `scratch/api-review/pr-<n>/review.md`. Nothing is posted by another route.

@@ -32,6 +32,25 @@ describe("the kept plain-data contract", () => {
     expect(keptViolations(schema, data)).toEqual([]);
     expect(keptViolations(schema, { ...data, optional: undefined })).toEqual([]);
   });
+
+  it("reports an attached negative key before trying to read an unreadable list length", () => {
+    const schema = schemaFor({ rows: [{ n: "integer" }] });
+    const items: { n: number }[] = [];
+    Object.defineProperty(items, "-1", { value: { n: 1 }, enumerable: true });
+    const rows = new Proxy(items, {
+      get(target, field, receiver): unknown {
+        if (field === "length") {
+          throw new Error("length unavailable");
+        }
+        return Reflect.get(target, field, receiver);
+      },
+    });
+
+    expect(keptViolations(schema, { rows }).map(violation => violation.split("; ").at(-1))).toEqual([
+      "a list with attached fields was given",
+      "the value could not be inspected",
+    ]);
+  });
 });
 
 describe("readKept", () => {
@@ -51,6 +70,28 @@ describe("readKept", () => {
     const schema = schemaFor({ endsAt: "date" });
     expect(readKept(schema, { endsAt: "2026-11-02T12:05:00+01:00" })).toEqual({ data: { endsAt: new Date("2026-11-02T11:05:00.000Z") } });
     expect(readKept(schema, { endsAt: "2026-11-02T11:05Z" })).toEqual({ data: { endsAt: new Date("2026-11-02T11:05:00.000Z") } });
+  });
+
+  it.each([
+    ["2024-02-29T23:30:00-02:00", "2024-03-01T01:30:00.000Z"],
+    ["2026-04-30T24:00:00Z", "2026-05-01T00:00:00.000Z"],
+    ["+000000-02-29T00:00:00Z", "0000-02-29T00:00:00.000Z"],
+    ["+010000-02-29T00:00:00+01:00", "+010000-02-28T23:00:00.000Z"],
+    ["-000004-02-29T00:00:00Z", "-000004-02-29T00:00:00.000Z"],
+    ["-271821-04-19T23:30:00-01:00", "-271821-04-20T00:30:00.000Z"],
+  ])("keeps the instant of the real written day %s", (written, instant) => {
+    const schema = schemaFor({ endsAt: "date" });
+    expect(readKept(schema, { endsAt: written })).toEqual({ data: { endsAt: new Date(instant) } });
+  });
+
+  it.each([
+    "2026-02-29T23:30:00-02:00",
+    "2026-04-31T24:00:00Z",
+    "+010000-02-30T00:00:00+01:00",
+    "-000100-02-29T00:00:00Z",
+  ])("reports an impossible written day as a date violation: %s", (written) => {
+    const schema = schemaFor({ endsAt: "date" });
+    expect(readKept(schema, { endsAt: written })).toEqual({ violations: [`$.endsAt: expected a date, got "${written}"`] });
   });
 
   it("does not take a date with no time for a date", () => {

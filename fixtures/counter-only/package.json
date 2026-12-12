@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "@liquideck/plugin": "workspace:^",
+    "@liquideck/secrets": "workspace:^",
     "@liquideck/simulator": "workspace:^",
     "@liquideck/testing": "workspace:^",
     "@types/node": "^24.19.2",

@@ -11,7 +11,7 @@ reserve US$10 for the reader, record a first-turn overshoot and read only
 gradable code. No safe-observer or hard-cap redesign is required first.
 Protocol/instrument work precedes observer/integrity work, then sealed
 no-model rehearsal and frozen-input audit; launch is authorized once those
-pass unless the accepted contract changes. Publication remains Mike's.
+pass unless the accepted contract changes. Publication remains the project owner's.
 The original audit changed no canonical inputs. The first prerequisite now
 applies the accepted prospective contract in
 [`grading/protocol.md`](../../scenarios/whole-deck/grading/protocol.md);
@@ -205,7 +205,7 @@ unless the delivered recording-world behavior itself actually emits them.
 Do not require an author to violate the model to make these appear in
 `fired`. The lead must accept this explicit prediction-coverage limit, or
 hold launch for a separately designed safe observation mechanism; any new
-public API/package goes to Mike. This run would not, by itself, certify
+public API/package goes to the project owner. This run would not, by itself, certify
 all automatic world obligations or justify phase-exit completion.
 
 Held-key intermediate behavior (G05-03/G06-11) and physical swipe/page
@@ -488,7 +488,7 @@ change public drawing APIs just to fit a grader.
   reader allowance before dispatch. An uncapped first turn can overshoot.
   Lead must accept this limitation or require a separately tested run-wide
   budget mechanism before launch; do not silently add a flag or claim a
-  hard cap. Any planned/actual batch reaching US$200 goes to Mike under
+  hard cap. Any planned/actual batch reaching US$200 goes to the project owner under
   standing policy, independently of this lower lead-approved envelope.
 - **No real-world authority:** isolated runner credential only, frozen
   deck-kit, no MCP/account/config reuse, no real apps/hardware, no secret
@@ -522,7 +522,7 @@ steps below retain the decision substance and do not imply they ran.
    supported question fixture, malformed protocol/timeout negatives,
    planted source write, interrupted publication and original-count
    retention. Current public APIs should suffice for those transport
-   operations; any newly required public API or package stops for Mike.
+   operations; any newly required public API or package stops for the project owner.
 4. Normal exact-head review/CI/sign-off/merge for each executable instrument
    change, then no-model sealed rehearsal and frozen input/receipt audit.
    Record remaining unobserved parts visibly. Only then may the operator

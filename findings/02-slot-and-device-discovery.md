@@ -7,7 +7,7 @@
 ## What we did
 - Throwaway plugin `dev.liquideck.exp02-slot-discovery` (`@elgato/cli` 1.10.4, `@elgato/streamdeck` 3.0.4, `@elgato/schemas` 0.6.0, Stream Deck app 7.6.0.23012, macOS 27.2) under `experiments/02-slot-and-device-discovery/exp02-slot-discovery/`. One `slot` action (`Controllers: ["Keypad","Encoder"]`, encoder layout `$A1`) that logs every SDK event as JSON lines to `evidence/events.jsonl` and paints `r<row> c<col>` on itself (SVG on keys; `$A1` title + value on the dial's touch-strip slice).
 - Camera orientation check (OBS "Video Capture Device" = iPhone camera; Photo Booth mirrors, OBS does not): slot on r0 c0 only → appeared top-left in the feed. `evidence/00-orientation-r0c0-obs.jpg`.
-- Created a throwaway "Profile 1", dragged the slot onto all 36 keys and 6 dials through the app GUI, checked every label through the camera, replaced key r1 c2 with the built-in System → Website action and put the slot back, restarted the plugin (`streamdeck restart`), quit and relaunched the app, had Mike unplug and replug the deck, then switched back to "Default Profile Mac" and deleted "Profile 1".
+- Created a throwaway "Profile 1", dragged the slot onto all 36 keys and 6 dials through the app GUI, checked every label through the camera, replaced key r1 c2 with the built-in System → Website action and put the slot back, restarted the plugin (`streamdeck restart`), quit and relaunched the app, had the tester unplug and replug the deck, then switched back to "Default Profile Mac" and deleted "Profile 1".
 
 ## What we learned
 Confidence is high for everything below; each item is in `evidence/events.jsonl` (timestamps 2026-10-30T16:30Z–18:08Z) and the camera stills.

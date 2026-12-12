@@ -10,8 +10,8 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { DeckDescription } from "@liquideck/core";
+import { hasCode } from "./error-code.js";
 
-import { PLUGIN_ARCHIVE_NAME } from "../manifest.js";
 
 /** The shell/worker contract, including installed slot settings. Changing it requires a shell reinstall.
  * Installed appearances must carry their generated profile key as well as a
@@ -23,42 +23,14 @@ import { PLUGIN_ARCHIVE_NAME } from "../manifest.js";
  */
 export const PROTOCOL = 12;
 
-/** Fresh-install advice shared with earlier shells, including those that omit the archive command. @internal */
-export const PROFILE_INSTALL_INSTRUCTIONS = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
+/** Fresh installation replaces the generated profile that an update can retain. */
+export const PROFILE_RECOVERY = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
 
-/** The archive command uses the path verbatim in shell diagnostics, including embedded newlines. */
-const PROFILE_INSTALL_OPEN = `${PROFILE_INSTALL_INSTRUCTIONS}\n  open "`;
-const PROFILE_INSTALL_CLOSE = '"';
+/** Incompatible slot evidence requires a fresh profile, even when the configured key matches. */
+export const INVALID_INSTALLED_PROFILE = "The installed slot has no valid physical page index or matching profile layout; the deck needs a reinstall.";
 
-/** Guide a fresh installation when the current shell or profile cannot run the build.
- * An update install can retain a cached profile, so replacement begins with uninstalling.
- *
- * @param pluginFile - The project's installable archive.
- * @returns The steps to replace the shell and its installed profiles.
- * @internal
- */
-export function profileRecovery(pluginFile: string): string {
-  return `${PROFILE_INSTALL_OPEN}${pluginFile}${PROFILE_INSTALL_CLOSE}`;
-}
-
-/** Remove shell-supplied install steps so the producer can supply its own archive path.
- *
- * @param reason - The shell's refusal, which may include diagnostics before and after the steps.
- * @param pluginFile - The intended archive path, which can itself contain the command's closing delimiter.
- * @returns The refusal with the generated steps removed, including instructions from shells that omit the command.
- * @internal
- */
-export function withoutProfileRecovery(reason: string, pluginFile: string): string {
-  const escape = (literal: string): string => literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const recovery = [
-    escape(profileRecovery(pluginFile)),
-    // If the shell and producer spell the same folder differently, this fallback can stop inside a directory name containing the archive filename, a quote and a newline.
-    `${escape(PROFILE_INSTALL_OPEN)}[\\s\\S]*?${escape(`/${PLUGIN_ARCHIVE_NAME}${PROFILE_INSTALL_CLOSE}`)}`,
-    escape(PROFILE_INSTALL_INSTRUCTIONS),
-  ].join("|");
-  // Treat the first line like every other line, leaving surrounding text and its original spacing intact.
-  return `\n${reason}`.replace(new RegExp(`\\n(?:${recovery})(?=\\n|$)`, "g"), "").slice(1);
-}
+/** Missing slot evidence can be resolved by selecting an already installed profile. */
+export const NO_INSTALLED_SLOTS = "No installed slots have appeared; the installed profile cannot be confirmed. Select the LiquiDeck profile.";
 
 /** A damaged immutable build must be restored before retrying its selection. @internal */
 export const BUILD_RECOVERY = "Restore the complete build.";
@@ -99,7 +71,7 @@ export interface ProfileKey {
  */
 export function profileKeyOf(deck: DeckDescription, name: string): ProfileKey {
   const key = { deviceType: deck.device.type, pageCount: deck.pages.length, name };
-  if (!isProfileKey(key)) {
+  if (parseProfileKey(key) === undefined) {
     throw new Error(`The deck has ${String(deck.pages.length)} pages; a deck needs at least one page to have an installable profile.`);
   }
   return key;
@@ -126,24 +98,71 @@ export interface ShellConfig {
  */
 export function parseShellConfig(raw: unknown): ShellConfig {
   const { folder, profileKey } = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
-  if (typeof folder !== "string" || !isProfileKey(profileKey)) {
+  const parsedProfile = parseProfileKey(profileKey);
+  if (typeof folder !== "string" || parsedProfile === undefined) {
     throw new TypeError(`bin/live.json is malformed (folder: ${JSON.stringify(folder)}, profileKey: ${JSON.stringify(profileKey)}); pack and install the deck again.`);
   }
-  return { folder, profileKey };
+  return { folder, profileKey: parsedProfile };
 }
 
-/** Whether untrusted installed configuration is a well-formed profile key: an integer device type,
- * a positive integer page count and a string name. The shell's own key is checked once with this
- * where it is fixed at startup; appearances are then compared against it without re-validating it.
+/** The push formats the shell can recognize before deciding whether to act on a build. */
+type ParsedPushRequest =
+  | {
+    readonly kind: "current";
+    /** The requested build, which the shell validates when it handles the attempt. */
+    readonly id: unknown;
+    /** The producer attempt's opaque identity. */
+    readonly requestId: string;
+    /** Whether the producer also selects the build. */
+    readonly select: boolean;
+    /** Publication metadata that does not govern current request handling. */
+    readonly at: unknown;
+  }
+  | {
+    readonly kind: "legacy";
+    /** The build to check for a protocol mismatch. */
+    readonly id: string;
+    /** The publication time distinguishes repeat legacy notifications for the same build. */
+    readonly at: string;
+  };
+
+/** Recognize exact push attempts and older notifications that can only receive a protocol refusal.
+ * Current attempts are classified by their request identity and selection flag.
+ * The build id stays unvalidated until the shell can act on the request.
+ *
+ * @param raw - The decoded contents of `request.json`, or undefined before publication.
+ * @returns A recognized request, or undefined when neither format matches.
  *
  * @internal
  */
-export function isProfileKey(value: unknown): value is ProfileKey {
-  if (typeof value !== "object" || value === null) return false;
-  const { deviceType, pageCount, name } = value as Record<string, unknown>;
-  return typeof deviceType === "number" && Number.isInteger(deviceType)
-    && typeof pageCount === "number" && Number.isInteger(pageCount) && pageCount >= 1
-    && typeof name === "string";
+export function parsePushRequest(raw: unknown): ParsedPushRequest | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const record = raw as Record<string, unknown>;
+  const { requestId } = record;
+  if (typeof requestId === "string") {
+    if (requestId.length === 0) return undefined;
+    const { select } = record;
+    if (typeof select !== "boolean") return undefined;
+    const { id, at } = record;
+    return { kind: "current", id, requestId, select, at };
+  }
+  const { id } = record;
+  if (typeof id !== "string") return undefined;
+  const { at } = record;
+  return typeof at === "string" ? { kind: "legacy", id, at } : undefined;
+}
+
+/** Take a data snapshot when reading an untrusted layout across a configuration or reply boundary. */
+export function parseProfileKey(value: unknown): ProfileKey | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { deviceType } = value as Record<string, unknown>;
+  if (typeof deviceType !== "number" || !Number.isInteger(deviceType)) return undefined;
+  const { name } = value as Record<string, unknown>;
+  if (typeof name !== "string") return undefined;
+  const { pageCount } = value as Record<string, unknown>;
+  return typeof pageCount === "number" && Number.isInteger(pageCount) && pageCount >= 1
+    ? { deviceType, pageCount, name }
+    : undefined;
 }
 
 /** Metadata carried by every immutable deck build.
@@ -190,6 +209,9 @@ export interface PushRequest {
   readonly at: string;
 }
 
+/** The shell's install decision for a refusal. Without slot evidence, selecting the existing profile may suffice. @internal */
+export type InstallAdvice = "none" | "required" | "if-missing";
+
 /**
  * The first outcome for one exact push request, independent of later mount
  * recovery. One fixed response file is replaced by the next request's answer;
@@ -200,6 +222,8 @@ export interface PushRequest {
 export interface PushResponse extends LiveStatus {
   /** The producer attempt whose first outcome this records. */
   readonly requestId: string;
+  /** Present on every new shell refusal, including those that advise no install. Older shells omit it. */
+  readonly installAdvice?: InstallAdvice;
 }
 
 /** An absent file is normal before the first pack or acknowledgement; other I/O failures remain failures.
@@ -212,7 +236,7 @@ export interface PushResponse extends LiveStatus {
 export async function readOptional(path: string): Promise<string | undefined> {
   try { return await readFile(path, "utf8"); }
   catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
+    if (hasCode(error, "ENOENT")) return undefined;
     throw error;
   }
 }
@@ -319,10 +343,19 @@ export async function readStatus(folder: string): Promise<LiveStatus | undefined
  * @internal
  */
 export function profileDifference(installed: ProfileKey, candidate: ProfileKey): string | undefined {
-  if (installed.deviceType !== candidate.deviceType) return "this change targets another device";
-  if (installed.name !== candidate.name) return "this change changes the profile name";
-  if (!isProfileKey(installed) || !isProfileKey(candidate)) return "this profile has no valid physical page count; reinstall the index-based profile";
-  if (candidate.pageCount > installed.pageCount) return "this change adds profile pages";
-  if (candidate.pageCount < installed.pageCount) return "this change removes profile pages";
+  const installedDevice = installed.deviceType;
+  const candidateDevice = candidate.deviceType;
+  if (installedDevice !== candidateDevice) return "this change targets another device";
+  const installedName = installed.name;
+  const candidateName = candidate.name;
+  if (installedName !== candidateName) return "this change changes the profile name";
+  const invalid = "this profile has no valid physical page count; reinstall the index-based profile";
+  if (!Number.isInteger(installedDevice) || typeof installedName !== "string") return invalid;
+  const installedPages = installed.pageCount;
+  if (!Number.isInteger(installedPages) || installedPages < 1) return invalid;
+  const candidatePages = candidate.pageCount;
+  if (!Number.isInteger(candidatePages) || candidatePages < 1) return invalid;
+  if (candidatePages > installedPages) return "this change adds profile pages";
+  if (candidatePages < installedPages) return "this change removes profile pages";
   return undefined;
 }

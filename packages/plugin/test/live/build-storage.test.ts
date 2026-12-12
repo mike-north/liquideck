@@ -1,6 +1,7 @@
 /** Only known obsolete accepted storage may be reclaimed; producer ownership and later publications survive removal I/O. */
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { BuildPruner, publishBuild } from "../../src/live/build-storage.js";
@@ -24,7 +25,7 @@ afterEach(async () => { io.fail = false; for (const dispose of cleanup.splice(0)
 
 /** Complete sentinel directories stand in for immutable code; all fixtures and cleanup stay in this worktree. */
 async function fixture() {
-  const temporary = new URL("../../../../temp/", import.meta.url).pathname;
+  const temporary = fileURLToPath(new URL("../../../../temp/", import.meta.url));
   await mkdir(temporary, { recursive: true });
   const folder = await mkdtemp(join(temporary, "build-storage-"));
   cleanup.push(() => rm(folder, { recursive: true, force: true }));

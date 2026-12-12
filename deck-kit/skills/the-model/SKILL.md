@@ -378,7 +378,8 @@ export const cascadeRow = container({
         return [
           key({ show: () => <Words text={task.title} /> }),
           key({ show: () => word("Done", "#34c759"), tap: touching(completeTask(task.id), chosen.back()) }),
-          key({ show: () => word("Open", GREY), tap: openTask(task.id).whenWorked(cascade.close()) }),
+          // Both ID and launch failures leave the selected task available for Back or Done.
+          key({ show: () => word("Open", GREY), tap: () => openTask(task.id).whenWorked(cascade.close()) }),
           key({ show: () => word("Back", GREY), tap: touching(chosen.back()) }),
         ];
       }
@@ -416,13 +417,15 @@ they change, with `defineActions`, which names each by its key.
 turn and does not wait for the one before. A step that must wait until an
 action's run has worked, such as ending a mode once the keys that leave a call
 were sent, is that action's follow-on, given by the press with `whenWorked`.
-The cascade's Open closes the row once the task has opened, and keeps it when
-OmniFocus cannot open it:
+The cascade's Open closes the row after the launch command succeeds. An
+invalid ID or a failed launch command leaves the selected task visible.
+OmniFocus can still fail to resolve the task after macOS accepts the URL.
 
 From [`src/keys/cascade.tsx`](../../examples/src/keys/cascade.tsx):
 
 ```tsx
-          key({ show: () => word("Open", GREY), tap: openTask(task.id).whenWorked(cascade.close()) }),
+          // Both ID and launch failures leave the selected task available for Back or Done.
+          key({ show: () => word("Open", GREY), tap: () => openTask(task.id).whenWorked(cascade.close()) }),
 ```
 
 The follow-on is performed once the run has worked, after what the run
@@ -471,8 +474,22 @@ export const { completeTask } = defineActions({
 /** Forecast shows past due and due today together; the Mac has no URL for one state alone. */
 export const openForecast = () => openUrl("omnifocus:///forecast");
 
-/** One task, by the id OmniFocus gave it. */
-export const openTask = (id: string) => openUrl(`omnifocus:///task/${encodeURIComponent(id)}`);
+/**
+ * The nonempty ID alphabet accepted by `@ofocus/sdk` 0.8.0's `validateId`,
+ * including repeating instances such as `ab7XE6LYJBv.0`. Exclude complete
+ * URL dot segments so every match passes unchanged as one task path segment.
+ */
+const TASK_URL_ID = /^(?!\.{1,2}$)[A-Za-z0-9._-]+$/u;
+
+/** Report an invalid ID through the action log without making a launch request. */
+const { openTask: refuseTaskOpen } = defineActions({
+  openTask: action((id: string) => {
+    throw new Error(`${JSON.stringify(id)} is not a task id.`);
+  }),
+});
+
+/** Target the selected task or return the failed Open action for an invalid ID. */
+export const openTask = (id: string) => (TASK_URL_ID.test(id) ? openUrl(`omnifocus:///task/${id}`) : refuseTaskOpen(id));
 ```
 
 **Opening a URL** is an action the framework ships, so no deck writes a
@@ -483,9 +500,12 @@ The curator calls `openUrl` in `src/sources/` and exports a named action
 helper that keys import. An app's URL scheme, paths and parameters are app
 knowledge: never import or call `openUrl` or construct an app URL in
 `src/keys/`, even when opening is the key's only job.
-A test sees it as it sees any action, in `fired` with the URL as the
-payload, and nothing opens; a failed open reaches the deck's log as
-`openUrl failed: …`. `openUrl(url)` throws a `TypeError` for a value that is
+The Open key calls `openTask` in a tap function. A valid task ID produces
+an `openUrl` action, which a recording test sees in `fired` with the URL
+as the payload. An invalid ID produces an action that logs
+`openTask failed: …` without requesting a launch. A failed launch command
+logs `openUrl failed: …`. Both failures leave the selected task visible.
+`openUrl(url)` throws a `TypeError` for a value that is
 not a URL with a scheme, or a `file:` URL, so a test catches it. A deck's own action is never named `openUrl`, since a
 test tells actions apart by name. Which gesture opens an app is in
 `build-a-key`, step 3.
@@ -884,6 +904,16 @@ nothing yet. It is stale while not connected, and it is empty again after a
 replug, because it has no past to fetch. A shape names each field's kind;
 `oneOf(...)` is a closed set of strings, so a status read from the world is
 typed as its values and a table keyed by it needs no cast.
+
+Return plain data from a poll or feed. The deck validates and keeps a
+plain-data snapshot. Records keep own enumerable string fields, lists keep
+their items, and dates keep timestamps as plain `Date` values. The copy drops
+custom prototypes and methods, shared object identity, non-enumerable record
+properties, symbol keys, extra list properties, and `Date` subclasses and
+their extra properties.
+Reusing a result object leaves the deck's accepted data intact. On a feed
+event the `at` and `seq` stamps replace fields with those names, so leave both
+out of a feed's shape.
 
 **A kept source** is `defineKeptSource({ name, shape, initial, due? })`, for world
 data only the deck knows. It is never fetched, so it has no cadence and no

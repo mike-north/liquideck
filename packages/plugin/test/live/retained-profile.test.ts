@@ -7,6 +7,7 @@
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { WillAppearEvent } from "@elgato/streamdeck";
 import { unzipSync } from "fflate";
 import { afterEach, expect, it, vi } from "vitest";
@@ -113,7 +114,7 @@ function retainedSdk() {
 async function project() {
   const root = await mkdtemp(join(tmpdir(), "retained-profile-"));
   cleanup.push(() => rm(root, { recursive: true, force: true }));
-  const fixture = new URL("../../../../fixtures/counter-only", import.meta.url).pathname;
+  const fixture = fileURLToPath(new URL("../../../../fixtures/counter-only", import.meta.url));
   await cp(join(fixture, "src"), join(root, "src"), { recursive: true });
   await symlink(join(fixture, "node_modules"), join(root, "node_modules"), "dir");
   await mkdir(join(root, "home"));
@@ -154,12 +155,14 @@ it("refuses a two-page shell over the retained one-page profile, then runs after
   p.sdk.report();
   // A consumed push proves refusal examined these installed settings rather
   // than merely observing the earlier no-slots startup refusal.
-  expect((await pushDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: current.config.profileKey.name, timeoutMs: 10_000 })).code).toBe(1);
+  const pushed = await pushDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: current.config.profileKey.name, timeoutMs: 10_000 });
+  expect(pushed.code).toBe(1);
   const refused = await state(current.config.folder, "refused");
   // The refusal names incompatible installed slots, not missing ones.
   expect(refused?.reason).toMatch(/no valid physical page index or matching profile layout/);
   expect(refused?.reason).not.toMatch(/No installed slots/);
-  expect(refused?.reason).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
+  expect(refused?.reason).not.toMatch(/uninstall|open /i);
+  expect(pushed.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
   expect(p.sdk.images).toHaveLength(before);
   expect(p.sdk.switchToProfile).not.toHaveBeenCalled();
   await current.shell.stop();
@@ -188,12 +191,14 @@ it.each(["retained renamed profile", "legacy index-only profile"] as const)("ref
   p.sdk.report();
   // A consumed push proves refusal examined these installed settings rather
   // than merely observing the earlier no-slots startup refusal.
-  expect((await pushDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: current.config.profileKey.name, timeoutMs: 10_000 })).code).toBe(1);
+  const pushed = await pushDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: current.config.profileKey.name, timeoutMs: 10_000 });
+  expect(pushed.code).toBe(1);
   const refused = await state(current.config.folder, "refused");
   // The refusal names incompatible installed slots, not missing ones.
   expect(refused?.reason).toMatch(/no valid physical page index or matching profile layout/);
   expect(refused?.reason).not.toMatch(/No installed slots/);
-  expect(refused?.reason).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
+  expect(refused?.reason).not.toMatch(/uninstall|open /i);
+  expect(pushed.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
   expect(p.sdk.images).toEqual([]);
   expect(p.sdk.switchToProfile).not.toHaveBeenCalled();
 }, 30_000);
@@ -331,7 +336,7 @@ it.each(["unchanged", "incompatible"] as const)("freshly refuses each %s push be
     expect(pushed.code, `request ${String(attempt)}: ${pushed.message}`).toBe(1);
     expect(pushed.message).toMatch(kind === "unchanged" ? /No installed slots/ : /adds profile pages/);
     expect(pushed.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
-    expect(pushed.message).toContain(`open "${packed.pluginFile}"`);
+    expect(pushed.message).toContain(`open '${packed.pluginFile}'`);
     const request = await readJson<PushRequest>(join(current.config.folder, "request.json"));
     const answer = await readStatus(current.config.folder);
     expect(request).toBeDefined();

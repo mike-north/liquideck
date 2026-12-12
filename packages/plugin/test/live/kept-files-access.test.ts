@@ -1,7 +1,7 @@
 /**
- * Kept storage may inspect its own old folder but cannot use unrelated app
- * files as evidence of ownership. Observe native reads while decoy profile
- * stores sit beside a disposable home's LiquiDeck state directory.
+ * Kept reads and directory inspection stay in the kept-data root and the
+ * selected profile. Nearby app manifests and other profiles do not supply
+ * kept values.
  */
 import { lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -34,31 +34,26 @@ vi.mock("node:fs/promises", async importOriginal => {
 const cleanup: string[] = [];
 afterEach(async () => { for (const path of cleanup.splice(0)) await rm(path, { recursive: true, force: true }); });
 
-it("reads only LiquiDeck state even when other profile folders are present", async () => {
+it("reads only the kept-data root and the selected profile", async () => {
   const home = await mkdtemp(join(tmpdir(), "kept-access-"));
   cleanup.push(home);
-  const state = join(home, ".local/state/liquideck");
-  const legacy = join(state, "-team-a-b");
-  await mkdir(legacy, { recursive: true });
-  await writeFile(join(legacy, "count.json"), '{"n":42}');
+  const root = join(home, ".local/state/liquideck-kept");
+  const other = keptFolder(home, "another-deck");
+  await mkdir(other, { recursive: true });
+  await writeFile(join(other, "count.json"), '{"n":42}');
   const decoys = [join(home, "ProfilesV2"), join(home, "ProfilesV3")];
   for (const decoy of decoys) {
     await mkdir(join(decoy, "other.sdProfile"), { recursive: true });
     await writeFile(join(decoy, "other.sdProfile/manifest.json"), JSON.stringify({ Name: "@team/a-b" }));
   }
-  // Nearby app-like folders are unrelated to ownership of kept values.
-  const profile = { home, profileName: "@team/a-b" };
+  const target = keptFolder(home, "@team/a-b");
   access.paths.length = 0;
-  const old = keptFiles(keptFolder(home, profile.profileName), profile);
-  old.hold(true);
-  await expect(old.storage.read("count")).rejects.toThrow(legacy);
-  await old.release();
-
-  const fresh = keptFiles(keptFolder(home, "fresh"), { home, profileName: "fresh" });
+  const fresh = keptFiles(target, home);
   fresh.hold(true);
+  await expect(fresh.storage.read("count")).resolves.toBeUndefined();
   await fresh.storage.write("count", '{"n":7}');
   expect(await fresh.storage.read("count")).toBe('{"n":7}');
   await fresh.release();
-  expect(access.paths.length).toBeGreaterThan(0);
-  expect(access.paths.filter(path => path !== state && !path.startsWith(`${state}/`))).toEqual([]);
+  expect(access.paths).toContain(join(target, "count.json"));
+  expect(access.paths.filter(path => path !== root && path !== target && !path.startsWith(`${target}/`))).toEqual([]);
 });

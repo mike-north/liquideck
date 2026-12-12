@@ -15,7 +15,7 @@
 import { noSecrets } from "../../src/index.js";
 import { describe, expect, it } from "vitest";
 
-import { STREAM_DECK_PLUS_XL, at, defineDeck, defineFeed, defineSource, key, liveWorld, mountDeck, oneOf, page, state, type Reading, type View, type World } from "../../src/index.js";
+import { STREAM_DECK_PLUS_XL, at, defineDeck, defineFeed, defineKeptSource, defineSource, key, liveWorld, mountDeck, oneOf, page, state, type Reading, type View, type World } from "../../src/index.js";
 import { DEFAULT_CADENCE_MS } from "../../src/source-client.js";
 import { MONDAY, flush, label, later, oneKey, onePage, recordingWorld, storeWith, tap } from "./helpers.js";
 
@@ -27,6 +27,100 @@ const liveDeck = (control: Parameters<typeof oneKey>[0], secrets: Readonly<Recor
   const store = storeWith(secrets);
   return mountDeck(oneKey(control), {  at: MONDAY, world: liveWorld({ secrets: store }), log: () => undefined });
 };
+
+describe("nested oneOf list fields", () => {
+  /** The same field name can introduce a list, while a string choice retains its enum meaning. */
+  const shape = { choice: { oneOf: [{ label: "string" }] }, mode: oneOf("on", "off") } as const;
+  /** One report in the data type inferred from the shared shape. */
+  const data = { choice: { oneOf: [{ label: "example" }] }, mode: "on" } as const;
+
+  it("accepts the kept source's initial data", async () => {
+    const source = defineKeptSource({ name: "ListRecord", shape, initial: data });
+    const running = liveDeck(reading((view) => view.data(source)));
+    await flush();
+    expect(running.read(source).value).toEqual(data);
+  });
+
+  it("accepts a null-prototype dictionary as the list item shape", async () => {
+    const item = { label: "string" } as const;
+    Object.setPrototypeOf(item, null);
+    const initial = { choice: { oneOf: [{ label: "example" }] } };
+    const source = defineKeptSource({ name: "DictionaryList", shape: { choice: { oneOf: [item] } }, initial });
+    const running = liveDeck(reading((view) => view.data(source)));
+    try {
+      await flush();
+      expect(running.read(source).value).toEqual(initial);
+    } finally {
+      running.stop();
+    }
+  });
+
+  it("keeps the list and its sibling field in a nested record", async () => {
+    const initial = { choice: { oneOf: [{ label: "example" }], enabled: true } };
+    const source = defineKeptSource({
+      name: "ListWithSibling",
+      shape: { choice: { oneOf: [{ label: "string" }], enabled: "boolean" } },
+      initial,
+    });
+    const running = liveDeck(reading((view) => view.data(source)));
+    try {
+      await flush();
+      expect(running.read(source).value).toEqual(initial);
+    } finally {
+      running.stop();
+    }
+  });
+
+  it("delivers a polled source's report", async () => {
+    const source = defineSource({ name: "ListRecord", shape, fetch: () => Promise.resolve(data) });
+    const running = liveDeck(reading((view) => view.data(source)));
+    await flush();
+    expect(running.read(source).value).toEqual(data);
+  });
+
+  it("delivers a feed's stamped event", async () => {
+    const source = defineFeed({
+      name: "ListRecord",
+      shape,
+      keep: 1,
+      connect: ({ emit, signal }) => {
+        emit(data);
+        return new Promise((resolve) => {
+          signal.addEventListener("abort", () => { resolve(); }, { once: true });
+        });
+      },
+    });
+    const running = liveDeck(reading((view) => view.data(source)));
+    try {
+      await flush();
+      expect(running.read(source).value).toEqual([{ ...data, at: MONDAY, seq: 1 }]);
+    } finally {
+      running.stop();
+    }
+  });
+});
+
+describe("legacy array-valued oneOf declarations", () => {
+  /** A sparse choice array with a missing first slot and a string in the second. */
+  const sparseChoices = new Array<unknown>(2);
+  sparseChoices[1] = "on";
+
+  it.each([
+    { case: "a number", choices: [42] },
+    { case: "a date", choices: [new Date(0)] },
+    { case: "two records", choices: [{ label: "string" }, {}] },
+    { case: "a record beside a string", choices: [{ label: "string" }, "on"] },
+    { case: "a hole beside a string", choices: sparseChoices },
+    { case: "an empty array", choices: [] },
+  ])("refuses record data for $case", ({ choices }) => {
+    expect(() => defineKeptSource({
+      name: "UntypedChoices",
+      // @ts-expect-error These malformed declarations can reach core from JavaScript.
+      shape: { choice: { oneOf: choices } },
+      initial: { choice: { oneOf: [] } },
+    })).toThrow(/\$\.choice: expected a string/);
+  });
+});
 
 describe("a polled source", () => {
   it("has no value while the first fetch is pending, becomes stale if it fails, and clears stale on its first report", async () => {
@@ -191,13 +285,21 @@ describe("when a polled source is next fetched", () => {
 
   it("is exact, not on the beat: one cadence after where the clock stood when the fetch failed", async () => {
     const recording = recordingWorld();
-    const failing: World = { ...recording.world, fetch: () => Promise.reject(new Error("the lamp is unplugged")) };
+    const dueWhenRead: (Date | undefined)[] = [];
+    const failure = Object.defineProperty(new Error(), "message", {
+      get: () => {
+        dueWhenRead.push(running.nextFetch(lamp));
+        return "the lamp is unplugged";
+      },
+    });
+    const failing: World = { ...recording.world, fetch: () => Promise.reject(failure) };
     const running = mountDeck(oneKey(reading((view) => view.data(lamp))), {  at: MONDAY, world: failing, log: () => undefined });
     await flush();
     running.advanceTo(later(5_000));
     running.advanceTo(later(5_001));
     await flush();
     expect(running.nextFetch(lamp)).toEqual(later(10_001));
+    expect(dueWhenRead).toEqual([later(5_000), later(10_001)]);
   });
 
   it("is undefined while any fetch of the source is open: a replug's fetch replaces the one in flight, whose later answer schedules nothing", async () => {
@@ -212,16 +314,25 @@ describe("when a polled source is next fetched", () => {
     expect(answers).toHaveLength(2);
 
     // The fetch the replug replaced answers while its replacement is still out.
-    answers[0]?.({ on: false });
+    const dueWhenRead: (Date | undefined)[] = [];
+    const answer = (on: boolean) => ({
+      get on() {
+        dueWhenRead.push(running.nextFetch(lamp));
+        return on;
+      },
+    });
+    answers[0]?.(answer(false));
     await flush();
+    expect(dueWhenRead).toEqual([]);
     expect(running.nextFetch(lamp)).toBeUndefined();
     running.advanceTo(later(5_000));
     await flush();
     expect(answers).toHaveLength(2);
 
     // The replacement answers: now none is open, and the next fetch is a cadence away.
-    answers[1]?.({ on: true });
+    answers[1]?.(answer(true));
     await flush();
+    expect(dueWhenRead).toEqual([later(10_000)]);
     expect(running.nextFetch(lamp)).toEqual(later(10_000));
     running.advanceTo(later(10_000));
     await flush();
@@ -237,8 +348,12 @@ describe("when a polled source is next fetched", () => {
     await flush();
     expect(calls).toHaveLength(2);
 
-    calls[0]?.reject(new Error("connection lost"));
+    const reads: string[] = [];
+    calls[0]?.reject(Object.defineProperty(new Error(), "message", {
+      get: () => { reads.push("message"); return "connection lost"; },
+    }));
     await flush();
+    expect(reads).toEqual([]);
     expect(running.nextFetch(lamp)).toBeUndefined();
     expect(running.key(0, 0).texts).toEqual(["undefined"]);
     running.advanceTo(later(5_000));
@@ -340,7 +455,7 @@ describe("a source first read after the deck mounted", () => {
     expect(running.key(0, 0).texts).toEqual(["[null,null]"]);
     await flush();
     expect(recording.fetched).toEqual([lateSource]);
-    expect(recording.connected).toEqual([pushedLater]);
+    expect(recording.connected.map(({ feed }) => feed)).toEqual([pushedLater]);
     recording.answer(lateSource, { n: 4 });
     await flush();
     expect(running.key(0, 0).texts).toEqual(["[4,0]"]);
@@ -402,6 +517,33 @@ describe("a feed", () => {
     running.advanceTo(later(240_000));
     // Connected at 0; failed at 0 → 1 s; failed at 60 s → 2 s later; failed at 120 s → 4 s later; worked and ended at 180 s → 1 s later.
     expect(connections.map((each) => each.at)).toEqual([0, 1_000, 62_000, 124_000, 181_000]);
+  });
+
+  it("uses the outstanding delay when a quiet connection ends and resets the delay for the following retry", async () => {
+    const { running, connections } = pushed();
+    connections[0]?.end(new Error("refused"));
+    await flush();
+    running.advanceTo(later(1_000));
+
+    connections[1]?.end();
+    await flush();
+    running.advanceTo(later(3_000));
+    connections[2]?.end(new Error("refused"));
+    await flush();
+    running.advanceTo(later(4_000));
+    expect(connections.map(each => each.at)).toEqual([0, 1_000, 3_000, 4_000]);
+  });
+
+  it("reconnects immediately on replug and retries that connection after one second if it fails", async () => {
+    const { running, connections } = pushed();
+    connections[0]?.end(new Error("refused"));
+    await flush();
+    running.advanceTo(later(250));
+    running.replugged();
+    connections[1]?.end(new Error("refused again"));
+    await flush();
+    running.advanceTo(later(1_250));
+    expect(connections.map(each => each.at)).toEqual([0, 250, 1_250]);
   });
 
   it("drops an event outside its shape, keeping the rest", () => {

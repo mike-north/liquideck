@@ -109,6 +109,33 @@ describe("epoch-scale wake-up precision and frame-grid rounding", () => {
 
 /** Travel occupies only the time left after both periodic dwells. */
 describe("progressAt with dwell", () => {
+  it.each([
+    { ms: 0, at: 0, moving: false, wake: 125 },
+    { ms: 125, at: 0, moving: true, wake: undefined },
+    { ms: 500, at: 1, moving: false, wake: 625 },
+    { ms: 625, at: 1, moving: true, wake: undefined },
+  ])("draws and schedules the same dwell boundary at $ms ms", ({ ms, at, moving, wake }) => {
+    const node = { type: "animate", period: 1000, dwell: 125 } as const;
+    const now = new Date(ms);
+    expect(progressAt(node, now)).toEqual({ at, moving });
+    expect(nextMotionStart(node, now)).toBe(wake);
+  });
+
+  it("preserves the timing reads made by drawing and scheduling a periodic hold", () => {
+    const reads: string[] = [];
+    const node = {
+      type: "animate",
+      get period() { reads.push("period"); return 1000; },
+      get dwell() { reads.push("dwell"); return 125; },
+    } as const;
+    const now = new Date(500);
+    expect(progressAt(node, now)).toEqual({ at: 1, moving: false });
+    expect(reads).toEqual(["period", "period", "period", "period", "dwell", "period"]);
+    reads.length = 0;
+    expect(nextMotionStart(node, now)).toBe(625);
+    expect(reads).toEqual(["period", "period", "dwell", "period", "period", "period"]);
+  });
+
   it("allocates the dwell within the period, leaving five hundred milliseconds of travel each way", () => {
     const node = { type: "animate", period: 2000, dwell: 500 } as const;
     expect(progressAt(node, new Date(250))).toEqual({ at: 0, moving: false });

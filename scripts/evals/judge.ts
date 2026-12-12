@@ -30,7 +30,7 @@ import { checkDiffInScope, checkProjectPlaces, checkTests } from "../fixtures/ch
 import type { LoadedDeck } from "../fixtures/deck.ts";
 import type { ProjectRunner } from "../fixtures/project-runner.ts";
 import { isRecord } from "../fixtures/scenario.ts";
-import { changedPaths } from "../fixtures/workdir.ts";
+import { changedScopePaths } from "../fixtures/workdir.ts";
 import { assertClaudeExecutable, readerArgs, readerReply, runClaude, sessionEnv } from "./claude.ts";
 import type { ClaudeExecutable } from "./claude.ts";
 import { accuracy, scoreQuestion } from "./prediction.ts";
@@ -77,7 +77,7 @@ function why(error: unknown): string {
  */
 export async function judgeProject(paths: RunPaths, scenario: AgentScenario, runner: ProjectRunner): Promise<{ deck: JudgedDeck | undefined; checks: CheckVerdict[]; loadError: string | undefined }> {
   const checks: CheckVerdict[] = [];
-  checks.push(checkDiffInScope(await changedPaths(paths.baseline, paths.project), scenario.allowedPaths));
+  checks.push(checkDiffInScope(await changedScopePaths(paths.baseline, paths.project), scenario.allowedPaths));
   checks.push(await checkProjectPlaces(paths.project));
   let deck: JudgedDeck | undefined;
   // Diagnostic cause is independent of the verdict's later trust decision.
@@ -203,6 +203,9 @@ export async function dispatchReader(paths: RunPaths, model: string, prompt: str
     await installPublicationFile(join(paths.reader, "native-output.json"), `${JSON.stringify(output)}\n`);
     await installPublicationFile(join(paths.reader, "result.json"), output.stdout);
     await installPublicationFile(join(paths.reader, "stderr.txt"), output.stderr);
+  }
+  if (output.inputError !== undefined) {
+    throw new Error(`the reader's dispatch failed writing its prompt (exit ${String(output.code)}): ${output.inputError}\n${output.stderr || output.stdout}`);
   }
   if (output.code !== 0) {
     throw new Error(`the reader's dispatch exited ${String(output.code)}:\n${output.stderr || output.stdout}`);

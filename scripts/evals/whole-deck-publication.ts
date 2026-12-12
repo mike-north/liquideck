@@ -18,7 +18,7 @@ import { resultsProblems } from "./results.ts";
 import { readRunRecord } from "./run-dir.ts";
 import type { RunPaths, SubjectEnd } from "./run-dir.ts";
 import { readAgentScenario } from "./scenario.ts";
-import { assertObserverCwd, assertScored, assertSubjectUnchanged, OBSERVER_CWD, prepareScored } from "./subject-end.ts";
+import { assertObserverCwd, assertScored, assertScoringSubject, OBSERVER_CWD, prepareScored } from "./subject-end.ts";
 import { applyWholeDeckGrades } from "./whole-deck-grades.ts";
 import type { MappedSourceInspection } from "./whole-deck-mapping.ts";
 import { parseMappedSourceInspection, validateWholeDeckMapping } from "./whole-deck-mapping.ts";
@@ -95,7 +95,7 @@ async function packetProblems(paths: RunPaths, end: SubjectEnd, file: string, pa
     const native: unknown = JSON.parse(receipt["output"]);
     if (!isRecord(native) || native["stdout"] !== await readPublicationFile(join(paths.reader, "result.json")) || await readPublicationFile(join(paths.reader, "prompt.md")) !== prompt || await readPublicationFile(join(paths.reader, "dispatch-attempt.json")) === null) throw new Error("Native reader attempt/output is incomplete.");
   } else if (!isDeepStrictEqual(parseReadingAnswers(JSON.parse(receipt["output"])), answers)) throw new Error("Supplied predictions differ from their retained raw JSON.");
-  await assertSubjectUnchanged(paths, end);
+  await assertScoringSubject(paths, end);
   if (resolve(file) === paths.record) throw new Error("Results cannot replace their run record.");
 }
 /** Parse only the exact intent contract, then validate every retained byte before consulting it. */
@@ -196,7 +196,7 @@ export async function retainWholeDeckAdmission(paths: RunPaths, end: SubjectEnd,
   const record = await readRunRecord(paths);
   if (record.readerContextSha256 === undefined || !isDeepStrictEqual(record.subjectEnd, end)) throw new Error("Whole-deck admission requires original prepared inputs and subject-end evidence.");
   validateWholeDeckMapping(JSON.parse(mapping), sources, inspections);
-  await assertSubjectUnchanged(paths, end);
+  await assertScoringSubject(paths, end);
   const admitted = `${JSON.stringify(encodeValue({ contract: WHOLE_DECK_CONTRACT, subjectEnd: end, runRecordSha256: digest(await readFile(paths.record, "utf8")), mappingSha256: digest(mapping), readerContextSha256: record.readerContextSha256, sources: sources.map((source) => ({ name: source.name, shape: source.shape, keep: inspections.find((entry) => entry.name === source.name)?.reading.retained ?? null })), inspections }))}\n`;
   await installPublicationFile(join(paths.dir, "whole-deck-admission.json"), admitted);
   await installPublicationFile(join(paths.dir, "whole-deck-mapping.json"), mapping);

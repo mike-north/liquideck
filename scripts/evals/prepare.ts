@@ -12,12 +12,13 @@
  * (`pnpm run build`).
  */
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { DEFAULT_RUNS_DIR, prepareRun } from "./run-dir.ts";
 import { readAgentScenario } from "./scenario.ts";
 
-const root = new URL("../../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { into: { type: "string" } } });
 const [scenarioName, runName] = positionals;
 

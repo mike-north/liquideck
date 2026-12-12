@@ -105,6 +105,6 @@ Departures from the protocol, each recorded so ticket 19 can decide:
 
 - **Which gesture opens an app?** The design says a hold; the run chose a tap and nothing in deck-kit objected. Ticket 19's scenario must either demand the hold through a deck-kit sentence or accept both.
 - **Marketplace research when the site renders client-side.** The search page returns nothing to a fetch. Does the designer get a browser, a documented search URL, or the sentence that says "could not search"?
-- ~~**Is a Marketplace plugin's open-source repository "its code"?**~~ Answered by Mike on review: the license decides; a license that permits the deck's use makes the code fine to read, GPL included unless the user sells their plugin. Written into `research-before-proposing`, the designer, `arc` and the design doc on this branch.
+- ~~**Is a Marketplace plugin's open-source repository "its code"?**~~ Answered by the project owner on review: the license decides; a license that permits the deck's use makes the code fine to read, GPL included unless the user sells their plugin. Written into `research-before-proposing`, the designer, `arc` and the design doc on this branch.
 - **How does ticket 19's runner make a prepared copy installable**, and keep the supervisor's user-level settings and skills out of the room (`--setting-sources` has no "none"; a separate `HOME` or `CLAUDE_CONFIG_DIR` would)?
 - **Does the reader run the agent does itself count**, or must the scored prediction check be the runner's own dispatch with the runner's questions?
