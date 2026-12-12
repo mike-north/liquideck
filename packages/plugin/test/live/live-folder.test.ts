@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { buildDeck } from "../../src/live/build-deck.js";
-import { PROTOCOL, parsePushRequest, profileDifference, readCurrent, readStatus, writeCurrent } from "../../src/live/live-folder.js";
+import { PROTOCOL, parseShellConfig, parsePushRequest, profileDifference, readCurrent, readStatus, writeCurrent } from "../../src/live/live-folder.js";
 import { BuildPruner } from "../../src/live/build-storage.js";
 import { useTemporaryHome } from "../temporary-home.js";
 
@@ -21,13 +21,13 @@ const deckModule = fileURLToPath(new URL("../../../../fixtures/counter-only/src/
 const publication = { id: "a".repeat(64), at: "2026-12-03T12:00:00.000Z" };
 
 it.each([true, false])("parses a current push with select set to %s", select => {
-  const request = { ...publication, requestId: "attempt", select };
+  const request = { id: publication.id, requestId: "attempt", select };
   expect(parsePushRequest(request)).toEqual({ kind: "current", ...request });
 });
 
 it("recognizes the current envelope before build-id validation and without a publication time", () => {
   const request = { id: 42, requestId: "attempt", select: false };
-  expect(parsePushRequest(request)).toEqual({ kind: "current", ...request, at: undefined });
+  expect(parsePushRequest(request)).toEqual({ kind: "current", ...request });
 });
 
 it.each([publication, { ...publication, requestId: null }])("parses a legacy push without a string request identity", raw => {
@@ -122,4 +122,20 @@ it("reads each layout field once and stops at the first applicable difference", 
   getters.mockClear();
   expect(profileDifference(installed, { ...key, deviceType: 2 })).toBe("this change targets another device");
   expect(getters.mock.calls).toEqual([["deviceType"]]);
+});
+
+
+it("does not read legacy publication time for a current request", () => {
+  const request = { id: publication.id, requestId: "attempt", select: true, get at(): never { throw new Error("Read legacy publication time."); } };
+  expect(parsePushRequest(request)).toEqual({ kind: "current", id: publication.id, requestId: "attempt", select: true });
+});
+
+it("reports malformed shell settings without reading the profile again", () => {
+  const read = vi.fn(() => "not a device");
+  const profileKey = {
+    get deviceType() { return read(); },
+    get pageCount(): never { throw new Error("Read an unused page count."); },
+  };
+  expect(() => parseShellConfig({ folder: "/live", profileKey })).toThrow(/bin\/live\.json.*profileKey.*pack and install the deck again/);
+  expect(read).toHaveBeenCalledTimes(1);
 });

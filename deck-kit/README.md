@@ -119,9 +119,10 @@ after it bumps the versions, so the starter names the versions released.
 
 ### Profile recovery clarification — 2026-11-09
 
-When a refused push needs a new profile or shell protocol, the user opens Stream
-Deck Preferences → Plugins, uninstalls LiquiDeck (removes its profiles), then
-installs the newly packed plugin fresh with the printed `open` command. The owner
+When push prints **Install recovery**, its steps explain when to uninstall
+LiquiDeck in Stream Deck Preferences → Plugins and install the new archive.
+Commands quoted in the diagnostic are context for the failure. The owner
 observed update install retaining profiles and page counts; a renamed build did
 not add or switch profiles. A simple reinstall does not promise either outcome.
-The refusal preserves the previously working deck until the user uninstalls.
+A refusal leaves the new build unconfirmed. If redrawing the previously running
+deck also fails, the shell leaves that deck down.

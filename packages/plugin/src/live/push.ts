@@ -108,57 +108,52 @@ export async function pushDeck(options: PushOptions): Promise<PushResult> {
     const claim = claimPush(built.folder);
     if ("busy" in claim) return { code: 3, message: claim.busy };
     try {
-      const status = await readStatus(built.folder);
-      const previousProtocol = status?.protocol;
-      const legacyPeer = previousProtocol !== undefined && previousProtocol !== PROTOCOL;
-      const difference = status === undefined || legacyPeer ? undefined : profileDifference(status.profileKey, built.profileKey);
-      // A reused hash directory can differ from the staged build even while an old worker runs.
-      const { id, folder } = built;
-      const repair: PushRefusal | undefined = built.matchesStaging ? undefined : {
-        code: 1,
-        message: 'The published build does not match the staged build. Delete "' + join(folder, id) + '" and push again.',
-        hasBuildRepairAdvice: true,
-      };
-      const select = !legacyPeer && difference === undefined && repair === undefined;
-      const at = new Date().toISOString();
-      const requestId = randomUUID();
-      await writeJson(join(folder, "request.json"), { id, requestId, select, at });
-      if (select) await writeCurrent(folder, id);
-      for (;;) {
-        const answer = await readJson<PushResponse>(join(folder, "response.json"));
-        if (answer?.id === id && answer.requestId === requestId) {
-          const { protocol, state } = answer;
-          if (state === "running" && protocol === PROTOCOL) {
-            if (repair !== undefined) {
-              refusal = repair;
-              break;
+      // Even a request without selection can mount. Keep an unusable build private to this push.
+      if (!built.matchesStaging) {
+        refusal = {
+          code: 1,
+          message: 'The published build does not match the staged build. Delete "' + join(built.folder, built.id) + '" and push again.',
+          hasBuildRepairAdvice: true,
+        };
+      } else {
+        const status = await readStatus(built.folder);
+        const previousProtocol = status?.protocol;
+        const legacyPeer = previousProtocol !== undefined && previousProtocol !== PROTOCOL;
+        const difference = status === undefined || legacyPeer ? undefined : profileDifference(status.profileKey, built.profileKey);
+        const select = !legacyPeer && difference === undefined;
+        const { id, folder } = built;
+        const at = new Date().toISOString();
+        const requestId = randomUUID();
+        await writeJson(join(folder, "request.json"), { id, requestId, select, at });
+        if (select) await writeCurrent(folder, id);
+        for (;;) {
+          const answer = await readJson<PushResponse>(join(folder, "response.json"));
+          if (answer?.id === id && answer.requestId === requestId) {
+            const { protocol, state } = answer;
+            if (state === "running" && protocol === PROTOCOL) {
+              return { code: 0, message: "Running deck " + id + "." };
             }
-            return { code: 0, message: "Running deck " + id + "." };
-          }
-          if (state === "refused" && Number.isInteger(protocol)) {
-            refusal = await finishRefusal(answer, built, options, protocol !== PROTOCOL, repair?.message);
-            break;
-          }
-        }
-        if (legacyPeer) {
-          const legacy = await readStatus(folder);
-          if (legacy?.id === id && legacy.state === "refused" && legacy.at >= at) {
-            const { protocol } = legacy;
-            if (Number.isInteger(protocol) && protocol !== PROTOCOL) {
-              refusal = await finishRefusal(legacy, built, options, true, repair?.message);
+            if (state === "refused" && Number.isInteger(protocol)) {
+              refusal = await finishRefusal(answer, built, options, protocol !== PROTOCOL);
               break;
             }
           }
-        }
-        const remaining = deadline - performance.now();
-        if (remaining <= 0) {
-          if (repair !== undefined) {
-            refusal = repair;
-            break;
+          if (legacyPeer) {
+            const legacy = await readStatus(folder);
+            if (legacy?.id === id && legacy.state === "refused" && legacy.at >= at) {
+              const { protocol } = legacy;
+              if (Number.isInteger(protocol) && protocol !== PROTOCOL) {
+                refusal = await finishRefusal(legacy, built, options, true);
+                break;
+              }
+            }
           }
-          return { code: 2, message: "No shell answered: the plugin may not be installed, may belong to another project, or may not be running." };
+          const remaining = deadline - performance.now();
+          if (remaining <= 0) {
+            return { code: 2, message: "No shell answered: the plugin may not be installed, may belong to another project, or may not be running." };
+          }
+          await delay(Math.min(25, Math.max(1, remaining)));
         }
-        await delay(Math.min(25, Math.max(1, remaining)));
       }
     } finally { await release("the push claim", claim.release); }
   } finally { await release("build ownership", built.release); }

@@ -42,6 +42,11 @@ const cli = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
 const cleanup: (() => Promise<unknown>)[] = [];
 afterEach(async () => { delete watchGate.folder; watchGate.suppressed = 0; for (const stop of cleanup.splice(0).reverse()) await stop(); });
 
+/** The terminal prefixes each diagnostic line to distinguish it from recovery commands. */
+function printedDiagnostic(diagnostic: string): string {
+  return diagnostic.split("\n").map(line => "  | " + line).join("\n");
+}
+
 /** Poll for an observable outcome, bounded without assuming worker startup speed. */
 async function until(assertion: () => void | Promise<void>): Promise<void> {
   await expect.poll(async () => { await assertion(); return true; }, { timeout: 15_000 }).toBe(true);
@@ -223,7 +228,7 @@ it.each([
   const response = await readJson<PushResponse>(join(p.options.folder, "response.json"));
   expect(response?.reason).toContain(reason);
   if (failure.startsWith("throw")) expect(response?.reason).toBe(reason);
-  expect(result.stderr).toBe(`${response?.reason ?? ""}\n${generatedFileAdvice}\n${pushClosingStep}\n`);
+  expect(result.stderr).toBe(`${printedDiagnostic(response?.reason ?? "")}\n${generatedFileAdvice}\n${pushClosingStep}\n`);
   expect(result.stderr).not.toMatch(/uninstall|^\s*open /im);
   expect(await readCurrent(p.options.folder)).toBe(p.oldId);
   expect(image(p.app, slot)).toContain(">1<");
@@ -240,7 +245,7 @@ it("prints the worker refusal and the archive write failure together", async () 
   const printed = await command([cli, "push", p.deckModule, "--out", p.outDir], p.root);
   expect(await readJson(join(p.options.folder, "response.json"))).toMatchObject({ state: "refused", reason });
   expect(printed.code, printed.stderr).toBe(1);
-  expect(printed.stderr.startsWith(`${reason}\n`), printed.stderr).toBe(true);
+  expect(printed.stderr.startsWith(`${printedDiagnostic(reason)}\n`), printed.stderr).toBe(true);
   expect(printed.stderr).toContain("EISDIR");
   expect(printed.stderr).toContain(p.packed.pluginFile);
   expect(printed.stderr).not.toMatch(/uninstall|^\s*open /im);
@@ -268,7 +273,7 @@ ${source}`);
   expect(result).toEqual({
     code: 1,
     stdout: "",
-    stderr: `${reason}\nThe deck build is missing build.json. Restore the complete build.\n${generatedFileAdvice}\n${pushClosingStep}\n`,
+    stderr: `${printedDiagnostic(reason + "\nThe deck build is missing build.json. Restore the complete build.")}\n${generatedFileAdvice}\n${pushClosingStep}\n`,
   });
   expect(await readCurrent(p.options.folder)).toBe(p.oldId);
 }, 30_000);
@@ -288,7 +293,7 @@ it.each([
   expect(result.code).toBe(1);
   const response = await readJson<PushResponse>(join(p.options.folder, "response.json"));
   // The diagnostic belongs to the shell response. Recovery is printed by the CLI.
-  const diagnostic = reason === "" ? "The shell refused this build." : `${reason}\n${generatedFileAdvice}`;
+  const diagnostic = reason === "" ? "The shell refused this build." : `${printedDiagnostic(reason)}\n${generatedFileAdvice}`;
   expect({ stderr: result.stderr, reason: response?.reason, state: response?.state }).toEqual({
     stderr: `${diagnostic}\n${pushClosingStep}\n`, reason, state: "refused",
   });
@@ -325,9 +330,9 @@ it.each(["deck.js", "runtime chunk", "worker.js"] as const)("rewrites a build af
   const push = [cli, "push", p.deckModule, "--out", p.outDir];
   const refused = await command(push, p.root);
   expect(refused.code).toBe(1);
-  expect(refused.stderr).toContain(entry);
+  expect(refused.stderr).toContain('Delete "' + candidate + '" and push again.');
   expect(refused.stderr).not.toMatch(/reinstall|uninstall|^\s*open /im);
-  const response = await readJson<PushResponse>(join(p.options.folder, "response.json"));
+  expect(await readJson(join(p.options.folder, "response.json"))).toBeUndefined();
   expect(await readCurrent(p.options.folder)).toBe(p.oldId);
   expect(image(p.app, slot)).toBe(before);
 
@@ -339,10 +344,6 @@ it.each(["deck.js", "runtime chunk", "worker.js"] as const)("rewrites a build af
   expect(await readCurrent(p.options.folder)).toBe(candidateId);
   expect(await readFile(entry)).toEqual(bytes);
   expect(image(p.app, slot)).toContain("Updated:0");
-  expect(response?.reason).toContain(entry);
-  expect(refused.stderr).toBe(
-    (response?.reason ?? "") + '\nThe published build does not match the staged build. Delete "' + candidate + '" and push again.\n',
-  );
 }, 30_000);
 
 it("points authors reading push usage to the advice printed on refusal", async () => {
@@ -834,37 +835,33 @@ it.each(["device", "protocol"] as const)("the CLI reports altered build %s metad
   });
   const result = await command([cli, "push", p.deckModule, "--out", p.outDir], p.root);
   expect(result.code).toBe(1);
-  const response = await readJson<PushResponse>(join(p.options.folder, "response.json"));
-  const reason = mismatch === "protocol" ? "This build uses another protocol." : "this change targets another device.";
-  expect(response).toMatchObject({ id: candidateId, state: "refused", reason });
-  expect(result.stderr.startsWith(`${reason}\nThe published deck build has different `)).toBe(true);
-  expect(result.stderr).toContain("Restore the complete build.");
+  expect(await readJson(join(p.options.folder, "response.json"))).toBeUndefined();
   expect(result.stderr).toContain('Delete "' + join(p.options.folder, candidateId) + '" and push again.');
   expect(result.stderr).not.toMatch(/reinstall|uninstall|^\s*open /im);
   expect(await readCurrent(p.options.folder)).toBe(p.oldId);
   expect(p.app.imageCommands).toEqual(before);
-  expect([...new Set(p.app.alerts.map(alert => alert.slot))].sort()).toEqual(before.filter(command => command.kind === "key").map(command => command.slot).sort());
+  expect(p.app.alerts).toEqual([]);
   p.app.tap({ row: 0, column: 0 });
   await until(() => { expect(image(p.app, p.app.slotAt({ kind: "key", row: 0, column: 0 }))).toContain("Home:1"); });
 }, 30_000);
 
 it.each([
-  [undefined, "missing build.json"],
-  [{ protocol: "unknown", profileKey: {} }, "invalid protocol metadata"],
-  [{ protocol: PROTOCOL, profileKey: { deviceType: 13, name: "sample-deck" } }, "invalid profile metadata"],
-] as const)("uses build repair for missing or invalid metadata (%j)", async (metadata, error) => {
+  undefined,
+  { protocol: "unknown", profileKey: {} },
+  { protocol: PROTOCOL, profileKey: { deviceType: 13, name: "sample-deck" } },
+] as const)("uses build repair for missing or invalid metadata (%j)", async metadata => {
   const p = await project();
   await writeFile(p.deckModule, routeDeck(["Home"], "dial"));
   const candidate = await buildDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: "sample-deck" });
   try {
-    // Damage a published candidate so the test reaches the shell's metadata checks.
+    // Damage the cached candidate before push can announce it to the shell.
     const file = join(candidate.folder, candidate.id, "build.json");
     if (metadata === undefined) await rm(file);
     else await writeJson(file, metadata);
     const result = await pushDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: "sample-deck", timeoutMs: 10_000 });
     expect(result.code).toBe(1);
-    expect(result.message).toContain(error);
-    expect(result.message).toContain("Restore the complete build.");
+    expect(result.message).toContain('Delete "' + join(candidate.folder, candidate.id) + '" and push again.');
+    expect(await readJson(join(p.options.folder, "request.json"))).toBeUndefined();
     expect(result.message).not.toMatch(/reinstall|uninstall|^\s*open /im);
     expect(await readCurrent(p.options.folder)).toBe(p.oldId);
   } finally {

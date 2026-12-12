@@ -927,18 +927,29 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     }
   }
 
-  /** Reports refusal through the SDK, log and status even if failed restoration has retired the predecessor worker. */
-  async function announceRefusal(id: string, reason: string): Promise<LiveStatus> {
+  /** The visible key alert is best effort. SDK delivery has no authority over the recorded outcome. */
+  function alertRefusal(reason: string): void {
     options.log(reason);
-    for (const appearance of appearances.values()) if (appearance.kind === "key") await app.alertSlot(appearance.slot);
-    return refusalStatus(id, reason);
+    for (const { kind, slot } of appearances.values()) {
+      if (kind !== "key") continue;
+      void Promise.resolve().then(() => app.alertSlot(slot)).catch((error: unknown) => {
+        options.log("Could not alert key " + slot + ": " + refusalDiagnostic(error));
+      });
+    }
   }
 
-  /** The exact reply carries the compatibility decision independently of the diagnostic shown in mount status. */
+  /** Record a refusal that does not belong to an exact push before alerting on the device. */
+  async function announceRefusal(id: string, reason: string): Promise<void> {
+    await refusalStatus(id, reason);
+    alertRefusal(reason);
+  }
+
+  /** Publish both refusal records before handing off any SDK alerts. */
   async function refuse(id: string, reason: string, installAdvice: InstallAdvice): Promise<void> {
-    const status = await announceRefusal(id, reason);
+    const status = await refusalStatus(id, reason);
     answer = { ...status, installAdvice };
     await publishResponse(answer);
+    alertRefusal(reason);
   }
 
   /**
