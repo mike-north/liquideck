@@ -144,7 +144,7 @@ it.each(["pack", "refused push"] as const)("keeps the %s archive exclusive throu
     expect(profiles).toEqual([expect.stringMatching(/\/Counter\.streamDeckProfile$/)]);
     const config = entries["com.liquideck.plugin.sdPlugin/bin/live.json"];
     expect(JSON.parse(Buffer.from(config ?? []).toString())).toMatchObject({ profileKey: { name: "Counter" } });
-    if ("code" in result) expect(result).toEqual({ code: 1, message: reason + "\n" + oldInstall + "\n  open '" + archive + "'", hasInstallAdvice: true });
+    if ("code" in result) expect(result).toEqual({ code: 1, message: reason, installSteps: oldInstall + "\n  open '" + archive + "'" });
     else expect(result.pluginFile).toBe(archive);
     expect(packed, JSON.stringify(packed)).toMatchObject({ code: 3, stdout: "" });
     expect(packed.stderr).toMatch(/busy.*producer process/);
@@ -546,8 +546,8 @@ it("prints the fresh-install command for a confirmed profile change from an alre
   const result = await pushDeck(p.options);
   expect(result.code).toBe(1);
   expect(result.message).toContain("this change removes profile pages");
-  expect(result.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
-  expect(result.message).toContain(`open '${join(p.root, "com.liquideck.plugin.streamDeckPlugin")}'`);
+  expect(result.code === 1 ? result.installSteps : undefined).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
+  expect(result.code === 1 ? result.installSteps : undefined).toContain(`open '${join(p.root, "com.liquideck.plugin.streamDeckPlugin")}'`);
 });
 
 it.each([
@@ -579,9 +579,9 @@ it.each([
   expect(result.stderr).toContain(`${reason}\n`);
   expect(result.stderr).toMatch(/could not write.*installable archive/i);
   expect(result.stderr).toContain("EISDIR: illegal operation on a directory");
-  expect(result.stderr).toContain(`'${archive}'`);
-  expect(result.stderr).not.toMatch(/uninstall LiquiDeck|\bopen "/i);
-  if (protocol === PROTOCOL) expect(result.stderr).toContain(`${reason}\n${detail}\n`);
+  expect(result.stderr).toContain(`'${archive.replaceAll("\n", "\n  | ")}'`);
+  expect(result.stderr).not.toMatch(/^(?:Install recovery|[ \t]*open[ \t])/m);
+  if (protocol === PROTOCOL) expect(result.stderr).toContain("\n  | " + detail + "\n");
 }, 30_000);
 
 it("fails pack visibly when the archive cannot be written", async () => {
@@ -691,8 +691,8 @@ it("withholds the install command when the shell requests it but the build recor
   await expect(stat(shellArchive)).rejects.toMatchObject({ code: "ENOENT" });
   expect(result.stderr).toContain("Could not determine recovery advice:");
   expect(result.stderr).toMatch(/build\.json.*EISDIR/);
-  expect(result.stderr).not.toMatch(/uninstall|^\s*open /im);
-  expect(result.stderr).toContain(`${reason}\n${detail}\n`);
+  expect(result.stderr).not.toMatch(/^(?:Install recovery|[ \t]*open[ \t])/m);
+  expect(result.stderr).toContain("\n  | " + detail + "\n");
 }, 30_000);
 
 it.each([
@@ -753,9 +753,9 @@ it.each(["fresh refusal", "running", "stale", "other build", "current protocol",
   const result = await pushDeck(p.options);
   if (kind === "fresh refusal") {
     expect(result.code).toBe(1);
-    expect(result.message.startsWith("SENTINEL_UNSUPPORTED_PEER\n")).toBe(true);
-    expect(result.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
-    expect(result.message).toContain(`open '${join(p.root, "com.liquideck.plugin.streamDeckPlugin")}'`);
+    expect(result.message).toBe("SENTINEL_UNSUPPORTED_PEER");
+    expect(result.code === 1 ? result.installSteps : undefined).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
+    expect(result.code === 1 ? result.installSteps : undefined).toContain(`open '${join(p.root, "com.liquideck.plugin.streamDeckPlugin")}'`);
   } else {
     expect(result.code).toBe(2);
     expect(result.message).toContain("No shell answered");
@@ -773,7 +773,7 @@ function legacyInstallCommand(path: string): string {
   return oldInstall + '\n  open "' + path + '"';
 }
 
-it("separates same-line legacy install instructions from the slot diagnosis and redraw failure", async () => {
+it("preserves a legacy diagnostic and redraw without interpreting its same-line instructions", async () => {
   const p = await project();
   const redraw = 'The previous deck\'s redraw could not be confirmed: error reading "/logs/com.liquideck.plugin.streamDeckPlugin"';
   outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
@@ -782,8 +782,9 @@ it("separates same-line legacy install instructions from the slot diagnosis and 
   });
   const result = await pushDeck(p.options);
   expect(result.code).toBe(1);
-  expect(result.message.split("\n").slice(0, 3)).toEqual([oldSlot, redraw, oldInstall]);
-  expect(result.message.split(oldInstall)).toHaveLength(2);
+  expect(result.message).toContain(oldSlot + " " + oldInstall);
+  expect(result.message).toContain(redraw);
+  expect(result).not.toHaveProperty("installSteps");
 });
 
 it.each([undefined, "none"] as const)("keeps a deck error that quotes the install instructions with decision %s", async installAdvice => {
@@ -800,13 +801,14 @@ it("opens only the archive written by this push even if the shell names a differ
   const archive = join(p.options.outDir, "com.liquideck.plugin.streamDeckPlugin");
   const shellArchive = '/retired/com.liquideck.plugin.streamDeckPlugin"\n/subfolder/com.liquideck.plugin.streamDeckPlugin';
   outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
-    ...request, state: "refused", protocol: PROTOCOL, profileKey: p.built.profileKey,
+    ...request, state: "refused", protocol: PROTOCOL, profileKey: p.built.profileKey, installAdvice: "required",
     reason: oldSlot + "\n" + oldInstall + '\n  open "' + shellArchive + '"',
   });
   const result = await pushDeck(p.options);
   expect(result.code).toBe(1);
-  expect(result.message).not.toContain("/retired/");
-  const commands = result.message.split("\n").filter(line => line.trimStart().startsWith("open "));
+  expect(result.message).toContain("/retired/");
+  expect(result.code === 1 ? result.installSteps : undefined).not.toContain("/retired/");
+  const commands = (result.code === 1 ? result.installSteps ?? "" : "").split("\n").filter(line => line.trimStart().startsWith("open "));
   expect(commands).toHaveLength(1);
   const received = execFileSync("/bin/sh", ["-c", "open() { printf '%s\\000' \"$@\"; }\n" + commands.join("\n")], {
     env: { HOME: p.root, PATH: "" }, encoding: "utf8",
@@ -834,3 +836,40 @@ it("preserves a read-only archive instead of replacing its bytes during refused 
   expect(await readFile(archive, "utf8")).toBe("author's archive");
   expect((await stat(archive)).mode & 0o777).toBe(0o444);
 });
+
+
+it.each([undefined, "none"] as const)("prints a quoted legacy install command as diagnostic text with decision %s", async installAdvice => {
+  const p = await project();
+  const home = join(p.root, "home");
+  await mkdir(home);
+  const cliEntry = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
+  const child = spawn(process.execPath, [cliEntry, "push", p.options.deckModule, "--out", p.options.outDir], {
+    cwd: p.root, env: { HOME: home, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" },
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk: string) => { stdout += chunk; });
+  child.stderr.setEncoding("utf8").on("data", (chunk: string) => { stderr += chunk; });
+  const closed = new Promise<number | null>((resolve, reject) => {
+    child.once("close", resolve);
+    child.once("error", reject);
+  });
+  try {
+    const requestFile = join(p.built.folder, "request.json");
+    await expect.poll(() => readJson(requestFile), { timeout: 5_000 }).toBeDefined();
+    const request = await readJson<PushRequest>(requestFile);
+    const oldCommand = '  open "/quoted/com.liquideck.plugin.streamDeckPlugin"';
+    await writeJson(join(p.built.folder, "response.json"), {
+      ...request, state: "refused", protocol: PROTOCOL, profileKey: p.built.profileKey, installAdvice,
+      reason: oldSlot + " " + oldInstall + "\n" + oldCommand,
+    });
+    expect(await closed).toBe(1);
+    expect(stdout).toBe("");
+    expect(stderr).toContain("| " + oldCommand);
+    expect(stderr).not.toMatch(/^(?:Install recovery|[ \t]*open[ \t])/m);
+    expect(stderr).toContain("Check the LiquiDeck plugin log, fix the cause, then push again.");
+  } finally {
+    if (child.exitCode === null) child.kill();
+    await closed;
+  }
+}, 30_000);

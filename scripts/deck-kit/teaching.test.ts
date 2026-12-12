@@ -77,7 +77,8 @@ describe("finishing a change on an installed deck", () => {
     expect(text).toMatch(/Exit \*\*0\*\*.{0,220}only.{0,120}on the device/i);
     const refusal = /Exit \*\*1\*\*.*?(?=Exit \*\*2\*\*)/.exec(text)?.[0];
     expect(refusal).toMatch(/refused.*reason.*advice.*push prints/i);
-    expect(refusal).toMatch(/if push prints an `open` command.*user/i);
+    expect(refusal).toMatch(/give the user only the `open` command under \*\*Install recovery\*\*/i);
+    expect(refusal).toMatch(/commands in (?:the )?diagnostic.{0,80}quoted text/i);
     expect(text).toMatch(/Exit \*\*2\*\*.{0,180}isn't confirmed running.{0,180}not be installed.{0,100}another project.{0,100}not be running/);
     expect(text).toMatch(/never.{0,60}success.{0,100}(retry|loop).{0,100}start/i);
   });

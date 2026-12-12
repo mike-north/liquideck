@@ -30,8 +30,9 @@ project last built.
   (a page added or removed, a different device or profile name, or an
   incompatible shell protocol). Same-count page renames/reorders and adding
   the first or removing the last dial/strip layer reload. A profile change that
-  the shell confirms makes `push` exit 1, name the change and print the
-  installable's `open` command. Follow the advice that `push` prints.
+  the shell confirms makes `push` exit 1 and name the change. When push writes a
+  usable archive for an indicated install, **Install recovery** includes its
+  `open` command.
 
 Only the official SDK and Node built-ins; no new package, no developer mode. The
 project folder becomes the deck's home: the installed plugin carries no deck of
@@ -278,11 +279,11 @@ installed slot settings).
 
 - **The agent.** `push` compares the build's profile key and protocol with what
   the installed shell reported (§4). On a mismatch it writes nothing to `current`.
-  A refusal exits 1. Follow the advice that `push` prints. A confirmed profile
-  or shell change gets fresh-install steps and the installable's `open` command.
+  A refusal exits 1. Push uses the reply's install decision or structured
+  compatibility data to determine whether a fresh install is indicated.
+  **Install recovery** appears only after push writes a usable archive.
 - **The deck.** The shell checks too, so a build that skipped `push` is caught.
-  The shell logs the reason, calls the SDK's `showAlert()` for any visible keys
-  it knows about and records the refusal. This also covers a module that throws,
+  The shell records the refusal before attempting SDK alerts on visible keys. This also covers a module that throws,
   an export that isn't a deck, and a deck `mountDeck` refuses.
 - **No shell answers** (not installed, installed from another project or before
   this change, or not running). `push` times out saying so and exits 2. It never
@@ -743,4 +744,4 @@ this SDK seam. Hardware latency, privacy behavior elsewhere, focus effects of
 deep links, pinned/app-specific install behavior, quarantine prompts and the
 other unrelated historical unknowns remain bounded by their original evidence.
 U4 makes later research Ticket 4's conditional fallback unnecessary; broader
-issue #31 remains open. No hardware check is a merge gate for this repair.
+issue #31 remains open.

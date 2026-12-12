@@ -97,12 +97,14 @@ export interface ShellConfig {
  * @internal
  */
 export function parseShellConfig(raw: unknown): ShellConfig {
-  const { folder, profileKey } = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
-  const parsedProfile = parseProfileKey(profileKey);
-  if (typeof folder !== "string" || parsedProfile === undefined) {
-    throw new TypeError(`bin/live.json is malformed (folder: ${JSON.stringify(folder)}, profileKey: ${JSON.stringify(profileKey)}); pack and install the deck again.`);
+  const record = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const { folder } = record;
+  if (typeof folder !== "string") throw new TypeError("bin/live.json is malformed (folder must be a string); pack and install the deck again.");
+  const profileKey = parseProfileKey(record["profileKey"]);
+  if (profileKey === undefined) {
+    throw new TypeError("bin/live.json is malformed (profileKey must describe a device, profile name and positive page count); pack and install the deck again.");
   }
-  return { folder, profileKey: parsedProfile };
+  return { folder, profileKey };
 }
 
 /** The push formats the shell can recognize before deciding whether to act on a build. */
@@ -115,8 +117,6 @@ type ParsedPushRequest =
     readonly requestId: string;
     /** Whether the producer also selects the build. */
     readonly select: boolean;
-    /** Publication metadata that does not govern current request handling. */
-    readonly at: unknown;
   }
   | {
     readonly kind: "legacy";
@@ -143,8 +143,8 @@ export function parsePushRequest(raw: unknown): ParsedPushRequest | undefined {
     if (requestId.length === 0) return undefined;
     const { select } = record;
     if (typeof select !== "boolean") return undefined;
-    const { id, at } = record;
-    return { kind: "current", id, requestId, select, at };
+    const { id } = record;
+    return { kind: "current", id, requestId, select };
   }
   const { id } = record;
   if (typeof id !== "string") return undefined;

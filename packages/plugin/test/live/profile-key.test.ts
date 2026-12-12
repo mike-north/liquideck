@@ -33,8 +33,8 @@ it("refuses shell configuration without a folder, and a configuration that is no
   expect(() => parseShellConfig({ profileKey: installed })).toThrow(/bin\/live\.json/);
   expect(() => parseShellConfig(null)).toThrow(/bin\/live\.json/);
 });
-it("shows the offending value in the startup refusal", () => {
-  expect(() => parseShellConfig({ folder: "/live", profileKey: { ...installed, pageCount: -1 } })).toThrow(/"pageCount":-1/);
+it("names the invalid profile configuration and the recovery", () => {
+  expect(() => parseShellConfig({ folder: "/live", profileKey: { ...installed, pageCount: -1 } })).toThrow(/profileKey.*positive page count.*pack and install/);
 });
 it("accepts a well-formed configuration unchanged", () => {
   expect(parseShellConfig({ folder: "/live", profileKey: installed })).toEqual({ folder: "/live", profileKey: installed });

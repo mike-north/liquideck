@@ -1,43 +1,17 @@
 /** Translate an acknowledged shell refusal into recovery advice for the deck author. */
 import { join, resolve } from "node:path";
-import { PLUGIN_ARCHIVE_NAME } from "../manifest.js";
 import { packInstallable } from "../pack/pack-deck.js";
 import type { DeckBuild, DeckBuildOptions } from "./build-deck.js";
-import { BUILD_RECOVERY, INVALID_INSTALLED_PROFILE, NO_INSTALLED_SLOTS, PROFILE_RECOVERY, PROTOCOL, parseProfileKey, profileDifference, readJson, refusalDiagnostic, type InstallAdvice, type ProfileKey, type PushResponse } from "./live-folder.js";
+import { BUILD_RECOVERY, PROFILE_RECOVERY, PROTOCOL, parseProfileKey, profileDifference, readJson, refusalDiagnostic, type InstallAdvice, type ProfileKey, type PushResponse } from "./live-folder.js";
 
 /** A refusal can include an installation command or a repair specific to this build. */
 export interface PushRefusal {
   readonly code: 1;
   readonly message: string;
-  /** The message includes a command for the archive written by this push. */
-  readonly hasInstallAdvice?: true;
+  /** Verified install steps, including the command for the archive written by this push. */
+  readonly installSteps?: string;
   /** The message gives a specific publication repair. */
   readonly hasBuildRepairAdvice?: true;
-}
-
-/** A valid legacy slot refusal names an exact shell diagnosis, optionally with a redraw failure. */
-const LEGACY_SLOT_REFUSALS = [
-  [INVALID_INSTALLED_PROFILE, "", "required"],
-  [NO_INSTALLED_SLOTS, " If it is missing or retained from an older install:", "if-missing"],
-] as const;
-
-/** Only the fixed shell generated this suffix after its own slot diagnosis. */
-const REDRAW_PREFIX = "The previous deck's redraw could not be confirmed: ";
-
-/** The old command ends before the optional redraw diagnostic. Archive-like text can occur inside either. */
-function afterLegacyCommand(command: string): string | undefined {
-  const ending = "/" + PLUGIN_ARCHIVE_NAME + '"';
-  for (let close = command.indexOf(ending); close !== -1; close = command.indexOf(ending, close + ending.length)) {
-    const tail = command.slice(close + ending.length);
-    if (tail === "" || legacyRedraw(tail) !== undefined) return tail;
-  }
-  return undefined;
-}
-
-/** The redraw failure is a second shell diagnosis in the shipped legacy envelope. */
-function legacyRedraw(tail: string): string | undefined {
-  const redraw = tail.slice(1);
-  return (tail.startsWith(" ") || tail.startsWith("\n")) && redraw.startsWith(REDRAW_PREFIX) ? redraw : undefined;
 }
 
 /** The CLI uses this fallback when a shell supplies no diagnostic. */
@@ -49,38 +23,16 @@ interface Refusal {
   readonly install: InstallAdvice;
 }
 
-/** A decision-less shell can use a shipped slot-refusal format with or without an archive command.
- * Match the whole envelope around its known diagnosis. Diagnostic text and any embedded path have
- * no authority to choose the path given to the author.
- */
-function legacySlotRefusal(reason: string): Refusal | undefined {
-  for (const [diagnosis, condition, install] of LEGACY_SLOT_REFUSALS) {
-    for (const separator of [" ", "\n"]) {
-      const prefix = diagnosis + condition + separator + PROFILE_RECOVERY;
-      if (!reason.startsWith(prefix)) continue;
-      const rest = reason.slice(prefix.length);
-      const tail = rest.startsWith('\n  open "') ? afterLegacyCommand(rest) : rest;
-      if (tail === undefined) continue;
-      if (tail === "") return { message: diagnosis, install };
-      const redraw = legacyRedraw(tail);
-      if (redraw !== undefined) return { message: appendDiagnostic(diagnosis, redraw), install };
-    }
-  }
-  return undefined;
-}
-
-/** Only decision-less replies can use slot wording or old shell profile metadata as evidence. */
+/** Only the exact reply's decision or structured compatibility evidence can authorize installation. */
 function classifyRefusal(answer: Partial<Pick<PushResponse, "reason" | "installAdvice" | "profileKey">>, expected: ProfileKey, protocolMismatch: boolean): Refusal {
   const { reason, installAdvice } = answer;
   const message = typeof reason === "string" ? reason : "";
   if (installAdvice !== undefined) {
     return { message, install: installAdvice === "required" || installAdvice === "if-missing" ? installAdvice : "none" };
   }
-  const slot = legacySlotRefusal(message);
   if (protocolMismatch) {
-    return { message: (slot?.message ?? message) || "This build uses another protocol; the deck needs a reinstall.", install: "required" };
+    return { message: message || "This build uses another protocol; the deck needs a reinstall.", install: "required" };
   }
-  if (slot !== undefined) return slot;
   const installed = parseProfileKey(answer.profileKey);
   const changed = installed !== undefined && profileDifference(installed, expected) !== undefined;
   return { message, install: changed ? "required" : "none" };
@@ -123,14 +75,10 @@ export async function finishRefusal(
   built: DeckBuild,
   options: DeckBuildOptions,
   protocolMismatch: boolean,
-  repair?: string,
 ): Promise<PushRefusal> {
   const refusal = classifyRefusal(answer, built.profileKey, protocolMismatch);
   const damage = await publishedBuildDamage(built);
   const message = damage === undefined ? refusal.message : appendDiagnostic(refusal.message, damage);
-  if (repair !== undefined) {
-    return { code: 1, message: appendDiagnostic(message, repair), hasBuildRepairAdvice: true };
-  }
   let pluginFile: string;
   try { ({ pluginFile } = await packInstallable(options, built)); }
   catch (error) {
@@ -140,5 +88,5 @@ export async function finishRefusal(
   const instruction = refusal.install === "if-missing"
     ? "If the LiquiDeck profile is missing or retained from an older install:\n" + PROFILE_RECOVERY
     : PROFILE_RECOVERY;
-  return { code: 1, message: appendDiagnostic(message, instruction + "\n  open " + quotedArchive(pluginFile)), hasInstallAdvice: true };
+  return { code: 1, message, installSteps: instruction + "\n  open " + quotedArchive(pluginFile) };
 }
