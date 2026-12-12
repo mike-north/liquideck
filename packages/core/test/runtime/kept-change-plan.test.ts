@@ -6,7 +6,7 @@ import { action, defineActions, defineDeck, defineKeptSource, mountDeck, page, S
 import { refusalError, type Refusal } from "../../src/refusal.js";
 import { planKeptChanges } from "../../src/runtime.js";
 import { schemaFor } from "../../src/schema.js";
-import { flush, later, MONDAY, onePage, recordingWorld } from "./helpers.js";
+import { flush, later, MONDAY, onePage, recordingWorld, runOf } from "./helpers.js";
 
 /** A planner source carries held data and the compiled shape used to admit replacements. */
 const stateOf = (value: unknown) => ({ value, kept: { internals: { schema: schemaFor({ n: "integer", revision: "integer", "note?": "string" }) } } });
@@ -224,8 +224,7 @@ describe("committing a kept plan", () => {
       at: MONDAY, world: recording.world, log: line => {
         lines.push(line);
         if (line.includes("take-back of first:")) {
-          const editor = recording.runs.find(run => run.request.action === "edit");
-          if (editor === undefined) throw new Error("Expected the editor to start");
+          const editor = runOf(recording, "edit");
           void editor.request.context.write(second, data => ({ ...data, n: 5 }));
           const held = running.read(second).value;
           if (held === undefined) throw new Error("Expected the editor's value to be held");
@@ -241,8 +240,7 @@ describe("committing a kept plan", () => {
       running.advanceTo(moment);
       running.perform(edit());
       await flush();
-      const run = recording.runs.find(run => run.request.action === "due");
-      if (run === undefined) throw new Error("Expected due work to start");
+      const run = runOf(recording, "due");
       run.fail("offline");
       await flush();
 
