@@ -6,14 +6,56 @@
  * removes that unique claimed path outside the transaction. Republishing the
  * same hash never joins an older directory's removal I/O.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
-import { readFile, readdir, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, readFile, readdir, rm } from "node:fs/promises";
+import { join, relative } from "node:path";
 import { setImmediate as yieldTurn } from "node:timers/promises";
 
 import { hasCode } from "./error-code.js";
-import { buildId } from "./live-folder.js";
+import { buildId, refusalDiagnostic } from "./live-folder.js";
+
+/**
+ * A build id commits to the sorted relative paths and bytes of its regular
+ * files. Use the same encoding when naming a build and checking a published
+ * directory so an installed shell can verify ids produced by older versions.
+ * @internal
+ */
+export async function hashBuild(directory: string): Promise<string> {
+  if (!(await lstat(directory)).isDirectory()) throw new BuildIntegrityError(directory);
+  const entries = await readdir(directory, { recursive: true, withFileTypes: true });
+  if (entries.some(entry => !entry.isDirectory() && !entry.isFile())) throw new BuildIntegrityError(directory);
+  const files = entries.filter(entry => entry.isFile()).map(entry => relative(directory, join(entry.parentPath, entry.name)));
+  const hash = createHash("sha256");
+  for (const file of files.sort()) {
+    hash.update(file);
+    hash.update(await readFile(join(directory, file)));
+  }
+  return hash.digest("hex");
+}
+
+/** A published build could not be verified, so it cannot be acknowledged or packed as recovery for this push. @internal */
+export class BuildIntegrityError extends Error {
+  /** Missing or changed files require rebuilding the directory. Other I/O errors give the underlying diagnosis. */
+  constructor(directory: string, cause?: unknown) {
+    super(cause === undefined
+      ? 'The published build does not match the staged build. Delete "' + directory + '" and push again.'
+      : 'Could not verify the published build at "' + directory + '". Check access to its files and push again.\n' + refusalDiagnostic(cause), { cause });
+  }
+}
+
+/** Recheck immutable storage at acknowledgement, when there is no longer a private staging tree to compare. @internal */
+export async function verifyPublishedBuild(folder: string, id: string): Promise<void> {
+  const directory = join(folder, buildId(id));
+  let actual: string;
+  try { actual = await hashBuild(directory); }
+  catch (error) {
+    if (error instanceof BuildIntegrityError) throw error;
+    if (hasCode(error, "ENOENT") || hasCode(error, "ENOTDIR") || hasCode(error, "EISDIR")) throw new BuildIntegrityError(directory);
+    throw new BuildIntegrityError(directory, error);
+  }
+  if (actual !== id) throw new BuildIntegrityError(directory);
+}
 
 /** Milliseconds allowed for short metadata contention, never a build-age or deletion-eligibility heuristic. */
 const CLAIM_WAIT_MS = 10_000;

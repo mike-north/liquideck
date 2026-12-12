@@ -3,7 +3,6 @@
  * The describe entry shares the same core so its identity-based deck marker
  * can be read. Describing runs in a disposable worker, never the CLI process.
  */
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
@@ -13,9 +12,9 @@ import { Worker } from "node:worker_threads";
 import type { DeckDescription } from "@liquideck/core";
 import { build, type Plugin } from "esbuild";
 
-import { REQUIRE_SHIM, filesUnder } from "../pack/stage.js";
+import { REQUIRE_SHIM } from "../pack/stage.js";
 import { PROTOCOL, profileKeyOf, writeJson, type ProfileKey } from "./live-folder.js";
-import { publishBuild } from "./build-storage.js";
+import { hashBuild, publishBuild } from "./build-storage.js";
 import type { readingIdentities } from "./reaction-identity.js";
 
 /** The inputs common to pack and push; the profile name remains part of the key.
@@ -239,9 +238,7 @@ export async function buildDeck(options: DeckBuildOptions): Promise<DeckBuild> {
     await rm(join(staging, "describe.js"));
     const profileKey = profileKeyOf(deck, options.profileName);
     await writeJson(join(staging, "build.json"), { protocol: PROTOCOL, profileKey });
-    const hash = createHash("sha256");
-    for (const file of (await filesUnder(staging)).sort()) { hash.update(file); hash.update(await readFile(join(staging, file))); }
-    const id = hash.digest("hex");
+    const id = await hashBuild(staging);
     const publication = await publishBuild(folder, staging, id);
     release = publication.release;
     return { folder, id, deck, profileKey, ...publication };
