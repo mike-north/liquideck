@@ -223,6 +223,8 @@ export interface PushResponse extends LiveStatus {
   readonly requestId: string;
   /** Present on every new shell refusal, including those that advise no install. Older shells omit it. */
   readonly installAdvice?: InstallAdvice;
+  /** The shell could not verify the requested build at the running acknowledgement boundary. */
+  readonly buildUnusable?: true;
 }
 
 /** An absent file is normal before the first pack or acknowledgement; other I/O failures remain failures.

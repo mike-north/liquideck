@@ -647,3 +647,68 @@ it("waits for the next push after an in-place profile reacknowledgement times ou
   p.events.keyUp(p.slot.slot);
   await until(() => { expect(svg(p.images.at(-1)?.image)).toContain(">2<"); });
 }, 90_000);
+
+
+it("refuses an unchanged push when its worker file disappears during acknowledgement", async () => {
+  const p = await installed();
+  const directory = join(p.config.folder, p.oldId);
+  const worker = join(directory, "worker.js");
+  let removed = false;
+  fileGate.beforeWrite = async (path, data) => {
+    if (removed || !String(path).startsWith(join(p.config.folder, "status.json.")) || typeof data !== "string") return;
+    const status = JSON.parse(data) as { state: string; id: string };
+    if (status.state !== "running" || status.id !== p.oldId) return;
+    removed = true;
+    await rm(worker);
+  };
+  const push = () => command(p.root, ["push", p.module, "--out", p.out, "--timeout", "4"]);
+  const result = await push();
+  expect(removed).toBe(true);
+  expect(result).toMatchObject({ code: 1, stdout: "" });
+  expect(result.stderr).toContain('Delete "' + directory + '" and push again.');
+  const attempt = await readJson<PushRequest>(join(p.config.folder, "request.json"));
+  expect(await readJson<PushResponse>(join(p.config.folder, "response.json"))).toMatchObject({
+    id: p.oldId, requestId: attempt?.requestId, state: "refused",
+  });
+  await expect(readFile(worker)).rejects.toMatchObject({ code: "ENOENT" });
+  await rm(directory, { recursive: true });
+  expect((await push()).code).toBe(0);
+  expect(await readCurrent(p.config.folder)).toBe(p.oldId);
+}, 30_000);
+
+it.each(["obstructed", "pending"] as const)("publishes an exact refusal independently of %s mount status", async obstruction => {
+  const p = await installed();
+  const statusPath = join(p.config.folder, "status.json");
+  const statusStarted = barrier();
+  const release = barrier();
+  cleanup.push(() => { release.release(); return Promise.resolve(); });
+  fileGate.beforeWrite = async (path, data) => {
+    if (!String(path).startsWith(statusPath + ".") || typeof data !== "string") return;
+    if ((JSON.parse(data) as { state: string }).state !== "refused") return;
+    statusStarted.release();
+    if (obstruction === "pending") {
+      await release.ready;
+    } else {
+      await rename(statusPath, statusPath + ".prior");
+      await mkdir(statusPath);
+    }
+  };
+  const deck = await readFile(p.module, "utf8");
+  await writeFile(p.module, deck.replace('pages: [page("Home", [at(0, 0, counter())])]', 'pages: [page("Home", [at(0, 0, counter())]), page("Work", [])]'));
+  const pushed = command(p.root, ["push", p.module, "--out", p.out, "--timeout", "2"]);
+  await statusStarted.ready;
+  try {
+    const result = await pushed;
+    expect(result).toMatchObject({ code: 1, stdout: "" });
+    expect(result.stderr).toContain("this change adds profile pages.");
+    expect(result.stderr).toContain("Install recovery");
+    const attempt = await readJson<PushRequest>(join(p.config.folder, "request.json"));
+    expect(await readJson<PushResponse>(join(p.config.folder, "response.json"))).toMatchObject({
+      id: attempt?.id, requestId: attempt?.requestId, state: "refused", reason: "this change adds profile pages.",
+    });
+    expect(await readCurrent(p.config.folder)).toBe(p.oldId);
+  } finally { release.release(); }
+  if (obstruction === "obstructed") {
+    await until(() => { expect(p.logs.some(line => /status.json.*EISDIR|EISDIR.*status.json/i.test(line))).toBe(true); });
+  }
+}, 30_000);

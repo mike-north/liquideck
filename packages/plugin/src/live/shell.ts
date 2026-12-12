@@ -25,7 +25,7 @@ import { Worker } from "node:worker_threads";
 import type { KeptReceipt, ReactionHistoryUnavailableCause, ReactionHistory } from "@liquideck/core";
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "@liquideck/stream-deck-app";
 import { BUILD_RECOVERY, INVALID_INSTALLED_PROFILE, NO_INSTALLED_SLOTS, PROTOCOL, buildId, parseProfileKey, parsePushRequest, profileDifference, readCurrent, readJson, refusalDiagnostic, writeCurrent, writeJson, type BuildInfo, type InstallAdvice, type LiveStatus, type PushRequest, type PushResponse, type ShellConfig } from "./live-folder.js";
-import { BuildPruner } from "./build-storage.js";
+import { BuildIntegrityError, BuildPruner, verifyPublishedBuild } from "./build-storage.js";
 import { asError } from "./as-error.js";
 import { isImageCommand, isWorkerAnswer, type AppCommand, type AppEvent, type FromWorker, type HandoverCall, type ToWorker, type WorkerAnswer, type WorkerStart } from "./protocol.js";
 import { deckEnvironment } from "./deck-path.js";
@@ -721,9 +721,10 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   }
 
   /**
-   * Status publication is the lifecycle authority; the request response only
-   * reports it. A response that cannot be read or written is logged, so it can
-   * neither undo a published outcome nor skip the bookkeeping that follows it.
+   * The response carries the exact request's outcome. A running response
+   * follows mount commitment. A refusal has no commitment to wait for and
+   * can be published even while the shell's status record is pending.
+   * Response I/O failures are logged so lifecycle bookkeeping can continue.
    */
   async function publishResponse(outcome: RequestOutcome): Promise<void> {
     try { await answerRequest(outcome); }
@@ -731,16 +732,21 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   }
 
   /** The status always advertises this shell's protocol/profile, so a refused candidate cannot redefine compatibility. */
-  async function refusalStatus(id: string, reason: string): Promise<LiveStatus> {
-    const at = new Date().toISOString();
-    const status: LiveStatus = { id, state: "refused", reason, protocol: PROTOCOL, profileKey: options.profileKey, at };
-    await writeJson(join(options.folder, "status.json"), status);
-    return status;
+  function refusalStatus(id: string, reason: string): LiveStatus {
+    return { id, state: "refused", reason, protocol: PROTOCOL, profileKey: options.profileKey, at: new Date().toISOString() };
+  }
+
+  /** Keep refusal status available to status readers even when there is no exact push to answer. */
+  async function publishRefusalStatus(status: LiveStatus): Promise<void> {
+    const destination = join(options.folder, "status.json");
+    try { await writeJson(destination, status); }
+    catch (error) { options.log('Could not write the refusal status at "' + destination + '": ' + refusalDiagnostic(error)); }
   }
 
   /**
-   * Prepare the running record asynchronously, then couple the last cache and
-   * worker checks with its atomic publication. No SDK event can interleave
+   * Prepare the running record asynchronously and verify the stored build
+   * for an exact push, even if its worker is already running. Then couple
+   * the final cache and worker checks with publication. No SDK event can interleave
    * between this check, the rename and the in-memory generation commitment.
    * A valid cache change asks for another replay instead of acknowledging a
    * snapshot whose new slots have not finished drawing.
@@ -759,6 +765,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     const status: LiveStatus = { id, state: "running", protocol: PROTOCOL, profileKey: options.profileKey, at };
     try {
       await writeFile(temporary, `${JSON.stringify(status, null, 2)}\n`);
+      if (answersRequest && answeringRequestId !== undefined) await verifyPublishedBuild(options.folder, id);
       validateAppearances();
       if (isStopped() || active !== worker || !worker.healthy) throw new Error("The deck worker stopped before acknowledgement.");
       if (appearanceVersion !== version) return false;
@@ -940,15 +947,15 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
 
   /** Record a refusal that does not belong to an exact push before alerting on the device. */
   async function announceRefusal(id: string, reason: string): Promise<void> {
-    await refusalStatus(id, reason);
+    await publishRefusalStatus(refusalStatus(id, reason));
     alertRefusal(reason);
   }
 
-  /** Publish both refusal records before handing off any SDK alerts. */
-  async function refuse(id: string, reason: string, installAdvice: InstallAdvice): Promise<void> {
-    const status = await refusalStatus(id, reason);
-    answer = { ...status, installAdvice };
-    await publishResponse(answer);
+  /** Status and the exact reply carry the same refusal, with independent publication before SDK alerts. */
+  async function refuse(id: string, reason: string, installAdvice: InstallAdvice, buildUnusable?: true): Promise<void> {
+    const status = refusalStatus(id, reason);
+    answer = { ...status, installAdvice, ...(buildUnusable === true ? { buildUnusable } : {}) };
+    await Promise.all([publishResponse(answer), publishRefusalStatus(status)]);
     alertRefusal(reason);
   }
 
@@ -1275,8 +1282,10 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         // This request's refusal already reports a cached profile fault;
         // an older fault must not overwrite its fresh request acknowledgement.
         if (profileFault?.worker === previous) profileFault = undefined;
-        if (answersRequest) await refuse(id, reason, error instanceof InstallAdviceError ? error.installAdvice : "none");
-        else await announceRefusal(id, reason);
+        if (answersRequest) {
+          const installAdvice = error instanceof InstallAdviceError ? error.installAdvice : "none";
+          await refuse(id, reason, installAdvice, error instanceof BuildIntegrityError ? true : undefined);
+        } else await announceRefusal(id, reason);
         // Rollback restores worker authority, not profile evidence revoked
         // during preparation. Keep recovery attached to the accepted worker;
         // an already-compatible cache earns its own serialized replay/ack,
