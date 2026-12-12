@@ -9,6 +9,7 @@
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { userSecrets } from "@liquideck/secrets";
 import { strFromU8, unzipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -17,7 +18,7 @@ import { packDeck } from "../src/pack/pack-deck.js";
 import type { PackDeckResult } from "../src/pack/pack-deck.js";
 import { storeSecret } from "./store-secret.js";
 
-const SECRET_DECK = new URL("./secret-deck/deck.ts", import.meta.url).pathname;
+const SECRET_DECK = fileURLToPath(new URL("./secret-deck/deck.ts", import.meta.url));
 
 /** A value no real secret looks like, and no file can already hold. */
 const SENTINEL = "sentinel-3b6f-not-a-real-key";

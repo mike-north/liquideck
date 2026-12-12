@@ -1,6 +1,6 @@
 /** Each replacement observation must justify the data it actually used. */
 import { expect, it, vi } from "vitest";
-import { STREAM_DECK_PLUS_XL, action, defineActions, defineDeck, defineFeed, defineKeptSource, defineSource, mountDeck, page, reaction, state, type Connection, type View, type World } from "../../src/index.js";
+import { STREAM_DECK_PLUS_XL, action, defineActions, defineDeck, defineFeed, defineKeptSource, defineSource, mountDeck, page, reaction, state, type View } from "../../src/index.js";
 import * as digests from "../../src/report-digest.js";
 import { snapshotOf } from "../../src/reaction-history.js";
 import { MONDAY, flush, recordingWorld } from "./helpers.js";
@@ -25,7 +25,7 @@ it("retains a skipped dependency floor after comparing an unchanged selector", a
   now = T0 + 60_000; a.advanceTo(new Date(now));
   aw.answer(dnd, { on: true }); await flush();
   aw.answer(focus, { running: false }); await flush();
-  now = T0 + 62_000; b.commit(a.retire()); await flush();
+  now = T0 + 62_000; b.handover.commit(a.handover.retire()); await flush();
   now = T0 + 63_000; b.advanceTo(new Date(now)); bw.answer(focus, { running: false }); await flush();
   now = T0 + 75_000; b.advanceTo(new Date(now)); bw.answer(focus, { running: true }); await flush();
   now = T0 + 76_000; bw.answer(dnd, { on: true }); await flush();
@@ -35,9 +35,6 @@ it("retains a skipped dependency floor after comparing an unchanged selector", a
   a.stop(); b.stop();
 });
 
-/** Hold emission ports independently so connections can receive data in either order. */
-const feedWorld = () => { const r = recordingWorld(); const conns: Connection[] = []; const world: World = { ...r.world, connect: (_s, c) => { conns.push(c); return new Promise(() => undefined); } }; return { ...r, world, conns }; };
-
 it.each([1, 2, 3])("accepts a shared event with different retained history (capacity %i)", async keep => {
   let now = T0;
   const presence = defineFeed({ name: "presence", keep, shape: { where: "string" }, connect: () => Promise.resolve() });
@@ -45,14 +42,14 @@ it.each([1, 2, 3])("accepts a shared event with different retained history (capa
   const { mark } = defineActions({ mark: action<string>(() => undefined) });
   const read = (view: View) => { const last = view.data(presence).value?.at(-1); if (last === undefined) return undefined; return (view.state(dim) ? "dim-" : "") + last.where; };
   const deck = (label: string) => defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [])], reactions: [reaction({ name: "presence", read, enter: item => mark(`${label}:${item}`) })] });
-  const a = feedWorld(); const old = mountDeck(deck("old"), {  at: MONDAY, world: a.world, now: () => now, log: () => undefined }); await flush();
-  now = T0 + 1_000; a.conns[0]?.emit({ where: "home" }); await flush();
-  now = T0 + 2_000; a.conns[0]?.emit({ where: "car" }); await flush();
-  now = T0 + 5_000; const b = feedWorld(); const logs: string[] = [];
+  const a = recordingWorld(); const old = mountDeck(deck("old"), {  at: MONDAY, world: a.world, now: () => now, log: () => undefined }); await flush();
+  now = T0 + 1_000; a.connected[0]?.port.emit({ where: "home" }); await flush();
+  now = T0 + 2_000; a.connected[0]?.port.emit({ where: "car" }); await flush();
+  now = T0 + 5_000; const b = recordingWorld(); const logs: string[] = [];
   const candidate = mountDeck(deck("new"), {  at: new Date(now), committed: false, world: b.world, now: () => now, log: line => { logs.push(line); } }); await flush();
-  now = T0 + 10_000; b.conns[0]?.emit({ where: "office" }); await flush();
-  now = T0 + 10_001; a.conns[0]?.emit({ where: "office" }); await flush();
-  now = T0 + 12_000; candidate.commit(old.retire()); await flush();
+  now = T0 + 10_000; b.connected[0]?.port.emit({ where: "office" }); await flush();
+  now = T0 + 10_001; a.connected[0]?.port.emit({ where: "office" }); await flush();
+  now = T0 + 12_000; candidate.handover.commit(old.handover.retire()); await flush();
   now = T0 + 20_000; candidate.perform(dim.toggle()); await flush();
   expect(marks(a, b)).toEqual(["old:home", "old:car", "old:office", "new:dim-office"]);
   now = T0 + 3_600_000; candidate.advanceTo(new Date(now)); await flush();
@@ -77,11 +74,11 @@ it("preserves report waits and diagnostics through three replacements", async ()
   now = T0 + 6_000; const c = mk(6_000, cl); c.w.answer(source, { busy: false }); await flush();
   now = T0 + 7_000; const d = mk(7_000, dl); d.w.answer(source, { busy: false }); await flush();
   now = T0 + 30_000; a.advanceTo(new Date(now)); aw.answer(source, { busy: true }); await flush();
-  now += 1_000; b.d.commit(a.retire()); await flush();
+  now += 1_000; b.d.handover.commit(a.handover.retire()); await flush();
   now += 1_000; b.d.perform(dim.toggle()); await flush();
-  now += 1_000; c.d.commit(structuredClone(b.d.retire())); await flush();
+  now += 1_000; c.d.handover.commit(structuredClone(b.d.handover.retire())); await flush();
   now += 1_000; c.d.perform(dim.toggle()); await flush();
-  now += 1_000; d.d.commit(structuredClone(c.d.retire())); await flush();
+  now += 1_000; d.d.handover.commit(structuredClone(c.d.handover.retire())); await flush();
   now += 1_000; d.d.perform(dim.toggle()); await flush();
   const before = marks(b.w, c.w, d.w);
   now = T0 + 40_000; d.d.advanceTo(new Date(now)); d.w.answer(source, { busy: true }); await flush();
@@ -106,7 +103,7 @@ it("retains a skipped dependency floor when the selector matched before commit",
   bw.answer(focus, { running: true }); await flush(); bw.answer(dnd, { on: false }); await flush();
   now = T0 + 60_000; a.advanceTo(new Date(now)); aw.answer(dnd, { on: true }); await flush(); aw.answer(focus, { running: false }); await flush();
   now = T0 + 62_000; b.advanceTo(new Date(now)); bw.answer(focus, { running: false }); await flush();
-  now = T0 + 63_000; b.commit(a.retire()); await flush();
+  now = T0 + 63_000; b.handover.commit(a.handover.retire()); await flush();
   now = T0 + 64_000; b.advanceTo(new Date(now)); bw.answer(focus, { running: true }); await flush();
   now = T0 + 65_000; b.advanceTo(new Date(now)); bw.answer(dnd, { on: true }); await flush();
   expect(marks(aw, bw)).toEqual(["old:quiet", "old:idle", "new:quiet"]);
@@ -130,7 +127,7 @@ it("rejects a completed item whose report differs from a later cached report", a
   now = T0 + 30_000; a.advanceTo(new Date(now)); aw.answer(s, { v: "V" }); await flush();
   now = T0 + 31_000; b.advanceTo(new Date(now)); bw.answer(t, { ok: true }); await flush();
   now = T0 + 41_000; tFail = true; b.advanceTo(new Date(now)); await flush(); bw.answer(s, { v: "V" }); await flush();
-  now = T0 + 42_000; b.commit(a.retire()); await flush();
+  now = T0 + 42_000; b.handover.commit(a.handover.retire()); await flush();
   now = T0 + 51_000; b.advanceTo(new Date(now)); await flush();
   expect(marks(aw, bw)).toEqual(["old:V"]);
   a.stop(); b.stop();
@@ -149,7 +146,7 @@ it("clears independently met reports while another dependency still waits", asyn
   const b=mountDeck(definition,{ at:new Date(now),committed:false,world:bw.world,now:()=>now,log:line=>{logs.push(line);}});
   bw.answer(first,{n:0}); bw.answer(second,{n:0}); await flush();
   now=T0+30_000; a.advanceTo(new Date(now)); aw.answer(first,{n:1}); aw.answer(second,{n:1}); await flush();
-  now+=2_000; b.commit(a.retire()); b.frame(); b.frame();
+  now+=2_000; b.handover.commit(a.handover.retire()); b.frame(); b.frame();
   expect(logs).toEqual(["the reaction two floors: waiting on push: firstFloor has not caught up","the reaction two floors: waiting on push: secondFloor has not caught up"]);
   now=T0+36_000; b.advanceTo(new Date(T0+35_000)); bw.answer(first,{n:1}); await flush();
   now=T0+20_000; b.advanceTo(new Date(T0+65_000)); bw.answer(first,{n:2}); await flush();
@@ -165,8 +162,8 @@ it("reports a loaded own root even while a different required read withholds its
   const definition=defineDeck({device:STREAM_DECK_PLUS_XL,pages:[page("home",[])],reactions:[reaction({name:"root waiting",read,enter:mark})]});
   const aw=recordingWorld(); aw.failing.save="sentinel save failure";
   const a=mountDeck(definition,{ at:MONDAY,world:aw.world,log:()=>undefined}); aw.answer(polled,{ok:true}); await flush(); a.perform(update()); await flush();
-  const bw=recordingWorld(); const b=mountDeck(definition,{ at:new Date(T0+1_000),committed:false,world:bw.world,log:()=>undefined}); await flush(); b.commit(a.retire()); await flush();
-  const history=snapshotOf(b.retire()); const report=history.kept.find(value=>value.name===held.name);
+  const bw=recordingWorld(); const b=mountDeck(definition,{ at:new Date(T0+1_000),committed:false,world:bw.world,log:()=>undefined}); await flush(); b.handover.commit(a.handover.retire()); await flush();
+  const history=snapshotOf(b.handover.retire()); const report=history.kept.find(value=>value.name===held.name);
   expect(report?.held?.revision).toBe(0); expect(report?.saved).toEqual(report?.held); expect(history.readings[0]?.item).toBe(1);
   expect(marks(bw)).toEqual([]); a.stop(); b.stop();
 });
@@ -177,14 +174,13 @@ it("defers report fingerprints until replacement and reuses each report's result
   const feed=defineFeed({name:"lazyFeed",keep:1_000,shape:{n:"integer"},connect:()=>Promise.resolve()});
   const read=(view:View)=>{view.data(feed);return view.data(source).value?.n;};
   const definition=defineDeck({device:STREAM_DECK_PLUS_XL,pages:[page("home",[])],reactions:[reaction({name:"lazy",read,enter:[]})]});
-  const world=recordingWorld(); const connections:Connection[]=[];
-  const port:World={...world.world,connect:(_source,connection)=>{connections.push(connection);return new Promise(()=>undefined);}};
-  const deck=mountDeck(definition,{ at:MONDAY,world:port});
+  const world=recordingWorld();
+  const deck=mountDeck(definition,{ at:MONDAY,world:world.world});
   try {
     world.answer(source,{n:0}); await flush(); deck.advanceTo(new Date(T0+1_000)); world.answer(source,{n:1}); await flush();
-    connections[0]?.emit({n:1}); connections[0]?.emit({n:2}); await flush();
+    world.connected[0]?.port.emit({n:1}); world.connected[0]?.port.emit({n:2}); await flush();
     deck.frame(); expect(hashed).not.toHaveBeenCalled();
-    deck.retire(); const count=hashed.mock.calls.length; expect(count).toBe(2);
+    deck.handover.retire(); const count=hashed.mock.calls.length; expect(count).toBe(2);
   } finally {deck.stop();hashed.mockRestore();}
 });
 
@@ -200,10 +196,10 @@ it("preserves one saved transition when a host drains the old writer before the 
   await flush(); a.perform(bump()); await flush();
   const bw=recordingWorld(); let loaded=false;
   const b=mountDeck(definition("middle"),{ at:new Date(T0+1_000),committed:false,world:{...bw.world,load:async()=>{await drain.promise;loaded=true;return file;}},log:()=>undefined});
-  b.commit(a.retire()); await flush(); expect(loaded).toBe(false);
+  b.handover.commit(a.handover.retire()); await flush(); expect(loaded).toBe(false);
   finish(); await flush(); drain.resolve(undefined); await flush(); expect(loaded).toBe(true);
   const cw=recordingWorld(); const c=mountDeck(definition("last"),{ at:new Date(T0+2_000),committed:false,world:{...cw.world,load:()=>Promise.resolve(file)}});
-  await flush(); c.commit(b.retire()); await flush();
+  await flush(); c.handover.commit(b.handover.retire()); await flush();
   expect(marks(aw,bw,cw)).toEqual(["old:1"]); a.stop(); b.stop(); c.stop();
 });
 
@@ -214,13 +210,12 @@ it("accepts an inherited feed event anywhere in the candidate's retained window"
   const wake=state({initial:0,on:{pulse:(n:number)=>n+1}});
   const read=(view:View)=>{view.state(wake);return view.data(source).value?.at(-1)?.where;};
   const definition=defineDeck({device:STREAM_DECK_PLUS_XL,pages:[page("home",[])],reactions:[reaction({name:"window",read,enter:mark})]});
-  const world=()=>{const w=recordingWorld();const connections:Connection[]=[];return {...w,connections,world:{...w.world,connect:(_source:unknown,connection:Connection)=>{connections.push(connection);return new Promise<void>(()=>undefined);}}};};
-  const aw=world();const a=mountDeck(definition,{ at:MONDAY,world:aw.world,now:()=>now});await flush();
-  now=T0+5_000;const bw=world();const b=mountDeck(definition,{ at:new Date(now),committed:false,world:bw.world,now:()=>now});await flush();
-  now=T0+10_000;bw.connections[0]?.emit({where:"office"});await flush();
-  now=T0+20_000;bw.connections[0]?.emit({where:"car"});await flush();
-  now=T0+30_000;aw.connections[0]?.emit({where:"office"});await flush();
-  now=T0+32_000;b.commit(a.retire());await flush();
+  const aw=recordingWorld();const a=mountDeck(definition,{ at:MONDAY,world:aw.world,now:()=>now});await flush();
+  now=T0+5_000;const bw=recordingWorld();const b=mountDeck(definition,{ at:new Date(now),committed:false,world:bw.world,now:()=>now});await flush();
+  now=T0+10_000;bw.connected[0]?.port.emit({where:"office"});await flush();
+  now=T0+20_000;bw.connected[0]?.port.emit({where:"car"});await flush();
+  now=T0+30_000;aw.connected[0]?.port.emit({where:"office"});await flush();
+  now=T0+32_000;b.handover.commit(a.handover.retire());await flush();
   expect(marks(bw)).toEqual([]); now+=1_000;b.perform(wake.pulse());await flush();
   expect(marks(bw)).toEqual(["car"]);a.stop();b.stop();
 });

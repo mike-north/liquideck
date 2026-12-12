@@ -1,7 +1,7 @@
 /** Public mount proofs for data-owned obligations; all time is the controlled deck clock. */
 import { describe, expect, it, vi } from "vitest";
 import { action, at, defineActions, container, defineDeck, defineKeptSource, defineSource, dial, exact, key, stripLayer, mountDeck, page, reaction, showPage, STREAM_DECK_PLUS_XL, type DueWork, type Effects, type KeptSource, type View, type World } from "../../src/index.js";
-import { MONDAY, label, later, recordingWorld } from "./helpers.js";
+import { MONDAY, label, later, recordingWorld, runOf } from "./helpers.js";
 
 /** Promise delivery without a wall-clock sleep or executing a recorded action body. */
 async function deliver(): Promise<void> { for (let turn = 0; turn < 30; turn += 1) await Promise.resolve(); }
@@ -96,20 +96,20 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due dispatch
   });
   it("processed detach cancels never-begun work and disables late load admission", async () => {
     const f = fixture(); const load = Promise.withResolvers<unknown>(); const running = f.mount({ ...f.recording.world, load: () => load.promise });
-    running.retire(); load.resolve(undefined); running.advanceTo(later(5000)); await deliver(); expect(f.recording.runs).toHaveLength(0); running.stop();
-    const waiting = fixture(); const mounted = waiting.mount(); await deliver(); mounted.perform(waiting.press()); mounted.advanceTo(later(1000)); mounted.retire();
+    running.handover.retire(); load.resolve(undefined); running.advanceTo(later(5000)); await deliver(); expect(f.recording.runs).toHaveLength(0); running.stop();
+    const waiting = fixture(); const mounted = waiting.mount(); await deliver(); mounted.perform(waiting.press()); mounted.advanceTo(later(1000)); mounted.handover.retire();
     waiting.recording.runs[0]?.work(); await deliver(); expect(waiting.recording.runs).toHaveLength(1);
     expect(waiting.logs).toContain(`clock: what was due at ${later(1000).toISOString()} was not performed: this build detached before it began`); mounted.stop();
   });
   it("drops returned and declared continuations after processed detach", async () => {
-    const f = fixture(() => f.end().whenWorked(showPage("other"))); const running = f.mount(); await deliver(); running.advanceTo(later(1000)); running.retire();
+    const f = fixture(() => f.end().whenWorked(showPage("other"))); const running = f.mount(); await deliver(); running.advanceTo(later(1000)); running.handover.retire();
     f.recording.runs[0]?.work(f.chime()); await deliver(); expect(f.recording.runs).toHaveLength(1); expect(running.page).toBe("home");
     expect(f.logs.some(line => line.includes("chime was not performed: this build detached before the continuation began"))).toBe(true); running.stop();
   });
   it("commits ordinary deferred work before checking the loaded obligation", async () => {
     const f = fixture(); const running = f.mount(f.recording.world, false); await deliver(); running.advanceTo(later(1000)); expect(f.recording.runs).toHaveLength(0);
     const { snooze } = defineActions({ snooze: action(() => undefined, { expect: () => f.clock.patch(data => ({ ...data, at: later(4000) })) }) });
-    running.perform(snooze()); f.recording.runs[0]?.work(); await deliver(); running.commit(); await deliver();
+    running.perform(snooze()); f.recording.runs[0]?.work(); await deliver(); running.handover.commit(); await deliver();
     expect(f.recording.runs.map(run => run.request.action)).toEqual(["snooze"]); running.advanceTo(later(4000)); expect(f.recording.runs).toHaveLength(2); running.stop();
   });
 });
@@ -195,7 +195,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due boundari
   });
   it("a synchronous world throw is a failed due action with no same-mount retry", async () => {
     const f = fixture(); let calls = 0; const running = f.mount({ ...f.recording.world, perform: () => { calls += 1; throw new Error("dispatch failed"); } }); await deliver();
-    running.advanceTo(later(1000)); await deliver(); expect(running.openRuns).toBe(0); running.advanceTo(later(3000)); expect(calls).toBe(1);
+    running.advanceTo(later(1000)); await deliver(); expect(running.handover.openRuns).toBe(0); running.advanceTo(later(3000)); expect(calls).toBe(1);
     expect(f.logs).toContain("end failed: dispatch failed"); running.stop();
   });
   it("failure reports actual field restoration in memory and the failed covering save", async () => {
@@ -283,7 +283,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due recovery
     for (const run of oldWorld.runs) run.work(); await deliver();
     const load = Promise.withResolvers<unknown>(); const nextWorld = recordingWorld(); const logs: string[] = [];
     const candidate = mountDeck(definition("new"), {  at: later(2000), committed: false, world: { ...nextWorld.world, load: () => load.promise }, log: line => { logs.push(line); } });
-    candidate.commit(old.retire()); candidate.receiveKeptReceipt(old.retirement.receipt);
+    candidate.handover.commit(old.handover.retire()); candidate.handover.receiveKeptReceipt(old.handover.retirement.receipt);
     if (outcome === "busy") candidate.perform(press());
     load.resolve(undefined); await deliver();
     expect(logs.filter(line => line === "the reaction mode: starting fresh on push: its kept data went back to an older saved revision")).toHaveLength(1);
@@ -301,7 +301,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due recovery
     old.perform(off()); old.advanceTo(later(1000)); for (const run of oldWorld.runs) run.work(); await deliver();
     const focusLoad = Promise.withResolvers<unknown>(); const dndLoad = Promise.withResolvers<unknown>(); const nextWorld = recordingWorld(); const logs: string[] = [];
     const candidate = mountDeck(definition("new"), {  at: later(2000), committed: false, world: { ...nextWorld.world, load: source => source === focus ? focusLoad.promise : dndLoad.promise }, log: line => { logs.push(line); } });
-    candidate.commit(old.retire()); candidate.receiveKeptReceipt(old.retirement.receipt);
+    candidate.handover.commit(old.handover.retire()); candidate.handover.receiveKeptReceipt(old.handover.retirement.receipt);
     dndLoad.resolve(undefined); await deliver(); expect(logs.filter(line => line.includes("starting fresh"))).toHaveLength(0);
     focusLoad.resolve(undefined); await deliver(); expect(nextWorld.runs.map(run => run.request.action)).toEqual(["finish"]);
     expect(logs.filter(line => line.includes("went back to an older saved revision"))).toHaveLength(1); old.stop(); candidate.stop();
@@ -319,7 +319,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due delivery
   it("dispatches in the same turn as expected data even while its save remains pending", async () => {
     const f = fixture(() => finish()); const { finish } = defineActions({ finish: action(() => undefined, { expect: () => f.clock.patch(data => ({ ...data, note: 1 })) }) });
     const save = Promise.withResolvers<undefined>(); const running = f.mount({ ...f.recording.world, keep: () => save.promise }); await deliver(); running.advanceTo(later(1000));
-    expect(f.recording.runs.map(run => run.request.action)).toEqual(["finish"]); expect(running.read(f.clock).value).toMatchObject({ note: 1 }); expect(running.retirement.saving).toBe(true);
+    expect(f.recording.runs.map(run => run.request.action)).toEqual(["finish"]); expect(running.read(f.clock).value).toMatchObject({ note: 1 }); expect(running.handover.retirement.saving).toBe(true);
     save.resolve(undefined); await deliver(); running.stop();
   });
   it("contains throwing due diagnostics and fallback while other sources and ordinary input progress", async () => {
@@ -345,6 +345,28 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due delivery
     expect(opened).toBe(0); expect([...recording.keptReads.keys()]).toEqual(sources.map(source => source.name));
     expect(recording.runs.map(run => run.request.payload)).toEqual(sources.map(source => source.name)); running.stop();
   });
+});
+
+it("logs the same shape refusal for the due piece and each dropped continuation in order", async () => {
+  const f = fixture(() => f.end().whenWorked(showPage("other")));
+  const { invalid } = defineActions({ invalid: action(() => undefined, { expect: () => f.clock.patch(() => ({ note: 1.5 })) }) });
+  const running = f.mount();
+  try {
+    await deliver();
+    running.advanceTo(later(1000));
+    f.recording.runs[0]?.work(invalid());
+    await deliver();
+
+    const due = `clock: what was due at ${later(1000).toISOString()}`;
+    const refusal = "its effects were refused: clock: a write outside its shape was refused: $.note: expected an integer, got 1.5";
+    expect(f.logs.filter(line => line.includes("was not performed"))).toEqual([
+      `${due} was not performed: ${refusal}`,
+      `${due}: invalid was not performed: ${refusal}`,
+      `${due}: showing other was not performed: ${refusal}`,
+    ]);
+    expect(f.recording.runs.map(run => run.request.action)).toEqual(["end"]);
+    expect(running.page).toBe("home");
+  } finally { running.stop(); }
 });
 
 describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due terminal parts repetition %i", () => {
@@ -401,8 +423,7 @@ it("an ordinary write during due admission defers reaction reads until the opera
   const world: World = { ...recording.world, perform: request => {
     const execution = recording.world.perform(request);
     if (request.action === "due") {
-      const earlier = recording.runs.find(run => run.request.action === "ordinary");
-      if (earlier === undefined) throw new Error("Missing ordinary run");
+      const earlier = runOf(recording, "ordinary");
       inside = true;
       void earlier.request.context.write(flag, () => ({ on: true }));
       inside = false;
@@ -430,8 +451,7 @@ it("an ordinary write during due-write release defers reaction reads until the d
     perform: request => { const execution = recording.world.perform(request); if (request.action === "due") void request.context.write(trigger, () => ({ n: 1 })); return execution; },
     keep: (source, data) => {
       if (source === trigger) {
-        const earlier = recording.runs.find(run => run.request.action === "ordinary");
-        if (earlier === undefined) throw new Error("Missing ordinary run");
+        const earlier = runOf(recording, "ordinary");
         inside = true; void earlier.request.context.write(flag, () => ({ on: true })); inside = false;
       }
       return recording.world.keep(source, data);
@@ -515,13 +535,13 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due recovery
     const definition = (name: string) => defineDeck({ device: STREAM_DECK_PLUS_XL, dueSources: [source], pages: [page("home", [])], reactions: [reaction({ name: "mode", read, enter: item => mark(`${name}:${item}`) })] });
     const oldWorld = recordingWorld(); oldWorld.stored.set("focus", { at: later(1000).toISOString(), done: false, note: 0.5 });
     const old = mountDeck(definition("old"), {  at: MONDAY, world: oldWorld.world, log: () => undefined }); await deliver(); oldWorld.failing.save = "disk full"; old.perform(finish()); for (const run of oldWorld.runs) run.work(); await deliver();
-    const history = old.retire(); const receipt = old.retirement.receipt;
+    const history = old.handover.retire(); const receipt = old.handover.retirement.receipt;
     if (reset) source = makeSource(true);
     const nextWorld = recordingWorld(); const logs: string[] = []; let allowed = false; let reads = 0;
     const candidate = mountDeck(definition("new"), {  at: later(2000), committed: false, world: { ...nextWorld.world,
       load: () => { reads += 1; return allowed ? Promise.resolve(oldWorld.stored.get("focus")) : Promise.reject(new Error("read unavailable")); }, canRetryLoad: () => allowed,
     }, log: line => { logs.push(line); } });
-    candidate.commit(history); candidate.receiveKeptReceipt(receipt); await deliver(); candidate.advanceTo(later(4000)); candidate.replugged(); await deliver();
+    candidate.handover.commit(history); candidate.handover.receiveKeptReceipt(receipt); await deliver(); candidate.advanceTo(later(4000)); candidate.replugged(); await deliver();
     expect(reads).toBe(1); expect(nextWorld.runs).toHaveLength(0); expect(logs.filter(line => line.includes("starting fresh"))).toHaveLength(0);
     allowed = true; candidate.replugged(); await deliver(); expect(reads).toBe(2); expect(nextWorld.runs.map(run => run.request.action)).toEqual(["finish"]);
     expect(logs.filter(line => line === `the reaction mode: starting fresh on push: ${reset ? "its kept data was reset for a changed shape" : "its kept data went back to an older saved revision"}`)).toHaveLength(1);
@@ -536,10 +556,8 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due cancella
     const f = fixture(() => [first(), second()]);
     const { move } = defineActions({ move: action(() => undefined, { expect: () => f.clock.patch(data => ({ ...data, at: later(4000) })) }) });
     const running = f.mount(); await deliver(); running.advanceTo(later(1000));
-    const remaining = f.recording.runs.find(run => run.request.action === "second");
-    if (remaining === undefined) throw new Error("missing second run");
-    const firstRun = f.recording.runs.find(run => run.request.action === "first");
-    if (firstRun === undefined) throw new Error("missing first run");
+    const remaining = runOf(f.recording, "second");
+    const firstRun = runOf(f.recording, "first");
     if (cancellation === "supersession") running.perform(replace());
     else firstRun.fail("failed");
     await deliver();

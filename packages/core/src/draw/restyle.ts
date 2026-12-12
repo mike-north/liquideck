@@ -10,16 +10,22 @@
  */
 import type { Child, Color, Node, Paint } from "./tree.js";
 
-/** The paint attributes a node may carry, which the colour transforms rewrite. */
-const PAINT_ATTRIBUTES = ["fill", "stroke", "stopColor"] as const;
+/**
+ * The attributes that carry paint, in the order projection looks for a
+ * node's main colour. Recolouring visits all three.
+ *
+ * @internal
+ */
+export const PAINT_ATTRIBUTES = ["stopColor", "fill", "stroke"] as const;
 
 /**
  * Whether a paint is a colour: not `none`, not a gradient reference.
  *
  * @param paint - A paint attribute's value.
  * @returns True for a hex colour.
+ * @internal
  */
-function isColor(paint: unknown): paint is Color {
+export function isColor(paint: unknown): paint is Color {
   return typeof paint === "string" && paint.startsWith("#");
 }
 

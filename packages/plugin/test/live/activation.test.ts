@@ -6,6 +6,7 @@ import { cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { BEAT_MS, IMAGES_PER_SECOND } from "@liquideck/core";
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "@liquideck/stream-deck-app";
@@ -41,8 +42,8 @@ vi.mock("node:fs/promises", async importOriginal => {
   };
 });
 
-const fixture = new URL("../../../../fixtures/counter-only", import.meta.url).pathname;
-const cli = new URL("../../dist/cli.js", import.meta.url).pathname;
+const fixture = fileURLToPath(new URL("../../../../fixtures/counter-only", import.meta.url));
+const cli = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
 const cleanup: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
   fileGate.beforeWrite = () => Promise.resolve();
@@ -79,7 +80,7 @@ function command(root: string, args: string[]): Promise<{ code: number | null; s
 /** The recording seam has no SDK, hardware, app installation or source access. */
 async function installed(beforeShell?: (path: string, root: string) => Promise<void>, prepare?: (root: string) => Promise<void>, packFixture?: (deckModule: string, outDir: string) => Promise<unknown>, mountFirst = true, now?: () => number) {
   // Retain generated project sources inside the worktree's ignored test area.
-  const temporary = new URL("../../../../temp/", import.meta.url).pathname;
+  const temporary = fileURLToPath(new URL("../../../../temp/", import.meta.url));
   await mkdir(temporary, { recursive: true });
   const root = await mkdtemp(join(temporary, "activation-"));
   cleanup.push(() => rm(root, { recursive: true, force: true }));
@@ -386,6 +387,21 @@ async function preparedWorker(p: Awaited<ReturnType<typeof installed>>): Promise
   return join(directory, "worker.js");
 }
 
+/** The shell can exercise an instrumented worker, but push cannot certify its altered disk bytes.
+ * Restore the fixture's pristine worker after the mount so later pushes can validate its hash directory.
+ */
+async function expectInstrumentedMount(p: Awaited<ReturnType<typeof installed>>, result: Awaited<ReturnType<typeof command>>): Promise<void> {
+  const request = await readJson<PushRequest>(join(p.config.folder, "request.json"));
+  if (request === undefined) throw new Error("The shell must acknowledge a published request.");
+  expect(await readJson<PushResponse>(join(p.config.folder, "response.json"))).toMatchObject({
+    id: request.id, requestId: request.requestId, state: "running",
+  });
+  const build = join(p.config.folder, request.id);
+  expect(result).toMatchObject({ code: 1, stdout: "" });
+  expect(result.stderr).toContain('Delete "' + build + '" and push again.');
+  await cp(join(p.root, "observed-candidate", "live", request.id, "worker.js"), join(build, "worker.js"));
+}
+
 /** Observe real surface output after it has crossed the port; the observer never produces commands. */
 async function observeCommands(worker: string): Promise<void> {
   await writeFile(worker, `
@@ -513,7 +529,7 @@ it("commits a continuing animation after its finite initial SDK replay, and late
   // Progress must depend on that finite replay, not on the producer stopping.
   expect((await readStatus(p.config.folder))?.id).toBe(p.oldId);
   acknowledgements[0]?.release();
-  expect((await pushed).code).toBe(0);
+  await expectInstrumentedMount(p, await pushed);
   await until(() => { expect(acknowledgements.length).toBeGreaterThan(1); });
   acknowledgements[1]?.fail(new Error("sentinel queued SDK refusal"));
   await until(() => { expect(p.logs.some(line => line.includes("sentinel queued SDK refusal"))).toBe(true); });
@@ -588,7 +604,7 @@ it.each(["current", "status"] as const)("navigation survives a press during %s p
   p.events.slotAppeared(away);
   p.events.slotAppeared(back);
   releasePage.release();
-  expect((await pushed).code).toBe(0);
+  await expectInstrumentedMount(p, await pushed);
   p.events.keyDown(away.slot);
   p.events.keyUp(away.slot);
   await until(() => { expect(svg(p.images.findLast(output => output.slot === away.slot)?.image)).toContain(">C1<"); });
@@ -773,7 +789,7 @@ it("paces actual SDK transmission across a held initial acknowledgement, buffere
   await until(() => { expect(produced).toBeGreaterThanOrEqual(initialProduced + 72); });
   expect((await readStatus(p.config.folder))?.id).toBe(p.oldId);
   held.release();
-  expect((await pushed).code).toBe(0);
+  await expectInstrumentedMount(p, await pushed);
   await until(() => { expect(animatedSends).toBeGreaterThanOrEqual(72); });
   expect(slices).toBe(6);
   expect(worstBacklog).toBeLessThanOrEqual(BEAT_MS);
@@ -858,7 +874,7 @@ it("keeps queued transmission scoped to the visible page and current generation 
   await until(() => { expect(p.pageRequests.map(request => request.pageIndex)).toEqual([1]); });
   fileGate.beforeWrite = () => Promise.resolve();
   releaseStatus.release();
-  expect((await pushed).code).toBe(0);
+  await expectInstrumentedMount(p, await pushed);
   await until(() => {
     for (const slot of away) expect(svg(p.images.findLast(image => image.slot === slot.slot)?.image)).toContain("Away");
   });
@@ -1196,7 +1212,7 @@ it("commits a healthy replacement with no current slots before its 30-second sou
   const result = await pushed;
   const status = await readStatus(p.config.folder);
   const request = JSON.parse(await readFile(join(p.config.folder, "request.json"), "utf8")) as { id: string; at: string };
-  expect(result.code, JSON.stringify({ result, status, logs: p.logs })).toBe(0);
+  await expectInstrumentedMount(p, result);
   expect(status?.state).toBe("running");
   expect(status?.id).toBe(await readCurrent(p.config.folder));
   expect(status?.id).toBe(request.id);
@@ -1428,7 +1444,7 @@ it.each(["commit", "reject", "shutdown"] as const)("admits all 42 finite replay 
     await expect.poll(() => produced, { timeout: 1_000 }).toBeGreaterThan(laterFrame);
     expect((await readStatus(p.config.folder))?.id).toBe(p.oldId);
     held.at(-1)?.gate.release();
-    expect((await pushed).code).toBe(0);
+    await expectInstrumentedMount(p, await pushed);
     expect((await readStatus(p.config.folder))?.state).toBe("running");
     // Ordinary animation remains active while another matching push answers.
     expect((await command(p.root, ["push", p.module, "--out", p.out])).code).toBe(0);
@@ -1845,6 +1861,10 @@ it.each(["changed", "unchanged"] as const)("preserves a %s push refusal when aut
     expect((await readFile(join(p.out, "com.liquideck.plugin.streamDeckPlugin"))).byteLength).toBeGreaterThan(0);
   }
   expect(await readStatus(p.config.folder)).toEqual(mounting);
+  if (kind === "changed") {
+    // Retry from the same staged bytes after removing the test's instrumentation.
+    await cp(join(p.root, "candidate", "live", attemptedId, "worker.js"), join(p.config.folder, attemptedId, "worker.js"));
+  }
   // A new request for the same refused build has its own identity and may now
   // succeed. An earlier refusal must not poison it, including unchanged code.
   expect((await pushDeck({ deckModule: p.module, outDir: p.out, profileName: p.config.profileKey.name, timeoutMs: 10_000 })).code).toBe(0);

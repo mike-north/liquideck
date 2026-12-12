@@ -52,6 +52,18 @@ export default defineConfig(
     plugins: { tsdoc },
     rules: {
       "tsdoc/syntax": "error",
+      // Recognize directly constructed file URLs without flagging web paths or stack-frame text.
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "MemberExpression:matches([computed=false][property.name='pathname'], [property.value='pathname'])[object.type='NewExpression'][object.callee.name='URL']:not([object.arguments.0.value=/^(?!file:)[a-z][a-z0-9+.-]+:/i])[object.arguments.1.object.type='MetaProperty'][object.arguments.1.property.name='url']",
+          message: "Use fileURLToPath to convert a module-relative file URL to a filesystem path.",
+        },
+        {
+          selector: "MemberExpression:matches([computed=false][property.name='pathname'], [property.value='pathname'])[object.type='CallExpression'][object.callee.name='pathToFileURL']",
+          message: "Keep the original filesystem path or use fileURLToPath to convert the file URL.",
+        },
+      ],
     },
   },
   {

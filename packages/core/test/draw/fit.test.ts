@@ -92,6 +92,19 @@ describe("cutLine and lineSize", () => {
     expect(cutLine("Title", { width: 0, fontSize: 16 })).toBe("…");
   });
 
+  it("keeps an exact fit when the available width rounds down in floating point", () => {
+    // The arrow is one font size wide. The last fifth of an 80 px box is
+    // 16 px, but computing it from the occupied fraction gives slightly less.
+    const width = 80 * (1 - 0.8);
+    expect(width).toBeLessThan(16);
+    expect(lineSize("→", width, 20, 12)).toBe(16);
+    expect(cutLine("→", { width, fontSize: 16 })).toBe("→");
+
+    // Give up a real fraction of a pixel and the line must shrink or be cut.
+    expect(lineSize("→", 15.99, 20, 12)).toBe(15);
+    expect(cutLine("→", { width: 15.99, fontSize: 16 })).toBe("…");
+  });
+
   it("sizes one line to its width, within the bounds", () => {
     // "bright 80": b 611 + r 389 + i 278 + g 611 + h 611 + t 333 + space 278 + 8 556 + 0 556 = 4223;
     // 176000 / 4223 = 41.7 → 41, capped at the largest size.

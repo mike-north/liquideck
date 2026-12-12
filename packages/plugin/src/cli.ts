@@ -67,10 +67,9 @@ if (command === "push") {
   const result = await pushDeck({ deckModule: modulePath, outDir, profileName, timeoutMs: timeout * 1000 });
   if (result.code === 0) {
     console.log(result.message);
-  } else if (result.code === 1 && !result.hasInstallAdvice) {
-    const message = result.message === "" ? "The shell refused this build." : result.message;
-    const generatedFileAdvice = result.message === "" || result.hasBuildRepairAdvice ? "" : `\n${GENERATED_FILE_RECOVERY}`;
-    console.error(`${message}${generatedFileAdvice}\n${PUSH_REFUSAL_RECOVERY}`);
+  } else if (result.code === 1 && !result.hasInstallAdvice && !result.hasBuildRepairAdvice) {
+    const message = result.message === "" ? "The shell refused this build." : result.message + "\n" + GENERATED_FILE_RECOVERY;
+    console.error(message + "\n" + PUSH_REFUSAL_RECOVERY);
   } else {
     console.error(result.message);
   }

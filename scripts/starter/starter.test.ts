@@ -40,6 +40,7 @@ import { spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -59,7 +60,7 @@ import {
   writeStarter,
 } from "./starter.ts";
 
-const ROOT = new URL("../../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 /** Scratch roots created by the current unit test, owned by that test. */
 const scratchDirs: string[] = [];

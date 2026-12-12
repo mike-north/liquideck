@@ -5,6 +5,7 @@
  */
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, matchesGlob, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -18,7 +19,7 @@ import { OBSERVER_CWD } from "./subject-end.ts";
 vi.mock("./claude.ts", async (original) => ({ ...await original<typeof import("./claude.ts")>(), runClaude: vi.fn().mockResolvedValue({ code: 1, stdout: "", stderr: "sentinel-no-reader-call" }) }));
 
 /** Only this checkout's ignored test tree is created; credential material is a sentinel. */
-const ROOT = new URL("../../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const temporary: string[] = [];
 
 /** A fresh synthetic layout, without preparing/installing a study or dispatching a model. */

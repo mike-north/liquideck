@@ -4,19 +4,20 @@
  * `docs/research/kept-sources.md`:
  *
  * - §3: one JSON file per kept source at
- *   `~/.local/state/liquideck/<profile name>/<name>.json`, holding the data
+ *   `~/.local/state/liquideck-kept/<profile name>/<name>.json`, holding the data
  *   and only the data; what survives a restart, a replug, a push and a
- *   reinstall; a renamed profile starts fresh and leaves the old folder on
- *   disk; the push hand-over, in which accepted work and covering saves
- *   retain file access until drained or stopped, and what a fresh shell
- *   can load when restart interrupts that hand-over.
+ *   reinstall; a renamed profile starts fresh and preserves saves under the
+ *   previous profile name; the push hand-over, in which accepted work and
+ *   covering saves retain file access until drained or stopped; and what a
+ *   fresh shell can load when restart interrupts that hand-over.
  * - §6: data outside the shape starts from `initial`, is logged, and is set
  *   aside as `<name>.set-aside.json` at the first write.
  *
  * @see ../../../../docs/research/kept-sources.md
  */
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
@@ -25,6 +26,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { packDeck } from "../../src/pack/pack-deck.js";
 import type { ProfileKey } from "../../src/live/live-folder.js";
+import type { FromWorker } from "../../src/live/protocol.js";
 import { pushDeck } from "../../src/live/push.js";
 import { startShell } from "../../src/live/shell.js";
 import { useTemporaryHome } from "../temporary-home.js";
@@ -33,12 +35,15 @@ import { freezeRetirement } from "./retirement-clock.js";
 // Workers, plugin processes and children started here never see the home folder of whoever runs the tests.
 useTemporaryHome();
 
-const sample = new URL("../../../../examples/sample-deck", import.meta.url).pathname;
+const sample = fileURLToPath(new URL("../../../../examples/sample-deck", import.meta.url));
 const PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
 const cleanup: (() => Promise<unknown>)[] = [];
 afterEach(async () => { vi.restoreAllMocks(); vi.useRealTimers(); for (const stop of cleanup.splice(0).reverse()) await stop(); });
 
 const ts = String.raw;
+
+/** The protected hand-over fixture reverses by key press, before its automatic deadline. */
+const EXPLICIT_UNDO_DEADLINE = "2099-01-01T00:00:00.000Z";
 
 /** Poll for an observable outcome, bounded without assuming worker startup speed. */
 async function until(assertion: () => void | Promise<void>): Promise<void> {
@@ -54,6 +59,8 @@ export const count = defineKeptSource({ name: "count", shape: { n: "integer" }, 
 
 /** What a deck build does beyond counting, for the hand-over cases. */
 interface DeckOptions {
+  /** Include a key that starts or reverses a synthetic effect through a protected slot. */
+  readonly undo?: boolean;
   /**
    * While no file exists at this path, every rename of a kept-data file in
    * this build's worker waits, so a save stays under way at the push. The
@@ -98,6 +105,20 @@ interface DeckOptions {
  * stopping the worker cannot cut short.
  */
 function deckSource(label: string, release: string, options: DeckOptions = {}): string {
+  const protectedKey = options.undo === true ? ts`
+const light = defineUndo({
+  name: "light", shape: {},
+  start: () => { console.info("LIGHT_STARTED"); },
+  undo: () => undefined,
+});
+const undoKey = key({
+  read: view => view.data(light.source),
+  show: ({ value }) => ({ type: "text", x: 72, y: 72, children: [value === undefined ? "undo loading" : value.pending === undefined ? "undo ready" : "undo owed"] }),
+  tap: ({ value }) => {
+    return value?.pending === undefined ? light.start({}, new Date(${JSON.stringify(EXPLICIT_UNDO_DEADLINE)})) : light.undo(value.pending.id);
+  },
+});
+` : "";
   const holdSaves = options.holdSavesUntil === undefined ? "" : ts`
 import { syncBuiltinESMExports } from "node:module";
 import fsPromises from "node:fs/promises";
@@ -146,7 +167,7 @@ syncTraced();
   return ts`
 import { execSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
-import { STREAM_DECK_PLUS_XL, action, at, defineActions, defineDeck, key, page } from "@liquideck/core";
+import { STREAM_DECK_PLUS_XL, action, at, defineActions, defineDeck, ${options.undo === true ? "defineUndo, " : ""}key, page } from "@liquideck/core";
 ${holdSaves}
 ${traceKept}
 import { count } from "./sources/count.js";
@@ -191,8 +212,9 @@ const crashing = key({ show: () => ({ type: "text", x: 72, y: 72, children: ["cr
 const leaving = key({ show: () => ({ type: "text", x: 72, y: 72, children: ["leave behind"] }), tap: leaveBehind() });
 const forgetting = key({ show: () => ({ type: "text", x: 72, y: 72, children: ["fire and forget"] }), tap: fireAndForget() });
 const nativelyBlocking = key({ show: () => ({ type: "text", x: 72, y: 72, children: ["block natively"] }), tap: blockNatively() });
+${protectedKey}
 
-export default defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("Home", [at(0, 0, counter), at(0, 1, handing), at(0, 2, blocking), at(0, 3, crashing), at(0, 4, leaving), at(0, 5, forgetting), at(0, 6, nativelyBlocking)])] });
+export default defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("Home", [at(0, 0, counter), at(0, 1, handing), at(0, 2, blocking), at(0, 3, crashing), at(0, 4, leaving), at(0, 5, forgetting), at(0, 6, nativelyBlocking)${options.undo === true ? ", at(0, 7, undoKey)" : ""}])]${options.undo === true ? ", undos: [light]" : ""} });
 `;
 }
 
@@ -210,7 +232,7 @@ async function keptProject() {
   const home = join(root, "home");
   await mkdir(home);
   const outDir = join(root, "dist");
-  return { root, deckModule, release, home, outDir, state: join(home, ".local/state/liquideck") };
+  return { root, deckModule, release, home, outDir, state: join(home, ".local/state/liquideck-kept") };
 }
 
 type Project = Awaited<ReturnType<typeof keptProject>>;
@@ -243,7 +265,7 @@ async function shows(app: EmulatedStreamDeckApp, text: string): Promise<void> {
   await until(() => { expect(image(app, 0)).toContain(`>${text}<`); });
 }
 
-it("reloads separate values for profile names whose old folder names collide", async () => {
+it("reloads separate values for profile names with different punctuation", async () => {
   const p = await keptProject();
   const other = await keptProject();
   const q = { ...other, home: p.home, state: p.state };
@@ -264,64 +286,20 @@ it("reloads separate values for profile names whose old folder names collide", a
   await shows(reloadedSecond.app, "count 2");
 }, 30_000);
 
-it("logs one kept-data read warning naming both folders without loading or moving old data", async () => {
+it("starts a fresh profile with ordinary and protected kept data ready to use", async () => {
   const p = await keptProject();
-  const legacy = join(p.state, "-team-a-b");
-  await mkdir(legacy, { recursive: true });
-  await writeFile(join(legacy, "count.json"), '{"n":42}');
-  const running = await install(p, "@team/a-b");
-  await shows(running.app, "count unavailable");
-  running.app.tap({ row: 0, column: 0 });
-  running.app.tap({ row: 0, column: 0 });
-  await until(() => { expect(running.logs.some(line => line.includes("was not performed"))).toBe(true); });
-  const warnings = running.logs.filter(line => line.includes("count: could not be read:"));
-  expect(warnings).toHaveLength(1);
-  expect(warnings[0]).toContain(legacy);
-  expect(warnings[0]).toContain(join(p.state, "~_0040team_002fa-b"));
-  expect(await readFile(join(legacy, "count.json"), "utf8")).toBe('{"n":42}');
-}, 30_000);
+  await writeFile(p.deckModule, deckSource("count", p.release, { undo: true }));
+  const running = await install(p);
+  await shows(running.app, "count 0");
+  await until(() => { expect(image(running.app, 7)).toContain(">undo ready<"); });
+  expect(existsSync(p.state)).toBe(false);
 
-it("loads an existing safe folder without moving it or logging a recovery warning", async () => {
-  const p = await keptProject();
-  const legacy = join(p.state, "kept-deck");
-  await mkdir(legacy, { recursive: true });
-  await writeFile(join(legacy, "count.json"), '{"n":42}');
-  const first = await install(p);
-  await shows(first.app, "count 42");
-  expect(existsSync(legacy)).toBe(true);
-  expect(first.logs.filter(line => line.includes("could not be read"))).toEqual([]);
-  first.app.tap({ row: 0, column: 0 });
-  const moved = join(p.state, "kept-deck/count.json");
-  await until(async () => { expect(await readFile(moved, "utf8")).toBe('{"n":43}'); });
-  await first.shell.stop();
-  const restarted = await start(p, first.stageDir, first.deck);
-  await shows(restarted.app, "count 43");
-}, 30_000);
-
-it.each(["mkdir", "move"] as const)("ends a single old-folder warning after a manual %s and retries the running source", async recovery => {
-  const p = await keptProject();
-  const legacy = join(p.state, "-me-deck");
-  const target = join(p.state, "~_0040me_002fdeck");
-  await mkdir(legacy, { recursive: true });
-  await writeFile(join(legacy, "count.json"), '{"n":42}');
-  const running = await install(p, "@me/deck");
-  await shows(running.app, "count unavailable");
   running.app.tap({ row: 0, column: 0 });
-  await until(() => { expect(running.logs.some(line => line.includes("was not performed"))).toBe(true); });
-  const warnings = (): string[] => running.logs.filter(line => line.includes("count: could not be read:"));
-  expect(warnings()).toHaveLength(1);
-  expect(warnings()[0]).toContain(legacy);
-  expect(warnings()[0]).toContain(target);
-
-  if (recovery === "mkdir") await mkdir(target);
-  else await rename(legacy, target);
-  running.app.tap({ row: 0, column: 0 });
-  const expected = recovery === "mkdir" ? 1 : 43;
-  await shows(running.app, `count ${String(expected)}`);
-  await until(async () => { expect(await readFile(join(target, "count.json"), "utf8")).toBe(JSON.stringify({ n: expected })); });
-  expect(warnings()).toHaveLength(1);
-  if (recovery === "mkdir") expect(await readFile(join(legacy, "count.json"), "utf8")).toBe('{"n":42}');
-  else expect(existsSync(legacy)).toBe(false);
+  const target = join(p.state, "kept-deck");
+  await until(async () => { expect(await text(join(target, "count.json"))).toBe('{"n":1}'); });
+  running.app.tap({ row: 0, column: 7 });
+  await until(() => { expect(running.logs).toContain("[info] LIGHT_STARTED"); });
+  expect(existsSync(join(target, "light.undo.json"))).toBe(true);
 }, 30_000);
 
 it("leaves an over-long profile's kept data unavailable instead of loading initial or shortening the folder", async () => {
@@ -329,6 +307,7 @@ it("leaves an over-long profile's kept data unavailable instead of loading initi
   const running = await install(p, "/".repeat(60));
   await shows(running.app, "count unavailable");
   expect(running.logs.some(line => line.includes("count: could not be read:") && line.includes("255 bytes"))).toBe(true);
+  expect(running.logs.filter(line => /deck worker exited|did not confirm/i.test(line))).toEqual([]);
   expect(existsSync(p.state)).toBe(false);
 }, 30_000);
 
@@ -367,7 +346,7 @@ function delayTermination(worker: Worker) {
   };
 }
 
-it("keeps the data, and only the data, as JSON in ~/.local/state/liquideck/<profile name>/<name>.json, written at the press", async () => {
+it("keeps the data, and only the data, as JSON in ~/.local/state/liquideck-kept/<profile name>/<name>.json, written at the press", async () => {
   const p = await keptProject();
   const running = await install(p);
   await shows(running.app, "count 0");
@@ -472,7 +451,7 @@ it("survives a reinstall, even after dist/ is removed and packed again", async (
   await shows(second.app, "count 1");
 }, 30_000);
 
-it("starts a renamed profile from initial in a new folder, and leaves the old folder on disk", async () => {
+it("starts a renamed profile from initial and preserves saves under the previous name", async () => {
   const p = await keptProject();
   const first = await install(p);
   first.app.tap({ row: 0, column: 0 });
@@ -785,7 +764,7 @@ it("keeps the data under the HOME the deck worker is started with", async () => 
   await mkdir(given);
   const running = await install(p, "kept-deck", { HOME: given, PATH });
   running.app.tap({ row: 0, column: 0 });
-  await until(async () => { expect(await text(join(given, ".local/state/liquideck/kept-deck/count.json"))).toBe('{"n":1}'); });
+  await until(async () => { expect(await text(join(given, ".local/state/liquideck-kept/kept-deck/count.json"))).toBe('{"n":1}'); });
   expect(existsSync(join(p.state, "kept-deck"))).toBe(false);
 }, 30_000);
 
@@ -842,68 +821,142 @@ it("keeps core-coalesced saves behind a zero-run push while independent successo
 }, 30_000);
 
 
-it("forwards unknown profile evidence across pushes until a late old save finally releases", async () => {
+it("loads a protected slot after the outgoing completion publishes and its writer releases", async () => {
+  const p = await keptProject();
+  const gate = join(p.root, "allow-completion");
+  const directory = join(p.state, "kept-deck");
+  const slot = join(directory, "light.undo.json");
+  const old = JSON.stringify({ pending: { id: "old", at: EXPLICIT_UNDO_DEADLINE, data: {} } });
+  await mkdir(directory, { recursive: true });
+  await writeFile(slot, old);
+  await writeFile(p.deckModule, deckSource("old", p.release, { undo: true, holdSavesUntil: gate }));
+  const messages = vi.spyOn(Worker.prototype, "postMessage");
+  const running = await install(p);
+  await until(() => { expect(image(running.app, 7)).toContain(">undo owed<"); });
+  const firstHold = messages.mock.calls.findIndex(([message]: readonly [unknown, ...unknown[]]) => isMessage(message, "hold"));
+  const oldWorker = messages.mock.contexts[firstHold];
+  if (!(oldWorker instanceof Worker)) throw new Error("The outgoing worker must hold the protected slot.");
+  const nativeJoin = delayTermination(oldWorker);
+  try {
+    running.app.tap({ row: 0, column: 7 });
+    await until(async () => { expect((await readdir(directory)).some(name => name.startsWith("light.undo.json.") && name.endsWith(".tmp"))).toBe(true); });
+    freezeRetirement(true);
+    await writeFile(p.deckModule, deckSource("pushed", p.release, { undo: true }));
+    expect((await push(p)).code).toBe(0);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await nativeJoin.started;
+    await vi.advanceTimersByTimeAsync(2_000);
+    await shows(running.app, "pushed 0");
+    expect(image(running.app, 7)).toContain(">undo loading<");
+    expect(await text(slot)).toBe(old);
+    await writeFile(gate, "");
+    await until(() => { expect(image(running.app, 7)).toContain(">undo ready<"); });
+    expect(await text(slot)).toBe("{}");
+    running.app.tap({ row: 0, column: 7 });
+    await until(() => { expect(running.logs).toContain("[info] LIGHT_STARTED"); });
+    await until(() => { expect(image(running.app, 7)).toContain(">undo owed<"); });
+    expect(await text(slot)).not.toContain('"id":"old"');
+  } finally {
+    await writeFile(gate, "");
+    await nativeJoin.finish();
+    vi.restoreAllMocks(); vi.useRealTimers();
+  }
+}, 45_000);
+
+it.each([
+  { end: "release", title: "forwards unknown profile evidence across pushes until a late old save finally releases" },
+  { end: "termination", title: "forwards unknown profile evidence across pushes until native termination without a release reply" },
+] as const)("$title", async ({ end }) => {
   const p = await keptProject();
   const saved = join(p.root, "saved");
+  const folder = join(p.state, "kept-deck");
+  const countFile = join(folder, "count.json");
   await writeFile(p.deckModule, deckSource("old", p.release, { holdSavesUntil: saved }));
   const messages = vi.spyOn(Worker.prototype, "postMessage");
   const running = await install(p);
   await shows(running.app, "old 0");
   running.app.tap({ row: 0, column: 0 });
   await shows(running.app, "old 1");
-  await until(async () => { expect((await readdir(join(p.state, "kept-deck"))).some(name => name.endsWith(".tmp"))).toBe(true); });
-  // Preserve a genuinely live old writer, including its issued rename. The
-  // native result remains owned even after the host's bounded join expires.
-  const nativeJoin = Promise.withResolvers<number>();
-  const terminating = Promise.withResolvers<undefined>();
-  const holdIndex = messages.mock.calls.findIndex(([message]: readonly [unknown, ...unknown[]]) => typeof message === "object" && message !== null && "type" in message && message.type === "hold");
+  await until(async () => { expect((await readdir(folder)).some(name => name.endsWith(".tmp"))).toBe(true); });
+  const holdIndex = messages.mock.calls.findIndex(([message]) => isMessage(message, "hold"));
   const oldWorker = messages.mock.contexts[holdIndex];
-  expect(oldWorker).toBeDefined();
-  messages.mockClear();
-  // eslint-disable-next-line @typescript-eslint/unbound-method -- Invoke the saved native method with its actual worker receiver during cleanup.
-  const terminate = Worker.prototype.terminate;
-  vi.spyOn(Worker.prototype, "terminate").mockImplementation(function(this: Worker) {
-    if (this !== oldWorker) return terminate.call(this);
-    terminating.resolve(undefined); return nativeJoin.promise;
+  if (!(oldWorker instanceof Worker)) throw new Error("The first build must hold the files before accepting a save.");
+  const oldReleaseReceipts: unknown[] = [];
+  oldWorker.on("message", (message: FromWorker) => {
+    if (message.type === "released") oldReleaseReceipts.push(message.receipt);
   });
+  // The issued rename and the native termination result can settle separately.
+  const nativeJoin = delayTermination(oldWorker);
+  messages.mockClear();
   try {
     freezeRetirement(true);
     await writeFile(p.deckModule, deckSource("pushed", p.release));
     expect((await push(p)).code).toBe(0);
     await vi.advanceTimersByTimeAsync(1_000);
-    await terminating.promise;
+    await nativeJoin.started;
     await vi.advanceTimersByTimeAsync(2_000);
     await shows(running.app, "pushed 0");
     running.app.tap({ row: 0, column: 0 });
     await shows(running.app, "pushed 1");
     running.app.tap({ row: 0, column: 0 });
     await shows(running.app, "pushed 2");
-    await until(async () => { expect(await text(join(p.state, "kept-deck/count.json"))).toBe('{"n":2}'); });
+    await until(async () => { expect(await text(countFile)).toBe('{"n":2}'); });
     // The second push follows the failed bounded native join, while the
     // original result and live writer are still owned by the shell.
     await vi.advanceTimersByTimeAsync(10_000);
     await writeFile(p.deckModule, deckSource("again", p.release));
     expect((await push(p)).code).toBe(0);
     await shows(running.app, "again 2");
-    const holds = messages.mock.calls.map(([message]: readonly [unknown, ...unknown[]]) => message)
-      .filter((message): message is { readonly type: string; readonly confirmed: boolean; readonly receipt: unknown } => typeof message === "object" && message !== null && "type" in message && message.type === "hold" && "confirmed" in message && "receipt" in message);
-    expect(holds).toHaveLength(2);
-    expect(holds.every(message => !message.confirmed && message.receipt === "unknown")).toBe(true);
+    const unknownHold = { type: "hold", receipt: "unknown", inherited: true, confirmed: false };
+    expect(posted(messages).filter(message => isMessage(message, "hold"))).toEqual([unknownHold, unknownHold]);
+    const successorHold = messages.mock.calls.findLastIndex(([message]) => isMessage(message, "hold"));
+    const successor = messages.mock.contexts[successorHold];
+    if (!(successor instanceof Worker) || successor === oldWorker) throw new Error("The second successor must hold the files.");
+    expect(posted(messages).filter(message => isMessage(message, "invalidateKeptReceipt"))).toEqual([]);
+    expect(oldReleaseReceipts).toEqual([]);
     expect(running.logs).toContain("kept data: previous worker did not confirm release; handing over with unconfirmed saves");
-    // A late rename can still replace newer data. Confirmation does not resave
-    // held memory or issue a false receipt for the overwritten successor save.
-    await writeFile(saved, "");
-    await until(async () => { expect(await text(join(p.state, "kept-deck/count.json"))).toBe('{"n":1}'); });
-    await until(() => { expect(messages.mock.calls.some(([message]: readonly [unknown, ...unknown[]]) => typeof message === "object" && message !== null && "type" in message && message.type === "invalidateKeptReceipt")).toBe(true); });
+    if (end === "release") {
+      // The late rename replaces newer data, and the release reply arrives
+      // while termination is still pending.
+      await writeFile(saved, "");
+      await until(async () => { expect(await text(countFile)).toBe('{"n":1}'); });
+    } else {
+      // The rename gate stays closed. Termination alone can fence this writer.
+      await nativeJoin.finish();
+    }
+    await until(() => {
+      expect(messages.mock.calls.some(([message], index) =>
+        messages.mock.contexts[index] === successor && isMessage(message, "invalidateKeptReceipt"))).toBe(true);
+    });
+    expect(oldReleaseReceipts).toHaveLength(end === "release" ? 1 : 0);
     expect(image(running.app, 0)).toContain(">again 2<");
-    if (oldWorker !== undefined) nativeJoin.resolve(await terminate.call(oldWorker));
+    const keptCount = end === "release" ? 1 : 2;
+    expect(await text(countFile)).toBe(JSON.stringify({ n: keptCount }));
+    await nativeJoin.finish();
+
+    // A new build on this same shell gets the actual release receipt from
+    // its outgoing worker. Trace its read to distinguish it from the old image.
+    const successorReleaseReceipts: unknown[] = [];
+    successor.on("message", (message: FromWorker) => {
+      if (message.type === "released") successorReleaseReceipts.push(message.receipt);
+    });
+    messages.mockClear();
+    const trace = join(p.root, "after-confirmation-read");
+    await writeFile(p.deckModule, deckSource("again", p.release, { traceKept: { folder, trace } }));
+    expect((await push(p)).code).toBe(0);
+    await until(async () => { expect(await text(trace)).toContain("read count.json\n"); });
+    expect(successorReleaseReceipts).toEqual([expect.any(Object)]);
+    expect(posted(messages).filter(message => isMessage(message, "hold"))).toEqual([
+      { type: "hold", receipt: successorReleaseReceipts[0], inherited: true, confirmed: true },
+    ]);
+    await shows(running.app, `again ${String(keptCount)}`);
+
     vi.restoreAllMocks(); vi.useRealTimers();
     await running.shell.stop();
     const restarted = await start(p, running.stageDir, running.deck);
-    await shows(restarted.app, "again 1");
+    await shows(restarted.app, `again ${String(keptCount)}`);
   } finally {
-    await writeFile(saved, "");
-    if (oldWorker !== undefined) nativeJoin.resolve(await terminate.call(oldWorker));
+    await nativeJoin.finish();
     vi.restoreAllMocks(); vi.useRealTimers();
   }
 }, 45_000);
@@ -1048,7 +1101,7 @@ it("keeps held data, unknown provenance and the old save across a replug while a
     await until(async () => { expect(await text(file)).toBe('{"n":1}'); });
     await until(() => { expect(running.logs).toContain(CONFIRMED_LATE); });
     expect(running.logs.filter(line => line === CONFIRMED_LATE)).toHaveLength(1);
-    expect(posted(messages).filter(message => isMessage(message, "invalidateKeptReceipt"))).toHaveLength(1);
+    expect(posted(messages).filter(message => isMessage(message, "invalidateKeptReceipt"))).toEqual([{ type: "invalidateKeptReceipt" }]);
     // Held data is not resaved: the picture stays 2 and disk stays 1.
     expect(image(running.app, 0)).toContain(">pushed 2<");
     expect(await text(trace)).toBe(beforeReplug.trace);

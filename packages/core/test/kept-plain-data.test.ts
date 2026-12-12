@@ -56,6 +56,21 @@ describe("kept lists", () => {
     expect(plain[0]).toContain("a list with attached fields was given");
   });
 
+  it("checks a sparse list's later item once even when an attached field spells the same number", () => {
+    const rows = new Array<{ n: number }>(3);
+    rows[2] = { n: 2.5 };
+    Object.defineProperty(rows, "02", { value: { n: 0 }, enumerable: true });
+
+    expect(schemaViolations(rowsSchema, { rows })).toEqual([
+      "$.rows[0]: expected an object, got undefined",
+      "$.rows[2].n: expected an integer, got 2.5",
+    ]);
+    const plain = keptViolations(rowsSchema, { rows });
+    expect(plain).toHaveLength(2);
+    expect(plain[0]).toContain("a list with attached fields was given");
+    expectPlainRefusal(plain, "$.rows[0]");
+  });
+
   it.each(["schema", "kept"] as const)("avoids an extra dense-list key enumeration during %s validation", (kind) => {
     let enumerations = 0;
     const items = Array.from({ length: 1_000 }, (_, n) => ({ n }));

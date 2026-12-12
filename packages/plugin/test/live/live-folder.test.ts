@@ -1,11 +1,12 @@
-/** Live-folder outcomes from live-reload.md §4: atomic pointers, two generations and content identity. */
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+/** Live-folder outcomes: push notifications, status reads, atomic pointers, two generations and content identity. */
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { fileURLToPath } from "node:url";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { buildDeck } from "../../src/live/build-deck.js";
-import { PROTOCOL, readCurrent, writeCurrent } from "../../src/live/live-folder.js";
+import { PROTOCOL, parsePushRequest, profileDifference, readCurrent, readStatus, writeCurrent } from "../../src/live/live-folder.js";
 import { BuildPruner } from "../../src/live/build-storage.js";
 import { useTemporaryHome } from "../temporary-home.js";
 
@@ -14,7 +15,47 @@ useTemporaryHome();
 
 const roots: string[] = [];
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }); });
-const deckModule = new URL("../../../../fixtures/counter-only/src/deck.ts", import.meta.url).pathname;
+const deckModule = fileURLToPath(new URL("../../../../fixtures/counter-only/src/deck.ts", import.meta.url));
+
+/** Stable publication fields shared by current and legacy producers. */
+const publication = { id: "a".repeat(64), at: "2026-12-03T12:00:00.000Z" };
+
+it.each([true, false])("parses a current push with select set to %s", select => {
+  const request = { ...publication, requestId: "attempt", select };
+  expect(parsePushRequest(request)).toEqual({ kind: "current", ...request });
+});
+
+it("recognizes the current envelope before build-id validation and without a publication time", () => {
+  const request = { id: 42, requestId: "attempt", select: false };
+  expect(parsePushRequest(request)).toEqual({ kind: "current", ...request, at: undefined });
+});
+
+it.each([publication, { ...publication, requestId: null }])("parses a legacy push without a string request identity", raw => {
+  expect(parsePushRequest(raw)).toEqual({ kind: "legacy", ...publication });
+});
+
+it.each([
+  ["an absent file", undefined],
+  ["a null record", null],
+  ["a primitive", "attempt"],
+  ["an empty record", {}],
+  ["a legacy record without a build id", { at: publication.at }],
+  ["a legacy record without a string publication time", { id: publication.id, at: 42 }],
+  ["an empty request identity", { ...publication, requestId: "", select: false }],
+  ["a missing selection flag", { ...publication, requestId: "attempt" }],
+  ["a non-boolean selection flag", { ...publication, requestId: "attempt", select: "false" }],
+])("ignores %s when classifying push requests", (_label, raw) => {
+  expect(parsePushRequest(raw)).toBeUndefined();
+});
+
+it("reports absent status before publication and propagates a broken folder path", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "live-status-"));
+  roots.push(folder);
+  expect(await readStatus(folder)).toBeUndefined();
+  const file = join(folder, "plain-file");
+  await writeFile(file, "");
+  await expect(readStatus(file)).rejects.toMatchObject({ code: "ENOTDIR" });
+});
 
 it("publishes a complete content-addressed build and does nothing when current already names it", async () => {
   const outDir = await mkdtemp(join(tmpdir(), "live-folder-"));
@@ -49,4 +90,36 @@ it("readers see only whole ids during replacement, and pruning retains current a
   const pruner = new BuildPruner(one.folder);
   expect(await pruner.prune([one.id])).toEqual([one.id]);
   expect((await readdir(one.folder)).filter((file) => /^[a-f0-9]{64}$/.test(file)).sort()).toEqual([two.id, three.id].sort());
+});
+
+
+it("reads only the fields that establish a legacy or invalid push request", () => {
+  const read = vi.fn((field: string) => {
+    switch (field) {
+      case "requestId": return undefined;
+      case "id": return publication.id;
+      case "at": return publication.at;
+      default: throw new Error("Unexpected field " + field);
+    }
+  });
+  const legacy = new Proxy({}, { get: (_value, field) => read(String(field)) });
+  expect(parsePushRequest(legacy)).toEqual({ kind: "legacy", ...publication });
+  expect(read.mock.calls).toEqual([["requestId"], ["id"], ["at"]]);
+  const invalid = { requestId: "", get id(): never { throw new Error("An empty request identity needs no build id."); } };
+  expect(parsePushRequest(invalid)).toBeUndefined();
+});
+
+it("reads each layout field once and stops at the first applicable difference", () => {
+  const key = { deviceType: 1, name: "Counter", pageCount: 2 };
+  const getters = vi.fn((field: keyof typeof key) => key[field]);
+  const installed = {
+    get deviceType() { return Number(getters("deviceType")); },
+    get name() { return String(getters("name")); },
+    get pageCount() { return Number(getters("pageCount")); },
+  };
+  expect(profileDifference(installed, { ...key, pageCount: 3 })).toBe("this change adds profile pages");
+  expect(getters.mock.calls).toEqual([["deviceType"], ["name"], ["pageCount"]]);
+  getters.mockClear();
+  expect(profileDifference(installed, { ...key, deviceType: 2 })).toBe("this change targets another device");
+  expect(getters.mock.calls).toEqual([["deviceType"]]);
 });

@@ -21,7 +21,7 @@
  * - **moves**: the first `animate` node in document order, outermost
  *   first, by its timing as declared, or `undefined` when nothing animates.
  */
-import { isBlack } from "./restyle.js";
+import { isBlack, isColor, PAINT_ATTRIBUTES } from "./restyle.js";
 import { textsOf } from "./texts.js";
 import type { Color, Node } from "./tree.js";
 
@@ -79,9 +79,6 @@ export interface TreeProjection {
   readonly moves: TreeMotion | undefined;
 }
 
-/** The paint attributes looked at for the main colour, in order. */
-const PAINTS = ["stopColor", "fill", "stroke"] as const;
-
 /**
  * Every node of a tree in document order, each with the product of its
  * ancestors' and its own static opacity.
@@ -128,9 +125,9 @@ export function projectTree(tree: Node | null): TreeProjection {
   const nodes = nodesOf(tree);
   let color: Color | undefined;
   for (const { node } of nodes) {
-    for (const attribute of PAINTS) {
+    for (const attribute of PAINT_ATTRIBUTES) {
       const paint = (node as Readonly<Record<string, unknown>>)[attribute];
-      if (color === undefined && typeof paint === "string" && paint.startsWith("#") && !isBlack(paint as Color)) color = paint as Color;
+      if (color === undefined && isColor(paint) && !isBlack(paint)) color = paint;
     }
   }
   const radial = new Set(nodes.flatMap(({ node }) => (node.type === "radialGradient" ? [`url(#${node.id})`] : [])));

@@ -31,7 +31,7 @@ it.each([false, true])("limit: a poll received after the old entry can repeat it
     now = MONDAY.getTime() + 30_000; sampled = true;
     old.advanceTo(new Date(now)); aw.answer(source, { on: true }); await settle();
     expect(aw.runs.map(run => run.request.payload)).toEqual(["old:on"]);
-    candidate.commit(old.retire()); await settle();
+    candidate.handover.commit(old.handover.retire()); await settle();
     if (late) { now = MONDAY.getTime() + 32_000; pending[0]?.resolve({ on: pending[0].value }); await settle(); }
     now = MONDAY.getTime() + 55_000;
     candidate.advanceTo(new Date(now));

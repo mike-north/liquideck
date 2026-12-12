@@ -2,6 +2,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { buildDeck } from "../../src/live/build-deck.js";
@@ -74,7 +75,7 @@ it("reclaims the claim of a terminated producer", async () => {
   const p = await project();
   const home = join(p.root, "home");
   await mkdir(home);
-  const cli = new URL("../../dist/cli.js", import.meta.url).pathname;
+  const cli = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
   const child = spawn(process.execPath, [cli, "push", p.options.deckModule, "--out", p.root, "--timeout", "30"], {
     cwd: p.root, env: { HOME: home, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" }, stdio: "ignore",
   });
@@ -140,7 +141,20 @@ it("requires the current wire version", () => {
   expect(PROTOCOL).toBe(12);
 });
 
-it("diagnoses an older shell that answers through mount status", async () => {
+it("selects a build for an installed protocol 12 shell and accepts its matching answer", async () => {
+  const p = await project();
+  const { folder, id, profileKey } = p.built;
+  await writeJson(join(folder, "status.json"), { id, state: "running", protocol: 12, profileKey, at: new Date(0).toISOString() });
+  outcomeGate.selected = async selectedFolder => {
+    const request = await readJson<PushRequest>(join(selectedFolder, "request.json"));
+    if (!request?.select) throw new Error("The shell needs a selecting request.");
+    await writeJson(join(selectedFolder, "response.json"), { id: request.id, requestId: request.requestId, at: request.at, state: "running", protocol: 12, profileKey });
+  };
+  expect(await pushDeck(p.options)).toEqual({ code: 0, message: `Running deck ${id}.` });
+  expect(await readCurrent(folder)).toBe(id);
+});
+
+it("diagnoses a protocol 11 shell that answers through mount status", async () => {
   const p = await project();
   await writeJson(join(p.built.folder, "status.json"), { id: p.built.id, state: "running", protocol: 11, profileKey: p.built.profileKey, at: new Date(0).toISOString() });
   outcomeGate.publish = (folder, request) => writeJson(join(folder, "status.json"), { id: request.id, state: "refused", protocol: 11, profileKey: p.built.profileKey, at: request.at });
@@ -224,12 +238,12 @@ it("returns an already published response when selection finishes after the budg
 
 /** The producer builds real code and recovery artifacts; its shell replies remain controlled data. */
 async function project(outputFolder?: string) {
-  const temporary = new URL("../../../../temp/", import.meta.url).pathname;
+  const temporary = fileURLToPath(new URL("../../../../temp/", import.meta.url));
   await mkdir(temporary, { recursive: true });
   const root = await mkdtemp(join(temporary, "request-outcome-"));
   cleanup.push(() => rm(root, { recursive: true, force: true }));
   await writeFile(join(root, "package.json"), JSON.stringify({ name: "Counter", type: "module" }));
-  const deckModule = new URL("../../../../fixtures/counter-only/src/deck.ts", import.meta.url).pathname;
+  const deckModule = fileURLToPath(new URL("../../../../fixtures/counter-only/src/deck.ts", import.meta.url));
   const options = { deckModule, outDir: outputFolder === undefined ? root : join(root, outputFolder), profileName: "Counter", timeoutMs: 100 };
   const built = await buildDeck(options);
   cleanup.push(built.release);
@@ -331,13 +345,13 @@ it.each(["Deck $HOME", `Deck 'single" double`])("opens the exact archive from th
   expect(recorded).toBe(`${archive}\0`);
 });
 
-/** The installed shell on origin/main emits the complete sentence and appends a failed redraw with one space. */
+/** The installed shell on earlier shell's emits the complete sentence and appends a failed redraw with one space. */
 const legacySlotDiagnostic = "The installed slot has no valid physical page index or matching profile layout; the deck needs a reinstall.";
 const legacyInstallInstructions = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
 const legacySlotRefusal = `${legacySlotDiagnostic} ${legacyInstallInstructions}`;
 const legacyRedrawDiagnostic = "The previous deck's redraw could not be confirmed:  sentinel\t ";
 
-it.each(["on its own", "with the space-joined redraw failure"] as const)("supplies one verified archive command for the origin/main slot refusal %s", async format => {
+it.each(["on its own", "with the space-joined redraw failure"] as const)("supplies one verified archive command for the earlier shell's slot refusal %s", async format => {
   const p = await project("Deck $HOME");
   const archive = join(p.options.outDir, "com.liquideck.plugin.streamDeckPlugin");
   const redraw = format === "on its own" ? "" : legacyRedrawDiagnostic;
@@ -351,7 +365,7 @@ it.each(["on its own", "with the space-joined redraw failure"] as const)("suppli
   expect((await readFile(archive)).subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
 });
 
-it("keeps fresh install conditional for the origin/main missing-slots refusal", async () => {
+it("keeps fresh install conditional for the earlier missing-slots refusal", async () => {
   const p = await project();
   const diagnostic = "No installed slots have appeared; the installed profile cannot be confirmed. Select the LiquiDeck profile.";
   const reason = `${diagnostic} If it is missing or retained from an older install: ${legacyInstallInstructions}`;
@@ -468,4 +482,79 @@ it.each(["fresh refusal", "running", "stale", "other build", "current protocol",
     expect(result.message).toContain("No shell answered");
     expect(result.message).not.toMatch(/^\s*open /m);
   }
+});
+
+
+/** Fixed wording from shells that put the profile recovery instruction in their diagnostic. */
+const oldInstall = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
+const oldSlot = "The installed slot has no valid physical page index or matching profile layout; the deck needs a reinstall.";
+
+it("separates same-line legacy install instructions from the slot diagnosis and redraw failure", async () => {
+  const p = await project();
+  const redraw = 'The previous deck\'s redraw could not be confirmed: error reading "/logs/com.liquideck.plugin.streamDeckPlugin"';
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    ...request, state: "refused", protocol: PROTOCOL, profileKey: p.built.profileKey,
+    reason: oldSlot + " " + oldInstall + "\n  open \"/retired/com.liquideck.plugin.streamDeckPlugin\"\n" + redraw,
+  });
+  const result = await pushDeck(p.options);
+  expect(result.code).toBe(1);
+  expect(result.message.split("\n").slice(0, 3)).toEqual([oldSlot, redraw, oldInstall]);
+  expect(result.message.split(oldInstall)).toHaveLength(2);
+});
+
+it.each([undefined, "none"] as const)("keeps a deck error that quotes the install instructions with decision %s", async installAdvice => {
+  const p = await project();
+  const reason = "The deck could not parse this quoted help:\n" + oldInstall + "\n  open \"/notes/com.liquideck.plugin.streamDeckPlugin\"\nEnd of quoted help.";
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    ...request, state: "refused", protocol: PROTOCOL, profileKey: p.built.profileKey, reason, installAdvice,
+  });
+  expect(await pushDeck(p.options)).toEqual({ code: 1, message: reason });
+});
+
+it("opens only the archive written by this push even if the shell names a different archive", async () => {
+  const p = await project("Deck $HOME's results");
+  const archive = join(p.options.outDir, "com.liquideck.plugin.streamDeckPlugin");
+  const shellArchive = '/retired/com.liquideck.plugin.streamDeckPlugin"\n/subfolder/com.liquideck.plugin.streamDeckPlugin';
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    ...request, state: "refused", protocol: PROTOCOL, profileKey: p.built.profileKey,
+    reason: oldSlot + "\n" + oldInstall + '\n  open "' + shellArchive + '"',
+  });
+  const result = await pushDeck(p.options);
+  expect(result.code).toBe(1);
+  expect(result.message).not.toContain("/retired/");
+  const commands = result.message.split("\n").filter(line => line.trimStart().startsWith("open "));
+  expect(commands).toHaveLength(1);
+  const received = execFileSync("/bin/sh", ["-c", "open() { printf '%s\\000' \"$@\"; }\n" + commands.join("\n")], {
+    env: { HOME: p.root, PATH: "" }, encoding: "utf8",
+  });
+  expect(received).toBe(archive + "\0");
+  expect((await readFile(archive)).subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+});
+
+
+it("does not report success for a damaged hash directory even when its old worker is still running", async () => {
+  const p = await project();
+  const candidate = join(p.built.folder, p.built.id);
+  const worker = join(candidate, "worker.js");
+  await rm(worker);
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    ...request, state: "running", protocol: PROTOCOL, profileKey: p.built.profileKey,
+  });
+  const result = await pushDeck(p.options);
+  expect(result.code).toBe(1);
+  expect(result.message).toContain('Delete "' + candidate + '" and push again.');
+  expect(await readCurrent(p.built.folder)).toBeUndefined();
+  await expect(readFile(worker)).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+it("keeps an exact refusal from an incompatible shell without requiring earlier mount status", async () => {
+  const p = await project();
+  const reason = "The shell rejected the worker protocol.";
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    ...request, state: "refused", protocol: PROTOCOL - 1, profileKey: p.built.profileKey, reason,
+  });
+  const result = await pushDeck(p.options);
+  expect(result.code).toBe(1);
+  expect(result.message).toContain(reason);
+  expect(result.message).not.toContain("No shell answered");
 });

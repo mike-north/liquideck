@@ -41,14 +41,14 @@ it("warns with the source name when late release invalidates a potentially overw
     write: (_name, text) => { saves.push(text); return Promise.resolve(); },
   } }) });
   try {
-    running.receiveKeptReceipt("unknown");
+    running.handover.receiveKeptReceipt("unknown");
     await ready(() => { expect(running.read(focus).value).toEqual({ endsAt: 10 }); });
     running.perform(snooze(40));
-    await ready(() => { expect(running.retirement.pending).toBe(false); });
+    await ready(() => { expect(running.handover.retirement.pending).toBe(false); });
     expect(logger.warn).not.toHaveBeenCalled();
     // Confirmation cannot certify that this successful save survived the old
     // writer. Its warning must reach the normal deck logger, not only debug.
-    running.invalidateKeptReceipt();
+    running.handover.invalidateKeptReceipt();
     expect(logger.warn).toHaveBeenCalledWith("focus: a previous build may have overwritten this source's saved data; held data was not resaved; check the saved value and redo the change if needed");
     expect(running.read(focus).value).toEqual({ endsAt: 40 });
     expect(saves).toEqual(['{"endsAt":40}']);
@@ -73,14 +73,14 @@ it.each(["works", "fails"] as const)("does not invent repair after an old save o
   cleanup.push(() => { release.resolve(undefined); return Promise.resolve(); });
   old.perform(snooze(20));
   await entered.promise;
-  old.retire(); old.stop();
+  old.handover.retire(); old.stop();
   const oldReleased = oldFiles.release();
   const nextFiles = keptFiles(root);
   const successor = mountDeck(deck, {  at: new Date(0), world: liveWorld({ secrets: noSecrets, kept: nextFiles.storage }), log: () => undefined });
   cleanup.push(async () => { successor.stop(); await nextFiles.release(); });
   // The host's bounded release was unconfirmed: leave the old temporary file
   // intact and associate no revision with this successor's loaded data.
-  successor.receiveKeptReceipt("unknown"); nextFiles.hold(false);
+  successor.handover.receiveKeptReceipt("unknown"); nextFiles.hold(false);
   await ready(() => { expect(successor.read(focus).value).toEqual({ endsAt: 10 }); });
   successor.perform(snooze(40));
   const file = join(root, "focus.json");
@@ -89,12 +89,12 @@ it.each(["works", "fails"] as const)("does not invent repair after an old save o
   expect(await readFile(file, "utf8")).toBe('{"endsAt":20}');
   // Late confirmation invalidates pre-confirmation evidence, without choosing
   // held memory as an automatic repair over the final physical file.
-  successor.invalidateKeptReceipt();
+  successor.handover.invalidateKeptReceipt();
   expect(successor.read(focus).value).toEqual({ endsAt: 40 });
   expect(await readFile(file, "utf8")).toBe('{"endsAt":20}');
   gate.fail = outcome === "fails";
   successor.perform(snooze(50));
-  await ready(() => { expect(successor.retirement.pending).toBe(false); });
+  await ready(() => { expect(successor.handover.retirement.pending).toBe(false); });
   const final = outcome === "works" ? 50 : 20;
   expect(await readFile(file, "utf8")).toBe(JSON.stringify({ endsAt: final }));
   successor.stop(); await nextFiles.release();
