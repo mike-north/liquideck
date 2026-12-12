@@ -29,6 +29,15 @@ const GENERATED_FILE_RECOVERY = "If the error names a missing generated file und
 /** The plugin log can supply context beyond the shell's acknowledgement. */
 const PUSH_REFUSAL_RECOVERY = "Check the LiquiDeck plugin log, fix the cause, then push again.";
 
+/** Keep diagnostic lines readable without giving them the layout of CLI-generated instructions. */
+function quoteDiagnostic(message: string): string {
+  const lines = message.replaceAll("\r\n", "\n").split("\n");
+  // Escape terminal controls and Unicode line separators before adding the visible quote prefix.
+  return lines.map(line => "  | " + line.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, char => char === "\t"
+    ? char
+    : "\\u{" + (char.codePointAt(0) ?? 0).toString(16) + "}")).join("\n");
+}
+
 /** The `name` from the current directory's `package.json`, if there is one. */
 async function projectName(): Promise<string | undefined> {
   try {
@@ -76,9 +85,14 @@ if (command === "push") {
   const result = await pushDeck({ deckModule: modulePath, outDir, profileName, timeoutMs: timeout * 1000 });
   if (result.code === 0) {
     console.log(result.message);
-  } else if (result.code === 1 && !result.hasInstallAdvice && !result.hasBuildRepairAdvice) {
-    const message = result.message === "" ? "The shell refused this build." : result.message + "\n" + GENERATED_FILE_RECOVERY;
-    console.error(message + "\n" + PUSH_REFUSAL_RECOVERY);
+  } else if (result.code === 1) {
+    const output = [result.message === "" ? "The shell refused this build." : quoteDiagnostic(result.message)];
+    if (result.installSteps !== undefined) output.push("Install recovery", result.installSteps);
+    else if (!result.hasBuildRepairAdvice) {
+      if (result.message !== "") output.push(GENERATED_FILE_RECOVERY);
+      output.push(PUSH_REFUSAL_RECOVERY);
+    }
+    console.error(output.join("\n"));
   } else {
     console.error(result.message);
   }

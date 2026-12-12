@@ -2,4 +2,4 @@
 "@liquideck/plugin": patch
 ---
 
-Show the underlying error and recovery steps when an installed plugin refuses a build. The shell sends its installation decision separately from the diagnostic so text quoted in a deck error cannot trigger reinstall advice. Push recognizes the fixed refusal wording from earlier shells and preserves their redraw diagnostics.
+Push rejects a damaged cached build before requesting a mount and identifies the directory to repair. The shell records a refusal before attempting key alerts. Push displays diagnostics as quoted text and prints **Install recovery** only when the reply's structured fields support installation and push writes a usable archive.

@@ -13,7 +13,7 @@ import { unzipSync } from "fflate";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { connectElgatoSdk, type StreamDeck } from "../../src/elgato.js";
-import { readCurrent, readJson, readStatus, type ProfileKey, type PushRequest } from "../../src/live/live-folder.js";
+import { readCurrent, readJson, readStatus, type ProfileKey, type PushRequest, type PushResponse } from "../../src/live/live-folder.js";
 import { startShell } from "../../src/live/shell.js";
 import { pushDeck } from "../../src/live/push.js";
 import { KEY_ACTION_UUID } from "../../src/manifest.js";
@@ -67,6 +67,7 @@ function retainedSdk() {
   let shown = 0;
   const images: string[] = [];
   const alerts: string[] = [];
+  const deliverAlert = vi.fn((): Promise<void> => Promise.resolve());
   const switchToProfile = vi.fn(() => Promise.resolve());
   const sdk = {
     actions: {
@@ -78,7 +79,7 @@ function retainedSdk() {
     devices: { onDeviceDidConnect: vi.fn() }, profiles: { switchToProfile },
   };
   return {
-    sdk: sdk as unknown as StreamDeck, images, alerts, switchToProfile,
+    sdk: sdk as unknown as StreamDeck, images, alerts, deliverAlert, switchToProfile,
     get installed() { return installed; },
     get shown() { return shown; },
     install(candidate: InstalledProfile) { if (installed === undefined) { installed = candidate; shown = 0; } },
@@ -103,7 +104,7 @@ function retainedSdk() {
           id: slot, manifestId: KEY_ACTION_UUID, controllerType: placement.kind, device: { id: "sentinel" },
           isKey: () => placement.kind === "Keypad", isDial: () => placement.kind === "Encoder",
           setImage: (image: string) => { images.push(image); return Promise.resolve(); },
-          setFeedback: () => Promise.resolve(), showAlert: () => { alerts.push(slot); return Promise.resolve(); },
+          setFeedback: () => Promise.resolve(), showAlert: () => { alerts.push(slot); return deliverAlert(); },
         }, payload: { settings: placement.settings, coordinates: { row, column } } } as unknown as WillAppearEvent);
       }
     },
@@ -162,7 +163,7 @@ it("refuses a two-page shell over the retained one-page profile, then runs after
   expect(refused?.reason).toMatch(/no valid physical page index or matching profile layout/);
   expect(refused?.reason).not.toMatch(/No installed slots/);
   expect(refused?.reason).not.toMatch(/uninstall|open /i);
-  expect(pushed.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
+  expect(pushed.code === 1 ? pushed.installSteps : undefined).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
   expect(p.sdk.images).toHaveLength(before);
   expect(p.sdk.switchToProfile).not.toHaveBeenCalled();
   await current.shell.stop();
@@ -198,7 +199,7 @@ it.each(["retained renamed profile", "legacy index-only profile"] as const)("ref
   expect(refused?.reason).toMatch(/no valid physical page index or matching profile layout/);
   expect(refused?.reason).not.toMatch(/No installed slots/);
   expect(refused?.reason).not.toMatch(/uninstall|open /i);
-  expect(pushed.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
+  expect(pushed.code === 1 ? pushed.installSteps : undefined).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
   expect(p.sdk.images).toEqual([]);
   expect(p.sdk.switchToProfile).not.toHaveBeenCalled();
 }, 30_000);
@@ -335,8 +336,8 @@ it.each(["unchanged", "incompatible"] as const)("freshly refuses each %s push be
     const pushed = await pushDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: "Sentinel", timeoutMs: 10_000 });
     expect(pushed.code, `request ${String(attempt)}: ${pushed.message}`).toBe(1);
     expect(pushed.message).toMatch(kind === "unchanged" ? /No installed slots/ : /adds profile pages/);
-    expect(pushed.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
-    expect(pushed.message).toContain(`open '${packed.pluginFile}'`);
+    expect(pushed.code === 1 ? pushed.installSteps : undefined).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
+    expect(pushed.code === 1 ? pushed.installSteps : undefined).toContain(`open '${packed.pluginFile}'`);
     const request = await readJson<PushRequest>(join(current.config.folder, "request.json"));
     const answer = await readStatus(current.config.folder);
     expect(request).toBeDefined();
@@ -389,4 +390,61 @@ it("retains a compatible install request through its no-appearance refusal until
   expect(await readCurrent(fresh.config.folder)).toBe(request?.id);
   expect((await pushDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: "Sentinel", timeoutMs: 10_000 })).code).toBe(0);
   expect((await readStatus(fresh.config.folder))?.state).toBe("running");
+}, 30_000);
+
+
+it("keeps a mountable but altered candidate away from the installed shell", async () => {
+  const p = await project();
+  const first = await p.pack();
+  p.sdk.install(await profile(first));
+  const { config } = await p.start(first);
+  p.sdk.report();
+  const running = await state(config.folder, "running");
+  const deck = await readFile(p.deckModule, "utf8");
+  await writeFile(p.deckModule, deck.replace('page("Home"', 'page("Candidate"'));
+  const candidateOut = join(p.root, "candidate");
+  await packDeck({ deckModule: p.deckModule, outDir: candidateOut, profileName: config.profileKey.name });
+  const id = await readCurrent(join(candidateOut, "live"));
+  if (id === undefined) throw new Error("The candidate pack must select a build.");
+  expect(id).not.toBe(running?.id);
+  const directory = join(config.folder, id);
+  await cp(join(candidateOut, "live", id), directory, { recursive: true });
+  const worker = join(directory, "worker.js");
+  const altered = (await readFile(worker, "utf8")) + "\n// Valid JavaScript with bytes outside the build hash.\n";
+  await writeFile(worker, altered);
+
+  const push = () => pushDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: config.profileKey.name, timeoutMs: 3_000 });
+  const refused = await push();
+  expect(await readCurrent(config.folder)).toBe(running?.id);
+  expect(await readJson(join(config.folder, "request.json"))).toBeUndefined();
+  expect(await readStatus(config.folder)).toEqual(running);
+  expect(refused.code).toBe(1);
+  expect(refused.message).toContain('Delete "' + directory + '" and push again.');
+  expect(await readFile(worker, "utf8")).toBe(altered);
+
+  await rm(directory, { recursive: true });
+  expect((await push()).code).toBe(0);
+  expect(await readCurrent(config.folder)).toBe(id);
+}, 30_000);
+
+it.each(["rejecting", "pending"] as const)("publishes the refusal without waiting for a %s key alert", async alert => {
+  const p = await project();
+  const first = await p.pack();
+  p.sdk.install(await profile(first));
+  const { config } = await p.start(first);
+  p.sdk.report();
+  const running = await state(config.folder, "running");
+  const held = Promise.withResolvers<undefined>();
+  p.sdk.deliverAlert.mockImplementation(() => alert === "rejecting" ? Promise.reject(new Error("Alert delivery failed.")) : held.promise);
+  try {
+    const refusal = await pushDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: "Different profile", timeoutMs: 900 });
+    expect(p.sdk.deliverAlert).toHaveBeenCalled();
+    expect(refusal.code).toBe(1);
+    expect(refusal.message).toContain("this change changes the profile name.");
+    const request = await readJson<PushRequest>(join(config.folder, "request.json"));
+    expect(await readJson<PushResponse>(join(config.folder, "response.json"))).toMatchObject({
+      id: request?.id, requestId: request?.requestId, state: "refused", reason: "this change changes the profile name.",
+    });
+    expect(await readCurrent(config.folder)).toBe(running?.id);
+  } finally { held.resolve(undefined); }
 }, 30_000);
