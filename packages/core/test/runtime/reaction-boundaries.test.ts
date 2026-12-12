@@ -9,7 +9,6 @@ import { MONDAY, flush, label, later, recordingWorld } from "./helpers.js";
 const { mark } = defineActions({ mark: action<string>(() => undefined) });
 
 it("closes a feed when its synchronous starting data makes a mount-time read throw", () => {
-  const connections: Connection[] = [];
   const feed = defineFeed({ name: "startup", shape: { n: "integer" }, keep: 1, connect: () => new Promise(() => undefined) });
   const world = recordingWorld();
   const deck = defineDeck({
@@ -19,9 +18,9 @@ it("closes a feed when its synchronous starting data makes a mount-time read thr
       return undefined;
     }, enter: [] })],
   });
-  expect(() => mountDeck(deck, {  at: MONDAY, world: { ...world.world, connect: (_source, connection) => { connections.push(connection); return new Promise(() => undefined); } } })).toThrow("cannot read connected data");
-  expect(connections).toHaveLength(1);
-  expect(connections[0]?.signal.aborted).toBe(true);
+  expect(() => mountDeck(deck, { at: MONDAY, world: world.world })).toThrow("cannot read connected data");
+  expect(world.connected.map(({ feed }) => feed)).toEqual([feed]);
+  expect(world.connected[0]?.port.signal.aborted).toBe(true);
 });
 
 it.each(["turn", "press", "touch", "page"] as const)("enters from %s input without a redraw", kind => {
@@ -126,14 +125,14 @@ it("retires reactions while admitted work keeps its results and whenWorked follo
     reactions: [reaction({ read: view => view.state(mode), enter: mark("reaction") })],
   }), {  at: MONDAY, world: world.world, log: line => { logged.push(line); } });
   deck.perform(mark("asked").whenWorked(mark("follow-on")));
-  deck.retire();
+  deck.handover.retire();
   expect(world.runs[0]?.request.context.signal.aborted).toBe(false);
   deck.perform(mode.next());
   expect(world.runs.map(({ request }) => request.payload)).toEqual(["asked"]);
   world.runs[0]?.work(mark("serial result")); await flush();
   expect(world.runs.map(({ request }) => request.payload)).toEqual(["asked", "serial result", "follow-on"]);
   expect(logged).toEqual([]);
-  deck.commit(); deck.perform(mode.next());
+  deck.handover.commit(); deck.perform(mode.next());
   expect(world.runs).toHaveLength(3);
 });
 
@@ -144,7 +143,7 @@ it("starts an already-admitted press after its kept data loads even when retired
   const world = recordingWorld();
   const deck = mountDeck(defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [])] }), {  at: MONDAY, world: { ...world.world, load: () => loaded.promise } });
   deck.perform([asked(), asked()]);
-  deck.retire();
+  deck.handover.retire();
   expect(world.runs).toEqual([]);
   loaded.resolve({ n: 0 }); await flush();
   expect(world.runs.map(({ request }) => request.action)).toEqual(["asked", "asked"]);

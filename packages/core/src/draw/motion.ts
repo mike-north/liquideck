@@ -55,6 +55,14 @@ function dwellOf(node: AnimateNode): number {
     : 0;
 }
 
+/** Drawing and wake-up scheduling hold each end from the start of its half-period until travel resumes. */
+function heldEnd(phase: number, half: number, dwell: number): 0 | 1 | undefined {
+  if (phase < dwell) {
+    return 0;
+  }
+  return phase >= half && phase < half + dwell ? 1 : undefined;
+}
+
 /**
  * Where an animation is at a moment.
  *
@@ -72,11 +80,9 @@ export function progressAt(node: AnimateNode, now: Date): Progress {
     const phase = (time - origin) % node.period;
     const half = node.period / 2;
     const dwell = dwellOf(node);
-    if (phase < dwell) {
-      return { at: 0, moving: false };
-    }
-    if (phase >= half && phase < half + dwell) {
-      return { at: 1, moving: false };
+    const held = heldEnd(phase, half, dwell);
+    if (held !== undefined) {
+      return { at: held, moving: false };
     }
     const travel = half - dwell;
     return {
@@ -137,23 +143,23 @@ export function nextMotionStart(
     if (tree.period !== undefined && tree.period > 0) {
       const origin = start ?? 0;
       const dwell = dwellOf(tree);
-      // Round the remaining wait before adding the epoch. A tiny positive
-      // remainder can otherwise disappear at epoch-scale precision and
-      // re-arm the surface at the same clock moment forever.
+      let wait: number | undefined;
       if (time < origin) {
-        next = time + Math.max(1, Math.ceil((origin - time) + dwell));
+        wait = (origin - time) + dwell;
       } else if (dwell > 0) {
         const phase = (time - origin) % tree.period;
         const half = tree.period / 2;
-        if (phase < dwell) {
-          next = time + Math.max(1, Math.ceil(dwell - phase));
-        } else if (phase >= half && phase < half + dwell) {
-          next = time + Math.max(1, Math.ceil((half - phase) + dwell));
+        const held = heldEnd(phase, half, dwell);
+        if (held !== undefined) {
+          wait = held === 0 ? dwell - phase : (half - phase) + dwell;
         }
       }
-      // Cap only this node's periodic dwell wake-up. A child's exact
-      // start must keep its own moment when the tree chooses the earliest.
-      if (next !== undefined && dwell > 0) next = Math.ceil(next / FRAME_MS) * FRAME_MS;
+      if (wait !== undefined) {
+        // Round before adding the epoch, where a tiny positive wait can disappear.
+        next = time + Math.max(1, Math.ceil(wait));
+        // Cap only this node's dwell wake-up so a child's exact start keeps its own moment.
+        if (dwell > 0) next = Math.ceil(next / FRAME_MS) * FRAME_MS;
+      }
     } else if (
       tree.duration !== undefined &&
       start !== undefined &&

@@ -119,3 +119,9 @@ export function beatAtOrAfter(ms: number): number {
 export function beatAtOrBefore(ms: number): number {
   return Math.floor(ms / BEAT_MS) * BEAT_MS;
 }
+
+/** The earlier of two optional moments; `undefined` when neither is set. */
+export function earliest(a: number | undefined, b: number | undefined): number | undefined {
+  if (a === undefined) return b;
+  return b === undefined || a <= b ? a : b;
+}

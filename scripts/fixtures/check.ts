@@ -9,11 +9,12 @@
  */
 
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { formatReport, runScenario } from "./run.ts";
 import { listScenarioDirs } from "./scenario.ts";
 
-const root = new URL("../../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const paths = { fixturesDir: join(root, "fixtures"), tempDir: join(root, "temp") };
 const scenariosDir = join(root, "scenarios");
 

@@ -1,6 +1,7 @@
 /** Reading fingerprints follow fixed declarations and refuse unprovable captures. */
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, expect, it } from "vitest";
 import { readingIdentities } from "../../src/live/reaction-identity.js";
 
@@ -8,7 +9,7 @@ const cleanup: string[] = [];
 afterEach(async () => {for (const path of cleanup.splice(0)) await rm(path,{recursive:true,force:true});});
 /** Analyze every authored module, including reactions inside imported factories. */
 async function fingerprints(files: Readonly<Record<string,string>>): Promise<readonly (string|undefined)[]> {
-  const scratch=new URL("../../../../scratch/",import.meta.url).pathname;
+  const scratch=fileURLToPath(new URL("../../../../scratch/",import.meta.url));
   await mkdir(scratch,{recursive:true}); const root=await mkdtemp(join(scratch,"fixed-captures-"));cleanup.push(root);
   for (const [name,text] of Object.entries(files)) await writeFile(join(root,name),text);
   const identities=readingIdentities(join(root,"deck.ts")); const found:(string|undefined)[]=[];

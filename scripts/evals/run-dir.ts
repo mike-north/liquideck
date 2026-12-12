@@ -49,10 +49,10 @@ import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { cp, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 
-import { IGNORED_DIRS } from "../fixtures/workdir.ts";
+import { copyProjectEntries } from "../fixtures/workdir.ts";
 import { frameworkPackages, standaloneProject, writeProjectFiles } from "../starter/starter.ts";
 import { ARM } from "./arms.ts";
 import { toolchainEnv } from "./toolchain.ts";
@@ -167,7 +167,12 @@ export function runPaths(dir: string): RunPaths {
 export interface SubjectEnd {
   readonly at: string;
   readonly manifestSha256: string;
+  /** One-based position of the turn that published this snapshot, absent in older evidence. */
+  readonly turnNumber?: number;
 }
+
+/** A prepared run uses claims that survive any launched attempt without a clean publication. @internal */
+export const TURN_CLAIM_PROTOCOL = "clean-publication-v1";
 
 /** One turn of the agent's session: the user's line and what Claude Code reported for it. */
 export interface TurnRecord {
@@ -196,6 +201,8 @@ export interface TurnRecord {
 
 /** The run's record, kept in `run.json` and read when the results are filled. */
 export interface RunRecord {
+  /** Absent in earlier runners, which could release the claim without a clean publication. */
+  readonly turnClaimProtocol?: typeof TURN_CLAIM_PROTOCOL;
   /** Digest of the separately frozen prospective whole-deck reader context; never inferred from current files. */
   readonly readerContextSha256?: string;
   /** The scenario the run is of. */
@@ -217,7 +224,7 @@ export interface RunRecord {
   readonly claudeCodeVersion?: string;
   /** The model the session ran, from its first message. */
   readonly model?: string;
-  /** Filesystem evidence captured after the latest subject turn, required for prospective grading. */
+  /** Filesystem evidence captured after the latest clean subject turn, required for prospective grading. */
   readonly subjectEnd?: SubjectEnd;
   /** Every turn, in order. */
   readonly turns: readonly TurnRecord[];
@@ -370,11 +377,6 @@ ${overrides}
 ${own ?? ""}`;
 }
 
-/** Copy a project directory, leaving out installed dependencies and build output. */
-async function copyProject(from: string, to: string): Promise<void> {
-  await cp(from, to, { recursive: true, filter: (source) => !IGNORED_DIRS.includes(relative(from, source).split(sep)[0] ?? "") });
-}
-
 /**
  * Prepare a run directory for a scenario: pack the framework, make the
  * scenario's fixture a standalone installed project, keep its baseline,
@@ -419,7 +421,7 @@ export async function prepareRun(root: string, scenario: AgentScenario, dir: str
   if (!installed.ok) {
     throw new Error(`pnpm install failed in ${paths.project}:\n${installed.output}`);
   }
-  await copyProject(paths.project, paths.baseline);
+  await copyProjectEntries(paths.project, paths.baseline);
 
   await cp(join(root, "deck-kit"), paths.deckKit, { recursive: true });
   const readerScope = scenario.grading === "whole-deck" && scenario.study !== undefined ? await freezeWholeDeckReader(paths, scenario) : undefined;
@@ -428,6 +430,6 @@ export async function prepareRun(root: string, scenario: AgentScenario, dir: str
   await mkdir(paths.readerConfig, { recursive: true });
   await mkdir(paths.readerHome, { recursive: true });
   const { stdout: commit } = await run("git", ["rev-parse", "HEAD"], { cwd: root });
-  await writeRunRecord(paths, { scenario: scenario.name, arm: ARM, fixture, preparedAt: new Date().toISOString(), commit: commit.trim(), turns: [], ...(readerScope === undefined ? {} : { readerContextSha256: readerScope.contextSha256 }) });
+  await writeRunRecord(paths, { scenario: scenario.name, arm: ARM, fixture, preparedAt: new Date().toISOString(), commit: commit.trim(), turnClaimProtocol: TURN_CLAIM_PROTOCOL, turns: [], ...(readerScope === undefined ? {} : { readerContextSha256: readerScope.contextSha256 }) });
   return paths;
 }

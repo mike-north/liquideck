@@ -16,6 +16,7 @@ import { join, relative } from "node:path";
 import { STREAM_DECK_PLUS_XL, deviceFacts } from "@liquideck/core";
 import { zipSync } from "fflate";
 
+import { hasCode } from "../live/error-code.js";
 import { atomicWrite } from "../live/live-folder.js";
 import { IMAGES, PLUGIN_ARCHIVE_NAME, PLUGIN_UUID, PROFILES_DIR, SLICE_LAYOUT_PATH, buildSliceLayout, manifestVersion } from "../manifest.js";
 import { KEY_ICON_SVG, pluginIconPng } from "./images.js";
@@ -85,21 +86,21 @@ export async function stagePlugin(outDir: string, build: number): Promise<Stage>
 
 /** Carry forward an existing regular archive's access bits. Links and special files have no archive permissions to inherit. */
 async function existingArchiveMode(path: string): Promise<number | undefined> {
-  try {
-    const entry = await lstat(path);
-    return entry.isFile() ? entry.mode & 0o777 : undefined;
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      return undefined;
-    }
+  const entry = await lstat(path).catch((error: unknown) => {
+    if (hasCode(error, "ENOENT")) return undefined;
     throw error;
-  }
+  });
+  if (entry?.isFile() !== true) return undefined;
+  const mode = entry.mode & 0o777;
+  // A rename is allowed by the parent directory even when the destination file is read-only.
+  if ((mode & 0o222) === 0) throw new Error('The installable archive is read-only: "' + path + '".');
+  return mode;
 }
 
 /**
  * Zip the staged folder as the `.streamDeckPlugin`, with the folder as the
  * ZIP's root entry. Publish the complete ZIP at the fixed install path,
- * preserving an existing regular archive's access permissions without opening it.
+ * preserving a writable archive's access permissions and leaving read-only archives intact.
  *
  * @param stage - The staged folder, with the bundled code in it.
  * @param outDir - Where the zip goes.

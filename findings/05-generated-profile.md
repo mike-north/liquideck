@@ -72,4 +72,4 @@ Done during the Ticket 4 build (PR #30) with the production generator in `@liqui
 
 ### Addendum (Ticket 6)
 
-The third import of the Mobile profile (no model string), with "sample-deck (Stream Deck Mobile)" and a "copy" of it already installed, landed as "... copy 1" and activated on the phone. The agent saw no "which device" dialog, but Mike was at the keyboard and reports clicking it before the agent looked, so the dialog is still expected and a human click still planned for.
+The third import of the Mobile profile (no model string), with "sample-deck (Stream Deck Mobile)" and a "copy" of it already installed, landed as "... copy 1" and activated on the phone. The agent saw no "which device" dialog, but the tester was at the keyboard and reports clicking it before the agent looked, so the dialog is still expected and a human click still planned for.

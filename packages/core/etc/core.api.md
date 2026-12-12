@@ -191,6 +191,7 @@ export interface DeckSpec {
     start?(now: Date): string;
     readonly strip?: StripLayer;
     readonly style?: Style;
+    readonly undos?: readonly Undo<unknown>[];
 }
 
 // @public
@@ -216,6 +217,15 @@ export function defineSource<const Shape extends DataShape, const Secret extends
 
 // @public
 export function defineStyle<RoleName extends string, Look>(roles: Roles<RoleName>, spec: StyleSpec<RoleName, Look>): Style;
+
+// @public
+export function defineUndo<const Shape extends DataShape, const Secret extends string = never>(spec: {
+    readonly name: string;
+    readonly shape: Shape;
+    readonly secrets?: readonly Secret[];
+    readonly start: (record: UndoRecord<DataOf<Shape>>, context: RunContext<Secret>) => void | Promise<void>;
+    readonly undo: (record: UndoRecord<DataOf<Shape>>, context: RunContext<Secret>) => void | Promise<void>;
+}): Undo<DataOf<Shape>>;
 
 // @public
 export function describeDeck(deck: Deck): DeckDescription;
@@ -347,6 +357,17 @@ export const FRAME_MS = 62.5;
 export type Handler<S> = (state: S, message: Message) => S;
 
 // @public
+export interface Handover {
+    commit(history?: ReactionHistory): void;
+    commitWithoutHistory(cause: ReactionHistoryUnavailableCause): void;
+    invalidateKeptReceipt(): void;
+    readonly openRuns: number;
+    receiveKeptReceipt(receipt: KeptReceipt | "unknown"): void;
+    retire(): ReactionHistory;
+    readonly retirement: RetirementReport;
+}
+
+// @public
 export const HOLD_MS = 500;
 
 // @public
@@ -457,6 +478,7 @@ export interface KeptStore {
     canRetryRead?(): boolean;
     read(name: string): Promise<string | undefined>;
     write(name: string, text: string): Promise<void>;
+    writeDurably?(name: string, text: string, previous: string | undefined): Promise<void>;
 }
 
 // @public
@@ -540,29 +562,23 @@ export interface MountedDeck {
     advanceTo(moment: Date): void;
     appeared(control: Control): void;
     readonly clock: Date;
-    commit(history?: ReactionHistory): void;
-    commitWithoutHistory(cause: ReactionHistoryUnavailableCause): void;
     dial(number: DialNumber): ShownControl;
     dialDown(number: DialNumber): void;
     dialTurn(number: DialNumber, ticks: number): void;
     dialUp(number: DialNumber): void;
     disappeared(control: Control): void;
     frame(): Frame;
-    invalidateKeptReceipt(): void;
+    readonly handover: Handover;
     key(row: number, column: number): ShownControl;
     keyDown(row: number, column: number): void;
     keyUp(row: number, column: number): void;
     nextDue(): Date | undefined;
     nextFetch(source: Source<unknown>): Date | undefined;
-    readonly openRuns: number;
     readonly page: string;
     pageShown(name: string): void;
     perform(effects: Effects): void;
     read<Data>(source: Source<Data>): Reading<Data>;
-    receiveKeptReceipt(receipt: KeptReceipt | "unknown"): void;
     replugged(): void;
-    retire(): ReactionHistory;
-    readonly retirement: RetirementReport;
     stop(): void;
     readonly stripLayer: ShownControl;
     touch(slice: DialNumber): void;
@@ -860,6 +876,24 @@ export interface TreeProjection {
 }
 
 // @public
+export interface Undo<Data> {
+    readonly source: Source<{
+        readonly pending?: UndoRecord<Data> | undefined;
+    }> & {
+        readonly patch: never;
+    };
+    start(data: Data, at: Date): ActionDo;
+    undo(id: string): ActionDo;
+}
+
+// @public
+export interface UndoRecord<Data> {
+    readonly at: Date;
+    readonly data: Data;
+    readonly id: string;
+}
+
+// @public
 export interface View {
     data<Data>(source: Source<Data>): Reading<Data>;
     readonly now: Date;
@@ -887,6 +921,7 @@ export interface World {
     connect(source: Feed<unknown>, connection: Connection): Promise<void>;
     fetch(source: Source<unknown>, reads: Pick<FetchContext<never>, "read">): Promise<unknown>;
     keep(source: KeptSource<unknown>, data: unknown): Promise<void>;
+    keepUndo?(source: KeptSource<unknown>, data: unknown, previousId: string | null): Promise<void>;
     load(source: KeptSource<unknown>): Promise<unknown>;
     perform(request: RunRequest): Promise<Effects | undefined>;
     readonly secrets: SecretStore;

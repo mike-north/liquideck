@@ -146,6 +146,42 @@ describe("tracked reads", () => {
     expect(looks).toBe(before);
   });
 
+  it("reads the authored style at the point of drawing and again when obtaining the look", () => {
+    const calls: string[] = [];
+    const roles = defineRoles("plain");
+    const applies = defineStyle(roles, {
+      look: () => "first look",
+      key: (_tree, _role, look) => {
+        calls.push(`apply ${look}`);
+        return label(look);
+      },
+    });
+    const suppliesLook = defineStyle(roles, {
+      look: () => {
+        calls.push("look");
+        return "second look";
+      },
+      key: (tree) => tree,
+    });
+    let reads = 0;
+    const running = mount(defineDeck({
+      device: STREAM_DECK_PLUS_XL,
+      pages: [page("p", [at(0, 0, key({ show: () => {
+        calls.push("show");
+        return label("key");
+      } }))])],
+      get style() {
+        calls.push("style");
+        reads += 1;
+        return (reads - 1) % 4 < 2 ? applies : suppliesLook;
+      },
+    }));
+
+    expect(calls).toEqual(["show", "style", "style", "style", "style", "look", "apply second look"]);
+    expect(running.key(0, 0).texts).toEqual(["second look"]);
+    expect(calls.slice(7)).toEqual(["style", "style", "style", "style"]);
+  });
+
   it("restyles a key only when the look differs by value, though the look reads the clock", () => {
     let styled = 0;
     const roles = defineRoles("plain");

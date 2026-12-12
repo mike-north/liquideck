@@ -22,9 +22,9 @@ export function construction(history: ReactionHistory): unknown {
 
 /** A failure cause is meaningful only without a predecessor token. */
 export function commitment(deck: MountedDeck, history: ReactionHistory): void {
-  deck.commit(history); deck.commitWithoutHistory("failed");
+  deck.handover.commit(history); deck.handover.commitWithoutHistory("failed");
   // @ts-expect-error A supplied token cannot be silently discarded by a cause.
-  deck.commit(history, "timeout");
+  deck.handover.commit(history, "timeout");
   // @ts-expect-error Retired history is not an unavailable cause.
-  deck.commitWithoutHistory(history);
+  deck.handover.commitWithoutHistory(history);
 }

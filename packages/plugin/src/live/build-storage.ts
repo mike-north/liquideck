@@ -12,6 +12,7 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { setImmediate as yieldTurn } from "node:timers/promises";
 
+import { hasCode } from "./error-code.js";
 import { buildId } from "./live-folder.js";
 
 /** Milliseconds allowed for short metadata contention, never a build-age or deletion-eligibility heuristic. */
@@ -19,11 +20,6 @@ const CLAIM_WAIT_MS = 10_000;
 
 /** A successful metadata claim is distinct from a callback that legitimately returns undefined. */
 interface Claimed<T> { readonly value: T }
-
-/** Recognize only expected absence/contention; permission and other filesystem failures stay failures. */
-function hasCode(error: unknown, code: string): boolean {
-  return error instanceof Error && "code" in error && error.code === code;
-}
 
 /** Release this metadata claim and only an empty owner directory; concurrent/new producer state remains intact. */
 function releaseClaim(claim: string, owners: string): void {

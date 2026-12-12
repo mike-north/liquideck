@@ -8,7 +8,7 @@
  * normalised to its own 0..1 range; per camera frame the spread (max - min)
  * across the six strip slices, and across the nine keys of row 0, is taken.
  * In-phase painting gives a spread near 0; a fade painted out of step shows
- * as a spread of up to 1 between neighbours (the strobing Mike saw).
+ * as a spread of up to 1 between neighbours (the strobing observed on the device).
  */
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";

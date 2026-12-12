@@ -8,6 +8,7 @@
  */
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -16,7 +17,7 @@ import type { CountKeysScenario } from "./scenario.ts";
 import { locateKeys, observe } from "./truth.ts";
 
 /** Synthetic projects stay within the checkout and reuse its installed packages offline. */
-const ROOT = new URL("../../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 /** Only directories allocated by this test are cleaned up. */
 const temporary: string[] = [];
 

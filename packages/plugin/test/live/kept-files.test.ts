@@ -1,7 +1,7 @@
 /**
  * The plugin's kept-data files and their hand-over between a push's two
  * builds. Expectations come from `docs/research/kept-sources.md` §3: the
- * folder `~/.local/state/liquideck/<profile name>/`, with exact profile names
+ * folder `~/.local/state/liquideck-kept/<profile name>/`, with exact profile names
  * escaped to distinguish case and punctuation; one `<name>.json` per kept source, replaced
  * whole by a same-folder rename, with each capital letter in the name written
  * as `_` and the letter in lower case, so names that differ only by case keep
@@ -14,16 +14,106 @@
  * @see ../../../../docs/kept-sources.md
  */
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile, chmod } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readdir, readFile, rename, rm, writeFile, chmod, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { dirname, join } from "node:path";
+import { defineDeck, defineUndo, liveWorld, mountDeck, noSecrets, page, STREAM_DECK_PLUS_XL } from "@liquideck/core";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RELEASED, keptFileStem, keptFiles, keptFolder } from "../../src/live/kept-files.js";
 import { userHome } from "../../src/live/user-home.js";
 
 const cleanup: string[] = [];
-afterEach(async () => { for (const path of cleanup.splice(0)) await rm(path, { recursive: true, force: true }); });
+afterEach(async () => {
+  vi.mocked(open).mockReset();
+  vi.mocked(rename).mockReset();
+  for (const path of cleanup.splice(0)) await rm(path, { recursive: true, force: true });
+});
+
+vi.mock("node:fs/promises", async importOriginal => {
+  const real = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...real, open: vi.fn(real.open), rename: vi.fn(real.rename) };
+});
+
+/** Protected replacements use the same ownership barrier and a separate file name. */
+it("publishes an undo into a new profile and refuses durable writes after release", async () => {
+  const home = dirname(await folder());
+  const profileName = "kept-deck";
+  const directory = keptFolder(home, profileName);
+  const files = keptFiles(directory, home);
+  const record = '{"pending":{"id":"one"}}';
+  const publish = files.storage.writeDurably?.("light.undo", record, undefined);
+  expect(publish).toBeDefined();
+  expect(await readdir(home)).toEqual([]);
+  files.hold(true);
+  await publish;
+  expect(await files.storage.read("light.undo")).toBe(record);
+  await expect(files.storage.writeDurably?.("light.undo", '{}', undefined)).rejects.toThrow(/changed/);
+  await expect(files.storage.write("light.undo", '{}')).rejects.toThrow(/protected/);
+  await files.storage.write("light", '{}');
+  expect((await readdir(directory)).sort()).toEqual(["light.json", "light.undo.json"]);
+  await files.release();
+  const clear = files.storage.writeDurably?.("light.undo", '{}', record);
+  await expect(clear).rejects.toThrow(RELEASED);
+  expect(await files.storage.read("light.undo")).toBe(record);
+});
+
+it("refuses a protected write while an outgoing completion is still able to publish", async () => {
+  const directory = await folder();
+  const outgoing = keptFiles(directory);
+  const incoming = keptFiles(directory);
+  const paused = Promise.withResolvers<undefined>();
+  const resume = Promise.withResolvers<undefined>();
+  const { rename: actualRename } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+  const name = "light.undo";
+  const old = '{"pending":{"id":"old"}}';
+  outgoing.hold(true);
+  await outgoing.storage.writeDurably?.(name, old, undefined);
+  vi.mocked(rename).mockImplementationOnce(async (from, to) => {
+    paused.resolve(undefined);
+    await resume.promise;
+    await actualRename(from, to);
+  });
+  const completion = outgoing.storage.writeDurably?.(name, '{}', old);
+  await paused.promise;
+  const release = outgoing.release();
+  try {
+    incoming.hold(false);
+    await expect(incoming.storage.writeDurably?.(name, '{}', old)).rejects.toThrow(/previous.*writer/i);
+    expect(await readFile(join(directory, name + ".json"), "utf8")).toBe(old);
+    await incoming.storage.write("ordinary", '{}');
+    expect(await incoming.storage.read("ordinary")).toBe('{}');
+  } finally {
+    resume.resolve(undefined);
+    await Promise.all([completion, release, incoming.release()]);
+  }
+});
+
+it.each(["file", "directory"])("grants no start permission when the %s flush fails", async phase => {
+  const directory = await folder();
+  const files = keptFiles(directory);
+  files.hold(true);
+  const { open: actualOpen } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+  vi.mocked(open).mockImplementation(async (path, flags, mode) => {
+    const handle = await actualOpen(path, flags, mode);
+    if (phase === "file" ? flags === "wx" : path === directory) {
+      vi.spyOn(handle, "sync").mockRejectedValueOnce(new Error("injected flush failure"));
+    }
+    return handle;
+  });
+  const start = vi.fn();
+  const slot = defineUndo({ name: "light", shape: {}, start, undo: () => undefined });
+  const at = new Date("2026-11-02T12:00:00Z");
+  const deck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("home", [])], undos: [slot] });
+  const running = mountDeck(deck, { at, world: liveWorld({ secrets: noSecrets, kept: files.storage }), log: () => undefined });
+  try {
+    running.perform(slot.start({}, at));
+    await expect.poll(() => running.read(slot.source)).toMatchObject({ stale: true, expected: false });
+    expect(start).not.toHaveBeenCalled();
+    const visible = await files.storage.read("light.undo");
+    expect(visible !== undefined).toBe(phase === "directory");
+  } finally { running.stop(); await files.release(); }
+});
 
 /** An empty temporary folder standing in for a profile's kept-data folder. */
 async function folder(): Promise<string> {
@@ -41,22 +131,22 @@ async function settled(promise: Promise<unknown>): Promise<boolean> {
 }
 
 describe("keptFolder", () => {
-  it("is ~/.local/state/liquideck/<profile name>", () => {
-    expect(keptFolder("/Users/someone", "my-deck")).toBe("/Users/someone/.local/state/liquideck/my-deck");
+  it("is ~/.local/state/liquideck-kept/<profile name>", () => {
+    expect(keptFolder("/Users/someone", "my-deck")).toBe("/Users/someone/.local/state/liquideck-kept/my-deck");
   });
 
   it.each(["my-deck", "a.b_c (d)-1", "liquideck", "...", "0", "_"])("preserves the ordinary lowercase name %j exactly", name => {
-    expect(keptFolder("/unused", name)).toBe(join("/unused/.local/state/liquideck", name));
+    expect(keptFolder("/unused", name)).toBe(join("/unused/.local/state/liquideck-kept", name));
   });
 
-  it("escapes the exact name into a separate namespace from old folders", () => {
-    expect(keptFolder("/Users/someone", "@scope/deck")).toBe("/Users/someone/.local/state/liquideck/~_0040scope_002fdeck");
-    expect(keptFolder("/Users/someone", "")).toBe("/Users/someone/.local/state/liquideck/~");
+  it("escapes the exact name into a separate namespace from literal profile names", () => {
+    expect(keptFolder("/Users/someone", "@scope/deck")).toBe("/Users/someone/.local/state/liquideck-kept/~_0040scope_002fdeck");
+    expect(keptFolder("/Users/someone", "")).toBe("/Users/someone/.local/state/liquideck-kept/~");
   });
 
-  it("never leaves the liquideck folder for a name of . or ..", () => {
-    expect(keptFolder("/Users/someone", "..")).toBe("/Users/someone/.local/state/liquideck/~_002e_002e");
-    expect(keptFolder("/Users/someone", ".")).toBe("/Users/someone/.local/state/liquideck/~_002e");
+  it("never leaves the kept-data root for a name of . or ..", () => {
+    expect(keptFolder("/Users/someone", "..")).toBe("/Users/someone/.local/state/liquideck-kept/~_002e_002e");
+    expect(keptFolder("/Users/someone", ".")).toBe("/Users/someone/.local/state/liquideck-kept/~_002e");
   });
 
   it("distinguishes punctuation, case, whitespace, Unicode normalization and UTF-16 code units on case-insensitive volumes", () => {
@@ -66,7 +156,7 @@ describe("keptFolder", () => {
   });
 
   it("keeps deck and Deck separate even when folder names are compared without case", () => {
-    expect(keptFolder("/unused", "deck")).toBe("/unused/.local/state/liquideck/deck");
+    expect(keptFolder("/unused", "deck")).toBe("/unused/.local/state/liquideck-kept/deck");
     expect(keptFolder("/unused", "Deck").toLowerCase()).not.toBe(keptFolder("/unused", "deck").toLowerCase());
   });
 
@@ -84,7 +174,7 @@ describe("keptFolder", () => {
 
   it("is the path the guide documents, which says a renamed profile starts from initial", () => {
     const guide = readFileSync(new URL("../../../../docs/kept-sources.md", import.meta.url), "utf8");
-    expect(guide).toContain("~/.local/state/liquideck/<profile name>/<file name>.json");
+    expect(guide).toContain("~/.local/state/liquideck-kept/<profile name>/<file name>.json");
     // Compared with its line breaks as spaces, so the guide may be wrapped anew.
     expect(guide.replaceAll(/\s+/g, " ")).toContain("**The folder is keyed by the profile name.** A renamed profile is a new folder: every kept source starts from its `initial` there");
   });
@@ -108,6 +198,28 @@ describe("keptFiles with no folder", () => {
     await expect(files.storage.read("count")).rejects.toThrow(why.message);
     await expect(files.storage.write("count", '{"n":1}')).rejects.toThrow(why.message);
     await files.release();
+  });
+
+  it("can hold and release when the profile name makes its folder too long", async () => {
+    const home = dirname(await folder());
+    const profileName = "/".repeat(60);
+    let refusal: unknown;
+    try {
+      keptFolder(home, profileName);
+    } catch (error) {
+      refusal = error;
+    }
+    if (!(refusal instanceof Error)) {
+      throw new Error("Expected keptFolder to refuse the over-long profile name.");
+    }
+    const files = keptFiles(refusal, home);
+
+    expect(() => {
+      files.hold(true);
+    }).not.toThrow();
+    await expect(files.storage.read("count")).rejects.toThrow("255 bytes");
+    await expect(files.storage.write("count", '{"n":1}')).rejects.toThrow("255 bytes");
+    await expect(files.release()).resolves.toBeUndefined();
   });
 });
 
@@ -296,73 +408,62 @@ describe("keptFiles", () => {
   });
 });
 
-/** Old kept data inside an isolated home, with no app storage or ownership assumptions. */
-async function oldProfile(profileName: string, legacyName: string) {
-  const home = await folder();
-  const legacy = join(home, ".local/state/liquideck", legacyName);
-  await mkdir(legacy, { recursive: true });
-  await writeFile(join(legacy, "count.json"), '{"n":42}');
-  return { home, profileName, legacy };
-}
-
-describe("old kept folders", () => {
-  it("retains a safe profile's existing folder and value without a move", async () => {
-    const p = await oldProfile("my-deck", "my-deck");
-    const files = keptFiles(keptFolder(p.home, p.profileName), p);
-    files.hold(true);
-    expect(await files.storage.read("count")).toBe('{"n":42}');
-    expect(await readFile(join(p.legacy, "count.json"), "utf8")).toBe('{"n":42}');
-  });
-
-  it("leaves an altered name's old data untouched and refuses access with both folder names", async () => {
-    const p = await oldProfile("@team/a-b", "-team-a-b");
-    await writeFile(join(p.legacy, "count.set-aside.json"), '{"n":"old"}');
-    const target = keptFolder(p.home, p.profileName);
-    const files = keptFiles(target, p);
-    files.hold(true);
-    for (const location of [p.legacy, target]) {
-      await expect(files.storage.read("count")).rejects.toThrow(location);
-      await expect(files.storage.write("count", '{"n":0}')).rejects.toThrow(location);
-    }
-    expect(await readFile(join(p.legacy, "count.json"), "utf8")).toBe('{"n":42}');
-    expect(await readFile(join(p.legacy, "count.set-aside.json"), "utf8")).toBe('{"n":"old"}');
-    await expect(readdir(target)).rejects.toMatchObject({ code: "ENOENT" });
-  });
-
-  it("loads existing new data while leaving an old folder untouched", async () => {
-    const p = await oldProfile("@team/a-b", "-team-a-b");
-    const target = keptFolder(p.home, p.profileName);
+describe("profile folder admission", () => {
+  it("refuses reads, saves and cleanup when the profile folder cannot be listed", async () => {
+    const home = dirname(await folder());
+    const profileName = "my-deck";
+    const target = keptFolder(home, profileName);
+    const stray = join(target, "count.json.interrupted.tmp");
     await mkdir(target, { recursive: true });
-    await writeFile(join(target, "count.json"), '{"n":99}');
-    const files = keptFiles(target, p);
-    files.hold(true);
-    expect(await files.storage.read("count")).toBe('{"n":99}');
-    expect(await readFile(join(p.legacy, "count.json"), "utf8")).toBe('{"n":42}');
-    expect(await readFile(join(target, "count.json"), "utf8")).toBe('{"n":99}');
+    await writeFile(stray, '{}');
+    await chmod(target, 0o300);
+    const files = keptFiles(target, home);
+    try {
+      files.hold(true);
+      await expect(files.storage.read("count")).rejects.toThrow(/EACCES/);
+      await expect(files.storage.write("count", '{}')).rejects.toThrow(/EACCES/);
+      await expect(files.storage.writeDurably?.("light.undo", '{}', undefined)).rejects.toThrow(/EACCES/);
+    } finally {
+      await files.release();
+      await chmod(target, 0o700);
+    }
+    expect(await readFile(stray, "utf8")).toBe('{}');
+    expect(await readdir(target)).toEqual(["count.json.interrupted.tmp"]);
   });
 
-  it.each([["@me/deck", "-me-deck"], [".", "liquideck"]])("lets %s recover by creating its own folder without taking %s's data", async (profileName, legacyName) => {
-    const p = await oldProfile(profileName, legacyName);
-    const target = keptFolder(p.home, profileName);
-    const files = keptFiles(target, p);
+  it("refuses a profile folder that is a symbolic link to another profile", async () => {
+    const home = dirname(await folder());
+    const profileName = "my-deck";
+    const target = keptFolder(home, profileName);
+    const other = keptFolder(home, "another-deck");
+    const saved = join(other, "count.json");
+    await mkdir(other, { recursive: true });
+    await writeFile(saved, '{"n":42}');
+    await symlink(other, target, "dir");
+    const files = keptFiles(target, home);
     files.hold(true);
-    await expect(files.storage.read("count")).rejects.toThrow(p.legacy);
-    await mkdir(target);
-    expect(await files.storage.read("count")).toBeUndefined();
-    await files.storage.write("count", '{"n":1}');
-    expect(await files.storage.read("count")).toBe('{"n":1}');
-    expect(await readFile(join(p.legacy, "count.json"), "utf8")).toBe('{"n":42}');
+    await expect(files.storage.read("count")).rejects.toThrow(/directory/);
+    await expect(files.storage.write("count", '{}')).rejects.toThrow(/directory/);
+    expect(await readFile(saved, "utf8")).toBe('{"n":42}');
+    await files.release();
   });
 
-  it.each([["@me/deck", "-me-deck"], [".", "liquideck"]])("lets %s load its recovered value after a manual move from %s", async (profileName, legacyName) => {
-    const p = await oldProfile(profileName, legacyName);
-    const target = keptFolder(p.home, profileName);
-    const files = keptFiles(target, p);
+  it("refuses a saved-value file that is a symbolic link to another profile's value", async () => {
+    const home = dirname(await folder());
+    const profileName = "my-deck";
+    const target = keptFolder(home, profileName);
+    const other = keptFolder(home, "another-deck");
+    const saved = join(other, "count.json");
+    await mkdir(other, { recursive: true });
+    await mkdir(target, { recursive: true });
+    await writeFile(saved, '{"n":42}');
+    await symlink(saved, join(target, "count.json"));
+    const files = keptFiles(target, home);
     files.hold(true);
-    await expect(files.storage.read("count")).rejects.toThrow(p.legacy);
-    await rename(p.legacy, target);
-    expect(await files.storage.read("count")).toBe('{"n":42}');
-    await expect(readdir(p.legacy)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(files.storage.read("count")).rejects.toThrow(/regular file/);
+    await expect(files.storage.write("count", '{}')).rejects.toThrow(/regular file/);
+    expect(await readFile(saved, "utf8")).toBe('{"n":42}');
+    await files.release();
   });
 
   it("refuses over-long folder names instead of shortening their identity", () => {
@@ -370,4 +471,50 @@ describe("old kept folders", () => {
       expect(() => keptFolder("/unused", name)).toThrow(/255 bytes/);
     }
   });
+});
+
+it.each([
+  ["deck", "other-deck", "count"],
+  ["deck", "Deck", "Count.undo"],
+  ["@team/a-b", "@team-a/b", "Count.set-aside"],
+])("keeps %s and %s separate when the first profile's staged %s save finishes late", async (firstName, secondName, name) => {
+  const home = dirname(await folder());
+  const firstFolder = keptFolder(home, firstName);
+  const secondFolder = keptFolder(home, secondName);
+  const first = keptFiles(firstFolder, home);
+  const second = keptFiles(secondFolder, home);
+  const file = `${keptFileStem(name)}.json`;
+  const save = async (store: typeof first, value: string): Promise<void> => {
+    if (name.endsWith(".undo")) {
+      await store.storage.writeDurably?.(name, value, undefined);
+    } else {
+      await store.storage.write(name, value);
+    }
+  };
+  // Both atomic replacements use the same file name, so only the profile
+  // directory keeps the first publication from overwriting the second.
+  const staged = Promise.withResolvers<undefined>();
+  const resume = Promise.withResolvers<undefined>();
+  const { rename: actualRename } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+  first.hold(true);
+  vi.mocked(rename).mockImplementationOnce(async (from, to) => {
+    staged.resolve(undefined);
+    await resume.promise;
+    await actualRename(from, to);
+  });
+  const late = save(first, '{"value":"first"}');
+  try {
+    await Promise.race([staged.promise, late]);
+    second.hold(true);
+    await save(second, '{"value":"second"}');
+    await expect(readFile(join(secondFolder, file), "utf8")).resolves.toBe('{"value":"second"}');
+  } finally {
+    resume.resolve(undefined);
+    await Promise.all([late, first.release(), second.release()]);
+  }
+  await expect(readFile(join(firstFolder, file), "utf8")).resolves.toBe('{"value":"first"}');
+  const restarted = keptFiles(secondFolder, home);
+  restarted.hold(true);
+  await expect(restarted.storage.read(name)).resolves.toBe('{"value":"second"}');
+  await restarted.release();
 });

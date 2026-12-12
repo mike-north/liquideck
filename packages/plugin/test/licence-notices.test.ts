@@ -2,13 +2,13 @@
 import { cp, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { strFromU8, unzipSync } from "fflate";
 import { expect, it } from "vitest";
 import { buildDeck } from "../src/live/build-deck.js";
 import type { packDeck as PackDeck } from "../src/pack/pack-deck.js";
 
-const deckModule = new URL("./licence-deck/deck.ts", import.meta.url).pathname;
+const deckModule = fileURLToPath(new URL("./licence-deck/deck.ts", import.meta.url));
 const notice = "Fixture licence notice: permission to bundle this module is granted.";
 
 it("retains a bundled deck module's licence in the published live build", async () => {
@@ -31,7 +31,7 @@ it("retains the shell's licence notice inside the installable plugin", async () 
     try {
       await cp(new URL("../dist/", import.meta.url), join(copy, "dist"), { recursive: true });
       await cp(new URL("../package.json", import.meta.url), join(copy, "package.json"));
-      await symlink(new URL("../node_modules", import.meta.url).pathname, join(copy, "node_modules"));
+      await symlink(fileURLToPath(new URL("../node_modules", import.meta.url)), join(copy, "node_modules"));
       const entry = join(copy, "dist/plugin.js");
       await writeFile(entry, `/*! ${notice} */\n${await readFile(entry, "utf8")}`);
       const imported = await import(/* @vite-ignore */ pathToFileURL(join(copy, "dist/pack/pack-deck.js")).href) as { packDeck: typeof PackDeck };

@@ -188,7 +188,8 @@ as data; UI state never owes the world anything."
   - So it ends by itself, and a replug finds it still on.
   - The builder's mic key kept "its own idea of muted"
     (`builder-closing-report.md:63`). That is what this removes.
-- **Night mode: UI state**, Mike's call (`deck/src/state/night.ts`).
+- **Night mode: UI state** (`deck/src/state/night.ts`).
+  - Losing it on unplug is acceptable, and it changes nothing in the world.
   - It expires at 08:00.
   - As data, it would be a Focus mode that the toggle sets through a Shortcut
     and a source reads back. It would then survive a replug and follow the
@@ -298,7 +299,7 @@ as data; UI state never owes the world anything."
   - Claude `STATES`, OmniFocus `RINGS`, the light `LOOKS`, Govee `MODES`, focus
     `STATUS`, grid `COLUMNS` and `OPS`, toast `LEVELS`, and the style's
     `LOOKS`.
-- **`focusKey.show` is Mike's example**, a table, one ring and a ternary for
+- **`focusKey.show` is the project owner's example**, a table, one ring and a ternary for
   the glow:
 
   ```ts
@@ -555,7 +556,7 @@ The key is written once (`deck/src/grid/ops.tsx`):
 This is decision 3 in practice: the coupling is visible in where one line
 sits, and no key changes.
 
-## 7. What still needs Mike
+## 7. What still needs the project owner
 
 1. **The gauge's "or when another key is tapped".** The options and my lean
    (a deck-wide last press) are in section 3, question 12. If he takes it, the
@@ -598,7 +599,7 @@ form (JSX or objects) change that?
 2. `night-and-looks`: Night mode and the three looks by time of day.
 3. `cascade`: the rings and the cascade, with Done hiding a task at once and
    reverting on failure.
-4. `four-columns`: Mike's case, asked once with "per column" in the persona's
+4. `four-columns`: the project owner's case, asked once with "per column" in the persona's
    answer, to see whether the agent puts the state there.
 5. `toast`: an event source and the strip layer.
 6. `gauge`: the gauge dial, with the open question put to the persona as

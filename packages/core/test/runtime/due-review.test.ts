@@ -89,7 +89,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due review r
     expect(logs).toContain(`focus: what was due at ${later(1000).toISOString()}: finish is waiting: an external change of lights has not settled`);
     expect(running.read(lights).value).toEqual({ at: later(2000) });
     if (boundary === "push") {
-      running.retire();
+      running.handover.retire();
       expect(logs).toContain(`focus: what was due at ${later(1000).toISOString()}: finish was not performed: this build detached before the continuation began`);
     }
     running.stop();
@@ -143,7 +143,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due review r
     expect(running.read(focus).value).toEqual({ owedAt: later(2000), result });
     expect(recording.stored.get("focus")).toEqual({ owedAt: later(2000).toISOString(), result: later(12000).toISOString() });
     expect(running.read(lights).value).toEqual({ at: later(2000) });
-    if (boundary === "push") running.retire();
+    if (boundary === "push") running.handover.retire();
     running.stop(); recording.runs[1]?.work(); await deliver();
     const successorLogs: string[] = [];
     const successor = mountDeck(deck, {  at: later(3000), world: recording.world, log: line => { successorLogs.push(line); } }); await deliver();
@@ -203,11 +203,11 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due review r
     const definition = (name: string) => defineDeck({ device: STREAM_DECK_PLUS_XL, dueSources: [focus], pages: [page("home", [])], reactions: [reaction({ name: "mode", read, enter: item => mark(`${name}:${item}`) })] });
     const oldWorld = recordingWorld(); oldWorld.stored.set("focus", { at: later(1000).toISOString(), done: false });
     const old = mountDeck(definition("old"), {  at: MONDAY, world: oldWorld.world, log: () => undefined }); await deliver(); oldWorld.failing.save = "disk full"; old.perform(finish());
-    for (const run of oldWorld.runs) run.work(); await deliver(); const history = old.retire(); const receipt = old.retirement.receipt;
+    for (const run of oldWorld.runs) run.work(); await deliver(); const history = old.handover.retire(); const receipt = old.handover.retirement.receipt;
     const nextWorld = recordingWorld(); nextWorld.stored.set("focus", oldWorld.stored.get("focus")); const logs: string[] = [];
     const candidate = mountDeck(definition("new"), {  at: later(2000), committed: false, world: nextWorld.world, log: line => { logs.push(line); } }); await deliver();
     expect(candidate.read(focus).value?.done).toBe(false); expect(nextWorld.runs).toHaveLength(0);
-    candidate.receiveKeptReceipt(receipt); candidate.commit(history); await deliver();
+    candidate.handover.receiveKeptReceipt(receipt); candidate.handover.commit(history); await deliver();
     expect(nextWorld.runs.map(run => run.request.action)).toEqual(["finish"]);
     expect(logs.filter(line => line === "the reaction mode: starting fresh on push: its kept data went back to an older saved revision")).toHaveLength(1); old.stop(); candidate.stop();
   });
@@ -235,7 +235,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due review r
     const { chime, other } = defineActions({ exclusive: true }, { chime: action(() => undefined), other: action(() => undefined) }); const recording = recordingWorld(); const logs: string[] = [];
     const running = mountDeck(deckOf([clock]), {  at: MONDAY, world: recording.world, log: line => { logs.push(line); } }); await deliver(); running.perform(other()); running.advanceTo(later(1000)); recording.runs[1]?.work(); await deliver();
     expect(recording.runs.map(run => run.request.action)).toEqual(["other", "end"]); expect(logs.some(line => line.includes("chime is waiting"))).toBe(true);
-    if (cause === "detach") running.retire(); else running.stop();
+    if (cause === "detach") running.handover.retire(); else running.stop();
     const reason = cause === "detach" ? "this build detached before the continuation began" : "the remaining work was cancelled after end's stop";
     expect(logs.filter(line => line === `clock: what was due at ${later(1000).toISOString()}: chime was not performed: ${reason}`)).toHaveLength(1);
     recording.runs[0]?.work(); await deliver(); expect(recording.runs.map(run => run.request.action)).toEqual(["other", "end"]); expect(logs.filter(line => line.includes("chime was not performed"))).toHaveLength(1); running.stop();
@@ -244,14 +244,14 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due review r
   it.each(["detach", "stop"] as const)("hands a future obligation to a successor without reporting it missed (%s)", async cause => {
     const clock = timer("clock", later(60_000), () => finish()); const { finish } = defineActions({ finish: action(() => undefined) }); const recording = recordingWorld(); const logs: string[] = [];
     const running = mountDeck(deckOf([clock]), {  at: MONDAY, world: recording.world, log: line => { logs.push(line); } }); await deliver();
-    if (cause === "detach") running.retire(); else running.stop(); running.stop(); expect(logs).toEqual([]); expect(recording.runs).toHaveLength(0);
+    if (cause === "detach") running.handover.retire(); else running.stop(); running.stop(); expect(logs).toEqual([]); expect(recording.runs).toHaveLength(0);
     const successor = mountDeck(deckOf([clock]), {  at: later(1000), world: recording.world, log: () => undefined }); await deliver(); expect(successor.nextDue()).toEqual(later(60_000)); successor.advanceTo(later(60_000)); expect(recording.runs.map(run => run.request.action)).toEqual(["finish"]); successor.stop();
   });
 
   it("keeps moments beyond retirement outside this build's missed-work report during grace", async () => {
     const clock = timer("clock", later(60_000), () => finish()); const { finish } = defineActions({ finish: action(() => undefined) }); const recording = recordingWorld(); const logs: string[] = [];
     const running = mountDeck(deckOf([clock]), {  at: MONDAY, world: recording.world, log: line => { logs.push(line); } }); await deliver();
-    const history = running.retire(); running.advanceTo(later(61_000)); expect(running.retire()).toBe(history); running.stop();
+    const history = running.handover.retire(); running.advanceTo(later(61_000)); expect(running.handover.retire()).toBe(history); running.stop();
     expect(recording.runs).toHaveLength(0); expect(logs.filter(line => line.includes("was not performed"))).toEqual([]);
     const successor = mountDeck(deckOf([clock]), {  at: later(61_000), world: recording.world, log: () => undefined }); await deliver();
     expect(recording.runs.map(run => run.request.action)).toEqual(["finish"]); expect(recording.runs[0]?.request.context.now).toEqual(later(61_000)); successor.stop();

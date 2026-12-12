@@ -3,6 +3,8 @@
  * filters. The contract in docs/date-parsing.md gives a valid Date or no
  * date, and an unreadable string fails the refresh rather than disappearing.
  */
+import assert from "node:assert/strict";
+
 import { afterAll, beforeAll, describe, expect, expectTypeOf, it } from "vitest";
 
 import { days, parseDate, within } from "../src/index.js";
@@ -63,6 +65,21 @@ describe("parseDate at a client's date boundary", () => {
   it("accepts a real leap day and preserves years below 100 in local dates", () => {
     expect(parseDate("2024-02-29")).toEqual(new Date("2024-02-29T05:00:00.000Z"));
     expect(parseDate("0099-11-04")?.getFullYear()).toBe(99);
+  });
+
+  it.each([
+    { date: "0000-02-29", previous: "0000-02-28", next: "0000-03-01" },
+    { date: "0099-12-31", previous: "0099-12-30", next: "0100-01-01" },
+    { date: "0100-01-01", previous: "0099-12-31", next: "0100-01-02" },
+  ])("keeps $date in its local day and counts offsets in the same calendar", ({ date, previous, next }) => {
+    const due = parseDate(date);
+    assert(due !== undefined);
+    const span = days(due);
+    expect(span.start).toEqual(new Date(`${date}T00:00:00`));
+    expect(span.end).toEqual(new Date(`${next}T00:00:00`));
+    expect(within(due, span)).toBe(true);
+    expect(days(due, -1).start).toEqual(new Date(`${previous}T00:00:00`));
+    expect(days(due, 1).start).toEqual(span.end);
   });
 
   it("reads a date-time with no offset in the process's local zone", () => {
