@@ -5,6 +5,7 @@ import { hasCode } from "./error-code.js";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { buildDeck, type DeckBuildOptions } from "./build-deck.js";
+import { BuildIntegrityError, verifyPublishedBuild } from "./build-storage.js";
 import { PROTOCOL, profileDifference, readJson, readStatus, refusalDiagnostic, writeCurrent, writeJson, type PushResponse } from "./live-folder.js";
 import { appendDiagnostic, finishRefusal, type PushRefusal } from "./push-refusal.js";
 
@@ -112,7 +113,7 @@ export async function pushDeck(options: PushOptions): Promise<PushResult> {
       if (!built.matchesStaging) {
         refusal = {
           code: 1,
-          message: 'The published build does not match the staged build. Delete "' + join(built.folder, built.id) + '" and push again.',
+          message: new BuildIntegrityError(join(built.folder, built.id)).message,
           hasBuildRepairAdvice: true,
         };
       } else {
@@ -131,6 +132,14 @@ export async function pushDeck(options: PushOptions): Promise<PushResult> {
           if (answer?.id === id && answer.requestId === requestId) {
             const { protocol, state } = answer;
             if (state === "running" && protocol === PROTOCOL) {
+              // An installed shell using this protocol may predate verification
+              // at acknowledgement. Check storage while the producer still owns it.
+              try { await verifyPublishedBuild(folder, id); }
+              catch (error) {
+                if (!(error instanceof BuildIntegrityError)) throw error;
+                refusal = { code: 1, message: error.message, hasBuildRepairAdvice: true };
+                break;
+              }
               return { code: 0, message: "Running deck " + id + "." };
             }
             if (state === "refused" && Number.isInteger(protocol)) {

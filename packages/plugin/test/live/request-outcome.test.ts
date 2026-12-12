@@ -629,3 +629,31 @@ it.each([undefined, "none"] as const)("prints a quoted legacy install command as
     await closed;
   }
 }, 30_000);
+
+
+it("offers fresh installation for the exact legacy slot refusal with a matching layout", async () => {
+  const p = await project();
+  // The protocol-12 shell emits this one sentence pair without a command or decision field.
+  const reason = oldSlot + " " + oldInstall;
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    id: request.id, requestId: request.requestId, at: request.at, state: "refused",
+    protocol: PROTOCOL, profileKey: p.built.profileKey, reason,
+  });
+  const result = await pushDeck(p.options);
+  const archive = join(p.options.outDir, "com.liquideck.plugin.streamDeckPlugin");
+  expect(result).toEqual({ code: 1, message: reason, installSteps: oldInstall + "\n  open '" + archive + "'" });
+});
+
+it("checks stored bytes when an older shell answers running after the request is published", async () => {
+  const p = await project();
+  const directory = join(p.built.folder, p.built.id);
+  outcomeGate.publish = async (folder, request) => {
+    await rm(join(directory, "worker.js"));
+    await writeJson(join(folder, "response.json"), {
+      ...request, state: "running", protocol: PROTOCOL, profileKey: p.built.profileKey,
+    });
+  };
+  const result = await pushDeck(p.options);
+  expect(result.code).toBe(1);
+  expect(result.message).toContain('Delete "' + directory + '" and push again.');
+});
