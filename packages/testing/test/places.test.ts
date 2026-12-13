@@ -349,9 +349,25 @@ describe("checkPlaces", () => {
       ).toEqual([]);
     });
 
-    it("still reports a re-export that takes a value beside a type", async () => {
-      const violations = await violationsWith({ "src/keys/mixed.ts": 'export { type Agent, request } from "node:http";\n' });
-      expect(brief(violations)).toEqual(["src/keys/mixed.ts:1 only-sources-and-actions-reach-the-world imports node:http"]);
+    it("reports imports and re-exports with values, empty braces or only a module specifier", async () => {
+      const violations = await violationsWith({
+        "src/keys/mixed.ts": [
+          'import { type Agent, request } from "node:http";',
+          'export { type IncomingMessage, get } from "node:http";',
+          'import http, { type ClientRequest } from "node:http";',
+          'import {} from "node:http";',
+          'export {} from "node:http";',
+          'import "node:http";',
+        ].join("\n"),
+      });
+      expect(brief(violations)).toEqual([
+        "src/keys/mixed.ts:1 only-sources-and-actions-reach-the-world imports node:http",
+        "src/keys/mixed.ts:2 only-sources-and-actions-reach-the-world imports node:http",
+        "src/keys/mixed.ts:3 only-sources-and-actions-reach-the-world imports node:http",
+        "src/keys/mixed.ts:4 only-sources-and-actions-reach-the-world imports node:http",
+        "src/keys/mixed.ts:5 only-sources-and-actions-reach-the-world imports node:http",
+        "src/keys/mixed.ts:6 only-sources-and-actions-reach-the-world imports node:http",
+      ]);
     });
   });
 
