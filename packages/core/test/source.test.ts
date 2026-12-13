@@ -5,8 +5,9 @@
  * one shape. Nothing a client's fetch does, throwing included, reaches a
  * subscriber as anything but an event.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 
+import type { SourceSpec } from "../src/index.js";
 import { DEFAULT_CADENCE_MS, createSource, compileSource } from "../src/source-client.js";
 import type { SourceDefinition } from "../src/source-client.js";
 import type { SourceEvent, SourceLogEntry } from "../src/types.js";
@@ -23,6 +24,11 @@ function recordingLog(): { readonly entries: SourceLogEntry[]; readonly log: (en
 }
 
 describe("compileSource", () => {
+  it("accepts the same polled-source spec as deck authors write", () => {
+    type Shape = Readonly<{ overdue: "integer"; "next?": "date" }>;
+    expectTypeOf(compileSource<Shape, "taskApiKey">).parameter(0).toEqualTypeOf<SourceSpec<Shape, "taskApiKey">>();
+  });
+
   it("keeps the client's name and fetch beside the published schema", async () => {
     const definition = client(() => Promise.resolve({ overdue: 4 }));
 
