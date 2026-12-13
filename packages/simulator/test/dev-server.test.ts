@@ -17,8 +17,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { get } from "node:http";
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, mkdtemp, readFile, readdir, realpath, symlink, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import type { SecretStore } from "@liquideck/core";
@@ -101,54 +100,26 @@ function previewLaunch(): { open: (url: URL) => Promise<void>; url: () => URL } 
 }
 
 describe("the written-file secret check", () => {
-  it("ignores a file removed after listing and checks a surviving file", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "liquideck-scan-"));
-    try {
+  it("skips a file removed after listing and reports the survivor only when it holds the sentinel", async () => {
+    await withTemporaryProject(async (dir) => {
       const removed = join(dir, "removed");
       const survivor = join(dir, "survivor");
       await writeFile(removed, "ordinary");
       await writeFile(survivor, "ordinary");
       const listed = await filesUnder(dir);
       await unlink(removed);
-      expect(await filesHolding([removed, ...listed.filter((file) => file !== removed)], SENTINEL)).toEqual([]);
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  });
-
-  it("still finds a sentinel in a surviving file after a listed file disappears", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "liquideck-scan-"));
-    try {
-      const removed = join(dir, "removed");
-      const survivor = join(dir, "survivor");
-      await writeFile(removed, "ordinary");
+      const files = [removed, ...listed.filter((file) => file !== removed)];
+      expect(await filesHolding(files, SENTINEL)).toEqual([]);
       await writeFile(survivor, SENTINEL);
-      const listed = await filesUnder(dir);
-      await unlink(removed);
-      expect(await filesHolding([removed, ...listed.filter((file) => file !== removed)], SENTINEL)).toEqual([survivor]);
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+      expect(await filesHolding(files, SENTINEL)).toEqual([survivor]);
+    });
   });
 
   it("propagates other read errors after a listed file disappears", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "liquideck-scan-"));
-    try {
-      const removed = join(dir, "removed");
-      const survivor = join(dir, "survivor");
-      await writeFile(removed, "ordinary");
-      await writeFile(survivor, "ordinary");
-      const listed = await filesUnder(dir);
-      await unlink(removed);
-      const denied = Object.assign(new Error("read denied"), { code: "EACCES" });
-      const read = async (file: string, encoding: "utf8"): Promise<string> => {
-        if (file === survivor) throw denied;
-        return readFile(file, encoding);
-      };
-      await expect(filesHolding([removed, ...listed.filter((file) => file !== removed)], SENTINEL, read)).rejects.toBe(denied);
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+    const missing = Object.assign(new Error("file removed"), { code: "ENOENT" });
+    const denied = Object.assign(new Error("read denied"), { code: "EACCES" });
+    const read = (file: string): Promise<string> => Promise.reject(file === "removed" ? missing : denied);
+    await expect(filesHolding(["removed", "survivor"], SENTINEL, read)).rejects.toBe(denied);
   });
 });
 
