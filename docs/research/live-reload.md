@@ -30,9 +30,9 @@ project last built.
   (a page added or removed, a different device or profile name, or an
   incompatible shell protocol). Same-count page renames/reorders and adding
   the first or removing the last dial/strip layer reload. A profile change that
-  the shell confirms makes `push` exit 1 and name the change. When push writes a
-  usable archive for an indicated install, **Install recovery** includes its
-  `open` command.
+  the shell confirms makes `push` exit 1 and name the change. When a structured
+  decision in an exact reply from protocol 13 or later calls for an install and
+  push writes the archive, **Install recovery** includes its `open` command.
 
 Only the official SDK and Node built-ins; no new package, no developer mode. The
 project folder becomes the deck's home: the installed plugin carries no deck of
@@ -279,9 +279,11 @@ installed slot settings).
 
 - **The agent.** `push` compares the build's profile key and protocol with what
   the installed shell reported (§4). On a mismatch it writes nothing to `current`.
-  A refusal exits 1. Push uses the reply's install decision or structured
-  compatibility data to determine whether a fresh install is indicated.
-  **Install recovery** appears only after push writes a usable archive.
+  A refusal exits 1. Push quotes the reply's diagnostic. Only an exact reply
+  from protocol 13 or later can authorize an install through its structured
+  decision. **Install recovery** appears after push writes a usable archive.
+  An older refusal gets a note and a prompt to check the plugin log, fix the
+  cause, and push again.
 - **The deck.** The shell checks too, so a build that skipped `push` is caught.
   The shell records the refusal before attempting SDK alerts on visible keys. This also covers a module that throws,
   an export that isn't a deck, and a deck `mountDeck` refuses.
@@ -355,14 +357,14 @@ profileKey, at }` and describes the latest mount result. `request.json` is
   10 s by default. Builds the deck build, compares its key and protocol with
   `status.json`, publishes its exact request, and writes `current` when
   compatible. It waits for the matching fresh private response, independently of
-  later mounted status. An already-advertised unsupported protocol can only
-  diagnose reinstall through a fresh matching-build refused status; running,
-  stale, other-build and current-protocol status cannot use that diagnostic.
+  later mounted status. If status advertised an incompatible protocol, a fresh
+  matching-build refused status from a protocol earlier than 13 can establish a
+  refusal. The fallback supplies the diagnostic and generic advice.
   Exits 0 running, 1 refused, 2 no shell answered, 3 another pack or push
   holds the folder or its claim needs attention.
 
   After building, one producer owns selection through acknowledgement in each
-  live folder; a refusal keeps that ownership through installable packing. It
+  live folder. Ownership continues through any installable packing after a refusal. It
   prepares a directory containing an `owner-<pid>-<token>` entry and renames
   it to `.push-claim`; the entry identifies the owning process and its unique
   claim. A later push replaces that exact entry only when checking the process
@@ -588,13 +590,14 @@ these events remain unverified.
 
 #### Protocol history
 
-Protocol 12 changes push request and response correlation from a request time to
-an opaque request id and adds the request's selection intent. An older shell
-and a newer producer, or a newer shell and an older producer, diagnose the
-protocol mismatch as a reinstall when status already advertised the other
-protocol. If no status exists when the push begins, that diagnosis is not
-available; without a matching private response, the push exits 2 even if the
-incompatible shell later writes a refusal.
+Protocol 13 uses the exact reply's structured install decision as the
+authority for install recovery. Earlier protocols can report a refusal, and
+their diagnostics stay quoted. An older status-only shell can establish a
+refusal if status advertised the incompatible protocol before the push and a
+fresh refused status identifies the requested build.
+
+Protocol 12 changed push request and response correlation from a request time
+to an opaque request id and added the request's selection intent.
 
 Protocol 11 adds `pending` and `saving` flags to correlated `openRuns` replies,
 a `receipt` to `released`, and required `receipt`, `inherited` and `confirmed`

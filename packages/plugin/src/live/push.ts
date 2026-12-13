@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { buildDeck, type DeckBuildOptions } from "./build-deck.js";
 import { BuildIntegrityError, verifyPublishedBuild } from "./build-storage.js";
-import { PROTOCOL, profileDifference, readJson, readStatus, refusalDiagnostic, writeCurrent, writeJson, type PushResponse } from "./live-folder.js";
-import { appendDiagnostic, finishRefusal, type PushRefusal } from "./push-refusal.js";
+import { PROTOCOL, STRUCTURED_REFUSAL_PROTOCOL, profileDifference, readJson, readStatus, refusalDiagnostic, writeCurrent, writeJson, type PushResponse } from "./live-folder.js";
+import { appendDiagnostic, finishRefusal, unsupportedRefusal, type PushRefusal } from "./push-refusal.js";
 
 /** Push shares the build inputs with pack and bounds the wait for a shell reply. @internal */
 export interface PushOptions extends DeckBuildOptions {
@@ -21,7 +21,8 @@ export type PushResult = PushRefusal | {
 };
 
 /** Build and request a swap while owning selection, acknowledgement and archive publication.
- * A reply belongs to its exact request. Legacy mount status can only establish a fresh protocol refusal.
+ * A reply belongs to its exact request. Legacy mount status can establish a
+ * fresh protocol refusal but carries no install decision.
  * @internal
  */
 export async function pushDeck(options: PushOptions): Promise<PushResult> {
@@ -76,7 +77,7 @@ export async function pushDeck(options: PushOptions): Promise<PushResult> {
               return { code: 0, message: "Running deck " + id + "." };
             }
             if (state === "refused" && Number.isInteger(protocol)) {
-              refusal = await finishRefusal(answer, built, options, protocol !== PROTOCOL);
+              refusal = await finishRefusal(answer, built, options);
               break;
             }
           }
@@ -84,8 +85,8 @@ export async function pushDeck(options: PushOptions): Promise<PushResult> {
             const legacy = await readStatus(folder);
             if (legacy?.id === id && legacy.state === "refused" && legacy.at >= at) {
               const { protocol } = legacy;
-              if (Number.isInteger(protocol) && protocol !== PROTOCOL) {
-                refusal = await finishRefusal(legacy, built, options, true);
+              if (Number.isInteger(protocol) && protocol < STRUCTURED_REFUSAL_PROTOCOL) {
+                refusal = unsupportedRefusal(legacy);
                 break;
               }
             }
