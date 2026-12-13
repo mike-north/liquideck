@@ -3,12 +3,14 @@ import { join, resolve } from "node:path";
 import { packInstallable } from "../pack/pack-deck.js";
 import type { DeckBuild, DeckBuildOptions } from "./build-deck.js";
 import { BuildIntegrityError } from "./build-storage.js";
-import { BUILD_RECOVERY, PROFILE_RECOVERY, PROTOCOL, parseProfileKey, profileDifference, readJson, refusalDiagnostic, type InstallAdvice, type ProfileKey, type PushResponse } from "./live-folder.js";
+import { BUILD_RECOVERY, PROFILE_RECOVERY, PROTOCOL, STRUCTURED_REFUSAL_PROTOCOL, parseProfileKey, profileDifference, readJson, refusalDiagnostic, type LiveStatus, type PushResponse } from "./live-folder.js";
 
 /** A refusal can include an installation command or a repair specific to this build. */
 export interface PushRefusal {
   readonly code: 1;
   readonly message: string;
+  /** Plain context for a refusal whose reply cannot authorize install recovery. */
+  readonly note?: string;
   /** Verified install steps, including the command for the archive written by this push. */
   readonly installSteps?: string;
   /** The message gives a specific publication repair. */
@@ -18,37 +20,10 @@ export interface PushRefusal {
 /** The CLI uses this fallback when a shell supplies no diagnostic. */
 const NO_DIAGNOSTIC = "The shell refused this build.";
 
-/** A diagnostic and the decision that can authorize a fresh install. */
-interface Refusal {
-  readonly message: string;
-  readonly install: InstallAdvice;
-}
-
-/** The protocol-12 shell before structured install advice emitted this complete diagnostic for invalid slots. */
-const LEGACY_SLOT_REFUSAL = "The installed slot has no valid physical page index or matching profile layout; the deck needs a reinstall. "
-  + "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
-
-/** The pieces of an exact reply that describe why the shell refused, also usable with a legacy protocol status. */
-type RefusalEvidence = Partial<Pick<PushResponse, "reason" | "installAdvice" | "profileKey" | "protocol" | "buildUnusable">>;
-
-/** Prefer the shell's decision, with narrowly defined compatibility evidence for older shells. */
-function classifyRefusal(answer: RefusalEvidence, expected: ProfileKey, protocolMismatch: boolean): Refusal {
-  const { reason, installAdvice } = answer;
+/** Produce a plain refusal for an older exact reply or a mount-status fallback. */
+export function unsupportedRefusal({ reason }: Pick<LiveStatus, "reason">): PushRefusal {
   const message = typeof reason === "string" ? reason : "";
-  if (installAdvice !== undefined) {
-    return { message, install: installAdvice === "required" || installAdvice === "if-missing" ? installAdvice : "none" };
-  }
-  if (protocolMismatch) {
-    return { message: message || "This build uses another protocol; the deck needs a reinstall.", install: "required" };
-  }
-  const installed = parseProfileKey(answer.profileKey);
-  if (installed === undefined) return { message, install: "none" };
-  if (profileDifference(installed, expected) !== undefined) return { message, install: "required" };
-  // The old shell's structured key still matches when the actual slot is
-  // incompatible. Recognize only its fixed protocol-12 diagnostic. The CLI
-  // uses its own instructions and locally written archive for recovery.
-  const invalidLegacySlot = answer.protocol === 12 && message === LEGACY_SLOT_REFUSAL;
-  return { message, install: invalidLegacySlot ? "required" : "none" };
+  return { code: 1, message, note: "The installed shell replied using an older protocol." };
 }
 
 /** Preserve the shell diagnosis ahead of any independently observed failure. */
@@ -82,28 +57,32 @@ function quotedArchive(pluginFile: string): string {
   return "'" + resolve(pluginFile).replaceAll("'", "'\\''") + "'";
 }
 
-/** An install command requires both usable build metadata and a successful archive write. */
+/**
+ * Only an exact structured reply can authorize an install. Its diagnostic
+ * remains independent of that decision. The command opens the archive this
+ * push writes after checking the published build metadata.
+ */
 export async function finishRefusal(
-  answer: RefusalEvidence,
+  answer: PushResponse,
   built: DeckBuild,
   options: DeckBuildOptions,
-  protocolMismatch: boolean,
 ): Promise<PushRefusal> {
+  if (answer.protocol < STRUCTURED_REFUSAL_PROTOCOL) return unsupportedRefusal(answer);
+  const { reason, installAdvice } = answer;
+  const diagnostic = typeof reason === "string" ? reason : "";
   if (answer.buildUnusable === true) {
-    const repair = new BuildIntegrityError(join(built.folder, built.id)).message;
-    const message = typeof answer.reason === "string" && answer.reason !== "" ? answer.reason : repair;
-    return { code: 1, message, hasBuildRepairAdvice: true };
+    const repair = diagnostic || new BuildIntegrityError(join(built.folder, built.id)).message;
+    return { code: 1, message: repair, hasBuildRepairAdvice: true };
   }
-  const refusal = classifyRefusal(answer, built.profileKey, protocolMismatch);
   const damage = await publishedBuildDamage(built);
-  const message = damage === undefined ? refusal.message : appendDiagnostic(refusal.message, damage);
+  const message = damage === undefined ? diagnostic : appendDiagnostic(diagnostic, damage);
   let pluginFile: string;
   try { ({ pluginFile } = await packInstallable(options, built)); }
   catch (error) {
     return { code: 1, message: appendDiagnostic(message || NO_DIAGNOSTIC, "Could not write the installable archive: " + refusalDiagnostic(error)) };
   }
-  if (damage !== undefined || refusal.install === "none") return { code: 1, message };
-  const instruction = refusal.install === "if-missing"
+  if (damage !== undefined || (installAdvice !== "required" && installAdvice !== "if-missing")) return { code: 1, message };
+  const instruction = installAdvice === "if-missing"
     ? "If the LiquiDeck profile is missing or retained from an older install:\n" + PROFILE_RECOVERY
     : PROFILE_RECOVERY;
   return { code: 1, message, installSteps: instruction + "\n  open " + quotedArchive(pluginFile) };

@@ -80,7 +80,8 @@ if (command === "push") {
     const output = [result.message === "" ? "The shell refused this build." : quoteDiagnostic(result.message)];
     if (result.installSteps !== undefined) output.push("Install recovery", result.installSteps);
     else if (!result.hasBuildRepairAdvice) {
-      if (result.message !== "") output.push(GENERATED_FILE_RECOVERY);
+      if (result.note !== undefined) output.push(result.note);
+      else if (result.message !== "") output.push(GENERATED_FILE_RECOVERY);
       output.push(PUSH_REFUSAL_RECOVERY);
     }
     console.error(output.join("\n"));

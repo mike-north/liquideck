@@ -236,6 +236,21 @@ it.each([
   await until(() => { expect(image(p.app, slot)).toContain(">2<"); });
 }, 30_000);
 
+it("quotes an authored deck error containing both earlier install sentences", async () => {
+  const p = await project();
+  const reason = "The installed slot has no valid physical page index or matching profile layout; the deck needs a reinstall. "
+    + "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
+  const source = await readFile(p.deckModule, "utf8");
+  // The authored error runs only in the worker launched by the installed shell.
+  await writeFile(p.deckModule, `if (process.env.HOME === ${JSON.stringify(p.home)}) throw new Error(${JSON.stringify(reason)});\n${source}`);
+  const result = await command([cli, "push", p.deckModule, "--out", p.outDir], p.root);
+  expect(await readJson<PushResponse>(join(p.options.folder, "response.json"))).toMatchObject({
+    protocol: 13, state: "refused", reason, installAdvice: "none",
+  });
+  expect(result).toEqual({ code: 1, stdout: "", stderr: `${printedDiagnostic(reason)}\n${generatedFileAdvice}\n${pushClosingStep}\n` });
+  expect(await readCurrent(p.options.folder)).toBe(p.oldId);
+}, 30_000);
+
 it("prints the worker refusal and the archive write failure together", async () => {
   const p = await project(undefined, { prepare: root => writeFile(join(root, "src/deck.ts"), routeDeck(["Home"])) });
   const reason = "  installed worker refused before packaging\t ";
@@ -747,7 +762,7 @@ it.each([
   await until(() => { expect(image(p.app, p.app.slotAt({ kind: "key", row: 0, column: 0 }))).toContain("Home:1"); });
 }, 30_000);
 
-it("refuses the installed name-settings shell by protocol identity and prints a reinstall", async () => {
+it("quotes the installed name-settings shell refusal and gives generic advice", async () => {
   const p = await project();
   await p.shell.stop();
   const before = [...p.app.imageCommands];
@@ -764,8 +779,10 @@ it("refuses the installed name-settings shell by protocol identity and prints a 
   await writeJson(join(p.options.folder, "status.json"), { id: p.oldId, state: "running", protocol: 1, profileKey: { deviceType: 13, pages: ["Home"], dials: true, name: "sample-deck" }, at: new Date(0).toISOString() });
   const [result] = await Promise.all([command([cli, "push", p.deckModule, "--out", p.outDir], p.root), answer()]);
   expect(result.code, result.stderr).toBe(1);
-  expect(result.stderr).toMatch(/protocol.*reinstall/);
-  expect(result.stderr).toContain(`open '${p.packed.pluginFile}'`);
+  expect(result.stderr).toBe([
+    printedDiagnostic("This build uses another protocol; the deck needs a reinstall."),
+    "The installed shell replied using an older protocol.", pushClosingStep, "",
+  ].join("\n"));
   expect(await readCurrent(p.options.folder)).toBe(p.oldId);
   expect(p.app.imageCommands).toEqual(before);
 }, 30_000);

@@ -119,9 +119,10 @@ after it bumps the versions, so the starter names the versions released.
 
 ### Profile recovery clarification — 2026-11-09
 
-When push prints **Install recovery**, its steps explain when to uninstall
-LiquiDeck in Stream Deck Preferences → Plugins and install the new archive.
-Commands quoted in the diagnostic are context for the failure. The owner
+Push prints **Install recovery** when an exact reply from protocol 13 or
+later calls for an install and push writes the archive. Follow the steps in
+that section. Older replies get a note and a prompt to check the plugin log,
+fix the cause, and push again. Quoted text describes the failure. The owner
 observed update install retaining profiles and page counts; a renamed build did
 not add or switch profiles. A simple reinstall does not promise either outcome.
 A refusal leaves the new build unconfirmed. If redrawing the previously running

@@ -20,7 +20,10 @@ import { hasCode } from "./error-code.js";
  *
  * @internal
  */
-export const PROTOCOL = 12;
+export const PROTOCOL = 13;
+
+/** The first protocol whose exact replies can authorize install recovery. @internal */
+export const STRUCTURED_REFUSAL_PROTOCOL = 13;
 
 /** Fresh installation replaces the generated profile that an update can retain. */
 export const PROFILE_RECOVERY = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
@@ -221,7 +224,7 @@ export type InstallAdvice = "none" | "required" | "if-missing";
 export interface PushResponse extends LiveStatus {
   /** The producer attempt whose first outcome this records. */
   readonly requestId: string;
-  /** Present on every new shell refusal, including those that advise no install. Older shells omit it. */
+  /** A structured refusal's install decision. Consumers honor it only from protocol 13 onward. */
   readonly installAdvice?: InstallAdvice;
   /** The shell could not verify the requested build at the running acknowledgement boundary. */
   readonly buildUnusable?: true;
