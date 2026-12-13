@@ -101,34 +101,19 @@ function previewLaunch(): { open: (url: URL) => Promise<void>; url: () => URL } 
 }
 
 describe("the written-file secret check", () => {
-  it("ignores a file removed after listing and checks a surviving file", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "liquideck-scan-"));
-    try {
+  it("skips a file removed after listing and reports the survivor only when it holds the sentinel", async () => {
+    await withTemporaryProject(async (dir) => {
       const removed = join(dir, "removed");
       const survivor = join(dir, "survivor");
       await writeFile(removed, "ordinary");
       await writeFile(survivor, "ordinary");
       const listed = await filesUnder(dir);
       await unlink(removed);
-      expect(await filesHolding([removed, ...listed.filter((file) => file !== removed)], SENTINEL)).toEqual([]);
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  });
-
-  it("still finds a sentinel in a surviving file after a listed file disappears", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "liquideck-scan-"));
-    try {
-      const removed = join(dir, "removed");
-      const survivor = join(dir, "survivor");
-      await writeFile(removed, "ordinary");
+      const files = [removed, ...listed.filter((file) => file !== removed)];
+      expect(await filesHolding(files, SENTINEL)).toEqual([]);
       await writeFile(survivor, SENTINEL);
-      const listed = await filesUnder(dir);
-      await unlink(removed);
-      expect(await filesHolding([removed, ...listed.filter((file) => file !== removed)], SENTINEL)).toEqual([survivor]);
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+      expect(await filesHolding(files, SENTINEL)).toEqual([survivor]);
+    });
   });
 
   it("propagates other read errors after a listed file disappears", async () => {
