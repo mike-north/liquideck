@@ -1,4 +1,4 @@
-/** Publish a candidate and report the installed shell's exact acknowledgement. */
+/** Publish a candidate and report the installed shell's acknowledgement or refusal. */
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { hasCode } from "./error-code.js";
@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { buildDeck, type DeckBuildOptions } from "./build-deck.js";
 import { BuildIntegrityError, verifyPublishedBuild } from "./build-storage.js";
-import { PROTOCOL, STRUCTURED_REFUSAL_PROTOCOL, profileDifference, readJson, readStatus, refusalDiagnostic, writeCurrent, writeJson, type PushResponse } from "./live-folder.js";
+import { PROTOCOL, STRUCTURED_REFUSAL_PROTOCOL, profileDifference, readJson, readStatus, refusalDiagnostic, writeCurrent, writeJson, type LiveStatus, type PushResponse } from "./live-folder.js";
 import { appendDiagnostic, finishRefusal, unsupportedRefusal, type PushRefusal } from "./push-refusal.js";
 
 /** Push shares the build inputs with pack and bounds the wait for a shell reply. @internal */
@@ -88,8 +88,9 @@ function claimPush(folder: string): { readonly release: () => void } | { readonl
 }
 
 /** Build and request a swap while owning selection, acknowledgement and archive publication.
- * A reply belongs to its exact request. Legacy mount status can establish a
- * fresh protocol refusal but carries no install decision.
+ * A reply belongs to its exact request. Fresh mount status from an advertised
+ * peer can preserve a refusal and its diagnostic. An install decision requires
+ * an exact structured reply.
  * @internal
  */
 export async function pushDeck(options: PushOptions): Promise<PushResult> {
@@ -119,15 +120,17 @@ export async function pushDeck(options: PushOptions): Promise<PushResult> {
         };
       } else {
         const status = await readStatus(built.folder);
-        const previousProtocol = status?.protocol;
-        const legacyPeer = previousProtocol !== undefined && previousProtocol !== PROTOCOL;
-        const difference = status === undefined || legacyPeer ? undefined : profileDifference(status.profileKey, built.profileKey);
-        const select = !legacyPeer && difference === undefined;
+        const advertisedProtocol = status?.protocol;
+        const incompatiblePeer = advertisedProtocol !== undefined && advertisedProtocol !== PROTOCOL;
+        const difference = status === undefined || incompatiblePeer ? undefined : profileDifference(status.profileKey, built.profileKey);
+        const select = !incompatiblePeer && difference === undefined;
         const { id, folder } = built;
         const at = new Date().toISOString();
         const requestId = randomUUID();
         await writeJson(join(folder, "request.json"), { id, requestId, select, at });
         if (select) await writeCurrent(folder, id);
+        // Preserve a refusal even if later mount activity overwrites its status.
+        let refusedStatus: LiveStatus | undefined;
         for (;;) {
           const answer = await readJson<PushResponse>(join(folder, "response.json"));
           if (answer?.id === id && answer.requestId === requestId) {
@@ -148,18 +151,29 @@ export async function pushDeck(options: PushOptions): Promise<PushResult> {
               break;
             }
           }
-          if (legacyPeer) {
-            const legacy = await readStatus(folder);
-            if (legacy?.id === id && legacy.state === "refused" && legacy.at >= at) {
-              const { protocol } = legacy;
-              if (Number.isInteger(protocol) && protocol < STRUCTURED_REFUSAL_PROTOCOL) {
-                refusal = unsupportedRefusal(legacy);
+          if (advertisedProtocol !== undefined) {
+            // An unreadable fallback record must leave the exact reply window open.
+            const mountStatus = await readStatus(folder).catch(() => undefined);
+            if (mountStatus?.id === id && mountStatus.state === "refused" && mountStatus.at >= at && Number.isInteger(mountStatus.protocol)) {
+              const { protocol } = mountStatus;
+              if (incompatiblePeer && protocol < STRUCTURED_REFUSAL_PROTOCOL) {
+                refusal = unsupportedRefusal(mountStatus);
                 break;
               }
+              if (protocol === advertisedProtocol && protocol >= STRUCTURED_REFUSAL_PROTOCOL) refusedStatus = mountStatus;
             }
           }
           const remaining = deadline - performance.now();
           if (remaining <= 0) {
+            // Give a structured peer the full reply window to supply its exact decision.
+            if (refusedStatus !== undefined) {
+              refusal = {
+                code: 1,
+                message: typeof refusedStatus.reason === "string" ? refusedStatus.reason : "",
+                note: "The shell reported the refusal without a matching push response.",
+              };
+              break;
+            }
             return { code: 2, message: "No shell answered: the plugin may not be installed, may belong to another project, or may not be running." };
           }
           await delay(Math.min(25, Math.max(1, remaining)));

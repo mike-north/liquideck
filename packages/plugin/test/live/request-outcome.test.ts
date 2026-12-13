@@ -14,13 +14,13 @@ import { useTemporaryHome } from "../temporary-home.js";
 useTemporaryHome();
 
 /** Publish synthetic shell records after request publication, before the producer starts polling. */
-const outcomeGate = vi.hoisted<{ publish: (folder: string, request: PushRequest) => Promise<void>; selected?: (folder: string) => Promise<void>; read?: () => void }>(() => ({ publish: () => Promise.resolve() }));
+const outcomeGate = vi.hoisted<{ publish: (folder: string, request: PushRequest) => Promise<void>; selected?: (folder: string) => Promise<void>; read?: () => void | Promise<void> }>(() => ({ publish: () => Promise.resolve() }));
 vi.mock("node:fs/promises", async importOriginal => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
   return {
     ...actual,
     async readFile(...args: Parameters<typeof actual.readFile>) {
-      if (typeof args[0] === "string" && args[0].endsWith("/response.json")) outcomeGate.read?.();
+      if (typeof args[0] === "string" && args[0].endsWith("/response.json")) await outcomeGate.read?.();
       return actual.readFile(...args);
     },
     async rename(...args: Parameters<typeof actual.rename>) {
@@ -484,6 +484,77 @@ it.each(["fresh refusal", "running", "stale", "other build", "current protocol",
   }
 });
 
+
+it.each([13, 14])("reports a fresh refusal from a previously advertised protocol-%i status without an exact response", async protocol => {
+  const p = await project();
+  const statusFile = join(p.built.folder, "status.json");
+  await writeJson(statusFile, {
+    id: p.built.id, state: "running", protocol, profileKey: p.built.profileKey, at: new Date(0).toISOString(),
+  });
+  const home = join(p.root, "home");
+  await mkdir(home);
+  const cliEntry = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
+  const child = spawn(process.execPath, [cliEntry, "push", p.options.deckModule, "--out", p.options.outDir, "--timeout", "2"], {
+    cwd: p.root, env: { HOME: home, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" },
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk: string) => { stdout += chunk; });
+  child.stderr.setEncoding("utf8").on("data", (chunk: string) => { stderr += chunk; });
+  const closed = new Promise<number | null>((resolve, reject) => {
+    child.once("close", resolve);
+    child.once("error", reject);
+  });
+  try {
+    const requestFile = join(p.built.folder, "request.json");
+    await expect.poll(() => readJson<PushRequest>(requestFile), { timeout: 5_000 }).toBeDefined();
+    const request = await readJson<PushRequest>(requestFile);
+    if (request === undefined) throw new Error("Push must publish its request before the shell refuses.");
+    const commandInDiagnostic = '  open "/quoted/untrusted.streamDeckPlugin"';
+    // Mount status supplies a diagnostic but cannot authorize any recovery action.
+    await writeJson(statusFile, {
+      id: request.id, state: "refused", protocol, profileKey: p.built.profileKey, at: request.at,
+      reason: "The deck could not mount.\n" + commandInDiagnostic,
+      installAdvice: "required",
+    });
+    expect(await closed).toBe(1);
+    expect(stdout).toBe("");
+    expect(stderr).toContain("  | The deck could not mount.\n  | " + commandInDiagnostic);
+    expect(stderr).toContain("Check the LiquiDeck plugin log, fix the cause, then push again.");
+    expect(stderr).not.toMatch(/^(?:Install recovery|If the error names|[ \t]*open[ \t])/m);
+    expect(stderr).not.toContain("an older protocol");
+  } finally {
+    if (child.exitCode === null) child.kill();
+    await closed;
+  }
+}, 30_000);
+
+it("keeps waiting for an exact install decision after seeing a fresh refused status", async () => {
+  const p = await project();
+  const protocol = 14;
+  const statusFile = join(p.built.folder, "status.json");
+  await writeJson(statusFile, {
+    id: p.built.id, state: "running", protocol, profileKey: p.built.profileKey, at: new Date(0).toISOString(),
+  });
+  const exactDiagnostic = "The installed profile needs to be replaced.";
+  outcomeGate.publish = async (folder, request) => {
+    const status = { id: request.id, state: "refused", protocol, profileKey: p.built.profileKey, at: request.at };
+    await writeJson(statusFile, { ...status, reason: "Only mount status is available." });
+    let polls = 0;
+    outcomeGate.read = async () => {
+      polls += 1;
+      // The first poll can see only the mount status. The next has an exact decision.
+      if (polls === 2) {
+        await writeJson(join(folder, "response.json"), {
+          ...status, requestId: request.requestId, reason: exactDiagnostic, installAdvice: "required",
+        });
+      }
+    };
+  };
+  const result = await pushDeck({ ...p.options, timeoutMs: 2_000 });
+  expect(result).toMatchObject({ code: 1, message: exactDiagnostic });
+  expect(result.code === 1 ? result.installSteps : undefined).toContain("uninstall LiquiDeck");
+});
 
 /** Fixed wording from shells that put the profile recovery instruction in their diagnostic. */
 const oldInstall = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
