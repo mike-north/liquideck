@@ -190,6 +190,33 @@ describe("schemaViolations", () => {
     expect(schemaViolations(everyKind, undefined)).toEqual(["$: expected an object, got undefined"]);
   });
 
+  it("captures enumerable fields from report objects with custom or null prototypes", () => {
+    const schema = schemaFor({ count: "integer" });
+    // SDK report objects can carry their own data alongside inherited members.
+    const sdkRecord = { count: 3 };
+    Object.setPrototypeOf(sdkRecord, { inherited: "metadata" });
+    const dictionary = { count: 3 };
+    Object.setPrototypeOf(dictionary, null);
+
+    for (const record of [sdkRecord, dictionary]) {
+      expect(schemaViolations(schema, record)).toEqual([]);
+      const captured = snapshotReport(schema, record);
+      expect(captured).toEqual({ value: { count: 3 }, violations: [] });
+      expect(captured.value).not.toBe(record);
+    }
+  });
+
+  it("keeps arrays and dates outside the object schema even when they carry matching fields", () => {
+    const schema = schemaFor({ count: "integer" });
+    const list = Object.assign([1], { count: 3 });
+    const date = Object.assign(new Date("2026-11-02T17:00:00Z"), { count: 3 });
+
+    expect(snapshotReport(schema, list).value).toBe(list);
+    expect(snapshotReport(schema, date).value).toBe(date);
+    expect(schemaViolations(schema, list)).toEqual(["$: expected an object, got [1]"]);
+    expect(schemaViolations(schema, date)).toEqual(["$: expected an object, got Date(2026-11-02T17:00:00.000Z)"]);
+  });
+
   it("accepts a conforming list, including an empty one", () => {
     expect(schemaViolations(taskList, { tasks: [] })).toEqual([]);
     expect(schemaViolations(taskList, { tasks: [{ id: "t1" }, { id: "t2" }] })).toEqual([]);

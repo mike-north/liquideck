@@ -222,9 +222,17 @@ function unreadableProperty(path: string, error: unknown): Diagnostic {
   return diagnostic(`${path}: unreadable (getter threw: `, thrownDiagnostic(error), ")");
 }
 
+/**
+ * An object schema reads enumerable own fields regardless of the record's
+ * prototype. Arrays and Dates have their own schema kinds.
+ */
+function isReportRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Date);
+}
+
 /** Copy shaped containers, retaining the path of any unreadable property. */
 function captureValue(schema: DataSchema, value: unknown, path: string, violations: Diagnostic[]): unknown {
-  if (schema.type === "object" && typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Date)) {
+  if (schema.type === "object" && isReportRecord(value)) {
     const result: Record<string, unknown> = {};
     for (const field of Object.keys(value)) {
       const property = Object.hasOwn(schema.properties, field) ? schema.properties[field] : undefined;
@@ -232,7 +240,7 @@ function captureValue(schema: DataSchema, value: unknown, path: string, violatio
       if (property !== undefined) {
         const fieldPath = `${path}.${field}`;
         try {
-          fieldValue = (value as Record<string, unknown>)[field];
+          fieldValue = value[field];
         } catch (error: unknown) {
           violations.push(unreadableProperty(fieldPath, error));
           continue;
@@ -268,13 +276,12 @@ function captureValue(schema: DataSchema, value: unknown, path: string, violatio
 /** Walk a value beside its schema, appending each violation found. */
 function collectViolations(schema: DataSchema, value: unknown, path: string, violations: Diagnostic[]): void {
   if (schema.type === "object") {
-    if (typeof value !== "object" || value === null || Array.isArray(value) || value instanceof Date) {
+    if (!isReportRecord(value)) {
       const detail = showDiagnostic(value);
       violations.push(diagnostic(`${path}: expected an object, got `, detail));
       return;
     }
-    const record = value as Record<string, unknown>;
-    const fields = Object.keys(record);
+    const fields = Object.keys(value);
     for (const [field, property] of Object.entries(schema.properties)) {
       const present = fields.includes(field);
       if (!present) {
@@ -284,7 +291,7 @@ function collectViolations(schema: DataSchema, value: unknown, path: string, vio
       const fieldPath = `${path}.${field}`;
       let fieldValue: unknown;
       try {
-        fieldValue = record[field];
+        fieldValue = value[field];
       } catch (error: unknown) {
         violations.push(unreadableProperty(fieldPath, error));
         continue;
