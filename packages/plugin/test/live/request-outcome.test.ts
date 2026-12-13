@@ -32,7 +32,7 @@ function command(root: string, args: readonly string[], nodeArgs: readonly strin
 const outcomeGate = vi.hoisted<{
   publish: (folder: string, request: PushRequest) => Promise<void>;
   selected?: (folder: string) => Promise<void>;
-  read?: () => void;
+  read?: () => void | Promise<void>;
   archive?: () => Promise<void>;
   beforeArchiveReplace?: (temporary: string, destination: string) => Promise<void>;
 }>(() => ({ publish: () => Promise.resolve() }));
@@ -45,7 +45,7 @@ vi.mock("node:fs/promises", async importOriginal => {
       return actual.readdir(...args);
     },
     async readFile(...args: Parameters<typeof actual.readFile>) {
-      if (typeof args[0] === "string" && args[0].endsWith("/response.json")) outcomeGate.read?.();
+      if (typeof args[0] === "string" && args[0].endsWith("/response.json")) await outcomeGate.read?.();
       return actual.readFile(...args);
     },
     async rename(...args: Parameters<typeof actual.rename>) {
@@ -768,6 +768,60 @@ it.each(["fresh refusal", "running", "stale", "other build", "current protocol",
   }
 });
 
+
+it.each([13, 14])("reports a fresh refusal from a previously advertised protocol-%i status without an exact response", async protocol => {
+  const p = await project();
+  const statusFile = join(p.built.folder, "status.json");
+  await writeJson(statusFile, {
+    id: p.built.id, state: "running", protocol, profileKey: p.built.profileKey, at: new Date(0).toISOString(),
+  });
+  const finished = command(p.root, ["push", p.options.deckModule, "--out", p.options.outDir, "--timeout", "2"]);
+  const requestFile = join(p.built.folder, "request.json");
+  await expect.poll(() => readJson<PushRequest>(requestFile), { timeout: 5_000 }).toBeDefined();
+  const request = await readJson<PushRequest>(requestFile);
+  if (request === undefined) throw new Error("Push must publish its request before the shell refuses.");
+  const commandInDiagnostic = '  open "/quoted/untrusted.streamDeckPlugin"';
+  // Mount status supplies a diagnostic but cannot authorize any recovery action.
+  await writeJson(statusFile, {
+    id: request.id, state: "refused", protocol, profileKey: p.built.profileKey, at: request.at,
+    reason: "The deck could not mount.\n" + commandInDiagnostic,
+    installAdvice: "required",
+  });
+  const { code, stdout, stderr } = await finished;
+  expect(code).toBe(1);
+  expect(stdout).toBe("");
+  expect(stderr).toContain("  | The deck could not mount.\n  | " + commandInDiagnostic);
+  expect(stderr).toContain("Check the LiquiDeck plugin log, fix the cause, then push again.");
+  expect(stderr).not.toMatch(/^(?:Install recovery|If the error names|[ \t]*open[ \t])/m);
+  expect(stderr).not.toContain("an older protocol");
+}, 30_000);
+
+it("keeps waiting for an exact install decision after seeing a fresh refused status", async () => {
+  const p = await project();
+  const protocol = 14;
+  const statusFile = join(p.built.folder, "status.json");
+  await writeJson(statusFile, {
+    id: p.built.id, state: "running", protocol, profileKey: p.built.profileKey, at: new Date(0).toISOString(),
+  });
+  const exactDiagnostic = "The installed profile needs to be replaced.";
+  outcomeGate.publish = async (folder, request) => {
+    const status = { id: request.id, state: "refused", protocol, profileKey: p.built.profileKey, at: request.at };
+    await writeJson(statusFile, { ...status, reason: "Only mount status is available." });
+    let polls = 0;
+    outcomeGate.read = async () => {
+      polls += 1;
+      // The first poll can see only the mount status. The next has an exact decision.
+      if (polls === 2) {
+        await writeJson(join(folder, "response.json"), {
+          ...status, requestId: request.requestId, reason: exactDiagnostic, installAdvice: "required",
+        });
+      }
+    };
+  };
+  const result = await pushDeck({ ...p.options, timeoutMs: 2_000 });
+  expect(result).toMatchObject({ code: 1, message: exactDiagnostic });
+  expect(result.code === 1 ? result.installSteps : undefined).toContain("uninstall LiquiDeck");
+});
 
 /** Fixed wording from shells that put the profile recovery instruction in their diagnostic. */
 const oldInstall = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
