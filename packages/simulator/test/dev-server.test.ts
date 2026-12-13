@@ -17,7 +17,8 @@
  */
 import { randomUUID } from "node:crypto";
 import { get } from "node:http";
-import { mkdir, mkdtemp, readFile, readdir, realpath, symlink, unlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import type { SecretStore } from "@liquideck/core";
@@ -116,10 +117,23 @@ describe("the written-file secret check", () => {
   });
 
   it("propagates other read errors after a listed file disappears", async () => {
-    const missing = Object.assign(new Error("file removed"), { code: "ENOENT" });
-    const denied = Object.assign(new Error("read denied"), { code: "EACCES" });
-    const read = (file: string): Promise<string> => Promise.reject(file === "removed" ? missing : denied);
-    await expect(filesHolding(["removed", "survivor"], SENTINEL, read)).rejects.toBe(denied);
+    const dir = await mkdtemp(join(tmpdir(), "liquideck-scan-"));
+    try {
+      const removed = join(dir, "removed");
+      const survivor = join(dir, "survivor");
+      await writeFile(removed, "ordinary");
+      await writeFile(survivor, "ordinary");
+      const listed = await filesUnder(dir);
+      await unlink(removed);
+      const denied = Object.assign(new Error("read denied"), { code: "EACCES" });
+      const read = async (file: string, encoding: "utf8"): Promise<string> => {
+        if (file === survivor) throw denied;
+        return readFile(file, encoding);
+      };
+      await expect(filesHolding([removed, ...listed.filter((file) => file !== removed)], SENTINEL, read)).rejects.toBe(denied);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
 
