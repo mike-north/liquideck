@@ -25,6 +25,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
   return {
     ...actual,
+    lstat: vi.fn(actual.lstat),
     async open(...args: Parameters<typeof actual.open>) {
       const handle = await actual.open(...args);
       if (typeof args[1] === "number" && (args[1] & constants.O_CREAT) !== 0) {
@@ -199,6 +200,22 @@ describe("the user's secret store", () => {
   it("rejects when the store cannot be read, rather than reading the secret as absent", async () => {
     await mkdir(secretFile(), { recursive: true });
     await expect(userSecrets.read("mactsApiKey")).rejects.toThrow();
+  });
+
+  it("propagates a native invalid-path error from a read or destination check", async () => {
+    const blocked = join(home, ".config", "liquideck");
+    await mkdir(join(home, ".config"));
+    await writeFile(blocked, "not a directory");
+    await expect(userSecrets.read("mactsApiKey")).rejects.toMatchObject({ code: "ENOTDIR", path: secretFile() });
+
+    // Reuse the filesystem error at destination inspection, after directory setup succeeds.
+    const failure: unknown = await lstat(secretFile()).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ code: "ENOTDIR", path: secretFile() });
+    await rm(blocked);
+    vi.mocked(lstat).mockRejectedValueOnce(failure);
+
+    await expect(storeSecret("mactsApiKey", SENTINEL)).rejects.toBe(failure);
+    expect(await readdir(storeFolder())).toEqual([]);
   });
 
   it("creates a private file before publishing and replaces the complete value", async () => {
