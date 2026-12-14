@@ -17,26 +17,32 @@ for (const change of ["delete", "rename"] as const) {
     const root = temporary.makeSync(join(tmpdir(), "liquideck-stale-startup-"));
     const packages = join(root, "packages");
     const dir = join(packages, "a");
+    const oldOutput = join(dir, "dist/old.js");
     mkdirSync(join(dir, "src"), { recursive: true });
     writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "a", exports: { ".": "./dist/index.js" } }));
     writeFileSync(join(dir, "src/index.ts"), "index");
     writeFileSync(join(dir, "src/old.ts"), "old");
     let builds = 0;
-    const build = (): void => {
+    const emitCurrentSources = (): void => {
       builds += 1;
       mkdirSync(join(dir, "dist"), { recursive: true });
       for (const source of readdirSync(join(dir, "src"))) {
         writeFileSync(join(dir, "dist", source.replace(/\.ts$/, ".js")), "built");
       }
     };
-    const run = async (): Promise<void> => { await ensureBuilt(packages, [], join(root, "lock"), join(root, "record"), build); };
-    await run();
-    expect(existsSync(join(dir, "dist/old.js"))).toBe(true);
+    const run = (build: () => void): Promise<void> =>
+      ensureBuilt(packages, [], join(root, "lock"), join(root, "record"), build);
+    await run(() => {
+      emitCurrentSources();
+      // The initial callback emits this output even if its source is gone.
+      writeFileSync(oldOutput, "initial build");
+    });
+    expect(existsSync(oldOutput)).toBe(true);
     if (change === "delete") rmSync(join(dir, "src/old.ts"));
     else renameSync(join(dir, "src/old.ts"), join(dir, "src/new.ts"));
-    await run();
+    await run(emitCurrentSources);
     expect(builds).toBe(2);
-    expect(existsSync(join(dir, "dist/old.js"))).toBe(false);
+    expect(existsSync(oldOutput)).toBe(false);
     expect(existsSync(join(dir, "dist/new.js"))).toBe(change === "rename");
   });
 
