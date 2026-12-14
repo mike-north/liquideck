@@ -95,6 +95,11 @@ function poseOf(node: AnimateNode, box: Box, now: Date | undefined): string {
   ]);
 }
 
+/** An SVG element self-closes when its children write no markup. */
+function elementMarkup(tag: string, attributes: string, inner: string): string {
+  return inner === "" ? `<${tag}${attributes}/>` : `<${tag}${attributes}>${inner}</${tag}>`;
+}
+
 /**
  * The SVG for a tree's nodes.
  *
@@ -106,12 +111,14 @@ function poseOf(node: AnimateNode, box: Box, now: Date | undefined): string {
 function markup(child: Child, box: Box, now: Date | undefined): string {
   if (typeof child === "string") return escapeXml(child);
   const inner = (child.children ?? []).map((each) => markup(each, box, now)).join("");
-  if (child.type === "animate") return inner === "" ? `<g${poseOf(child, box, now)}/>` : `<g${poseOf(child, box, now)}>${inner}</g>`;
+  if (child.type === "animate") {
+    return elementMarkup("g", poseOf(child, box, now), inner);
+  }
   const attributes: [string, unknown][] = Object.entries(child)
     .filter(([name]) => name !== "type" && name !== "children")
     .map(([name, value]) => [name.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`), value]);
   if (child.type === "text") attributes.push(["font-family", FONT_FAMILY]);
-  return inner === "" ? `<${child.type}${attributesOf(attributes)}/>` : `<${child.type}${attributesOf(attributes)}>${inner}</${child.type}>`;
+  return elementMarkup(child.type, attributesOf(attributes), inner);
 }
 
 /**
