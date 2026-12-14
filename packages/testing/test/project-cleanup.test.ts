@@ -1,26 +1,52 @@
-/** A project that cannot be returned remains the fixture writer's responsibility. */
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+/** A places test owns only its temporary project, for as long as it uses it. */
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-vi.mock("node:fs/promises", async (original) => {
-  const fs = await original<typeof import("node:fs/promises")>();
-  return { ...fs, writeFile: vi.fn().mockRejectedValue(new Error("write failed")) };
+import { withProject } from "./project.js";
+
+/** A temp root with an unrelated neighbor that fixture cleanup must leave alone. */
+let parent = "";
+beforeEach(async () => {
+  parent = await mkdtemp(join(tmpdir(), "project-cleanup-test-"));
+  await writeFile(join(parent, "neighbor"), "keep");
+  vi.stubEnv("TMPDIR", parent);
 });
-import { writeProject } from "./project.js";
-
-let parent: string | undefined;
 afterEach(async () => {
   vi.unstubAllEnvs();
-  if (parent !== undefined) await rm(parent, { recursive: true, force: true });
+  if (parent !== "") {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
+
+it("removes the project when its first file write fails", async () => {
+  const use = vi.fn<(dir: string) => Promise<void>>();
+  // The fixture root already exists as a directory before any file is written.
+  await expect(withProject({ ".": "file" }, use)).rejects.toMatchObject({ code: "EISDIR", syscall: "open" });
+  expect(use).not.toHaveBeenCalled();
+  expect(await readdir(parent)).toEqual(["neighbor"]);
 });
 
 it("removes an unfinished project without removing its neighbor", async () => {
-  parent = await mkdtemp(join(tmpdir(), "project-cleanup-test-"));
-  const fs = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
-  await fs.writeFile(join(parent, "neighbor"), "keep");
-  vi.stubEnv("TMPDIR", parent);
-  await expect(writeProject({ "src/deck.ts": "deck" })).rejects.toThrow("write failed");
+  const use = vi.fn<(dir: string) => Promise<void>>();
+  // The second write addresses the actual directory made by the first write.
+  await expect(withProject({ "src/deck.ts": "deck", src: "file" }, use)).rejects.toMatchObject({ code: "EISDIR" });
+  expect(use).not.toHaveBeenCalled();
+  expect(await readdir(parent)).toEqual(["neighbor"]);
+});
+
+it("keeps files available during use and removes the project before returning the result", async () => {
+  const result = await withProject({ "src/deck.ts": "deck" }, (dir) => readFile(join(dir, "src", "deck.ts"), "utf8"));
+  expect(result).toBe("deck");
+  expect(await readdir(parent)).toEqual(["neighbor"]);
+});
+
+it("removes a project when its operation fails and preserves the failure", async () => {
+  const failure = new Error("project use failed");
+  await expect(withProject({ "src/deck.ts": "deck" }, async (dir) => {
+    await writeFile(join(dir, "src", "change.ts"), "change");
+    throw failure;
+  })).rejects.toBe(failure);
   expect(await readdir(parent)).toEqual(["neighbor"]);
 });
