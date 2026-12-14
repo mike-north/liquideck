@@ -87,12 +87,9 @@ function fileOf(name: string): string {
 /** Read only the selected entry, without following a final symlink or waiting for a FIFO writer. */
 const SECRET_READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
-/** Only ENOENT means the secret entry is absent. Other filesystem failures keep their original error. */
-function absentEntry(error: unknown): undefined {
-  if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-    return undefined;
-  }
-  throw error;
+/** A filesystem error reports an absent secret entry only when its code is ENOENT. */
+function isAbsent(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
 /**
@@ -101,12 +98,29 @@ function absentEntry(error: unknown): undefined {
  * under a different name.
  */
 async function checkDestination(file: string): Promise<void> {
-  const entry = await lstat(file).catch(absentEntry);
-  if (entry?.isSymbolicLink()) {
-    throw new Error(`Secret file is a symbolic link: ${file}`);
+  try {
+    const entry = await lstat(file);
+    if (entry.isSymbolicLink()) {
+      throw new Error(`Secret file is a symbolic link: ${file}`);
+    }
+    if (entry.isFile() && entry.nlink > 1) {
+      throw new Error(`Secret file has multiple hard links: ${file}`);
+    }
+  } catch (error: unknown) {
+    if (!isAbsent(error)) {
+      throw error;
+    }
   }
-  if (entry?.isFile() && entry.nlink > 1) {
-    throw new Error(`Secret file has multiple hard links: ${file}`);
+}
+
+/** Remove an unpublished file, or accept that publication moved it away. */
+async function removeTemporary(file: string): Promise<void> {
+  try {
+    await unlink(file);
+  } catch (error: unknown) {
+    if (!isAbsent(error)) {
+      throw error;
+    }
   }
 }
 
@@ -157,8 +171,10 @@ export const userSecrets: SecretStore = {
         }
       }
     } catch (error: unknown) {
-      absentEntry(error);
-      return undefined;
+      if (isAbsent(error)) {
+        return undefined;
+      }
+      throw error;
     }
   },
 
@@ -217,7 +233,7 @@ export async function storeSecret(name: string, value: string): Promise<void> {
     await rename(temporary, file);
   } catch (error: unknown) {
     try {
-      await unlink(temporary);
+      await removeTemporary(temporary);
     } catch {
       // Preserve the error that prevented publication if cleanup also fails.
     }

@@ -83,6 +83,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  // Each test starts with native lstat behavior even if a queued rejection went unused.
+  vi.mocked(lstat).mockReset();
   process.env["HOME"] = realHome;
   await rm(home, { recursive: true, force: true });
 });
