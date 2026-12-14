@@ -39,11 +39,13 @@
  * there.
  */
 import { execFile } from "node:child_process";
-import { access, constants, readdir, readFile, stat } from "node:fs/promises";
-import { delimiter, dirname, join, normalize, relative, sep } from "node:path";
+import { readdir, readFile, stat } from "node:fs/promises";
+import { dirname, join, normalize, relative, sep } from "node:path";
 import { promisify } from "node:util";
 
 import { PLACES, checkPlaces, formatPlaceViolation, type PlacePath } from "@liquideck/testing";
+
+import { onPath } from "../command-on-path.ts";
 
 /** The plugin's directory, relative to the workspace root. */
 export const PLUGIN_DIR = "deck-kit";
@@ -993,19 +995,6 @@ export type OfficialVerdict =
   | { readonly status: "ok"; readonly detail: string }
   | { readonly status: "failed"; readonly detail: string }
   | { readonly status: "skipped"; readonly detail: string };
-
-/** Whether an executable of that name sits in any `PATH` directory. */
-export async function onPath(command: string, path = process.env["PATH"] ?? ""): Promise<boolean> {
-  for (const dir of path.split(delimiter).filter((entry) => entry !== "")) {
-    try {
-      await access(join(dir, command), constants.X_OK);
-      return true;
-    } catch {
-      // not in this directory
-    }
-  }
-  return false;
-}
 
 const run = promisify(execFile);
 
