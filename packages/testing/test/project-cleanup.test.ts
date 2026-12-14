@@ -20,6 +20,14 @@ afterEach(async () => {
   }
 });
 
+it("removes the project when its first file write fails", async () => {
+  const use = vi.fn<(dir: string) => Promise<void>>();
+  // The fixture root already exists as a directory before any file is written.
+  await expect(withProject({ ".": "file" }, use)).rejects.toMatchObject({ code: "EISDIR", syscall: "open" });
+  expect(use).not.toHaveBeenCalled();
+  expect(await readdir(parent)).toEqual(["neighbor"]);
+});
+
 it("removes an unfinished project without removing its neighbor", async () => {
   const use = vi.fn<(dir: string) => Promise<void>>();
   // The second write addresses the actual directory made by the first write.
