@@ -31,6 +31,7 @@ for (const change of ["delete", "rename"] as const) {
     };
     const run = async (): Promise<void> => { await ensureBuilt(packages, [], join(root, "lock"), join(root, "record"), build); };
     await run();
+    expect(existsSync(join(dir, "dist/old.js"))).toBe(true);
     if (change === "delete") rmSync(join(dir, "src/old.ts"));
     else renameSync(join(dir, "src/old.ts"), join(dir, "src/new.ts"));
     await run();
