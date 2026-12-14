@@ -10,27 +10,15 @@
  * skip and does not fail the check, so the rest of `pnpm run check` can
  * proceed. The summary distinguishes verification coverage from exit status.
  */
-import { access, constants } from "node:fs/promises";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { onPath } from "../command-on-path.ts";
 
 import { checkGuide, formatReport, npmRegistryLookup, readGuide, reportOk } from "./integrations-guide.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const guideDir = join(root, "deck-kit", "integrations");
-
-/** Whether an executable of that name sits in any `PATH` directory. */
-async function onPath(command: string): Promise<boolean> {
-  for (const dir of (process.env["PATH"] ?? "").split(delimiter).filter((entry) => entry !== "")) {
-    try {
-      await access(join(dir, command), constants.X_OK);
-      return true;
-    } catch {
-      // not in this directory
-    }
-  }
-  return false;
-}
 
 const report = await checkGuide(await readGuide(guideDir), {
   platform: process.platform,
