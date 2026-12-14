@@ -66,6 +66,23 @@ describe("keySvg", () => {
     );
   });
 
+  it("propagates an error reading a nonempty element's closing tag", () => {
+    const error = new Error("Cannot read the closing tag.");
+    let tagReads = 0;
+    const tree: Node = {
+      get type(): "g" {
+        tagReads += 1;
+        if (tagReads === 5) {
+          throw error;
+        }
+        return "g";
+      },
+      children: ["content"],
+    };
+
+    expect(() => keySvg(tree)).toThrow(error);
+  });
+
   it("never writes dominant-baseline for the parts", () => {
     for (const tree of [Ring({ color: "#30d158", text: "3", label: "past due", glow: 1 }), Words({ text: "Renew passport application", label: "x" })]) {
       expect(keySvg(tree)).not.toContain("dominant-baseline");

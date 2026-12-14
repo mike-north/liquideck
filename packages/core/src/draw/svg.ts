@@ -50,13 +50,16 @@ function num(value: number): string {
   return String(Math.round(value * 1000) / 1000);
 }
 
+/** Attribute names in SVG's spelling and their values in serialization order. */
+type SvgAttributes = readonly (readonly [name: string, value: unknown])[];
+
 /**
  * Write attributes, skipping any not given.
  *
  * @param attributes - Attribute names in SVG's spelling, and their values.
  * @returns The attributes, each preceded by a space.
  */
-function attributesOf(attributes: readonly (readonly [string, unknown])[]): string {
+function attributesOf(attributes: SvgAttributes): string {
   let out = "";
   for (const [name, value] of attributes) {
     if (typeof value === "number") out += ` ${name}="${num(value)}"`;
@@ -72,9 +75,9 @@ function attributesOf(attributes: readonly (readonly [string, unknown])[]): stri
  * @param node - The `animate` node.
  * @param box - The box drawn into.
  * @param now - The moment, or `undefined` for its first end.
- * @returns The `g`'s attributes.
+ * @returns The `g`'s attribute values, before SVG formatting.
  */
-function poseOf(node: AnimateNode, box: Box, now: Date | undefined): string {
+function poseOf(node: AnimateNode, box: Box, now: Date | undefined): SvgAttributes {
   const t = now === undefined ? 0 : progressAt(node, now).at;
   const between = (from: number, to: number) => from + (to - from) * t;
   const cx = box.width / 2;
@@ -89,15 +92,19 @@ function poseOf(node: AnimateNode, box: Box, now: Date | undefined): string {
     transforms.push(`translate(${num(cx)} ${num(cy)}) scale(${num(between(node.scale[0], node.scale[1]))}) translate(${num(-cx)} ${num(-cy)})`);
   }
   const opacity = node.opacity === undefined ? undefined : between(node.opacity[0], node.opacity[1]);
-  return attributesOf([
+  return [
     ["transform", transforms.length === 0 ? undefined : transforms.join(" ")],
     ["opacity", opacity],
-  ]);
+  ];
 }
 
-/** An SVG element self-closes when its children write no markup. */
-function elementMarkup(tag: string, attributes: string, inner: string): string {
-  return inner === "" ? `<${tag}${attributes}/>` : `<${tag}${attributes}>${inner}</${tag}>`;
+/**
+ * An SVG element self-closes when its children write no markup. The tag is
+ * read where it is written, so a closing tag reads it after attribute formatting.
+ */
+function elementMarkup(element: { readonly type: string }, attributes: SvgAttributes, inner: string): string {
+  const opening = `<${element.type}${attributesOf(attributes)}`;
+  return inner === "" ? `${opening}/>` : `${opening}>${inner}</${element.type}>`;
 }
 
 /**
@@ -112,13 +119,13 @@ function markup(child: Child, box: Box, now: Date | undefined): string {
   if (typeof child === "string") return escapeXml(child);
   const inner = (child.children ?? []).map((each) => markup(each, box, now)).join("");
   if (child.type === "animate") {
-    return elementMarkup("g", poseOf(child, box, now), inner);
+    return elementMarkup({ type: "g" }, poseOf(child, box, now), inner);
   }
   const attributes: [string, unknown][] = Object.entries(child)
     .filter(([name]) => name !== "type" && name !== "children")
     .map(([name, value]) => [name.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`), value]);
   if (child.type === "text") attributes.push(["font-family", FONT_FAMILY]);
-  return elementMarkup(child.type, attributesOf(attributes), inner);
+  return elementMarkup(child, attributes, inner);
 }
 
 /**
