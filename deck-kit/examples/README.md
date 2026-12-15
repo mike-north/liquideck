@@ -23,7 +23,7 @@ What it shows, and which skill explains it:
 | `test/focus.test.ts`                       | a picture of the deck's own, asserted through its projection; what a kept source keeps    | `build-a-key`              |
 | `src/keys/toast.tsx`                       | a strip layer with declared motion                                                        | `draw-a-key`               |
 | `src/keys/night.tsx`, `src/keys/pages.tsx` | a key sending a message; a key placed on two pages                                        | `build-a-key`              |
-| `src/keys/mic.tsx`, `src/sources/mic.ts`   | a key whose `down` changes its own data, deciding on release from what it showed at down  | `build-a-key`              |
+| `src/keys/mic.tsx`, `src/sources/mic.ts`   | a key that goes live on `down` and requests a mute on cancellation                        | `build-a-key`              |
 | `src/roles.ts`, `src/style.ts`             | the deck style, a table by look and role                                                  | `draw-a-key`               |
 | `src/deck.ts`                              | pages, placements, a dial, the strip and the style                                        | `build-a-key`              |
 | `test/omnifocus.test.ts`                   | a source's fetch logic, on a stand-in for the client's call                               | `build-a-key`              |

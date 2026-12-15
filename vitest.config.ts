@@ -31,6 +31,11 @@ export default defineConfig({
         test: {
           name: "deck-kit-examples",
           include: ["deck-kit/examples/test/**/*.test.{ts,tsx}"],
+          // Importing examples can touch native APIs. Apply the restriction to the worker before collection.
+          pool: "forks",
+          execArgv: ["--permission", `--allow-fs-read=${import.meta.dirname}`],
+          sequence: { setupFiles: "list" },
+          setupFiles: ["scripts/deck-kit/require-no-child-process.ts", "scripts/deck-kit/fake-example-commands.ts"],
         },
       },
       {

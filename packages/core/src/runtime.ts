@@ -59,6 +59,8 @@
  * - **UI state.** One value per state definition (each definition belongs
  *   to the deck or to one showing of a container), with its lifetime:
  *   until changed, until it expires, or until its container closes.
+ * - **Presses.** A down owns its original control and reading. Page,
+ *   showing and physical slot changes can end the press before release.
  * - **Runs**, while they matter: a run is held until its execution settles,
  *   even if aborted, or while an expected change still lies over the data.
  *   A surface can count unsettled executions without inspecting their work.
@@ -76,13 +78,13 @@
 import { keptReceiptOf, type ReactionHistory } from "./reaction-history.js";
 import { doFollowOn, doPayload, doTarget, effectsOf, makeActionDo, type ActionTarget, type DoTarget, type GroupInternals, type RunContext } from "./actions.js";
 import { BEAT_MS, beatAtOrAfter, beatAtOrBefore, earliest, snapToBeat } from "./clock.js";
-import { controlSpec, type Key, type KeySpec, type Press } from "./controls.js";
+import { controlSpec, type DialSpec, type Key, type KeySpec, type Press, type PressEnd } from "./controls.js";
 import { assertListedDue } from "./due-registration.js";
 import type { Handover } from "./handover.js";
 import { deckSpec, type Deck, type DeckSpec, type DialNumber } from "./layout.js";
 import { DeckDrawing, type ShownControl } from "./runtime-drawing.js";
 import { KeptStore, keptChange, planKeptChanges, restoreFields, takeBackWrites, unreadable, type KeptHold, type KeptPlanRun, type SaveOutcome, type TakeBack as KeptTakeBack } from "./runtime-kept.js";
-import { DeckLayout, type ClaimedAction, type ControlAt } from "./runtime-layout.js";
+import { DeckLayout, type ClaimedAction, type KeyAt } from "./runtime-layout.js";
 import { ReactionTracker, type ReactionEntry, type ReactionRetry, type ReportValue } from "./runtime-reactions.js";
 import { SourceHub, type Overlay, type SourceState as HubSourceState } from "./runtime-sources.js";
 import { type Deps, type Tracked } from "./runtime-view.js";
@@ -93,7 +95,7 @@ import type { Diagnostic } from "./diagnostic.js";
 import { logSecretReads } from "./log-secret-reads.js";
 import { isRefusalError, logRefusal, prefixRefusal, refusal, refusalError, refusalForLog, refusalMessage, refusalText, thrownRefusal, type Refusal } from "./refusal.js";
 import { expectedChangeInternals, sourceInternals, type DueWork, type ExpectedChangeInternals } from "./source.js";
-import { inPhase, stateDefinition, type StateDefinition } from "./state.js";
+import { inPhase, stateDefinition, type ContentScope, type StateDefinition } from "./state.js";
 import { HOLD_MS, controlId, type Control, type Frame } from "./surface.js";
 import type { Do, Effects, KeptSource, Reading, Source, StateRef, View } from "./types.js";
 import { pendingUndo, undoRegistrationOf } from "./undo.js";
@@ -434,53 +436,43 @@ export interface MountedDeck {
 
   /**
    * A key of the page showing went down. When the key at the place has a
-   * `down`, `tap`, `hold` or `up`, what it reads now is kept, with the
-   * control at the place, for its release, and its `down` is performed on
-   * that reading. Otherwise the key is not read, and the down keeps that it
-   * found nothing to press, so its release performs nothing: a place with no
-   * key, a cell a container's showing leaves empty, or a key with no presses.
+   * `down`, `tap`, `hold`, `up` or `end`, what it reads now is kept with the
+   * original placement, and `down` is performed on that reading. A place
+   * with no pressable control accepts no down.
    *
    * @param row - The key's row, from 0 at the top.
    * @param column - The key's column, from 0 at the left.
-   * @throws Error after `stop`, when the key has a `down`, whatever it returns; when it has a `down`, `tap`, `hold` or `up`, what finding the control throws (a container's `shows`) and what its `read` throws, either of which refuses the whole press, so its release performs nothing; for what it can throw otherwise, see {@link MountedDeck}.
+   * @throws Error after `stop` when the key has a `down`, and when finding or reading the control fails. For other refusals see {@link MountedDeck}.
    */
   keyDown(row: number, column: number): void;
   /**
-   * The key came up. The release belongs to the control that went down:
-   * while that control sits at the place, it is a tap when the key was down
-   * for less than `HOLD_MS` on the deck clock, else a hold, then its `up`,
-   * each performed for the key pressed and given what it read at its down,
-   * whatever changed since. In a container's area the control is the
-   * showing, so a release in the same showing finishes the key pressed though
-   * the content has since built it anew or laid another key there. Where
-   * another control sits by now, or nothing sits there now, or the down found
-   * nothing to press, or its `read` threw, the release performs nothing. A
-   * release with no down (its down came before the deck started, or was
-   * already released) is a tap of the key there now, given what it reads now.
+   * The key came up. A matching press runs `tap` before `HOLD_MS` on the
+   * deck clock or `hold` otherwise, then `up` and `end`. Each uses the
+   * reading captured at down. A page change, physical slot loss or change
+   * of showing ends the press early. Within a showing, replacing or removing
+   * its key ends a press with `end`. An up without a matching down does nothing.
    *
    * @param row - The key's row, from 0 at the top.
    * @param column - The key's column, from 0 at the left.
-   * @throws Error after `stop`, when the key has the press this release performs (its `tap`, or for a hold its `hold`, else `tap`), or an `up`, whatever it returns; for what it can throw otherwise, see {@link MountedDeck}. The press and the `up` are two sets, admitted in turn: a refused `up` leaves the press's effects performed, and a press that throws leaves `up` unperformed.
+   * @throws Error if a release effect is refused, including after `stop`. Each handler's effects are admitted in order. A failed gesture skips `up` and still attempts `end`.
    */
   keyUp(row: number, column: number): void;
   /**
-   * A dial went down. When it has a `press` or `hold`, what it reads now is
-   * kept for its release, which decides between them; otherwise it is not
-   * read.
+   * A dial went down. When it has a `press`, `hold` or `end`, what it
+   * reads now is kept for those handlers. Otherwise it is not read.
    *
    * @param number - The dial, 1 to 6 from the left.
-   * @throws Error what finding the dial throws, and, when it has a `press` or `hold`, what its `read` throws; either refuses the whole press, so its release performs nothing, as listed on {@link MountedDeck}.
+   * @throws Error when finding or reading the dial fails. This refuses the press and its release performs nothing.
    */
   dialDown(number: DialNumber): void;
   /**
-   * A dial came up: a press when it was down for less than `HOLD_MS`, else a
-   * hold, given what the dial read at its down, whatever changed since. A
-   * release whose down was refused performs nothing: the down's refusal was
-   * the press's. A release with no down (its down came before the deck
-   * started, or was already released) is a press given what the dial reads now.
+   * A dial came up. A matching down gets `press` before `HOLD_MS` or `hold`
+   * otherwise, then `end`, using what the dial read at down. Page changes
+   * and physical slot loss end dial presses early. An up without a matching
+   * down does nothing.
    *
    * @param number - The dial, 1 to 6 from the left.
-   * @throws Error after `stop`, when the dial has the press this release performs (its `press`, or for a hold its `hold`, else `press`), whatever it returns; for what it can throw otherwise, see {@link MountedDeck}.
+   * @throws Error if a release effect is refused, including after `stop`. A failed gesture still attempts `end`.
    */
   dialUp(number: DialNumber): void;
   /**
@@ -559,6 +551,16 @@ export interface MountedDeck {
    */
   disappeared(control: Control): void;
   /**
+   * End the accepted press at a control whose physical slot was withdrawn.
+   * The surface calls this for the slot that supplied the down, independently
+   * of which page is reported next. A live press is consumed without a
+   * release gesture and its original `end`, if present, receives `cancelled`.
+   * A missing or already ended press has no effects.
+   *
+   * @param control - The key or dial position of the withdrawn slot.
+   */
+  cancelPress(control: Control): void;
+  /**
    * The device was replugged: every polled source is fetched again now,
    * every feed connected again, and every control's image is in the next
    * frame. Kept data is left as the deck holds it, except that a kept
@@ -584,7 +586,8 @@ export interface MountedDeck {
   advanceTo(moment: Date): void;
   /**
    * When something next falls due: an expiry, an `after`, the next beat
-   * while a container on the page showing reads the clock in its `shows`,
+   * while a container on the page showing reads the clock in its `shows`
+   * or in content that may hide a held key,
    * the next beat for a reaction that read the clock, a polled source's
    * next fetch (see `nextFetch`), a reconnection, or when an animation
    * holding an end next travels or changes ends, or a registered kept
@@ -877,54 +880,28 @@ interface Timer {
   readonly reject: (reason: unknown) => void;
 }
 
-/** Whether two places hold the same control, as {@link ControlAt} says. */
-function sameControl(a: ControlAt, b: ControlAt): boolean {
-  switch (a.kind) {
-    case "placed":
-      return b.kind === "placed" && a.key === b.key;
-    case "contained":
-      return b.kind === "contained" && a.showing === b.showing;
-  }
-}
-
-/** Whether a control has none of the presses it could perform at a down or its release. */
-function nothingToPress(presses: readonly (Press<unknown> | undefined)[]): boolean {
-  return presses.every((press) => press === undefined);
-}
-
-/**
- * A key's down that had something to press: the control at the place, and
- * the key pressed and what its `read` returned, the picture the user
- * pressed. The release performs that key's presses on that reading, while
- * the same control sits at the place (as {@link ControlAt} says), even where
- * a container's content now lays another key there.
- */
-interface KeyPressed {
-  readonly control: ControlAt;
-  readonly key: Key;
-  readonly it: unknown;
-}
-
-/** A dial's down that had something to press: what its `read` returned. */
-interface DialPressed {
-  readonly it: unknown;
-}
-
-/**
- * A key or dial that went down and has not come up. A release belongs to the
- * control that went down: it performs the press the down found, or nothing.
- */
-interface Down<Pressed extends KeyPressed | DialPressed> {
+/** A press accepted at down, including the reading and cleanup owed to that control. */
+interface Down {
   /** The deck clock at the down, for the tap or hold measured on release. */
   readonly at: number;
-  /**
-   * What the down found to press, set once its `read` has returned.
-   * `undefined` when the down found nothing to press: no control at the
-   * place, a cell a container's showing left empty, a control with no
-   * presses, or a `read` (or finding the control) that threw, which refused
-   * the press. Its release then performs nothing, whatever sits there by then.
-   */
-  pressed: Pressed | undefined;
+  /** The reading that the user pressed, retained even when the layout changes. */
+  readonly it: unknown;
+  /** The original placement label, even after navigation. */
+  readonly what: string;
+  readonly end: PressEnd<unknown> | undefined;
+}
+
+/** A key's press belongs to its original key and showing at the original cell. */
+interface KeyDown extends Down {
+  readonly key: Key;
+  readonly showing: ContentScope | undefined;
+  readonly row: number;
+  readonly column: number;
+}
+
+/** A dial's press snapshot. Its fixed placement stays outside container layout. */
+interface DialDown extends Down {
+  readonly spec: DialSpec<unknown>;
 }
 
 /** An effect `admit` has passed, with the expected changes its action's `expect` gave (none for an effect that is not an action). Kept as a pair so performing can only use what was checked for that effect. */
@@ -958,6 +935,9 @@ function dueWorkOf(given: unknown): { readonly at: number; readonly work: DueWor
 }
 
 const runnings = new WeakMap<MountedDeck, Running>();
+
+/** The app surface can check for an open dial press without exposing that state to deck authors. */
+const HAS_DIAL_PRESS = Symbol.for("@liquideck/core/hasDialPress");
 
 /**
  * What a running deck holds, for the runtime's own tests; not part of the
@@ -1058,9 +1038,11 @@ class Running {
   private readonly heldWrites: HeldWrite[] = [];
   private readonly timers = new Set<Timer>();
   /** Each key that is down, by control id: made at its down, replacing any earlier one, and taken at its release. */
-  private readonly keyDowns = new Map<string, Down<KeyPressed>>();
+  private readonly keyDowns = new Map<string, KeyDown>();
   /** Each dial that is down, by its number, as `keyDowns` keeps keys. */
-  private readonly dialDowns = new Map<DialNumber, Down<DialPressed>>();
+  private readonly dialDowns = new Map<DialNumber, DialDown>();
+  /** Presses invalidated by a visibility change; cleanup follows the effects that caused the change. */
+  private readonly pressEnds: Down[] = [];
   /**
    * Counts up whenever something a view could read changed (a source, a
    * state, the page, the beat), so work done once per state of the deck
@@ -1111,6 +1093,7 @@ class Running {
       hostNow: () => this.hostNow(), owner: this.owner, get layout() { return self.layout; }, get sources() { return self.sources; },
       event: (work, entered, input) => { this.event(work, entered, input); },
       requestBaseline: () => { this.requestSettle("sync", { kind: "reactions", baseline: true }); },
+      settlePresses: () => { this.settlePresses(); },
       log: line => { this.log(line); },
       fingerprint: report => this.fingerprint(report),
       eventFingerprints: report => this.eventFingerprints(report),
@@ -1236,9 +1219,8 @@ class Running {
 
   /**
    * The earliest moment after the exact clock at which something falls due,
-   * if any. A container on the page showing whose `shows` read the clock
-   * makes the next beat due: it closes, or opens, on the beat its answer
-   * changes, whether or not anything is drawn then.
+   * if any. A clock-dependent showing or content that may hide a held key
+   * makes the next beat due, even when no picture would otherwise change.
    */
   private nextDue(reactionWake = true): number | undefined {
     let next: number | undefined;
@@ -1247,7 +1229,8 @@ class Running {
     };
     // A reaction's beat wakes the surface, but is never a step of a clock walk.
     if (reactionWake && !this.stopped && !this.retired && this.reactionTracker.hasClockReader()) consider(this.beat() + BEAT_MS);
-    if (this.layout.containerReadsClock()) consider(this.beat() + BEAT_MS);
+    const watchesContent = [...this.keyDowns.values()].some(down => down.end !== undefined);
+    if (this.layout.containerReadsClock(watchesContent)) consider(this.beat() + BEAT_MS);
     for (const entry of this.values.values()) consider(entry.expiresAt);
     for (const timer of this.timers) consider(timer.at);
     if (reactionWake && this.reactionTracker.committed && !this.retired && !this.stopped) {
@@ -1271,6 +1254,7 @@ class Running {
       }
     }
     this.sources.fireDue();
+    this.settlePresses();
   }
 
   private setClock(ms: number): void {
@@ -2854,9 +2838,13 @@ class Running {
     for (const { effect, expected } of admitted) this.performEffect(effect, expected);
   }
 
+  /** Leaving a page consumes every old press before the arriving page can receive input. */
   private showPage(name: string): void {
     if (this.page === name) return;
     this.page = name;
+    if (!this.stopped && !this.retired) this.pressEnds.push(...this.keyDowns.values(), ...this.dialDowns.values());
+    this.keyDowns.clear();
+    this.dialDowns.clear();
     this.touched();
   }
 
@@ -2881,16 +2869,65 @@ class Running {
     this.performEffects(effects, what);
   }
 
-  /** Take a control's down, for its release: it is given once, so a later release with no down is a tap that reads afresh. */
-  private takeDown<Id, Pressed extends KeyPressed | DialPressed>(downs: Map<Id, Down<Pressed>>, id: Id): Down<Pressed> | undefined {
+  /** Consume a down before running its effects, so a press can end only once. */
+  private takeDown<Id, Pressed extends Down>(downs: Map<Id, Pressed>, id: Id): Pressed | undefined {
     const down = downs.get(id);
     downs.delete(id);
     return down;
   }
 
   /** Whether a control released now was held: down for `HOLD_MS` or longer on the deck clock. */
-  private wasHeld(down: Down<KeyPressed | DialPressed>): boolean {
+  private wasHeld(down: Down): boolean {
     return this.clock - down.at >= HOLD_MS;
+  }
+
+  /** Admit cleanup as its own effects on the original reading and the current view. */
+  private endPress(down: Down, reason: "released" | "cancelled"): void {
+    const end = down.end;
+    if (end === undefined) return;
+    this.pressOn(down.it, typeof end === "function" ? (it, view) => end(reason, it, view) : end, `the end of ${down.what}`);
+  }
+
+  /** A failed ending is logged independently so it cannot strand another press. */
+  private cancelPress(down: Down): void {
+    if (!this.stopped && !this.retired) this.runWithErrorReporting(() => { this.endPress(down, "cancelled"); });
+  }
+
+  /**
+   * Match keys that owe cleanup to the current layout when an event settles.
+   * Ordinary releases resolve their showing through the normal input path.
+   * A container resolve or an ending can change what other held keys cover.
+   */
+  private settlePresses(): void {
+    if (this.stopped || this.retired) return;
+    let before: number;
+    do {
+      before = this.revision;
+      for (const [id, down] of this.keyDowns) {
+        if (down.end === undefined) continue;
+        try {
+          if (this.layout.keyStillThere(down.row, down.column, down.key, down.showing)) continue;
+        } catch (error) {
+          this.reportLogFailure(error);
+          // Resolving the cell can close its old scope before a replacement factory throws.
+          if (down.showing === undefined || this.layout.hasOpenScope(down.showing)) continue;
+        }
+        this.keyDowns.delete(id);
+        this.pressEnds.push(down);
+      }
+      for (const down of this.pressEnds.splice(0)) this.cancelPress(down);
+    } while (this.revision !== before);
+  }
+
+  /** A matching release owes its ending even if choosing or performing a handler fails. */
+  private releasePress(down: Down, release: () => void): void {
+    try {
+      release();
+    } catch (error) {
+      this.runWithErrorReporting(() => { this.endPress(down, "released"); });
+      throw error;
+    }
+    this.endPress(down, "released");
   }
 
   /**
@@ -2957,74 +2994,89 @@ class Running {
 
   // ------------------------------------------------------------ inputs
 
+  /** Slot loss consumes the down even when core has yet to change pages. */
+  private cancelControlPress(control: Control): void {
+    const down = control.kind === "key" ? this.takeDown(this.keyDowns, controlId(control)) : this.takeDown(this.dialDowns, control.dial);
+    if (down?.end === undefined) return;
+    this.event(() => { this.cancelPress(down); }, undefined, false);
+  }
+
+  /** Capture the control before its down effects can change what the cell shows. */
   private keyDown(row: number, column: number): void {
-    const down: Down<KeyPressed> = { at: this.clock, pressed: undefined };
-    this.keyDowns.set(controlId({ kind: "key", row, column }), down);
+    const id = controlId({ kind: "key", row, column });
+    const previous = this.takeDown(this.keyDowns, id);
+    if (previous !== undefined) this.cancelPress(previous);
     this.layout.resolveContainers();
-    const found = this.layout.findControl(this.page, row, column);
-    if (found?.key === undefined) return;
-    const key = found.key;
+    const placement = this.layout.findControl(this.page, row, column);
+    if (placement?.key === undefined) return;
+    const { key, showing } = placement;
     const spec: KeySpec<unknown> = controlSpec(key).spec;
-    if (nothingToPress([spec.down, spec.tap, spec.hold, spec.up])) return;
+    if ([spec.down, spec.tap, spec.hold, spec.up, spec.end].every(press => press === undefined)) return;
     const what = `the key at ${this.page} ${String(row)},${String(column)}`;
     const it = this.readForPress(spec.read?.bind(spec), what);
-    down.pressed = { control: found.at, key, it };
+    this.keyDowns.set(id, { at: this.clock, key, showing, row, column, what, it, end: spec.end });
     this.pressOn(it, spec.down, what);
   }
 
+  /** The release belongs to the pressed placement and uses the ordinary input lookup. */
   private keyUp(row: number, column: number): void {
     const down = this.takeDown(this.keyDowns, controlId({ kind: "key", row, column }));
-    const what = `the key at ${this.page} ${String(row)},${String(column)}`;
-    if (down === undefined) {
-      // Its down came before the deck started: the release is a tap of the key here now, read now.
-      this.layout.resolveContainers();
-      const key = this.layout.findControl(this.page, row, column)?.key;
-      if (key !== undefined) this.releaseKey(key, false, undefined, what);
-      return;
-    }
-    // The release belongs to the control that went down: it performs the press the down found, while that control sits here, and nothing otherwise.
-    const pressed = down.pressed;
-    if (pressed === undefined) return;
-    this.layout.resolveContainers();
-    const found = this.layout.findControl(this.page, row, column);
-    if (found === undefined || !sameControl(pressed.control, found.at)) return;
-    this.releaseKey(pressed.key, this.wasHeld(down), pressed, what);
+    if (down === undefined) return;
+    this.event(() => {
+      let found: KeyAt | undefined;
+      try {
+        this.layout.resolveContainers();
+        found = this.layout.findControl(this.page, row, column);
+      } catch (error) {
+        this.cancelPress(down);
+        throw error;
+      }
+      // A showing owns ordinary gestures across redraws. An ending belongs to the exact key.
+      if (found === undefined || found.showing !== down.showing
+        || ((found.showing === undefined || down.end !== undefined) && found.key !== down.key)) {
+        this.cancelPress(down);
+        return;
+      }
+      const { spec } = controlSpec(down.key);
+      this.releasePress(down, () => {
+        const gesture = this.wasHeld(down) ? (spec.hold ?? spec.tap) : spec.tap;
+        if (gesture === undefined && spec.up === undefined) return;
+        this.pressOn(down.it, gesture, down.what);
+        // The gesture can change which up handler the caller supplies.
+        this.pressOn(down.it, spec.up, down.what);
+      });
+    });
   }
 
-  /**
-   * Perform a key's release, a hold when `held`, else a tap, then its `up`,
-   * on what it read at the down, or else (a release with no down) on what it
-   * reads now.
-   */
-  private releaseKey(key: Key, held: boolean, atDown: { readonly it: unknown } | undefined, what: string): void {
-    const spec: KeySpec<unknown> = controlSpec(key).spec;
-    const release = held ? (spec.hold ?? spec.tap) : spec.tap;
-    if (release === undefined && spec.up === undefined) return;
-    const it = atDown === undefined ? this.readForPress(spec.read?.bind(spec), what) : atDown.it;
-    this.pressOn(it, release, what);
-    this.pressOn(it, spec.up, what);
-  }
-
+  /** Accept a press only when the dial has a gesture or ending to perform. */
   private dialDown(number: DialNumber): void {
-    const down: Down<DialPressed> = { at: this.clock, pressed: undefined };
-    this.dialDowns.set(number, down);
+    const previous = this.takeDown(this.dialDowns, number);
+    if (previous !== undefined) this.cancelPress(previous);
     this.layout.resolveContainers();
     const spec = this.layout.dialSpec(number);
-    if (spec === undefined || nothingToPress([spec.press, spec.hold])) return;
-    down.pressed = { it: this.readForPress(spec.read?.bind(spec), `the dial ${String(number)}`) };
+    if (spec === undefined || [spec.press, spec.hold, spec.end].every(press => press === undefined)) return;
+    const what = `the dial ${String(number)}`;
+    const it = this.readForPress(spec.read?.bind(spec), what);
+    this.dialDowns.set(number, { at: this.clock, spec, what, it, end: spec.end });
   }
 
+  /** The dial's down is consumed once, even if another page has the same dial number. */
   private dialUp(number: DialNumber): void {
     const down = this.takeDown(this.dialDowns, number);
-    // The release belongs to the dial's down: one that found nothing to press, or whose read threw, performs nothing.
-    if (down !== undefined && down.pressed === undefined) return;
-    this.layout.resolveContainers();
-    const spec = this.layout.dialSpec(number);
-    if (spec === undefined) return;
-    const release = down !== undefined && this.wasHeld(down) ? (spec.hold ?? spec.press) : spec.press;
-    if (release === undefined) return;
-    const what = `the dial ${String(number)}`;
-    this.pressOn(down?.pressed === undefined ? this.readForPress(spec.read?.bind(spec), what) : down.pressed.it, release, what);
+    if (down === undefined) return;
+    this.event(() => {
+      let spec = down.spec;
+      if (down.end === undefined) {
+        // Ordinary releases look up the current handler and use the reading from down.
+        this.layout.resolveContainers();
+        const current = this.layout.dialSpec(number);
+        if (current === undefined) return;
+        spec = current;
+      }
+      this.releasePress(down, () => {
+        this.pressOn(down.it, this.wasHeld(down) ? (spec.hold ?? spec.press) : spec.press, down.what);
+      });
+    });
   }
 
   private dialTurn(number: DialNumber, ticks: number): void {
@@ -3077,7 +3129,7 @@ class Running {
   private face(): MountedDeck {
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- the face's getters read the running deck
     const self = this;
-    return {
+    const face: MountedDeck = {
       handover: {
         commit: (history) => { self.commit(history); self.requestSettle("sync", { kind: "due" }); },
         commitWithoutHistory: (cause) => { self.commitWithoutHistory(cause); self.requestSettle("sync", { kind: "due" }); },
@@ -3107,9 +3159,9 @@ class Running {
         return self.drawing.stripLayer;
       },
       keyDown: (row, column) => { self.event(() => { self.keyDown(row, column); }); },
-      keyUp: (row, column) => { self.event(() => { self.keyUp(row, column); }); },
+      keyUp: (row, column) => { self.keyUp(row, column); },
       dialDown: (number) => { self.event(() => { self.dialDown(number); }); },
-      dialUp: (number) => { self.event(() => { self.dialUp(number); }); },
+      dialUp: (number) => { self.dialUp(number); },
       dialTurn: (number, ticks) => { self.event(() => { self.dialTurn(number, ticks); }); },
       touch: (slice) => { self.event(() => { self.touch(slice); }); },
       pageShown: (name) => { self.event(() => { self.pageShown(name); }); },
@@ -3120,6 +3172,7 @@ class Running {
       perform: (effects) => { self.event(() => { self.performEffects(effectsOf(effects), "the mount's perform"); }); },
       appeared: (control) => { self.drawing.appeared(control); },
       disappeared: (control) => { self.drawing.disappeared(control); },
+      cancelPress: (control) => { self.cancelControlPress(control); },
       replugged: () => { self.event(() => { self.replugged(); }); },
       advanceTo: (moment) => { self.event(() => { self.advanceTo(moment); }, undefined, false); },
       nextDue: () => {
@@ -3139,6 +3192,8 @@ class Running {
       frame: () => self.drawing.frame(),
       stop: () => { self.stop(); },
     };
+    Object.defineProperty(face, HAS_DIAL_PRESS, { value: (number: DialNumber) => self.dialDowns.has(number) });
+    return face;
   }
 }
 

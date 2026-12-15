@@ -227,7 +227,7 @@ value is an `expires`.
 ## 3. The key (the designer)
 
 `src/keys/<design>.tsx`, one design per file. `key({ read, role, show, tap,
-hold, down, up })`:
+hold, down, up, end })`:
 
 - **App actions belong to the source.** Import named action helpers from
   `src/sources/`; never import or call `openUrl` or construct an app URL in
@@ -264,8 +264,8 @@ hold, down, up })`:
   open. A press function may also use what `read` returned and
   the view: `tap: ({ task }) => task && completeTask(task.id)`.
 - `down` and `up` return effects too. `down` happens as the key goes down,
-  before the release says whether it is a tap or a hold; `up` happens on
-  every release, after the `tap` or `hold`. Every press of one push is handed
+  before the release says whether it is a tap or a hold. On a matching release,
+  `up` follows `tap` or `hold`. Every handler for that press is handed
   what `read` returned at the down, the picture the user pressed, even when
   the data has changed since: by the `down`'s own action, a fetch that
   landed, or the clock. So a key whose `down` changes its own data still
@@ -274,8 +274,14 @@ hold, down, up })`:
   mutes only a mic that was already live, and a hold mutes. Use `down` only
   when something must happen before the release can be told apart, as going
   live does; anything that can wait belongs in `tap` or `hold`.
-  A release belongs to the key that went down: if another control sits there
-  by then (a `down` showed another page, say), the release does nothing.
+- `end` runs once for the control that accepted the down. It receives the
+  reason, the reading at down and the current view. On a matching release
+  it receives `released` after the release handlers. A page change,
+  physical slot loss, or a container closing or changing what it shows
+  ends the press with `cancelled`. An up without a matching down does
+  nothing. The mic uses `cancelled` to queue a mute behind any unmute
+  already underway. If the mute command fails, the mic stays live and
+  the failure is logged without a retry.
 - **Which gesture opens an app.** A key that shows something opens its app
   on a `hold`, and keeps its `tap` for the deck: a ring's tap opens its list
   in the cascade, and its hold opens OmniFocus. A key whose only job is to
@@ -299,6 +305,7 @@ export const micKey = key({
   down: ({ value }) => (value?.live === true ? [] : goLive()),
   tap: ({ value }) => (value?.live === true ? mute() : []),
   hold: mute(),
+  end: (reason) => (reason === "cancelled" ? mute() : []),
 });
 ```
 
@@ -316,10 +323,11 @@ From [`test/mic.test.tsx`](../../examples/test/mic.test.tsx):
   });
 ```
 
-A dial is `dial({ read, role, show, turn, press, hold, tap })`. `turn` is
+A dial is `dial({ read, role, show, turn, press, hold, tap, end })`. `turn` is
 handed the ticks, and `step(value, ticks, range)` keeps a number within a
-range. Like a key's release, `press` and `hold` are handed what the dial
-read when it went down. `show` draws the dial's own 200 × 100 slice of the strip, and `tap` is a tap on it. A strip layer is
+range. Like a key's release, `press`, `hold` and `end` are handed what the dial
+read when it went down. A page change or physical slot loss ends a held dial too.
+`show` draws the dial's own 200 × 100 slice of the strip, and `tap` is a tap on it. A strip layer is
 `stripLayer({ read, show, tap })`. While `show` returns a tree, it covers
 the strip and takes every tap on it.
 
@@ -333,6 +341,10 @@ made").
 `container({ area, shows, content })` in `src/keys/`: an area of rows and
 columns, the item it shows for (or `undefined` while closed), and the keys
 for an item. It is keyed by the item, and state made in `content` is its own.
+Inside one showing, replacing or removing a key with `end` cancels its press.
+Keep that key object in its cell and use `read` for changes to what it displays
+when its press should survive a redraw. A key without `end` can finish its
+press across a redraw of the same showing.
 
 ## 5. The deck (the designer)
 

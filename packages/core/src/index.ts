@@ -63,6 +63,7 @@ export {
   type Key,
   type KeySpec,
   type Press,
+  type PressEnd,
   type StripLayer,
   type StripLayerSpec,
 } from "./controls.js";
