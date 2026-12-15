@@ -3,7 +3,6 @@
  * The describe entry shares the same core so its identity-based deck marker
  * can be read. Describing runs in a disposable worker, never the CLI process.
  */
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
@@ -13,9 +12,9 @@ import { Worker } from "node:worker_threads";
 import type { DeckDescription } from "@liquideck/core";
 import { build, type Plugin } from "esbuild";
 
-import { REQUIRE_SHIM, filesUnder } from "../pack/stage.js";
+import { REQUIRE_SHIM } from "../pack/stage.js";
 import { PROTOCOL, profileKeyOf, writeJson, type ProfileKey } from "./live-folder.js";
-import { publishBuild } from "./build-storage.js";
+import { hashBuild, publishBuild } from "./build-storage.js";
 import type { readingIdentities } from "./reaction-identity.js";
 
 /** The inputs common to pack and push; the profile name remains part of the key.
@@ -31,7 +30,7 @@ export interface DeckBuildOptions {
   readonly profileName: string;
 }
 
-/** A complete immutable build retained for one producer, with its plain-data description.
+/** A published build retained for one producer, with the freshly staged description and integrity observation.
  *
  * @internal
  */
@@ -44,6 +43,8 @@ export interface DeckBuild {
   readonly deck: DeckDescription;
   /** The profile this build requires. */
   readonly profileKey: ProfileKey;
+  /** Whether the published files matched this producer's staged build when published. */
+  readonly matchesStaging: boolean;
   /** Release this producer's storage ownership after selection, packing and acknowledgement work ends. Idempotent. */
   readonly release: () => Promise<void>;
 }
@@ -199,10 +200,10 @@ async function discardStaging(staging: string, release: (() => Promise<void>) | 
   catch (error) { await release?.(); throw error; }
 }
 
-/** Publish a deterministic build; an unchanged deck reuses its directory and id.
+/** Publish a deterministic build and report whether any reused directory matches the staged output.
  *
  * @param options - The user's module, output directory and profile name.
- * @returns The complete immutable build, its profile description and producer ownership to release after the caller's work ends.
+ * @returns The publication, its integrity observation and profile description, and producer ownership to release after use.
  * @throws Error when bundling or describing the deck fails, or the deck has no pages.
  *
  * @internal
@@ -237,10 +238,9 @@ export async function buildDeck(options: DeckBuildOptions): Promise<DeckBuild> {
     await rm(join(staging, "describe.js"));
     const profileKey = profileKeyOf(deck, options.profileName);
     await writeJson(join(staging, "build.json"), { protocol: PROTOCOL, profileKey });
-    const hash = createHash("sha256");
-    for (const file of (await filesUnder(staging)).sort()) { hash.update(file); hash.update(await readFile(join(staging, file))); }
-    const id = hash.digest("hex");
-    release = await publishBuild(folder, staging, id);
-    return { folder, id, deck, profileKey, release };
+    const id = await hashBuild(staging);
+    const publication = await publishBuild(folder, staging, id);
+    release = publication.release;
+    return { folder, id, deck, profileKey, ...publication };
   } finally { await discardStaging(staging, release); }
 }

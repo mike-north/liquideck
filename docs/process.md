@@ -285,20 +285,17 @@ changes the wait. The sample project's script is `pnpm run push:deck`.
   page flip coalesces pending drawing onto the current slots. Slot settings store the physical page index, which
   the running deck maps to its current logical page name. After a reorder,
   the device stays at that index and shows the page now at that position.
-- Exit **1**: the build was refused. A different device, profile name,
-  added or removed physical page, or incompatible shell/worker protocol
-  needs a reinstall. The old deck keeps
-  running, its visible keys alert, and the command names the refusal and
-  prints the newly packed installable's `open` command. A broken module or
-  refused mount also leaves the old deck running. Shells installed with
-  the former name-based page settings use a different protocol identity
-  and require a reinstall; there is no name-settings compatibility mode.
-  A name-based or invalid slot setting is refused by the new surface,
-  logged as needing reinstall, and receives no drawing or input routing.
-  An invalid reappearance revokes that slot's previous binding and pending blank.
-  Protocol 4 requires a fresh profile whose installed action settings attest
-  to the generated device, profile name and page count. Earlier fixed shells
-  cannot acquire these checks, open-run reporting or bounded settling by push.
+- Exit **1**: the push was refused. Follow the advice that `push` prints.
+  An exact reply from protocol 13 or later can carry a structured install
+  decision. Push quotes the diagnostic separately. If the decision calls for
+  an install, **Install recovery** prints a command for the archive push wrote.
+  An archive write failure is reported alongside the refusal. Resolve the write
+  failure and push again before uninstalling.
+  A refusal from an older protocol includes a note and asks you to check the
+  plugin log, fix the cause, and push again. The installed shell checks device,
+  profile name, physical page count, protocol, and installed slot settings.
+  Invalid slot settings receive no drawing or input routing. An invalid
+  reappearance revokes that slot's previous binding and pending blank.
 - Exit **2**: no shell answered. It may not be installed, may be running
   from another project, or may not be running. A stale status file never
   counts as an answer.
@@ -380,9 +377,8 @@ immediately; the serialized lifecycle and shutdown still own all cleanup.
 
 The one-second grace precedes the existing cleanup bounds: a stop acknowledgement
 has 250 ms, and the join of native termination has ten seconds. A failed native
-termination join is reported and remains owned for shutdown. A refused candidate
-never retires its predecessor: the old deck remains running, with its own action
-executions, until a replacement actually commits.
+termination join is reported and remains owned for shutdown. A predecessor
+whose replay succeeds after a refusal resumes with its own action executions.
 
 Build cleanup uses accepted-generation history, not an inventory of every hash
 directory. Only earlier acknowledged builds outside the current/previous retained
@@ -415,12 +411,11 @@ Closing the transmission queue cancels its capacity timer and discards unsent
 pictures. Already-issued SDK operations cannot be unsent; their settlements stay
 owned and cannot acknowledge or replace a later generation.
 
-Only `pack` writes an installable; a refused `push` uses that pack step.
-Packing and pushing do not install anything or drive the Stream Deck app.
-For profile, device or protocol changes, the owner-observed recovery is
-**Stream Deck Preferences → Plugins → uninstall LiquiDeck** (removes its
-profiles), then install the newly packed plugin fresh using the printed `open`
-command. On 2026-11-09, Stream Deck 7.6.0 (23012) kept existing profiles and page
+Only `pack` writes an installable. A refusal from a shell using protocol 13
+or later can use that pack step. Packing and pushing do not install anything
+or drive the Stream Deck app. When **Install recovery** calls for a fresh
+install, uninstall LiquiDeck in **Stream Deck Preferences → Plugins** (removes
+its profiles) and install the new archive using the printed `open` command. On 2026-11-09, Stream Deck 7.6.0 (23012) kept existing profiles and page
 counts on an update install; a renamed build added no profile and did not switch.
 A simple reinstall therefore does not promise replacement or activation of a
 renamed profile. The older findings about CLI unlink leaving orphan profiles
@@ -430,7 +425,7 @@ Startup waits for actual installed slot evidence before acknowledging running.
 Each generated action saves its profile key alongside its page index; the SDK
 adapter validates the settings the app returns, independently of the new shell's
 configuration. A compatible visible page is enough; hidden pages need not appear.
-Missing or incompatible settings are refused with the recovery above. These
+Missing or incompatible settings can cause a refusal with a structured install decision. These
 settings describe the generated profile, not an inventory of pages manually
 edited later in the app; the SDK offers no installed-page-count query here.
 With no slots shown, select the LiquiDeck profile before expecting a running

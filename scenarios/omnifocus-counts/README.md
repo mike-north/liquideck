@@ -605,10 +605,10 @@ Agents now read the final delivery step in deck-kit's designer role and
 `tell-the-user` skill, with the assignment carried through `arc` and the
 plugin README. After green checks and tests, the designer pushes an
 installed deck and hands the orchestrator the exit code and message. Only
-exit 0 confirms the change on the device; exit 1 hands the user the reason
-and reinstall command, and exit 2 leaves it unconfirmed without a retry
-loop or an attempt to start the app. Installation is established from the
-project's shell status or the conversation. A project started in the
+exit 0 confirms the change on the device. Exit 1 means the push was refused.
+Follow the advice that push prints. Exit 2 leaves it unconfirmed without a
+retry loop or an attempt to start the app. Installation is established from
+the project's shell status or the conversation. A project started in the
 conversation with nothing yet handed to the user to install is known not
 to be installed: the agent gives the first-install handoff without pushing
 or asking. It asks only for an existing project whose evidence does not

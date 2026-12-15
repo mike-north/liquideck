@@ -11,12 +11,14 @@
  */
 
 import { readFileSync } from "node:fs";
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { STREAM_DECK_PLUS_XL, deviceFacts } from "@liquideck/core";
 import { zipSync } from "fflate";
 
-import { IMAGES, PLUGIN_UUID, PROFILES_DIR, SLICE_LAYOUT_PATH, buildSliceLayout, manifestVersion } from "../manifest.js";
+import { hasCode } from "../live/error-code.js";
+import { atomicWrite } from "../live/live-folder.js";
+import { IMAGES, PLUGIN_ARCHIVE_NAME, PLUGIN_UUID, PROFILES_DIR, SLICE_LAYOUT_PATH, buildSliceLayout, manifestVersion } from "../manifest.js";
 import { KEY_ICON_SVG, pluginIconPng } from "./images.js";
 
 /** This package's own manifest, read at pack time so the version is never stale. */
@@ -82,9 +84,23 @@ export async function stagePlugin(outDir: string, build: number): Promise<Stage>
   return { dir, version };
 }
 
+/** Carry forward an existing regular archive's access bits. Links and special files have no archive permissions to inherit. */
+async function existingArchiveMode(path: string): Promise<number | undefined> {
+  const entry = await lstat(path).catch((error: unknown) => {
+    if (hasCode(error, "ENOENT")) return undefined;
+    throw error;
+  });
+  if (entry?.isFile() !== true) return undefined;
+  const mode = entry.mode & 0o777;
+  // A rename is allowed by the parent directory even when the destination file is read-only.
+  if ((mode & 0o222) === 0) throw new Error('The installable archive is read-only: "' + path + '".');
+  return mode;
+}
+
 /**
  * Zip the staged folder as the `.streamDeckPlugin`, with the folder as the
- * zip's root entry.
+ * ZIP's root entry. Publish the complete ZIP at the fixed install path,
+ * preserving a writable archive's access permissions and leaving read-only archives intact.
  *
  * @param stage - The staged folder, with the bundled code in it.
  * @param outDir - Where the zip goes.
@@ -95,7 +111,8 @@ export async function zipStage(stage: Stage, outDir: string): Promise<string> {
   for (const path of await filesUnder(stage.dir)) {
     entries[`${PLUGIN_UUID}.sdPlugin/${path}`] = new Uint8Array(await readFile(join(stage.dir, path)));
   }
-  const pluginFile = join(outDir, `${PLUGIN_UUID}.streamDeckPlugin`);
-  await writeFile(pluginFile, zipSync(entries));
+  const pluginFile = join(outDir, PLUGIN_ARCHIVE_NAME);
+  const contents = zipSync(entries);
+  await atomicWrite(pluginFile, contents, await existingArchiveMode(pluginFile));
   return pluginFile;
 }
