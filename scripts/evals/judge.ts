@@ -151,20 +151,12 @@ export function scoreQuestions(scenario: CountKeysScenario, located: Located, ob
 }
 
 /**
- * Whether any dispatch destination holds evidence of a whole-deck reader
- * attempt. An interrupted or older attempt can leave output without its
- * marker. Scoring checks this before running the deck, and dispatch checks
- * it again before claiming the reader. Invalid artifacts also refuse reuse.
+ * Reader destinations whose presence means the run has used its one
+ * whole-deck reader attempt. An interrupted or older attempt can leave
+ * output without its marker.
  * @internal
  */
-export async function hasWholeDeckReaderAttempt(reader: string): Promise<boolean> {
-  for (const name of ["dispatch-attempt.json", "prompt.md", "native-output.json", "result.json", "stderr.txt", "launch-error.json"]) {
-    if (await readPublicationFile(join(reader, name)) !== null) {
-      return true;
-    }
-  }
-  return false;
-}
+export const WHOLE_DECK_READER_ARTIFACTS = ["dispatch-attempt.json", "prompt.md", "native-output.json", "result.json", "stderr.txt", "launch-error.json"] as const;
 
 /**
  * Dispatch the reader on the finished project, once, under the run's
@@ -194,8 +186,10 @@ export async function dispatchReader(paths: RunPaths, model: string, prompt: str
   await mkdir(paths.reader, { recursive: true });
   assertObserverCwd();
   if (scope !== undefined) {
-    if (await hasWholeDeckReaderAttempt(paths.reader)) {
-      throw new Error("This whole-deck reader already has retained native output or a dispatch attempt; another reader call is refused.");
+    // Refuse every conflicting destination before cost, including a native
+    // output left by an interrupted/older attempt without its marker.
+    for (const name of WHOLE_DECK_READER_ARTIFACTS) {
+      if (await readPublicationFile(join(paths.reader, name)) !== null) throw new Error("This whole-deck reader already has retained native output or a dispatch attempt; another reader call is refused.");
     }
     // Native work is one attempt, even when it fails before a parseable
     // answer. Publication recovery consumes retained bytes, never this call.
