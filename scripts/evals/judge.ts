@@ -13,7 +13,8 @@
  * scores each answer against the observation (see `prediction.ts`). A
  * whole-deck scenario is graded by its instruments instead of probed keys
  * (`whole-deck.ts`), so it has no `keys` check or prediction; its reader
- * takes the reading test.
+ * takes the reading test. Retained dispatch evidence closes that reader's
+ * only attempt, even if it never produced a usable reply.
  *
  * Every check that runs the project's code (`keys`, `tests`, the
  * observations) runs it through a {@link ProjectRunner}: `score.ts` gives
@@ -150,6 +151,22 @@ export function scoreQuestions(scenario: CountKeysScenario, located: Located, ob
 }
 
 /**
+ * Whether any dispatch destination holds evidence of a whole-deck reader
+ * attempt. An interrupted or older attempt can leave output without its
+ * marker. Scoring checks this before running the deck, and dispatch checks
+ * it again before claiming the reader. Invalid artifacts also refuse reuse.
+ * @internal
+ */
+export async function hasWholeDeckReaderAttempt(reader: string): Promise<boolean> {
+  for (const name of ["dispatch-attempt.json", "prompt.md", "native-output.json", "result.json", "stderr.txt", "launch-error.json"]) {
+    if (await readPublicationFile(join(reader, name)) !== null) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Dispatch the reader on the finished project, once, under the run's
  * reader configuration, on the scenario's model, and keep the prompt and
  * the reply in `reader/`.
@@ -177,10 +194,8 @@ export async function dispatchReader(paths: RunPaths, model: string, prompt: str
   await mkdir(paths.reader, { recursive: true });
   assertObserverCwd();
   if (scope !== undefined) {
-    // Refuse every conflicting destination before cost, including a native
-    // output left by an interrupted/older attempt without its marker.
-    for (const name of ["dispatch-attempt.json", "prompt.md", "native-output.json", "result.json", "stderr.txt", "launch-error.json"]) {
-      if (await readPublicationFile(join(paths.reader, name)) !== null) throw new Error("This whole-deck reader already has retained native output or a dispatch attempt; another reader call is refused.");
+    if (await hasWholeDeckReaderAttempt(paths.reader)) {
+      throw new Error("This whole-deck reader already has retained native output or a dispatch attempt; another reader call is refused.");
     }
     // Native work is one attempt, even when it fails before a parseable
     // answer. Publication recovery consumes retained bytes, never this call.

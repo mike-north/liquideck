@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { loadDeck } from "../fixtures/load-deck.ts";
 import { runClaude } from "./claude.ts";
+import { dispatchReader } from "./judge.ts";
 import { createWholeDeckFixture } from "./whole-deck-fixture.ts";
 import { emptyResults, resultsProblems } from "./results.ts";
 import { readRunRecord, runPaths } from "./run-dir.ts";
@@ -15,7 +16,7 @@ import { freezeSubject, OBSERVER_CWD } from "./subject-end.ts";
 import { syntheticTurn } from "./synthetic-turn.ts";
 import { freezeWholeDeckReader } from "./whole-deck-reader.ts";
 import { scoreWholeDeck } from "./whole-deck-score.ts";
-import { readInstruments } from "./whole-deck.ts";
+import { readInstruments, readingPrompt } from "./whole-deck.ts";
 import { inScoringZone } from "./truth.ts";
 
 const producers = vi.hoisted(() => ({ open: vi.fn(), judge: vi.fn(), keep: vi.fn(), close: vi.fn(), fault: "", overlapMapping: "", mappingReads: 0, both: Promise.resolve(), opened: Promise.resolve(), releaseBoth: (): void => { /* Replaced by each overlap test's resolver. */ }, releaseOpen: (): void => { /* Replaced by each overlap test's resolver. */ } }));
@@ -155,6 +156,28 @@ it("refuses leftover raw evidence before executing a new pass, preserving the ex
   expect(producers.open).not.toHaveBeenCalled(); expect(runClaude).not.toHaveBeenCalled();
   expect(await readFile(artifact, "utf8")).toBe("retained incomplete evidence");
 });
+
+it.each(["dispatch-attempt.json", "prompt.md", "native-output.json", "result.json", "stderr.txt", "launch-error.json"])(
+  "refuses scoring and reader dispatch when %s is the only retained reader artifact",
+  async (name) => {
+    const { fixture, paths, scenario, scope, record, initial, file } = await setup();
+    const artifact = join(paths.reader, name);
+    // An interrupted attempt can leave an empty file at any reader destination.
+    await writeFile(artifact, "");
+    const readerEntries = await readdir(paths.reader);
+    const prompt = readingPrompt((await readInstruments(scenario)).questions);
+
+    await expect(scoreWholeDeck(paths, record, scenario, initial, file, { mappingFile: fixture.mappingFile }))
+      .rejects.toThrow("An existing retained whole-deck reader attempt cannot trigger another project execution or reader call.");
+    await expect(dispatchReader(paths, scenario.model, prompt, {}, scope))
+      .rejects.toThrow("This whole-deck reader already has retained native output or a dispatch attempt; another reader call is refused.");
+
+    expect(producers.open).not.toHaveBeenCalled();
+    expect(runClaude).not.toHaveBeenCalled();
+    expect(await readdir(paths.reader)).toEqual(readerEntries);
+    expect(await readFile(artifact, "utf8")).toBe("");
+  },
+);
 
 it("refuses a result destination inside the frozen study project before execution or reader cost", async () => {
   const { fixture, paths, scenario, record, initial, answersFile } = await setup();
