@@ -1,5 +1,5 @@
 /** Activation reconciles stored selection and pending push requests with installed slots. */
-import { barrier, candidateBuild, cleanup, crash, crashWhileBusy, crashableWorker, fileGate, holdWorker, installed, replayDroppingWorker, request, revokeAndHide, settled, statusOf, svg, until } from "./activation-fixture.js";
+import { barrier, candidateBuild, cleanup, crash, crashWhileBusy, crashableWorker, fileGate, holdWorker, installed, replayDroppingWorker, request, revokeAndHide, settled, statusOf, svg, until, workerFixture } from "./activation-fixture.js";
 import { randomUUID } from "node:crypto";
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -326,7 +326,7 @@ it("mounts a compatible push made after a crash once the incompatible slot that 
 it("reacknowledges the accepted deck without a push after a replacement that saw a transient incompatible slot fails to load", async () => {
   const p = await installed();
   const candidateId = await candidateBuild(p, "CANDIDATE");
-  const worker = join(p.config.folder, candidateId, "worker.js");
+  const worker = await workerFixture(join(p.config.folder, candidateId, "worker.js"));
   const gate = join(p.root, "release-load");
   cleanup.push(() => writeFile(gate, "release"));
   // The replacement starts, waits for the gate and then fails to load.

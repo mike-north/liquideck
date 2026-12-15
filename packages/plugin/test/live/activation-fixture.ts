@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "@liquideck/stream-deck-app";
 import { afterEach, expect, vi } from "vitest";
@@ -38,6 +38,33 @@ vi.mock("node:fs/promises", async importOriginal => {
   };
 });
 
+/** Run instrumented copies in real worker threads without changing published build bytes. */
+const workerPaths = vi.hoisted(() => new Map<string, string>());
+vi.mock("node:worker_threads", async importOriginal => {
+  const actual = await importOriginal<typeof import("node:worker_threads")>();
+  return {
+    ...actual,
+    Worker: class extends actual.Worker {
+      constructor(path: string | URL, options?: ConstructorParameters<typeof actual.Worker>[1]) {
+        super(typeof path === "string" ? workerPaths.get(path) ?? path : path, options);
+      }
+    },
+  };
+});
+
+/** A complete private copy keeps relative bundle imports available to the instrumented worker. */
+export async function workerFixture(worker: string): Promise<string> {
+  const mapped = workerPaths.get(worker);
+  if (mapped !== undefined) return mapped;
+  const build = dirname(worker);
+  const directory = await mkdtemp(join(dirname(dirname(build)), ".worker-fixture-"));
+  await cp(build, directory, { recursive: true });
+  const entry = join(directory, "worker.js");
+  workerPaths.set(worker, entry);
+  workerPaths.set(entry, entry);
+  return entry;
+}
+
 const fixture = fileURLToPath(new URL("../../../../fixtures/counter-only", import.meta.url));
 const cli = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
 /** Each case owns the handles it adds here. Teardown closes them before removing their project. */
@@ -45,7 +72,8 @@ export const cleanup: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
   fileGate.beforeWrite = () => Promise.resolve();
   fileGate.beforeRead = () => Promise.resolve();
-  for (const stop of cleanup.splice(0).reverse()) await stop();
+  try { for (const stop of cleanup.splice(0).reverse()) await stop(); }
+  finally { workerPaths.clear(); }
 });
 
 /** Await an externally observable outcome, without assuming worker or filesystem timing. */
@@ -96,7 +124,7 @@ export async function installed(beforeShell?: (path: string, root: string) => Pr
   const config = JSON.parse(await readFile(join(out, "com.liquideck.plugin.sdPlugin/bin/live.json"), "utf8")) as { folder: string; profileKey: { deviceType: number; pageCount: number; name: string } };
   const oldId = await readCurrent(config.folder);
   if (oldId === undefined) throw new Error("Pack must select its first build.");
-  await beforeShell?.(join(config.folder, oldId, "worker.js"), root);
+  if (beforeShell !== undefined) await beforeShell(await workerFixture(join(config.folder, oldId, "worker.js")), root);
   const images: { slot: string; image: string }[] = [];
   const alerts: string[] = [];
   const pageRequests: { deviceId: string; pageIndex: number }[] = [];
@@ -143,7 +171,8 @@ export function svg(image: string | undefined): string {
 }
 
 /** Hold one worker lifecycle notification while the real worker runs its ordinary code. */
-export async function holdWorker(path: string, phase: "mounted" | "replayed" | "released" | "stopped", gate: string): Promise<void> {
+export async function holdWorker(worker: string, phase: "mounted" | "replayed" | "released" | "stopped", gate: string): Promise<void> {
+  const path = await workerFixture(worker);
   const code = await readFile(path, "utf8");
   await writeFile(path, `
     import { parentPort as gatePort } from 'node:worker_threads';
@@ -172,7 +201,7 @@ export async function preparedWorker(p: Awaited<ReturnType<typeof installed>>): 
   if (id === undefined) throw new Error("Pack must select its build.");
   const directory = join(p.config.folder, id);
   await cp(join(out, "live", id), directory, { recursive: true });
-  return join(directory, "worker.js");
+  return workerFixture(join(directory, "worker.js"));
 }
 
 /** Observe real surface output after it has crossed the port; the observer never produces commands. */
@@ -210,7 +239,8 @@ export async function request(folder: string, id: string, select = false): Promi
  * reaches the shell only after the shell has handled the failure. All are
  * ordinary worker behaviour: log messages, a failure report and an uncaught error.
  */
-export async function crashableWorker(worker: string, root: string): Promise<void> {
+export async function crashableWorker(entry: string, root: string): Promise<void> {
+  const worker = await workerFixture(entry);
   const trigger = join(root, "crash-trigger");
   await writeFile(trigger, "calm");
   const code = await readFile(worker, "utf8");
@@ -236,8 +266,9 @@ export async function crashableWorker(worker: string, root: string): Promise<voi
 export async function replayDroppingWorker(worker: string, root: string): Promise<void> {
   const trigger = join(root, "replay-trigger");
   await writeFile(trigger, "pass");
-  const code = await readFile(worker, "utf8");
-  await writeFile(worker, `
+  const entry = await workerFixture(worker);
+  const code = await readFile(entry, "utf8");
+  await writeFile(entry, `
     import { parentPort as replayPort } from 'node:worker_threads';
     import { readFileSync as replayRead } from 'node:fs';
     const replayPost = replayPort.postMessage.bind(replayPort);

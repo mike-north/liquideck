@@ -32,8 +32,8 @@ it.each(["mounted", "replayed"] as const)("refuses an invalid appearance receive
   p.events.slotAppeared({ ...p.slot, slot: "legacy-key", coordinates: { row: 0, column: 1 }, pageIndex: undefined });
   await writeFile(gate, "release");
   await alerted.ready;
-  // The refusal must not be hidden behind an earlier fresh success record.
-  expect((await readStatus(p.config.folder))?.id).not.toBe(candidateId);
+  // The exact refusal is already visible while SDK alert delivery is pending.
+  expect(await readStatus(p.config.folder)).toMatchObject({ id: candidateId, state: "refused" });
   // A never-retired predecessor leaves pictures alone. After retirement,
   // restoration redraws its current picture even without candidate exposure.
   expect(p.images).toEqual(phase === "mounted" ? before : [...before, ...before.slice(-1)]);
@@ -41,7 +41,7 @@ it.each(["mounted", "replayed"] as const)("refuses an invalid appearance receive
   const result = await pushed;
   expect(result.code).toBe(1);
   expect(result.stderr).toMatch(/page index.*reinstall/);
-  expect(result.stderr).toContain('open "');
+  expect(result.stderr).toContain("open '");
   expect(result.stdout).not.toContain("Running deck");
   expect(await readCurrent(p.config.folder)).toBe(p.oldId);
   expect((await readStatus(p.config.folder))?.state).toBe("refused");
@@ -201,7 +201,7 @@ it("does not freshly acknowledge an unchanged worker if an invalid slot arrives 
   p.events.slotAppeared({ ...p.slot, slot: "late-invalid", coordinates: { row: 0, column: 1 }, pageIndex: undefined });
   releaseStatus.release();
   await alerted.ready;
-  expect((await readStatus(p.config.folder))?.at).toBe(prior?.at);
+  expect(await readStatus(p.config.folder)).toMatchObject({ id: prior?.id, state: "refused" });
   releaseAlerts.release();
   expect((await pushed).code).toBe(1);
   expect(await readCurrent(p.config.folder)).toBe(p.oldId);

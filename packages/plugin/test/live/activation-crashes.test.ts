@@ -1,5 +1,5 @@
 /** Activation preserves request identity and recovery authority across worker crashes. */
-import { barrier, candidateBuild, cleanup, crash, crashWhileBusy, crashableWorker, fileGate, holdWorker, installed, request, revokeAndHide, settled, statusOf, svg, until } from "./activation-fixture.js";
+import { barrier, candidateBuild, cleanup, crash, crashWhileBusy, crashableWorker, fileGate, holdWorker, installed, request, revokeAndHide, settled, statusOf, svg, until, workerFixture } from "./activation-fixture.js";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,18 +10,18 @@ import { readCurrent, readJson, writeCurrent, writeJson, type PushRequest, type 
 
 it("answers an unchanged re-push with its own reacknowledgement when a profile fault is reported before that push is read", async () => {
   const p = await installed();
-  // Hold the profile fault's report at its first slot alert, before its
-  // refusal is timestamped and published.
+  // Pause the underlying status publication while the exact request arrives.
   let armed = true;
   const alerting = barrier();
   const release = barrier();
   cleanup.push(() => { release.release(); return Promise.resolve(); });
-  p.onAlert(async () => {
-    if (!armed) return;
+  fileGate.beforeWrite = async (path, data) => {
+    if (!armed || !String(path).includes("status.json.") || typeof data !== "string") return;
+    if ((JSON.parse(data) as { state?: string }).state !== "refused") return;
     armed = false;
     alerting.release();
     await release.ready;
-  });
+  };
   p.events.slotAppeared({ ...p.slot, slot: "invalid-key", coordinates: { row: 0, column: 1 }, pageIndex: undefined });
   await alerting.ready;
   // The agent re-pushes the unchanged deck, and the incompatible slot leaves
@@ -112,7 +112,8 @@ it("answers an unchanged re-push with its own refusal when a profile fault's rec
 }, 30_000);
 
 /** Make a worker log its thread id under a label, so a test can tell which deck a termination ended. */
-async function identified(worker: string, label: string): Promise<void> {
+async function identified(entry: string, label: string): Promise<void> {
+  const worker = await workerFixture(entry);
   const code = await readFile(worker, "utf8");
   await writeFile(worker, `
     import { parentPort as idPort, threadId as idThread } from 'node:worker_threads';
@@ -494,7 +495,7 @@ it("keeps a crashed selection down for its push when a request for another build
   const started = (): number => p.logs.filter(line => line.includes("WORKER_STARTED")).length;
   await crash(p);
   const other = await candidateBuild(p, "refused");
-  const workerPath = join(p.config.folder, other, "worker.js");
+  const workerPath = await workerFixture(join(p.config.folder, other, "worker.js"));
   await writeFile(workerPath, `throw new Error('SENTINEL_CANDIDATE_LOAD');\n${await readFile(workerPath, "utf8")}`);
   const held = barrier();
   const release = barrier();
