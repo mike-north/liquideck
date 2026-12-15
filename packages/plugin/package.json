@@ -1,6 +1,6 @@
 {
   "name": "@liquideck/plugin",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "LiquiDeck plugin: the Stream Deck plugin and the command that packs a user project for the deck; the only package that talks to the Elgato SDK",
   "license": "MIT",
   "type": "module",

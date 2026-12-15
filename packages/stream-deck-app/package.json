@@ -1,6 +1,6 @@
 {
   "name": "@liquideck/stream-deck-app",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "LiquiDeck's model of the Stream Deck app: a deck hosted on the slots the app reports, and an emulation of the app as hardware runs observed it",
   "license": "MIT",
   "type": "module",
