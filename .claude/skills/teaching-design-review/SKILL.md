@@ -1,6 +1,6 @@
 ---
 name: teaching-design-review
-description: Review a pull request that changes deck-kit/ teaching or a docs/research/ proposal. Select the teaching reviewer, the design reviewer or both, and leave one pending review for Mike. Never approves.
+description: Review a pull request that changes deck-kit/ teaching or a docs/research/ proposal. Select the teaching reviewer, the design reviewer or both, and leave one pending review for the maintainer. Never approves.
 user-invocable: true
 ---
 
@@ -211,7 +211,7 @@ Otherwise give each verdict, counts by severity (excluding `teaching-verdict`
 and `design-verdict` summary records), selection reasons and missing evidence.
 Combined verdict is **changes requested** if either requests changes, otherwise
 **clean**. Say where Markdown was saved, whether posting was blocked, or that one
-review is pending for Mike. Neither this skill nor its reviewers approve, edit, merge or set a status.
+review is pending for the maintainer. Neither this skill nor its reviewers approve, edit, merge or set a status.
 Sign-off requires every applicable raw verdict clean at the current head and
 green CI. A review may remain pending at merge; draft submission is not a gate.
 A push invalidates that head's review: gather and review again before merge.
