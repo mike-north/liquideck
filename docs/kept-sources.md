@@ -203,7 +203,10 @@ two seconds after the push is accepted, though it has not yet exited; it
 runs no more deck code. If release is unconfirmed, the incoming build can
 load ordinary kept data while an earlier save can still finish. It does not
 clean up temporary files, and keeps protected files closed until release is
-confirmed. If a push is refused, the old build keeps using the files.
+confirmed. If the plugin restores the previous deck after a refused push, that
+deck keeps its data and its writes still save. If the previous deck's redraw
+also fails, the plugin logs the failure, stops the previous worker, and waits
+for another push.
 
 ## When the shape changes
 

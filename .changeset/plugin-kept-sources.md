@@ -19,7 +19,5 @@ environment has a missing, empty or relative `HOME`, kept sources read as
 unavailable and the deck logs which it saw and what to set; nothing is
 written anywhere, as the secret store also refuses such a `HOME`.
 
-Reinstall the plugin once after updating (`pack`, then open the
-`.streamDeckPlugin`): its shell now hands kept data over during a push, so a
-push to an installed plugin from before this release is refused with "This
-build uses another protocol; the deck needs a reinstall".
+The installed shell coordinates the kept-data handover. A shell that uses
+an incompatible protocol refuses the push.

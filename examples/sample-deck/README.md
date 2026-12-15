@@ -106,5 +106,5 @@ is in its place and no import crosses a rule between places (`pnpm run
 check:places`, which runs `liquideck-testing places`).
 
 After installing the packed plugin once, run `pnpm run push:deck` to put a
-changed deck on it without reinstalling; a profile change prints the
-installable to open instead.
+changed deck on it. If the shell refuses the build, follow the advice that
+push prints.

@@ -84,8 +84,8 @@ and due soon") becomes keys in four steps, each with its skill:
    not possible. For an installed deck, the designer finishes the tested
    change with `pnpm run push:deck` and the orchestrating agent reports its
    exit code and message with what was built. Only exit 0 confirms the change
-   is on the device; exit 1 hands the user the reason and reinstall command,
-   exit 2 leaves it unconfirmed, and exit 3 means another push holds the
+   is on the device. Exit 1 means the push was refused. Follow the advice
+   that push prints. Exit 2 leaves it unconfirmed, and exit 3 means another push holds the
    folder or a claim was left behind. The other push delivers only its own build;
    the designer hands back the message at once, and the orchestrating agent
    follows [tell-the-user](skills/tell-the-user/SKILL.md) for the next step.
@@ -119,9 +119,11 @@ after it bumps the versions, so the starter names the versions released.
 
 ### Profile recovery clarification — 2026-11-09
 
-When a refused push needs a new profile or shell protocol, the user opens Stream
-Deck Preferences → Plugins, uninstalls LiquiDeck (removes its profiles), then
-installs the newly packed plugin fresh with the printed `open` command. The owner
+Push prints **Install recovery** when an exact reply from protocol 13 or
+later calls for an install and push writes the archive. Follow the steps in
+that section. Older replies get a note and a prompt to check the plugin log,
+fix the cause, and push again. Quoted text describes the failure. The owner
 observed update install retaining profiles and page counts; a renamed build did
 not add or switch profiles. A simple reinstall does not promise either outcome.
-The refusal preserves the previously working deck until the user uninstalls.
+A refusal leaves the new build unconfirmed. If redrawing the previously running
+deck also fails, the shell leaves that deck down.
