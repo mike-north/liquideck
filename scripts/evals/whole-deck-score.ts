@@ -13,7 +13,7 @@ import { isDeepStrictEqual } from "node:util";
 import { isRecord } from "../fixtures/scenario.ts";
 import { assertClaudeExecutable } from "./claude.ts";
 import type { ClaudeExecutable } from "./claude.ts";
-import { dispatchReader, fillWholeDeck, judgeProject } from "./judge.ts";
+import { dispatchReader, fillWholeDeck, judgeProject, WHOLE_DECK_READER_ARTIFACTS } from "./judge.ts";
 import { installPublicationFile, readPublicationFile } from "./immutable-file.ts";
 import { keepCode } from "./kept-code.ts";
 import type { ReaderScope } from "./reader-context.ts";
@@ -79,7 +79,7 @@ export async function scoreWholeDeck(paths: RunPaths, record: RunRecord, scenari
   for (const name of WHOLE_DECK_OUTPUT_FILES) {
     if (await readPublicationFile(join(paths.dir, name)) !== null) throw new Error("Existing retained whole-deck evidence cannot be replayed or replaced without its validated publication intent.");
   }
-  for (const name of ["dispatch-attempt.json", "prompt.md", "native-output.json", "result.json", "stderr.txt", "launch-error.json"]) {
+  for (const name of WHOLE_DECK_READER_ARTIFACTS) {
     if (await readPublicationFile(join(paths.reader, name)) !== null) throw new Error("An existing retained whole-deck reader attempt cannot trigger another project execution or reader call.");
   }
   if (record.readerContextSha256 === undefined || !/^[a-f0-9]{64}$/.test(record.readerContextSha256)) throw new Error("Whole-deck scoring requires the original prepared reader scope digest.");
