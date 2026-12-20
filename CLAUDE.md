@@ -1,6 +1,7 @@
 # Working in this repository
 
-`docs/process.md` has the commands; `BRIEF.md` has the rules.
+`docs/process.md` has the commands; `BRIEF.md` has the rules. The `liquideck`
+skill (`.claude/skills/liquideck/`) is the project map.
 
 - The gate is `pnpm run check`. Run it before a pull request, and whenever a
   change touches anything shared.
