@@ -8,6 +8,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { types } from "node:util";
 
 import type { DeckDescription } from "@liquideck/core";
 import { hasCode } from "./error-code.js";
@@ -20,13 +21,19 @@ import { hasCode } from "./error-code.js";
  *
  * @internal
  */
-export const PROTOCOL = 12;
+export const PROTOCOL = 13;
 
-/** Recovery for a retained generated profile; an update install cannot establish replacement.
+/** First shell protocol whose exact refusal can authorize install recovery.
  *
  * @internal
  */
-export const PROFILE_RECOVERY = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles), then install fresh.";
+export const STRUCTURED_REFUSAL_PROTOCOL = 13;
+
+/** Remove the old shell before pack selects a build that shell would roll back.
+ *
+ * @internal
+ */
+export const PROFILE_RECOVERY = "In Stream Deck Preferences → Plugins, uninstall LiquiDeck (removes its profiles). Pack this deck again and install fresh.";
 
 /** The installed profile's fixed layout: physical page count and device, independent of logical page names or dial/strip use.
  *
@@ -169,7 +176,9 @@ export interface LiveStatus extends BuildInfo {
   readonly state: "running" | "refused";
   /** Why the candidate was refused, when applicable. */
   readonly reason?: string;
-  /** ISO time of this acknowledgement, used to reject stale status files. */
+  /** Present only on status published for an exact refused push. */
+  readonly requestId?: string;
+  /** When the shell recorded this mount outcome. */
   readonly at: string;
 }
 
@@ -184,7 +193,7 @@ export interface PushRequest {
   readonly requestId: string;
   /** Whether this request also selects the build before the shell handles it. */
   readonly select: boolean;
-  /** Publication time, used only to diagnose an unsupported shell. */
+  /** Publication time for shells that predate request IDs. */
   readonly at: string;
 }
 
@@ -198,6 +207,37 @@ export interface PushRequest {
 export interface PushResponse extends LiveStatus {
   /** The producer attempt whose first outcome this records. */
   readonly requestId: string;
+  /** An installed-shell compatibility check confirmed the need for a fresh install. */
+  readonly installAdvice?: "required";
+}
+
+/** The scalar fields a producer may use to attribute and report an outcome. */
+type PushOutcome = Pick<LiveStatus, "id" | "protocol" | "state" | "reason" | "requestId"> & Pick<PushResponse, "installAdvice">;
+
+/** Copy wire data once without invoking caller getters or proxy traps.
+ *
+ * @param raw - The decoded response or status record.
+ * @returns An outcome with a recognized state and protocol, if present.
+ *
+ * @internal
+ */
+export function parsePushOutcome(raw: unknown): PushOutcome | undefined {
+  if (typeof raw !== "object" || raw === null || types.isProxy(raw)) return undefined;
+  const fields: Record<string, unknown> = {};
+  for (const key of ["id", "requestId", "protocol", "state", "reason", "installAdvice"]) {
+    const field = Object.getOwnPropertyDescriptor(raw, key);
+    if (field !== undefined && !Object.hasOwn(field, "value")) return undefined;
+    fields[key] = field?.value;
+  }
+  const { id, requestId, protocol, state, reason, installAdvice } = fields;
+  if (typeof id !== "string" || typeof protocol !== "number" || !Number.isSafeInteger(protocol)
+    || protocol < 12 || (state !== "running" && state !== "refused")) return undefined;
+  return {
+    id, protocol, state,
+    ...(typeof requestId === "string" ? { requestId } : {}),
+    ...(typeof reason === "string" ? { reason } : {}),
+    ...(installAdvice === "required" ? { installAdvice } : {}),
+  };
 }
 
 /** An absent file is normal before the first pack or acknowledgement; other I/O failures remain failures.

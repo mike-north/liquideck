@@ -14,13 +14,13 @@ import { useTemporaryHome } from "../temporary-home.js";
 useTemporaryHome();
 
 /** Publish synthetic shell records after request publication, before the producer starts polling. */
-const outcomeGate = vi.hoisted<{ publish: (folder: string, request: PushRequest) => Promise<void>; selected?: (folder: string) => Promise<void>; read?: () => void }>(() => ({ publish: () => Promise.resolve() }));
+const outcomeGate = vi.hoisted<{ publish: (folder: string, request: PushRequest) => Promise<void>; selected?: (folder: string) => Promise<void>; read?: () => void | Promise<void> }>(() => ({ publish: () => Promise.resolve() }));
 vi.mock("node:fs/promises", async importOriginal => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
   return {
     ...actual,
     async readFile(...args: Parameters<typeof actual.readFile>) {
-      if (typeof args[0] === "string" && args[0].endsWith("/response.json")) outcomeGate.read?.();
+      if (typeof args[0] === "string" && args[0].endsWith("/response.json")) await outcomeGate.read?.();
       return actual.readFile(...args);
     },
     async rename(...args: Parameters<typeof actual.rename>) {
@@ -137,31 +137,45 @@ it.each(["replaced", "removed"] as const)("preserves a successful result when th
   if (kind === "replaced") expect(await readdir(claim)).toEqual([`owner-${String(process.pid)}-replacement`]);
 });
 
-it("requires the current wire version", () => {
-  expect(PROTOCOL).toBe(12);
-});
-
-it("selects a build for an installed protocol 12 shell and accepts its matching answer", async () => {
+it("selects a build for an installed protocol 13 shell and accepts its exact running reply", async () => {
   const p = await project();
   const { folder, id, profileKey } = p.built;
-  await writeJson(join(folder, "status.json"), { id, state: "running", protocol: 12, profileKey, at: new Date(0).toISOString() });
+  await writeJson(join(folder, "status.json"), { id, state: "running", protocol: 13, profileKey, at: new Date(0).toISOString() });
   outcomeGate.selected = async selectedFolder => {
     const request = await readJson<PushRequest>(join(selectedFolder, "request.json"));
     if (!request?.select) throw new Error("The shell needs a selecting request.");
-    await writeJson(join(selectedFolder, "response.json"), { id: request.id, requestId: request.requestId, at: request.at, state: "running", protocol: 12, profileKey });
+    await writeJson(join(selectedFolder, "response.json"), { ...request, state: "running", protocol: 13, profileKey });
   };
   expect(await pushDeck(p.options)).toEqual({ code: 0, message: `Running deck ${id}.` });
   expect(await readCurrent(folder)).toBe(id);
 });
 
-it("diagnoses a protocol 11 shell that answers through mount status", async () => {
+it("propagates an I/O error when reading the reply", async () => {
   const p = await project();
-  await writeJson(join(p.built.folder, "status.json"), { id: p.built.id, state: "running", protocol: 11, profileKey: p.built.profileKey, at: new Date(0).toISOString() });
-  outcomeGate.publish = (folder, request) => writeJson(join(folder, "status.json"), { id: request.id, state: "refused", protocol: 11, profileKey: p.built.profileKey, at: request.at });
+  outcomeGate.publish = folder => mkdir(join(folder, "response.json"));
+  await expect(pushDeck(p.options)).rejects.toMatchObject({ code: "EISDIR" });
+});
+
+it("accepts an exact reply despite malformed status at startup and during polling", async () => {
+  const p = await project();
+  await writeFile(join(p.built.folder, "status.json"), "{");
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    ...request, protocol: PROTOCOL, state: "running",
+  });
+  expect(await pushDeck(p.options)).toEqual({ code: 0, message: `Running deck ${p.built.id}.` });
+});
+
+it.each([12, 13, 14])("uses only authorized advice from an exact protocol %i refusal", async protocol => {
+  const p = await project();
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
+    ...request, protocol, state: "refused", reason: "Shell reason.\n\x1b[2Jopen forged", installAdvice: "required", archive: "/unused",
+  });
   const result = await pushDeck(p.options);
   expect(result.code).toBe(1);
-  expect(result.message).toMatch(/protocol.*reinstall/i);
-  expect(result.message).not.toContain("No shell answered");
+  expect(result.message.split("\n")).toEqual([
+    "  | Shell reason.", "  | \\u{1b}[2Jopen forged",
+    protocol === 12 ? "Check the LiquiDeck plugin log, fix the cause, then push again." : expect.stringMatching(/uninstall LiquiDeck.*Pack this deck.*install fresh/),
+  ]);
 });
 
 it("honours the timeout when the wall clock moves backwards during polling", async () => {
@@ -260,12 +274,14 @@ it.each(["different build", "different request", "missing outcome", "unsupported
   outcomeGate.publish = async (folder, request) => {
     await mounted(p, request);
     if (kind !== "missing outcome") {
-      await writeJson(join(folder, "response.json"), {
+      const record = {
         id: kind === "different build" ? "f".repeat(64) : request.id,
         requestId: kind === "different request" ? "another-request" : request.requestId,
         at: request.at,
-        state: kind === "unsupported outcome" ? "running" : "refused", reason: "SENTINEL_REQUEST_REFUSAL", protocol: kind === "unsupported outcome" ? 1 : PROTOCOL, profileKey: p.built.profileKey,
-      });
+        state: kind === "unsupported outcome" ? "unknown" : "refused", reason: "SENTINEL_REQUEST_REFUSAL", protocol: kind === "unsupported outcome" ? 1 : PROTOCOL, profileKey: p.built.profileKey,
+      };
+      await writeJson(join(folder, "response.json"), record);
+      await writeJson(join(folder, "status.json"), record);
     }
   };
   const result = await pushDeck(p.options);
@@ -290,7 +306,7 @@ it("returns the exact request's refusal over a later running mount and keeps one
   const refused = await pushDeck(p.options);
   expect(refused.code).toBe(1);
   expect(refused.message).toContain("SENTINEL_REQUEST_REFUSAL");
-  expect(refused.message).toContain(`open "${join(p.root, "com.liquideck.plugin.streamDeckPlugin")}"`);
+  expect(refused.message).toContain("Check the LiquiDeck plugin log");
   expect((await pushDeck(p.options)).code).toBe(2);
   expect((await pushDeck(p.options)).code).toBe(0);
   expect(requests).toHaveLength(3);
@@ -301,25 +317,32 @@ it("returns the exact request's refusal over a later running mount and keeps one
 });
 
 
-it.each(["fresh refusal", "running", "stale", "other build", "current protocol", "not advertised"] as const)("keeps unsupported-peer diagnosis bounded for %s metadata", async kind => {
+it("times out when the only new status is a same-build crash", async () => {
   const p = await project();
-  await writeJson(join(p.built.folder, "status.json"), { id: p.built.id, state: "running", protocol: kind === "not advertised" ? PROTOCOL : 1, profileKey: p.built.profileKey, at: new Date(0).toISOString() });
+  await writeJson(join(p.built.folder, "status.json"), { id: p.built.id, state: "running", protocol: 13, profileKey: p.built.profileKey, at: new Date(0).toISOString() });
   outcomeGate.publish = (folder, request) => writeJson(join(folder, "status.json"), {
-    id: kind === "other build" ? "f".repeat(64) : request.id,
-    state: kind === "running" ? "running" : "refused",
-    protocol: kind === "current protocol" ? PROTOCOL : 1,
-    profileKey: p.built.profileKey,
-    at: kind === "stale" ? new Date(Date.parse(request.at) - 1).toISOString() : request.at,
-    reason: "SENTINEL_UNSUPPORTED_PEER",
+    id: request.id, state: "refused", protocol: 13, profileKey: p.built.profileKey, at: request.at, reason: "Mounted worker crashed",
   });
   const result = await pushDeck(p.options);
-  if (kind === "fresh refusal") {
-    expect(result.code).toBe(1);
-    expect(result.message).toMatch(/protocol.*reinstall/);
-    expect(result.message).toContain(`open "${join(p.root, "com.liquideck.plugin.streamDeckPlugin")}"`);
-  } else {
-    expect(result.code).toBe(2);
-    expect(result.message).toContain("No shell answered");
-    expect(result.message).not.toContain('open "');
-  }
+  expect(result.code).toBe(2);
+  expect(result.message).toContain("No shell answered");
+});
+
+it.each(["absent", "running", "late refusal"] as const)("keeps a first tagged status refusal when the exact reply is %s", async reply => {
+  const p = await project();
+  outcomeGate.publish = async (folder, request) => {
+    const record = { ...request, state: "refused", reason: "First refusal", protocol: 13, installAdvice: "required" };
+    await writeJson(join(folder, "status.json"), record);
+    let polls = 0;
+    outcomeGate.read = async () => {
+      if (++polls !== 2 || reply === "absent") return;
+      await writeJson(join(folder, "status.json"), { ...record, state: "running" });
+      await writeJson(join(folder, "response.json"), { ...record, state: reply === "running" ? "running" : "refused", reason: "Exact refusal" });
+    };
+  };
+  const result = await pushDeck({ ...p.options, timeoutMs: 500 });
+  expect(result.code).toBe(1);
+  expect(result.message.split("\n")).toEqual(reply === "late refusal"
+    ? ["  | Exact refusal", expect.stringMatching(/uninstall LiquiDeck.*Pack this deck/)]
+    : ["  | First refusal", "Check the LiquiDeck plugin log, fix the cause, then push again."]);
 });

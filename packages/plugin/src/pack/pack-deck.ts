@@ -2,8 +2,7 @@
  * Pack the stable SDK shell and the deck's installed profile, and publish the
  * first immutable live build beside them. The shell embeds the absolute live
  * folder; all future code replacements stay in that project, never in the
- * app's installed copy. An explicit pack selects its first build; a refused
- * push only prepares the installable, leaving selection to the new shell.
+ * app's installed copy. An explicit pack selects its first build.
  */
 
 import { rm, writeFile } from "node:fs/promises";
@@ -83,9 +82,7 @@ export async function packDeck(options: PackDeckOptions): Promise<PackDeckResult
 }
 
 /**
- * Assemble an installable for a complete build without selecting it. Push
- * uses this after a refusal: only the newly installed shell may select a
- * build incompatible with the shell still running.
+ * Assemble an installable for a complete build. The caller owns selection.
  *
  * @param options - The output directory, profile name and optional manifest build number.
  * @param live - The complete immutable build whose profile is packed.

@@ -3,10 +3,10 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { buildDeck } from "../../src/live/build-deck.js";
-import { PROTOCOL, parsePushRequest, readCurrent, readStatus, writeCurrent } from "../../src/live/live-folder.js";
+import { PROTOCOL, parsePushOutcome, parsePushRequest, readCurrent, readStatus, writeCurrent } from "../../src/live/live-folder.js";
 import { BuildPruner } from "../../src/live/build-storage.js";
 import { useTemporaryHome } from "../temporary-home.js";
 
@@ -46,6 +46,28 @@ it.each([
   ["a non-boolean selection flag", { ...publication, requestId: "attempt", select: "false" }],
 ])("ignores %s when classifying push requests", (_label, raw) => {
   expect(parsePushRequest(raw)).toBeUndefined();
+});
+
+it("parses only own data fields and looks up each field once", () => {
+  const record = { ...publication, requestId: "attempt", protocol: 13, state: "refused", reason: "bad deck", installAdvice: "required" };
+  const snapshot = vi.spyOn(Object, "getOwnPropertyDescriptor");
+  try {
+    const result = parsePushOutcome(record);
+    const keys = snapshot.mock.calls.filter(([target]) => target === record).map(([, key]) => key);
+    expect(keys).toEqual(["id", "requestId", "protocol", "state", "reason", "installAdvice"]);
+    expect(result).toMatchObject({ requestId: "attempt", reason: "bad deck", installAdvice: "required" });
+    expect(result).not.toBe(record);
+  } finally { snapshot.mockRestore(); }
+});
+
+it("ignores accessors and rejects even revoked proxies without invoking caller code", () => {
+  const trap = vi.fn((): never => { throw new Error("caller code"); });
+  const accessor = Object.defineProperty({ ...publication, state: "refused", protocol: 13 }, "requestId", { get: trap });
+  const disguised = new Proxy(accessor, { get: trap, getOwnPropertyDescriptor: trap, getPrototypeOf: trap, ownKeys: trap });
+  const revoked = Proxy.revocable(accessor, {});
+  revoked.revoke();
+  for (const record of [accessor, disguised, revoked.proxy]) expect(parsePushOutcome(record)?.requestId).toBeUndefined();
+  expect(trap).not.toHaveBeenCalled();
 });
 
 it("reports absent status before publication and propagates a broken folder path", async () => {

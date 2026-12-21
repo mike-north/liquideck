@@ -181,15 +181,20 @@ it("pushes a changed sample label without an install, restart, page request or s
   expect(p.app.imageCommands).toHaveLength(count);
 }, 30_000);
 
-it("refuses an added page on both sides, prints the reinstall command and leaves current and every image alone", async () => {
+it("refuses an added page on both sides, prints fresh-install advice and leaves current and every image alone", async () => {
   const p = await project();
   const before = [...p.app.imageCommands];
+  const staged = join(p.packed.stageDir, "caller-file");
+  await writeFile(staged, "keep");
+  await writeFile(p.packed.pluginFile, "keep archive");
   await writeFile(p.deckModule, (await readFile(p.deckModule, "utf8")).replace("pages: [home]", 'pages: [home, page("tasks", [])]'));
   const result = await pushDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: "sample-deck", timeoutMs: 10_000 });
   expect(result.code).toBe(1);
   expect(result.message).toContain('adds profile pages');
   expect(result.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
-  expect(result.message).toContain(`open "${p.packed.pluginFile}"`);
+  expect(result.message).toContain("Pack this deck");
+  expect(await readFile(staged, "utf8")).toBe("keep");
+  expect(await readFile(p.packed.pluginFile, "utf8")).toBe("keep archive");
   expect(await readCurrent(p.options.folder)).toBe(p.oldId);
   expect(p.app.imageCommands).toEqual(before);
   expect(p.app.alerts.map((alert) => alert.slot).sort()).toEqual(before.filter((command) => command.kind === "key").map((command) => command.slot).sort());
@@ -348,12 +353,13 @@ it("a stale incompatible status still cannot stand in for a shell answering", as
   expect((await pushDeck({ deckModule, outDir: root, profileName: "Counter", timeoutMs: 100 })).code).toBe(2);
 }, 30_000);
 
-it("the refused push's installable can start its intended build after a reinstall", async () => {
+it("explicit pack after refusal can start the intended build after a fresh install", async () => {
   const p = await project();
   await writeFile(p.deckModule, (await readFile(p.deckModule, "utf8")).replace('pages: [home]', 'pages: [home, page("tasks", [])]'));
   expect((await pushDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: "sample-deck", timeoutMs: 10_000 })).code).toBe(1);
   await p.shell.stop();
-  const config = JSON.parse(await readFile(join(p.packed.stageDir, "bin/live.json"), "utf8")) as { folder: string; profileKey: ProfileKey };
+  const packed = await packDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: "sample-deck" });
+  const config = JSON.parse(await readFile(join(packed.stageDir, "bin/live.json"), "utf8")) as { folder: string; profileKey: ProfileKey };
   const installedDeck = await buildDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: "sample-deck" });
   const app = emulateStreamDeckApp({ profile: profileLayout(installedDeck.deck), collapseInstallWait: true });
   const shell = await startShell(app, { ...config, env: { HOME: p.home }, log: () => undefined });
@@ -582,7 +588,7 @@ it.each([
   const result = await command([cli, "push", p.deckModule, "--out", p.outDir], p.root);
   expect(result.code).toBe(1);
   expect(result.stderr).toMatch(reason);
-  expect(result.stderr).toContain('open "');
+  expect(result.stderr).toContain("Pack this deck");
   expect(await readCurrent(p.options.folder)).toBe(p.oldId);
   expect(p.app.imageCommands).toEqual(before);
   expect(p.app.alerts).toHaveLength(36);
@@ -590,7 +596,7 @@ it.each([
   await until(() => { expect(image(p.app, p.app.slotAt({ kind: "key", row: 0, column: 0 }))).toContain("Home:1"); });
 }, 30_000);
 
-it("refuses the installed name-settings shell by protocol identity and prints a reinstall", async () => {
+it("ignores untagged status from an older shell", async () => {
   const p = await project();
   await p.shell.stop();
   const before = [...p.app.imageCommands];
@@ -605,10 +611,9 @@ it("refuses the installed name-settings shell by protocol identity and prints a 
     await writeJson(join(p.options.folder, "status.json"), { id, state: "refused", reason: "This build uses another protocol; the deck needs a reinstall.", protocol: 1, profileKey: { deviceType: 13, pages: ["Home"], dials: true, name: "sample-deck" }, at: new Date().toISOString() });
   }
   await writeJson(join(p.options.folder, "status.json"), { id: p.oldId, state: "running", protocol: 1, profileKey: { deviceType: 13, pages: ["Home"], dials: true, name: "sample-deck" }, at: new Date(0).toISOString() });
-  const [result] = await Promise.all([command([cli, "push", p.deckModule, "--out", p.outDir], p.root), answer()]);
-  expect(result.code, result.stderr).toBe(1);
-  expect(result.stderr).toMatch(/protocol.*reinstall/);
-  expect(result.stderr).toContain('open "');
+  const [result] = await Promise.all([command([cli, "push", p.deckModule, "--out", p.outDir, "--timeout", "1"], p.root), answer()]);
+  expect(result.code, result.stderr).toBe(2);
+  expect(result.stderr).toContain("No shell answered");
   expect(await readCurrent(p.options.folder)).toBe(p.oldId);
   expect(p.app.imageCommands).toEqual(before);
 }, 30_000);
@@ -679,7 +684,7 @@ it.each(["device", "protocol"] as const)("the CLI reports a shell-side %s mismat
   const result = await command([cli, "push", p.deckModule, "--out", p.outDir], p.root);
   expect(result.code).toBe(1);
   expect(result.stderr).toContain(mismatch);
-  expect(result.stderr).toContain('open "');
+  expect(result.stderr).toContain("Pack this deck");
   expect(await readCurrent(p.options.folder)).toBe(p.oldId);
   expect(p.app.imageCommands).toEqual(before);
   expect([...new Set(p.app.alerts.map(alert => alert.slot))].sort()).toEqual(before.filter(command => command.kind === "key").map(command => command.slot).sort());
@@ -706,8 +711,8 @@ it("never acknowledges a name-based cached profile under the index contract", as
   await until(() => { expect(app.shownPage()).toBe(0); });
   const result = await command([cli, "push", p.deckModule, "--out", p.outDir], p.root);
   expect(result.code).toBe(1);
-  expect(result.stderr).toMatch(/page index.*reinstall/);
-  expect(result.stderr).toContain('open "');
+  expect(result.stderr).toMatch(/page index/);
+  expect(result.stderr).toContain("Pack this deck");
   expect(app.imageCommands).toEqual([]);
   expect(new Set(app.alerts.map(alert => alert.slot)).size).toBe(36);
 }, 30_000);

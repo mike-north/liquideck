@@ -30,8 +30,8 @@ project last built.
   (a page added or removed, a different device or profile name, or an
   incompatible shell protocol). Same-count page renames/reorders and adding
   the first or removing the last dial/strip layer reload. The shell keeps the
-  old deck and flashes the SDK's alert on its keys; `push` exits non-zero, names the change, packs the
-  installable and prints its `open`. No change can leave a deck silently stale.
+  old deck and flashes the SDK's alert on its keys. `push` exits 1 with the
+  shell's diagnostic and one next step.
 
 Only the official SDK and Node built-ins; no new package, no developer mode. The
 project folder becomes the deck's home: the installed plugin carries no deck of
@@ -276,10 +276,11 @@ name changes, or when the deck build speaks another protocol than the shell
 (a LiquiDeck upgrade that changed the shell's half of the seam, including
 installed slot settings).
 
-- **The agent.** `push` compares the build's profile key and protocol with what
-  the running shell reported (§4). On a mismatch it writes nothing to `current`,
-  names the change ("this change adds profile pages; the deck needs a
-  reinstall"), packs the installable, prints its `open` and exits 1.
+- **The CLI.** A known mismatch leaves `current` alone. After refusal, follow
+  the printed step. For a confirmed incompatibility, uninstall LiquiDeck in
+  Stream Deck Preferences → Plugins (this removes its profiles), then run
+  `pack` for this deck and install the new package. Otherwise check the plugin log, fix
+  the cause, then push again.
 - **The deck.** The shell checks too, so a build that skipped `push` is caught.
   It keeps the old deck running, calls the SDK's `showAlert()` on every visible
   key, writes the refusal to the status file and logs it. A broken build gets the
@@ -309,7 +310,7 @@ start the shell's composition on an emulated app that installed that pack; chang
 one key's label in a copy of the deck; run `push`. Assert the emulated device's
 image for that slot shows the new label, the emulated app recorded no install,
 restart or page request, and `push` exited 0. A second case adds a page: `push`
-exits 1 and prints the `open`, the emulated app recorded an alert on every
+exits 1 with fresh-install advice, the emulated app recorded an alert on every
 visible key, and the old deck's images are still on the device.
 
 **Scope**
@@ -354,15 +355,17 @@ profileKey, at }` and describes the latest mount result. `request.json` is
 - **`push`**: `liquideck-plugin push <deck-module> [--out <dir>] [--timeout <s>]`,
   10 s by default. Builds the deck build, compares its key and protocol with
   `status.json`, publishes its exact request, and writes `current` when
-  compatible. It waits for the matching fresh private response, independently of
-  later mounted status. An already-advertised unsupported protocol can only
-  diagnose reinstall through a fresh matching-build refused status; running,
-  stale, other-build and current-protocol status cannot use that diagnostic.
+  compatible. The exact response matches both build ID and request ID. Only a
+  protocol 13 or later exact refusal can authorize fresh-install advice. While
+  waiting, `push` remembers any protocol 13+ refused status with both IDs
+  matching, even if status was absent at the start. If the deadline passes
+  without an exact refusal, that status gives exit 1 and log-and-retry advice.
+  Mounted crashes lack the request ID, and status alone never confirms success.
   Exits 0 running, 1 refused, 2 no shell answered, 3 another push holds the
   folder or its claim needs attention.
 
   After building, one producer owns selection through acknowledgement in each
-  live folder; a refusal keeps that ownership through installable packing. It
+  live folder. It
   prepares a directory containing an `owner-<pid>-<token>` entry and renames
   it to `.push-claim`; the entry identifies the owning process and its unique
   claim. A later push replaces that exact entry only when checking the process
@@ -586,13 +589,10 @@ these events remain unverified.
 
 #### Protocol history
 
-Protocol 12 changes push request and response correlation from a request time to
-an opaque request id and adds the request's selection intent. An older shell
-and a newer producer, or a newer shell and an older producer, diagnose the
-protocol mismatch as a reinstall when status already advertised the other
-protocol. If no status exists when the push begins, that diagnosis is not
-available; without a matching private response, the push exits 2 even if the
-incompatible shell later writes a refusal.
+Protocol 13 adds structured install advice to exact replies and stamps refused
+push status with the request ID for the fallback in §4. Protocol 12 introduced
+the opaque request ID and selection intent. A protocol 12 exact refusal gets
+log-and-retry advice regardless of what its diagnostic says.
 
 Protocol 11 adds `pending` and `saving` flags to correlated `openRuns` replies,
 a `receipt` to `released`, and required `receipt`, `inherited` and `confirmed`
@@ -694,7 +694,7 @@ under `~/Documents`:
 | U4  | Does watching the live folder fire inside the app-launched plugin?                                                                                                                                                         | `push` a label change. It exits 0 when it does.                                                                                                                           |
 | U7  | How long does it take from `push` to the key changing on the device?                                                                                                                                                       | Time the same push on the camera.                                                                                                                                         |
 | U6  | Does `showAlert()` show over a plugin-set image, and does the image come back afterwards?                                                                                                                                  | `push` a change that adds a page. Watch the keys, and check that they still work after the alert.                                                                         |
-| U1  | When a higher-build `.streamDeckPlugin` is opened over an installed one whose profile pages changed: which sheets appear, how many clicks do they take, and is the profile **replaced**, added as a **copy**, or **kept**? | `open` the installable that the refused push printed. Count the sheets, then read the profile list and swipe through the pages.                                           |
+| U1  | When a higher-build `.streamDeckPlugin` is opened over an installed one whose profile pages changed: which sheets appear, how many clicks do they take, and is the profile **replaced**, added as a **copy**, or **kept**? | Pack the changed deck and open its installable. Count the sheets, then read the profile list and swipe through the pages.                                                 |
 | U2  | After that update, which page does the device land on, and does the deck follow it?                                                                                                                                        | Same step: note the page shown and whether a press works.                                                                                                                 |
 
 U1 matters even if ticket 1 never ships: if the app keeps the old profile on an
