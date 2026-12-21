@@ -4,17 +4,19 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
+import { emulateStreamDeckApp, profileLayout } from "@liquideck/stream-deck-app";
 
 import { buildDeck } from "../../src/live/build-deck.js";
-import { PROTOCOL, readCurrent, readJson, writeJson, type PushRequest } from "../../src/live/live-folder.js";
+import { PROTOCOL, readCurrent, readJson, readStatus, writeCurrent, writeJson, type PushRequest } from "../../src/live/live-folder.js";
 import { pushDeck } from "../../src/live/push.js";
+import { startShell } from "../../src/live/shell.js";
 import { useTemporaryHome } from "../temporary-home.js";
 
 // Workers, plugin processes and children started here never see the home folder of whoever runs the tests.
 useTemporaryHome();
 
 /** Publish synthetic shell records after request publication, before the producer starts polling. */
-const outcomeGate = vi.hoisted<{ publish: (folder: string, request: PushRequest) => Promise<void>; selected?: (folder: string) => Promise<void>; read?: () => void | Promise<void> }>(() => ({ publish: () => Promise.resolve() }));
+const outcomeGate = vi.hoisted<{ publish: (folder: string, request: PushRequest) => Promise<void>; selected?: (folder: string) => Promise<void>; read?: () => void | Promise<void>; blockReply?: boolean }>(() => ({ publish: () => Promise.resolve() }));
 vi.mock("node:fs/promises", async importOriginal => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
   return {
@@ -24,8 +26,9 @@ vi.mock("node:fs/promises", async importOriginal => {
       return actual.readFile(...args);
     },
     async rename(...args: Parameters<typeof actual.rename>) {
-      await actual.rename(...args);
       const path = String(args[1]);
+      if (outcomeGate.blockReply === true && path.endsWith("/response.json")) throw new Error("Reply publication failed.");
+      await actual.rename(...args);
       if (path.endsWith("/request.json")) {
         const request = JSON.parse(await actual.readFile(path, "utf8")) as PushRequest;
         await outcomeGate.publish(path.slice(0, -"/request.json".length), request);
@@ -42,6 +45,7 @@ afterEach(async () => {
   outcomeGate.publish = () => Promise.resolve();
   delete outcomeGate.read;
   delete outcomeGate.selected;
+  delete outcomeGate.blockReply;
   for (const stop of cleanup.splice(0).reverse()) await stop();
 });
 
@@ -343,16 +347,36 @@ it("times out when the only new status is a same-build crash", async () => {
   expect(result.message).toContain("No shell answered");
 });
 
-it("times out if recovery replaces a tagged refusal before the first poll and no reply survives", async () => {
+it("reports the refusal when recovery replaces status before the first poll and the reply writes fail", async () => {
   const p = await project();
+  const app = emulateStreamDeckApp({ profile: profileLayout(p.built.deck), collapseInstallWait: true });
+  await writeCurrent(p.built.folder, p.built.id);
+  const shell = await startShell(app, { folder: p.built.folder, profileKey: p.built.profileKey, env: {}, log: () => undefined });
+  cleanup.push(() => shell.stop());
+  outcomeGate.blockReply = true;
   outcomeGate.publish = async (folder, request) => {
-    const record = { ...request, protocol: PROTOCOL, profileKey: p.built.profileKey };
-    await writeJson(join(folder, "status.json"), { ...record, state: "refused", reason: "No installed slots" });
-    await mounted(p, request);
+    await expect.poll(() => readStatus(folder), { timeout: 10_000 }).toMatchObject({ requestId: request.requestId, state: "refused" });
+    app.install();
+    await expect.poll(() => readStatus(folder), { timeout: 10_000 }).toMatchObject({ id: request.id, state: "running" });
   };
   const result = await pushDeck(p.options);
-  expect(result.code).toBe(2);
-  expect(result.message).toContain("No shell answered");
+  expect(result.code).toBe(1);
+  expect(result.message.split("\n")).toEqual([
+    "  | No installed slots have appeared; the installed profile cannot be confirmed.",
+    "Check the LiquiDeck plugin log, fix the cause, then push again.",
+  ]);
+}, 30_000);
+
+it.each(["wrong request", "wrong build", "exact refusal"] as const)("uses a durable refusal only as generic advice for %s", async kind => {
+  const p = await project();
+  outcomeGate.publish = (folder, request) => writeJson(join(folder, "refusal.json"), {
+    id: kind === "wrong build" ? "f".repeat(64) : request.id,
+    requestId: kind === "wrong request" ? "another-request" : request.requestId,
+    protocol: PROTOCOL, reason: "Refused build", installAdvice: "required",
+  });
+  const result = await pushDeck(p.options);
+  expect(result.code).toBe(kind === "exact refusal" ? 1 : 2);
+  if (kind === "exact refusal") expect(result.message).toBe("  | Refused build\nCheck the LiquiDeck plugin log, fix the cause, then push again.");
 });
 
 it.each(["absent", "running", "late refusal"] as const)("keeps a first tagged status refusal when the exact reply is %s", async reply => {

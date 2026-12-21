@@ -21,6 +21,15 @@ useTemporaryHome();
 
 /** Suppress notifications for one live folder to exercise explicit rescans. */
 const watchGate = vi.hoisted<{ folder?: string; suppressed: number }>(() => ({ suppressed: 0 }));
+/** Supply decoded records with behavior that plain JSON itself cannot express. */
+const decoded = vi.hoisted<{ replace?: (path: string, value: unknown) => unknown }>(() => ({}));
+vi.mock("../../src/live/live-folder.js", async importOriginal => {
+  const actual = await importOriginal<typeof import("../../src/live/live-folder.js")>();
+  return { ...actual, async readJson(path: string): Promise<unknown> {
+    const value = await actual.readJson<unknown>(path);
+    return decoded.replace === undefined ? value : decoded.replace(path, value);
+  } };
+});
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal<typeof import("node:fs")>();
   const { EventEmitter } = await import("node:events");
@@ -40,7 +49,7 @@ vi.mock("node:fs", async importOriginal => {
 const sample = fileURLToPath(new URL("../../../../examples/sample-deck", import.meta.url));
 const cli = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
 const cleanup: (() => Promise<unknown>)[] = [];
-afterEach(async () => { delete watchGate.folder; watchGate.suppressed = 0; for (const stop of cleanup.splice(0).reverse()) await stop(); });
+afterEach(async () => { delete decoded.replace; delete watchGate.folder; watchGate.suppressed = 0; for (const stop of cleanup.splice(0).reverse()) await stop(); });
 
 /** Poll for an observable outcome, bounded without assuming worker startup speed. */
 async function until(assertion: () => void | Promise<void>): Promise<void> {
@@ -180,6 +189,39 @@ it("pushes a changed sample label without an install, restart, page request or s
   expect((await command([cli, "push", p.deckModule, "--out", p.outDir], p.root)).code).toBe(0);
   expect(p.app.imageCommands).toHaveLength(count);
 }, 30_000);
+
+it.each(([
+  ["request.json", "id", 2],
+  ["response.json", "id", 0],
+  ["build.json", "protocol", 1],
+  ["build.json", "deviceType", 1],
+] as const).flatMap(([name, key, code]) => (["accessor", "proxy"] as const).map(kind => [name, key, code, kind] as const)))(
+  "handles %s with a hostile %s (exit %i, %s) without executing it", async (name, key, code, kind) => {
+    const p = await project();
+    if (name === "response.json") await writeJson(join(p.options.folder, name), "obsolete response");
+    const trap = vi.fn((): never => { throw new Error("Decoded record ran caller code."); });
+    const hostile = (record: object) => kind === "accessor"
+      ? Object.defineProperty(record, key, { get: trap })
+      : new Proxy(record, {
+        // Promise resolution probes then before the decoded value reaches its reader.
+        get: (_target, property) => property === "then" ? undefined : trap(),
+        getOwnPropertyDescriptor: trap,
+        getPrototypeOf: trap,
+      });
+    let injected = false;
+    decoded.replace = (path, value) => {
+      if (!path.endsWith(`/${name}`) || value === undefined) return value;
+      if (name === "response.json" && value !== "obsolete response") return value;
+      injected = true;
+      if (key === "deviceType") return { protocol: PROTOCOL, profileKey: hostile({ ...p.options.profileKey }) };
+      return hostile(typeof value === "object" && value !== null ? value : {});
+    };
+    const result = await pushDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: "sample-deck", timeoutMs: code === 2 ? 500 : 2_000 });
+    expect(injected).toBe(true);
+    expect(trap).not.toHaveBeenCalled();
+    expect(result.code, result.message).toBe(code);
+  }, 30_000,
+);
 
 it("publishes an exact reply over an existing malformed response", async () => {
   const p = await project();
@@ -607,7 +649,7 @@ it.each([
   await until(() => { expect(image(p.app, p.app.slotAt({ kind: "key", row: 0, column: 0 }))).toContain("Home:1"); });
 }, 30_000);
 
-it("ignores a protocol 11 status-only refusal", async () => {
+it("keeps current untouched when a legacy-shape shell only reports its refusal through status", async () => {
   const p = await project();
   await p.shell.stop();
   const before = [...p.app.imageCommands];
@@ -619,9 +661,10 @@ it("ignores a protocol 11 status-only refusal", async () => {
       if (request === undefined) throw new Error("The push request has not been published.");
       return request;
     }, { timeout: 15_000 });
-    await writeJson(join(p.options.folder, "status.json"), { id, state: "refused", reason: "This build uses another protocol; the deck needs a reinstall.", protocol: 11, profileKey: p.options.profileKey, at: new Date().toISOString() });
+    await writeJson(join(p.options.folder, "status.json"), { id, state: "refused", reason: "This build uses another protocol; the deck needs a reinstall.", protocol: 1, profileKey: { deviceType: 13, pages: ["Home"], dials: true, name: "sample-deck" }, at: new Date().toISOString() });
   }
-  await writeJson(join(p.options.folder, "status.json"), { id: p.oldId, state: "running", protocol: 11, profileKey: p.options.profileKey, at: new Date(0).toISOString() });
+  await writeFile(p.deckModule, (await readFile(p.deckModule, "utf8")).replace("pages: [home]", 'pages: [home, page("tasks", [])]'));
+  await writeJson(join(p.options.folder, "status.json"), { id: p.oldId, state: "running", protocol: 1, profileKey: { deviceType: 13, pages: ["Home"], dials: true, name: "sample-deck" }, at: new Date(0).toISOString() });
   const [result] = await Promise.all([command([cli, "push", p.deckModule, "--out", p.outDir, "--timeout", "1"], p.root), answer()]);
   expect(result.code, result.stderr).toBe(2);
   expect(result.stderr).toContain("No shell answered");

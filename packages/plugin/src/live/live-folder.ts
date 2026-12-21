@@ -126,8 +126,9 @@ type ParsedPushRequest =
  * @internal
  */
 export function parsePushRequest(raw: unknown): ParsedPushRequest | undefined {
-  if (typeof raw !== "object" || raw === null) return undefined;
-  const { id, requestId, select, at } = raw as Record<string, unknown>;
+  const fields = snapshotFields(raw, ["id", "requestId", "select", "at"]);
+  if (fields === undefined) return undefined;
+  const { id, requestId, select, at } = fields;
   if (typeof requestId === "string" && requestId.length > 0 && typeof select === "boolean") {
     return { kind: "current", id, requestId, select, at };
   }
@@ -143,12 +144,21 @@ export function parsePushRequest(raw: unknown): ParsedPushRequest | undefined {
  *
  * @internal
  */
-export function isProfileKey(value: unknown): value is ProfileKey {
+function isProfileKey(value: unknown): value is ProfileKey {
   if (typeof value !== "object" || value === null) return false;
   const { deviceType, pageCount, name } = value as Record<string, unknown>;
   return typeof deviceType === "number" && Number.isInteger(deviceType)
     && typeof pageCount === "number" && Number.isInteger(pageCount) && pageCount >= 1
     && typeof name === "string";
+}
+
+/** Copy validated profile fields before comparing metadata from the live folder.
+ *
+ * @internal
+ */
+export function parseProfileKey(raw: unknown): ProfileKey | undefined {
+  const key = snapshotFields(raw, ["deviceType", "pageCount", "name"]);
+  return isProfileKey(key) ? key : undefined;
 }
 
 /** Metadata carried by every immutable deck build.
@@ -214,8 +224,11 @@ export interface PushResponse extends LiveStatus {
 /** The scalar fields a producer may use to attribute and report an outcome. */
 type PushOutcome = Pick<LiveStatus, "id" | "protocol" | "state" | "reason" | "requestId"> & Pick<PushResponse, "installAdvice">;
 
-/** Snapshot only named own data fields, without consulting either object's prototype. */
-function snapshotFields<Key extends string>(raw: unknown, keys: readonly Key[]): Record<Key, unknown> | undefined {
+/** Snapshot only named own data fields, without consulting either object's prototype.
+ *
+ * @internal
+ */
+export function snapshotFields<Key extends string>(raw: unknown, keys: readonly Key[]): Record<Key, unknown> | undefined {
   if (typeof raw !== "object" || raw === null || types.isProxy(raw)) return undefined;
   const fields = Object.create(null) as Record<Key, unknown>;
   for (const key of keys) {
@@ -230,21 +243,23 @@ function snapshotFields<Key extends string>(raw: unknown, keys: readonly Key[]):
 /** Copy wire data once without invoking caller getters or proxy traps.
  *
  * @param raw - The decoded response or status record.
+ * @param refusalRecord - Whether the fixed fallback file supplies the refusal state.
  * @returns An outcome with a recognized state and protocol, if present.
  *
  * @internal
  */
-export function parsePushOutcome(raw: unknown): PushOutcome | undefined {
+export function parsePushOutcome(raw: unknown, refusalRecord = false): PushOutcome | undefined {
   const fields = snapshotFields(raw, ["id", "requestId", "protocol", "state", "reason", "installAdvice"]);
   if (fields === undefined) return undefined;
-  const { id, requestId, protocol, state, reason, installAdvice } = fields;
+  const { id, requestId, protocol, reason, installAdvice } = fields;
+  const state = refusalRecord ? "refused" : fields.state;
   if (typeof id !== "string" || typeof protocol !== "number" || !Number.isSafeInteger(protocol)
     || protocol < 12 || (state !== "running" && state !== "refused")) return undefined;
   const outcome: PushOutcome = {
     id, protocol, state,
     ...(typeof requestId === "string" ? { requestId } : {}),
     ...(typeof reason === "string" ? { reason } : {}),
-    ...(installAdvice === "required" ? { installAdvice } : {}),
+    ...(!refusalRecord && installAdvice === "required" ? { installAdvice } : {}),
   };
   // Absent optional fields must stay absent when the producer reads the result.
   Object.setPrototypeOf(outcome, null);
@@ -360,29 +375,32 @@ export async function writeCurrent(folder: string, id: string): Promise<boolean>
   return true;
 }
 
-/** Read the shell's mount status and validate its compatibility metadata.
+/** Observe the shell's last published mount status.
  *
  * @param folder - The absolute live folder.
- * @returns The last complete status, or undefined when its fields are missing or invalid.
+ * @returns The decoded status, or undefined before publication.
  *
  * @internal
  */
 export async function readStatus(folder: string): Promise<LiveStatus | undefined> {
+  return readJson<LiveStatus>(join(folder, "status.json"));
+}
+
+/** Determine selection compatibility from the shell's advertised protocol and profile.
+ *
+ * @param folder - The absolute live folder.
+ * @param candidate - The profile the push requires.
+ * @returns The known difference, or undefined when the shell's status provides no mismatch.
+ *
+ * @internal
+ */
+export async function readInstalledDifference(folder: string, candidate: ProfileKey): Promise<string | undefined> {
   const raw = await readJson<unknown>(join(folder, "status.json"));
-  const fields = snapshotFields(raw, ["id", "protocol", "state", "at", "profileKey", "reason", "requestId"]);
-  if (fields === undefined) return undefined;
-  const { id, protocol, state, at, reason, requestId } = fields;
-  const profileKey = snapshotFields(fields.profileKey, ["deviceType", "pageCount", "name"]);
-  if (typeof id !== "string" || typeof protocol !== "number" || !Number.isSafeInteger(protocol) || protocol < 1
-    || (state !== "running" && state !== "refused") || typeof at !== "string" || !isProfileKey(profileKey)
-    || (reason !== undefined && typeof reason !== "string") || (requestId !== undefined && typeof requestId !== "string")) return undefined;
-  const status: LiveStatus = {
-    id, protocol, state, at, profileKey,
-    ...(reason !== undefined ? { reason } : {}),
-    ...(requestId !== undefined ? { requestId } : {}),
-  };
-  Object.setPrototypeOf(status, null);
-  return status;
+  const protocol = snapshotFields(raw, ["protocol"])?.protocol;
+  if (typeof protocol !== "number" || !Number.isSafeInteger(protocol) || protocol < 1) return undefined;
+  if (protocol !== PROTOCOL) return "This build uses another protocol";
+  const profileKey = parseProfileKey(snapshotFields(raw, ["profileKey"])?.profileKey);
+  return profileKey === undefined ? undefined : profileDifference(profileKey, candidate);
 }
 
 /** Name a reinstall trigger in terms of the user's change, or return no difference for code-only changes.

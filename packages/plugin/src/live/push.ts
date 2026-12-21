@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { buildDeck, type DeckBuildOptions } from "./build-deck.js";
 import { hasCode } from "./error-code.js";
-import { PROTOCOL, PROFILE_RECOVERY, STRUCTURED_REFUSAL_PROTOCOL, ignoreMalformedJson, parsePushOutcome, profileDifference, readJson, readStatus, writeCurrent, writeJson } from "./live-folder.js";
+import { PROTOCOL, PROFILE_RECOVERY, STRUCTURED_REFUSAL_PROTOCOL, ignoreMalformedJson, parsePushOutcome, readInstalledDifference, readJson, writeCurrent, writeJson } from "./live-folder.js";
 
 /** Push has only the timeout in addition to the shared pack inputs.
  *
@@ -122,20 +122,21 @@ export async function pushDeck(options: PushOptions): Promise<PushResult> {
     const claim = claimPush(built.folder);
     if ("busy" in claim) return { code: 3, message: claim.busy };
     try {
-      const status = await readStatus(built.folder).catch(ignoreMalformedJson);
-      const difference = status === undefined ? undefined : status.protocol !== PROTOCOL ? "This build uses another protocol" : profileDifference(status.profileKey, built.profileKey);
+      const difference = await readInstalledDifference(built.folder, built.profileKey).catch(ignoreMalformedJson);
       const at = new Date().toISOString();
       const requestId = randomUUID();
       await writeJson(join(built.folder, "request.json"), { id: built.id, requestId, select: difference === undefined, at });
       if (difference === undefined) await writeCurrent(built.folder, built.id);
-      const readOutcome = async (name: "response.json" | "status.json") =>
-        parsePushOutcome(await readJson<unknown>(join(built.folder, name)).catch(ignoreMalformedJson));
+      const readOutcome = async (name: "response.json" | "status.json" | "refusal.json") =>
+        parsePushOutcome(await readJson<unknown>(join(built.folder, name)).catch(ignoreMalformedJson), name === "refusal.json");
       let refusal: ReturnType<typeof parsePushOutcome>;
       for (;;) {
-        const mount = await readOutcome("status.json");
-        if (mount?.id === built.id && mount.requestId === requestId && mount.state === "refused"
-          && mount.protocol >= STRUCTURED_REFUSAL_PROTOCOL) {
-          refusal ??= mount;
+        for (const name of ["status.json", "refusal.json"] as const) {
+          const fallback = await readOutcome(name);
+          if (fallback?.id === built.id && fallback.requestId === requestId && fallback.state === "refused"
+            && fallback.protocol >= STRUCTURED_REFUSAL_PROTOCOL) {
+            refusal ??= fallback;
+          }
         }
         const answer = await readOutcome("response.json");
         if (answer?.id === built.id && answer.requestId === requestId) {

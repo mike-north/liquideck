@@ -24,7 +24,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Worker } from "node:worker_threads";
 import type { KeptReceipt, ReactionHistoryUnavailableCause, ReactionHistory } from "@liquideck/core";
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "@liquideck/stream-deck-app";
-import { PROTOCOL, buildId, ignoreMalformedJson, isProfileKey, parsePushRequest, profileDifference, readCurrent, readJson, writeCurrent, writeJson, type BuildInfo, type LiveStatus, type PushRequest, type PushResponse, type ShellConfig } from "./live-folder.js";
+import { PROTOCOL, buildId, ignoreMalformedJson, parseProfileKey, parsePushOutcome, parsePushRequest, profileDifference, readCurrent, readJson, snapshotFields, writeCurrent, writeJson, type LiveStatus, type PushResponse, type ShellConfig } from "./live-folder.js";
 import { BuildPruner } from "./build-storage.js";
 import { asError } from "./as-error.js";
 import { isImageCommand, isWorkerAnswer, type AppCommand, type AppEvent, type FromWorker, type HandoverCall, type ToWorker, type WorkerAnswer, type WorkerStart } from "./protocol.js";
@@ -713,12 +713,21 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
    * record; unrelated build storage and its ownership remain independent.
    */
   async function answerRequest(status: LiveStatus): Promise<void> {
-    const request = await readJson<PushRequest>(join(options.folder, "request.json"));
-    if (request?.id !== status.id || answeringRequestId === undefined || request.requestId !== answeringRequestId) return;
-    const response = await readJson<PushResponse>(join(options.folder, "response.json")).catch(ignoreMalformedJson);
+    const request = parsePushRequest(await readJson<unknown>(join(options.folder, "request.json")));
+    if (request?.kind !== "current" || request.id !== status.id || request.requestId !== answeringRequestId) return;
+    const path = join(options.folder, "response.json");
+    const response = parsePushOutcome(await readJson<unknown>(path).catch(ignoreMalformedJson));
     if (response?.id === request.id && response.requestId === request.requestId) return;
     const refusal = firstRefusal?.requestId === request.requestId && firstRefusal.id === request.id ? firstRefusal : undefined;
-    await writeJson(join(options.folder, "response.json"), refusal ?? { ...status, requestId: request.requestId });
+    try { await writeJson(path, refusal ?? { ...status, requestId: request.requestId }); }
+    catch (error) {
+      // A later mount can replace status while this request still needs its refusal.
+      if (refusal !== undefined) {
+        const { id, requestId, reason, protocol } = refusal;
+        await writeJson(join(options.folder, "refusal.json"), { id, requestId, reason, protocol });
+      }
+      throw error;
+    }
   }
 
   /**
@@ -1052,10 +1061,12 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
 
   /** Metadata incompatibility is independent of whether installed slots have appeared; a refusal never makes that build current. */
   async function validateBuild(id: string): Promise<void> {
-    const info = await readJson<BuildInfo>(join(options.folder, id, "build.json"));
-    if (info === undefined) throw new Error("The deck build is missing build.json.");
-    const { protocol, profileKey } = info;
-    if (!Number.isSafeInteger(protocol) || !isProfileKey(profileKey)) throw new Error("The deck build has invalid metadata.");
+    const raw = await readJson<unknown>(join(options.folder, id, "build.json"));
+    if (raw === undefined) throw new Error("The deck build is missing build.json.");
+    const info = snapshotFields(raw, ["protocol", "profileKey"]);
+    const protocol = info?.protocol;
+    const profileKey = parseProfileKey(info?.profileKey);
+    if (!Number.isSafeInteger(protocol) || profileKey === undefined) throw new Error("The deck build has invalid metadata.");
     if (protocol !== PROTOCOL) throw new BuildCompatibilityError("This build uses another protocol.");
     const difference = profileDifference(options.profileKey, profileKey);
     if (difference !== undefined) throw new BuildCompatibilityError(difference);
@@ -1346,7 +1357,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     const current = await readCurrent(options.folder);
     if (current === undefined) { await missing(); return; }
     const requestPath = join(options.folder, "request.json");
-    const raw = await readJson<PushRequest | null>(requestPath);
+    const raw = await readJson<unknown>(requestPath);
     // A published JSON null has always failed the scan where it first reads the record.
     if (raw === null) throw new TypeError("Cannot read properties of null (reading 'id')");
     const incoming = parsePushRequest(raw);
@@ -1356,8 +1367,9 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       const legacyKey = `protocol:${incoming.id}:${incoming.at}`;
       if (legacyKey !== observedRequest) {
         const id = buildId(incoming.id);
-        const info = await readJson<BuildInfo>(join(options.folder, id, "build.json"));
-        if (info !== undefined && info.protocol !== PROTOCOL) {
+        const info = await readJson<unknown>(join(options.folder, id, "build.json"));
+        const protocol = snapshotFields(info, ["protocol"])?.protocol;
+        if (Number.isSafeInteger(protocol) && protocol !== PROTOCOL) {
           observedRequest = legacyKey;
           await announceRefusal(id, "This build uses another protocol; the deck needs a reinstall.");
           // Continue selection even if our status publication produces no watch event.
@@ -1378,9 +1390,8 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       observedCurrent = current;
       const request = incoming;
       if (request?.kind !== "current") {
-        // Keep a legacy producer's refusal readable while the selected build
-        // waits for its first slots, even if the record lost its request shape.
-        const legacyRefused = raw !== undefined && observedRequest === `protocol:${raw.id}:${raw.at}`;
+        // Preserve the legacy producer's refusal while the selection waits for slots.
+        const legacyRefused = request?.kind === "legacy" && observedRequest === `protocol:${request.id}:${request.at}`;
         if (changed && !legacyRefused) await refuse(current, NO_APPEARANCES);
       } else if (request.requestId !== observedRequest) {
         const requested = buildId(request.id as string);

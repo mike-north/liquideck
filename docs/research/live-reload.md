@@ -325,7 +325,9 @@ profileKey, at }` and describes the latest mount result. `request.json` is
   first outcome as the status fields plus `requestId`. The build id and opaque
   request identity must both match. Automatic recovery may replace mounted status
   without revising that request's refusal. The next request's answer replaces
-  this fixed record; it is not a journal. Retain the accepted current/previous
+  this fixed record; it is not a journal. If writing an exact refusal reply fails,
+  the shell atomically replaces `refusal.json` with `{ id, requestId, reason, protocol }`.
+  This record survives mount recovery. Retain the accepted current/previous
   pair. Only earlier acknowledged builds with no producer or pending-selection ownership are
   cleanup candidates; a directory's mere presence proves no obsolescence. An
   unchanged deck gets the same id, so pushing it again is a no-op.
@@ -357,12 +359,10 @@ profileKey, at }` and describes the latest mount result. `request.json` is
   `status.json`, publishes its exact request, and writes `current` when
   compatible. The exact response matches both build ID and request ID. Only a
   protocol 13 or later exact refusal can authorize fresh-install advice. While
-  waiting, `push` remembers any protocol 13+ refused status with both IDs
-  matching, even if status was absent at the start. If the deadline passes
-  without an exact refusal, that status gives exit 1 and log-and-retry advice.
-  If reply writes keep failing and recovery replaces the tagged refusal before
-  the CLI observes it, the push times out with exit 2.
-  Mounted crashes lack the request ID, and status alone never confirms success.
+  waiting, `push` remembers a protocol 13+ refusal from `status.json` or
+  `refusal.json` only when both IDs match. If the deadline passes without an
+  exact refusal reply, that record gives exit 1 and log-and-retry advice.
+  Mounted crashes lack the request ID, and success requires an exact running reply.
   Exits 0 running, 1 refused, 2 no shell answered, 3 another push holds the
   folder or its claim needs attention.
 
