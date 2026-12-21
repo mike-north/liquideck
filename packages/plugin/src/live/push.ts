@@ -131,6 +131,11 @@ export async function pushDeck(options: PushOptions): Promise<PushResult> {
         parsePushOutcome(await readJson<unknown>(join(built.folder, name)).catch(ignoreMalformedJson), name === "refusal.json");
       let refusal: ReturnType<typeof parsePushOutcome>;
       for (;;) {
+        const answer = await readOutcome("response.json");
+        const exact = answer?.id === built.id && answer.requestId === requestId;
+        if (exact && answer.state === "refused") {
+          return refused(answer.reason, answer.protocol >= STRUCTURED_REFUSAL_PROTOCOL && answer.installAdvice === "required");
+        }
         for (const name of ["status.json", "refusal.json"] as const) {
           const fallback = await readOutcome(name);
           if (fallback?.id === built.id && fallback.requestId === requestId && fallback.state === "refused"
@@ -138,11 +143,7 @@ export async function pushDeck(options: PushOptions): Promise<PushResult> {
             refusal ??= fallback;
           }
         }
-        const answer = await readOutcome("response.json");
-        if (answer?.id === built.id && answer.requestId === requestId) {
-          if (answer.state === "refused") return refused(answer.reason, answer.protocol >= STRUCTURED_REFUSAL_PROTOCOL && answer.installAdvice === "required");
-          if (answer.protocol === PROTOCOL && refusal === undefined) return { code: 0, message: `Running deck ${built.id}.` };
-        }
+        if (exact && answer.protocol === PROTOCOL && refusal === undefined) return { code: 0, message: `Running deck ${built.id}.` };
         const remaining = deadline - performance.now();
         if (remaining <= 0) break;
         await delay(Math.min(25, Math.max(1, remaining)));

@@ -325,8 +325,9 @@ profileKey, at }` and describes the latest mount result. `request.json` is
   first outcome as the status fields plus `requestId`. The build id and opaque
   request identity must both match. Automatic recovery may replace mounted status
   without revising that request's refusal. The next request's answer replaces
-  this fixed record; it is not a journal. If writing an exact refusal reply fails,
-  the shell atomically replaces `refusal.json` with `{ id, requestId, reason, protocol }`.
+  this fixed record; it is not a journal. If reading or writing the reply file
+  fails during a refusal, the shell atomically replaces `refusal.json` with
+  `{ id, requestId, reason, protocol }`.
   This record survives mount recovery. Retain the accepted current/previous
   pair. Only earlier acknowledged builds with no producer or pending-selection ownership are
   cleanup candidates; a directory's mere presence proves no obsolescence. An

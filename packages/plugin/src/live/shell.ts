@@ -716,11 +716,12 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     const request = parsePushRequest(await readJson<unknown>(join(options.folder, "request.json")));
     if (request?.kind !== "current" || request.id !== status.id || request.requestId !== answeringRequestId) return;
     const path = join(options.folder, "response.json");
-    const response = parsePushOutcome(await readJson<unknown>(path).catch(ignoreMalformedJson));
-    if (response?.id === request.id && response.requestId === request.requestId) return;
     const refusal = firstRefusal?.requestId === request.requestId && firstRefusal.id === request.id ? firstRefusal : undefined;
-    try { await writeJson(path, refusal ?? { ...status, requestId: request.requestId }); }
-    catch (error) {
+    try {
+      const response = parsePushOutcome(await readJson<unknown>(path).catch(ignoreMalformedJson));
+      if (response?.id === request.id && response.requestId === request.requestId) return;
+      await writeJson(path, refusal ?? { ...status, requestId: request.requestId });
+    } catch (error) {
       // A later mount can replace status while this request still needs its refusal.
       if (refusal !== undefined) {
         const { id, requestId, reason, protocol } = refusal;

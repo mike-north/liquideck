@@ -347,17 +347,25 @@ it("times out when the only new status is a same-build crash", async () => {
   expect(result.message).toContain("No shell answered");
 });
 
-it("reports the refusal when recovery replaces status before the first poll and the reply writes fail", async () => {
+it.each(["write", "read"] as const)("reports the refusal after recovery despite a reply %s failure", async failure => {
   const p = await project();
   const app = emulateStreamDeckApp({ profile: profileLayout(p.built.deck), collapseInstallWait: true });
   await writeCurrent(p.built.folder, p.built.id);
-  const shell = await startShell(app, { folder: p.built.folder, profileKey: p.built.profileKey, env: {}, log: () => undefined });
+  const logs: string[] = [];
+  const shell = await startShell(app, { folder: p.built.folder, profileKey: p.built.profileKey, env: {}, log: line => { logs.push(line); } });
   cleanup.push(() => shell.stop());
-  outcomeGate.blockReply = true;
+  const replyPath = join(p.built.folder, "response.json");
+  if (failure === "read") await mkdir(replyPath);
+  else outcomeGate.blockReply = true;
   outcomeGate.publish = async (folder, request) => {
     await expect.poll(() => readStatus(folder), { timeout: 10_000 }).toMatchObject({ requestId: request.requestId, state: "refused" });
     app.install();
     await expect.poll(() => readStatus(folder), { timeout: 10_000 }).toMatchObject({ id: request.id, state: "running" });
+    if (failure === "read") {
+      await expect.poll(() => logs.some(line => line.startsWith("The deck is running") && line.includes("EISDIR")), { timeout: 10_000 }).toBe(true);
+      await rm(replyPath, { recursive: true });
+      await writeJson(replyPath, {});
+    }
   };
   const result = await pushDeck(p.options);
   expect(result.code).toBe(1);
@@ -366,6 +374,21 @@ it("reports the refusal when recovery replaces status before the first poll and 
     "Check the LiquiDeck plugin log, fix the cause, then push again.",
   ]);
 }, 30_000);
+
+it("uses exact fresh-install advice despite an unreadable fallback", async () => {
+  const p = await project();
+  outcomeGate.publish = async (folder, request) => {
+    await mkdir(join(folder, "refusal.json"));
+    await writeJson(join(folder, "response.json"), {
+      ...request, protocol: PROTOCOL, state: "refused", reason: "The profile changed.", installAdvice: "required",
+    });
+  };
+  const result = await pushDeck(p.options);
+  expect(result.code).toBe(1);
+  const [reason, advice] = result.message.split("\n");
+  expect(reason).toBe("  | The profile changed.");
+  expect(advice).toMatch(/uninstall LiquiDeck.*Pack this deck.*install fresh/);
+});
 
 it.each(["wrong request", "wrong build", "exact refusal"] as const)("uses a durable refusal only as generic advice for %s", async kind => {
   const p = await project();
