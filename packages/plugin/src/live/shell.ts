@@ -713,11 +713,12 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
    * record; unrelated build storage and its ownership remain independent.
    */
   async function answerRequest(status: LiveStatus): Promise<void> {
-    const request = parsePushRequest(await readJson<unknown>(join(options.folder, "request.json")));
-    if (request?.kind !== "current" || request.id !== status.id || request.requestId !== answeringRequestId) return;
-    const path = join(options.folder, "response.json");
-    const refusal = firstRefusal?.requestId === request.requestId && firstRefusal.id === request.id ? firstRefusal : undefined;
+    const requestId = answeringRequestId;
+    const refusal = firstRefusal?.id === status.id && firstRefusal.requestId === requestId ? firstRefusal : undefined;
     try {
+      const request = parsePushRequest(await readJson<unknown>(join(options.folder, "request.json")));
+      if (request?.kind !== "current" || request.id !== status.id || request.requestId !== requestId) return;
+      const path = join(options.folder, "response.json");
       const response = parsePushOutcome(await readJson<unknown>(path).catch(ignoreMalformedJson));
       if (response?.id === request.id && response.requestId === request.requestId) return;
       await writeJson(path, refusal ?? { ...status, requestId: request.requestId });
