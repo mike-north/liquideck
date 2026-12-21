@@ -253,7 +253,7 @@ it.each([
   await writeFile(gate, "release");
   const result = await pushed;
   expect(result.code, JSON.stringify({ result, logs: p.logs })).toBe(1);
-  expect(result.stderr).toMatch(/page index.*reinstall/);
+  expect(result.stderr).toMatch(/page index/);
   expect(result.stdout).not.toContain("Running deck");
   const refused = await readStatus(p.config.folder);
   expect(refused?.state).toBe("refused");
@@ -298,7 +298,9 @@ it.each([
   await until(() => { expect(svg(p.images.at(-1)?.image)).toContain("RECOVERED"); });
 }, 30_000);
 
-it.each(["changed", "unchanged"] as const)("preserves a %s push refusal when automatic recovery finishes before the producer reads its answer", async kind => {
+it.each([
+  ["changed", false], ["unchanged", false], ["unchanged", true],
+] as const)("preserves a %s push refusal across automatic recovery (request reread fails: %s)", async (kind, failRequestReread) => {
   const p = await installed(undefined, undefined, (deckModule, outDir) => packDeck({ deckModule, outDir, profileName: "Sentinel" }));
   const counter = join(p.root, "src/keys/counter.tsx");
   let attemptedId = p.oldId;
@@ -326,6 +328,9 @@ it.each(["changed", "unchanged"] as const)("preserves a %s push refusal when aut
   let requestPrepared = false;
   let attemptHeld = false;
   let recoveryPrepared = false;
+  let refusalLogged = false;
+  let requestReadFailed = false;
+  if (failRequestReread) p.onLog(line => { if (line.startsWith("The installed slot has no valid physical page index")) refusalLogged = true; });
   const refusals: { readonly id: string; readonly at: string }[] = [];
   fileGate.beforeWrite = async (path, data) => {
     if (String(path).startsWith(join(p.config.folder, "request.json."))) requestPrepared = true;
@@ -340,6 +345,10 @@ it.each(["changed", "unchanged"] as const)("preserves a %s push refusal when aut
     } else if (refusals.length > 0) recoveryPrepared = true;
   };
   fileGate.beforeRead = async path => {
+    if (refusalLogged && !requestReadFailed && String(path) === join(p.config.folder, "request.json")) {
+      requestReadFailed = true;
+      throw Object.assign(new Error("Request reread failed."), { code: "EIO" });
+    }
     if (producer.getStore() === true && requestPrepared && (String(path) === join(p.config.folder, "status.json") || String(path) === join(p.config.folder, "response.json"))) {
       producerReading.release();
       await releaseProducer.ready;
@@ -347,7 +356,7 @@ it.each(["changed", "unchanged"] as const)("preserves a %s push refusal when aut
     // Recovery acknowledgement committed before the next scan's current read.
     if (producer.getStore() !== true && recoveryPrepared && String(path) === join(p.config.folder, "current")) recovered.release();
   };
-  const pushed = producer.run(true, () => pushDeck({ deckModule: p.module, outDir: p.out, profileName: p.config.profileKey.name, timeoutMs: 10_000 }));
+  const pushed = producer.run(true, () => pushDeck({ deckModule: p.module, outDir: p.out, profileName: p.config.profileKey.name, timeoutMs: failRequestReread ? 500 : 10_000 }));
   await Promise.all([held.ready, producerReading.ready]);
   const request = await readJson<PushRequest>(join(p.config.folder, "request.json"));
   expect(request?.id).toBe(attemptedId);
@@ -369,12 +378,17 @@ it.each(["changed", "unchanged"] as const)("preserves a %s push refusal when aut
   await until(() => { expect(svg(p.images.at(-1)?.image)).toContain(">2<"); });
   releaseProducer.release();
   const result = await pushed;
+  expect(requestReadFailed).toBe(failRequestReread);
   expect(result.code, JSON.stringify({ result, mounting, refusals, logs: p.logs })).toBe(1);
-  expect(result.message).toMatch(/page index.*reinstall/);
-  expect(await readJson<PushResponse>(join(p.config.folder, "response.json"))).toMatchObject({ id: attemptedId, requestId: request?.requestId, at: refusals[0]?.at, state: "refused" });
-  expect(result.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
-  expect(result.message).toContain(`open "${join(p.out, "com.liquideck.plugin.streamDeckPlugin")}"`);
-  expect((await readFile(join(p.out, "com.liquideck.plugin.streamDeckPlugin"))).byteLength).toBeGreaterThan(0);
+  expect(result.message).toMatch(/page index/);
+  const reply = await readJson<PushResponse>(join(p.config.folder, "response.json"));
+  if (failRequestReread) {
+    expect(reply).toBeUndefined();
+    expect(result.message.split("\n").at(-1)).toBe("Check the LiquiDeck plugin log, fix the cause, then push again.");
+  } else {
+    expect(reply).toMatchObject({ id: attemptedId, requestId: request?.requestId, at: refusals[0]?.at, state: "refused" });
+    expect(result.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
+  }
   expect(await readStatus(p.config.folder)).toEqual(mounting);
   // A new request for the same refused build has its own identity and may now
   // succeed. An earlier refusal must not poison it, including unchanged code.

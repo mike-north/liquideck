@@ -3,10 +3,9 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { packInstallable } from "../pack/pack-deck.js";
 import { buildDeck, type DeckBuildOptions } from "./build-deck.js";
 import { hasCode } from "./error-code.js";
-import { PROTOCOL, PROFILE_RECOVERY, profileDifference, readJson, readStatus, writeCurrent, writeJson, type PushResponse } from "./live-folder.js";
+import { PROTOCOL, PROFILE_RECOVERY, STRUCTURED_REFUSAL_PROTOCOL, ignoreMalformedJson, parsePushOutcome, readInstalledDifference, readJson, writeCurrent, writeJson } from "./live-folder.js";
 
 /** Push has only the timeout in addition to the shared pack inputs.
  *
@@ -17,7 +16,7 @@ export interface PushOptions extends DeckBuildOptions {
   readonly timeoutMs: number;
 }
 
-/** Command exit semantics and the human-readable outcome, including the reinstall command when needed.
+/** Command exit semantics and the human-readable outcome, including one recovery instruction on refusal.
  *
  * @internal
  */
@@ -94,17 +93,24 @@ function claimPush(folder: string): { readonly release: () => void } | { readonl
   };
 }
 
+/** Quote shell text so it cannot be mistaken for the CLI's recovery instruction. */
+function refused(reason: string | undefined, install: boolean): PushResult {
+  const text = reason === undefined || reason === "" ? "The shell refused this build." : reason;
+  const diagnostic = text.replaceAll("\r\n", "\n").split("\n")
+    .map(line => `  | ${line.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, char => `\\u{${char.codePointAt(0)?.toString(16) ?? ""}}`)}`).join("\n");
+  const advice = install ? PROFILE_RECOVERY : "Check the LiquiDeck plugin log, fix the cause, then push again.";
+  return { code: 1, message: `${diagnostic}\n${advice}` };
+}
+
 /**
  * Build and request a swap. A request file lets the shell acknowledge an
  * identical build or alert on an incompatible one without changing current.
- * Mounted status is compatibility information, never this request's answer.
- * The private response must match both the build and opaque request identity, so
- * later automatic recovery cannot erase refusal or impersonate success.
- * Producer storage ownership spans publication, selection, acknowledgement and
- * any refusal installable, so another accepted generation cannot prune it.
+ * Only a private response can acknowledge running or authorize install advice.
+ * A request-tagged refusal status preserves the diagnostic if the reply fails.
+ * Producer ownership spans publication, selection and acknowledgement.
  *
  * @param options - The deck build inputs and maximum acknowledgement wait.
- * @returns The command exit code and outcome for the agent.
+ * @returns The command exit code and diagnostic for the deck author.
  * @throws Error when a build cannot be bundled or described, the deck has no pages, or publication fails.
  *
  * @internal
@@ -116,38 +122,33 @@ export async function pushDeck(options: PushOptions): Promise<PushResult> {
     const claim = claimPush(built.folder);
     if ("busy" in claim) return { code: 3, message: claim.busy };
     try {
-      const status = await readStatus(built.folder);
-      const difference = status === undefined ? undefined : status.protocol !== PROTOCOL ? "This build uses another protocol" : profileDifference(status.profileKey, built.profileKey);
+      const difference = await readInstalledDifference(built.folder, built.profileKey).catch(ignoreMalformedJson);
       const at = new Date().toISOString();
       const requestId = randomUUID();
       await writeJson(join(built.folder, "request.json"), { id: built.id, requestId, select: difference === undefined, at });
       if (difference === undefined) await writeCurrent(built.folder, built.id);
-      let refusal: string | undefined;
+      const readOutcome = async (name: "response.json" | "status.json" | "refusal.json") =>
+        parsePushOutcome(await readJson<unknown>(join(built.folder, name)).catch(ignoreMalformedJson), name === "refusal.json");
+      let refusal: ReturnType<typeof parsePushOutcome>;
       for (;;) {
-        const answer = await readJson<PushResponse>(join(built.folder, "response.json"));
-        if (answer?.id === built.id && answer.protocol === PROTOCOL && answer.requestId === requestId) {
-          if (answer.state === "running") return { code: 0, message: `Running deck ${built.id}.` };
-          refusal = answer.reason ?? "The shell refused this build.";
-          break;
+        const answer = await readOutcome("response.json");
+        const exact = answer?.id === built.id && answer.requestId === requestId;
+        if (exact && answer.state === "refused") {
+          return refused(answer.reason, answer.protocol >= STRUCTURED_REFUSAL_PROTOCOL && answer.installAdvice === "required");
         }
-        // An already-advertised unsupported peer can only diagnose reinstall:
-        // require its fresh matching-build refusal, never running/stale status.
-        // Current-protocol outcomes always require the exact private response.
-        if (status !== undefined && status.protocol !== PROTOCOL) {
-          const unsupported = await readStatus(built.folder);
-          if (unsupported?.id === built.id && unsupported.protocol !== PROTOCOL && unsupported.state === "refused" && unsupported.at >= at) {
-            refusal = "This build uses another protocol; the deck needs a reinstall.";
-            break;
+        for (const name of ["status.json", "refusal.json"] as const) {
+          const fallback = await readOutcome(name);
+          if (fallback?.id === built.id && fallback.requestId === requestId && fallback.state === "refused"
+            && fallback.protocol >= STRUCTURED_REFUSAL_PROTOCOL) {
+            refusal ??= fallback;
           }
         }
+        if (exact && answer.protocol === PROTOCOL && refusal === undefined) return { code: 0, message: `Running deck ${built.id}.` };
         const remaining = deadline - performance.now();
         if (remaining <= 0) break;
         await delay(Math.min(25, Math.max(1, remaining)));
       }
-      if (refusal !== undefined) {
-        const packed = await packInstallable(options, built);
-        return { code: 1, message: `${refusal}\nFor profile or shell changes: ${PROFILE_RECOVERY}\n  open "${packed.pluginFile}"` };
-      }
+      if (refusal !== undefined) return refused(refusal.reason, false);
       return { code: 2, message: "No shell answered: the plugin may not be installed, may belong to another project, or may not be running." };
     } finally { claim.release(); }
   } finally { await built.release(); }

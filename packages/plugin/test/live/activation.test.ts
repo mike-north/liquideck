@@ -40,8 +40,8 @@ it.each(["mounted", "replayed"] as const)("refuses an invalid appearance receive
   releaseAlerts.release();
   const result = await pushed;
   expect(result.code).toBe(1);
-  expect(result.stderr).toMatch(/page index.*reinstall/);
-  expect(result.stderr).toContain('open "');
+  expect(result.stderr).toMatch(/page index/);
+  expect(result.stderr).toContain("Pack this deck");
   expect(result.stdout).not.toContain("Running deck");
   expect(await readCurrent(p.config.folder)).toBe(p.oldId);
   expect((await readStatus(p.config.folder))?.state).toBe("refused");
@@ -70,7 +70,7 @@ it("refuses an invalid appearance during an outstanding image acknowledgement an
   releaseImage.release();
   const result = await pushed;
   expect(result.code).toBe(1);
-  expect(result.stderr).toMatch(/page index.*reinstall/);
+  expect(result.stderr).toMatch(/page index/);
   expect(result.stdout).not.toContain("Running deck");
   expect(await readCurrent(p.config.folder)).toBe(p.oldId);
   expect((await readStatus(p.config.folder))?.state).toBe("refused");
@@ -137,7 +137,7 @@ it("validates an invalid arrival while running-status publication is deferred, b
   const result = await pushed;
   expect(result.code).toBe(1);
   expect(result.stdout).not.toContain("Running deck");
-  expect(result.stderr).toMatch(/page index.*reinstall/);
+  expect(result.stderr).toMatch(/page index/);
   expect(await readCurrent(p.config.folder)).toBe(p.oldId);
   expect((await readStatus(p.config.folder))?.state).toBe("refused");
   expect(p.images.at(-1)?.image).toBe(oldImage);
