@@ -214,6 +214,19 @@ export interface PushResponse extends LiveStatus {
 /** The scalar fields a producer may use to attribute and report an outcome. */
 type PushOutcome = Pick<LiveStatus, "id" | "protocol" | "state" | "reason" | "requestId"> & Pick<PushResponse, "installAdvice">;
 
+/** Snapshot only named own data fields, without consulting either object's prototype. */
+function snapshotFields<Key extends string>(raw: unknown, keys: readonly Key[]): Record<Key, unknown> | undefined {
+  if (typeof raw !== "object" || raw === null || types.isProxy(raw)) return undefined;
+  const fields = Object.create(null) as Record<Key, unknown>;
+  for (const key of keys) {
+    const field = Object.getOwnPropertyDescriptor(raw, key);
+    if (field !== undefined && !Object.hasOwn(field, "value")) return undefined;
+    const value: unknown = field?.value;
+    fields[key] = value;
+  }
+  return fields;
+}
+
 /** Copy wire data once without invoking caller getters or proxy traps.
  *
  * @param raw - The decoded response or status record.
@@ -222,22 +235,20 @@ type PushOutcome = Pick<LiveStatus, "id" | "protocol" | "state" | "reason" | "re
  * @internal
  */
 export function parsePushOutcome(raw: unknown): PushOutcome | undefined {
-  if (typeof raw !== "object" || raw === null || types.isProxy(raw)) return undefined;
-  const fields: Record<string, unknown> = {};
-  for (const key of ["id", "requestId", "protocol", "state", "reason", "installAdvice"]) {
-    const field = Object.getOwnPropertyDescriptor(raw, key);
-    if (field !== undefined && !Object.hasOwn(field, "value")) return undefined;
-    fields[key] = field?.value;
-  }
+  const fields = snapshotFields(raw, ["id", "requestId", "protocol", "state", "reason", "installAdvice"]);
+  if (fields === undefined) return undefined;
   const { id, requestId, protocol, state, reason, installAdvice } = fields;
   if (typeof id !== "string" || typeof protocol !== "number" || !Number.isSafeInteger(protocol)
     || protocol < 12 || (state !== "running" && state !== "refused")) return undefined;
-  return {
+  const outcome: PushOutcome = {
     id, protocol, state,
     ...(typeof requestId === "string" ? { requestId } : {}),
     ...(typeof reason === "string" ? { reason } : {}),
     ...(installAdvice === "required" ? { installAdvice } : {}),
   };
+  // Absent optional fields must stay absent when the producer reads the result.
+  Object.setPrototypeOf(outcome, null);
+  return outcome;
 }
 
 /** An absent file is normal before the first pack or acknowledgement; other I/O failures remain failures.
@@ -265,6 +276,18 @@ export async function readOptional(path: string): Promise<string | undefined> {
 export async function readJson<T>(path: string): Promise<T | undefined> {
   const contents = await readOptional(path);
   return contents === undefined ? undefined : JSON.parse(contents) as T;
+}
+
+/** An invalid JSON record supplies no evidence. Filesystem errors retain their original cause.
+ *
+ * @param error - A failure to read or decode a live-folder record.
+ * @returns Undefined for a JSON syntax failure.
+ * @throws The original error for any other failure.
+ * @internal
+ */
+export function ignoreMalformedJson(error: unknown): undefined {
+  if (error instanceof SyntaxError) return undefined;
+  throw error;
 }
 
 /** Replace a small record with a same-directory rename, never truncating the reader's copy.
@@ -337,15 +360,29 @@ export async function writeCurrent(folder: string, id: string): Promise<boolean>
   return true;
 }
 
-/** Read only the shell's published acknowledgement.
+/** Read the shell's mount status and validate its compatibility metadata.
  *
  * @param folder - The absolute live folder.
- * @returns The last complete acknowledgement, or undefined before the shell answers.
+ * @returns The last complete status, or undefined when its fields are missing or invalid.
  *
  * @internal
  */
 export async function readStatus(folder: string): Promise<LiveStatus | undefined> {
-  return readJson<LiveStatus>(join(folder, "status.json"));
+  const raw = await readJson<unknown>(join(folder, "status.json"));
+  const fields = snapshotFields(raw, ["id", "protocol", "state", "at", "profileKey", "reason", "requestId"]);
+  if (fields === undefined) return undefined;
+  const { id, protocol, state, at, reason, requestId } = fields;
+  const profileKey = snapshotFields(fields.profileKey, ["deviceType", "pageCount", "name"]);
+  if (typeof id !== "string" || typeof protocol !== "number" || !Number.isSafeInteger(protocol) || protocol < 1
+    || (state !== "running" && state !== "refused") || typeof at !== "string" || !isProfileKey(profileKey)
+    || (reason !== undefined && typeof reason !== "string") || (requestId !== undefined && typeof requestId !== "string")) return undefined;
+  const status: LiveStatus = {
+    id, protocol, state, at, profileKey,
+    ...(reason !== undefined ? { reason } : {}),
+    ...(requestId !== undefined ? { requestId } : {}),
+  };
+  Object.setPrototypeOf(status, null);
+  return status;
 }
 
 /** Name a reinstall trigger in terms of the user's change, or return no difference for code-only changes.

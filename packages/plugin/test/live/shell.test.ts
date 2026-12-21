@@ -181,6 +181,17 @@ it("pushes a changed sample label without an install, restart, page request or s
   expect(p.app.imageCommands).toHaveLength(count);
 }, 30_000);
 
+it("publishes an exact reply over an existing malformed response", async () => {
+  const p = await project();
+  const path = join(p.options.folder, "response.json");
+  await writeFile(path, "{");
+  const result = await pushDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: "sample-deck", timeoutMs: 2_000 });
+  expect(result.code, result.message).toBe(0);
+  const request = await readJson<{ requestId: string }>(join(p.options.folder, "request.json"));
+  expect(request?.requestId).toBeDefined();
+  expect(await readJson(path)).toMatchObject({ requestId: request?.requestId, state: "running" });
+}, 30_000);
+
 it("refuses an added page on both sides, prints fresh-install advice and leaves current and every image alone", async () => {
   const p = await project();
   const before = [...p.app.imageCommands];
@@ -596,7 +607,7 @@ it.each([
   await until(() => { expect(image(p.app, p.app.slotAt({ kind: "key", row: 0, column: 0 }))).toContain("Home:1"); });
 }, 30_000);
 
-it("ignores untagged status from an older shell", async () => {
+it("ignores a protocol 11 status-only refusal", async () => {
   const p = await project();
   await p.shell.stop();
   const before = [...p.app.imageCommands];
@@ -608,9 +619,9 @@ it("ignores untagged status from an older shell", async () => {
       if (request === undefined) throw new Error("The push request has not been published.");
       return request;
     }, { timeout: 15_000 });
-    await writeJson(join(p.options.folder, "status.json"), { id, state: "refused", reason: "This build uses another protocol; the deck needs a reinstall.", protocol: 1, profileKey: { deviceType: 13, pages: ["Home"], dials: true, name: "sample-deck" }, at: new Date().toISOString() });
+    await writeJson(join(p.options.folder, "status.json"), { id, state: "refused", reason: "This build uses another protocol; the deck needs a reinstall.", protocol: 11, profileKey: p.options.profileKey, at: new Date().toISOString() });
   }
-  await writeJson(join(p.options.folder, "status.json"), { id: p.oldId, state: "running", protocol: 1, profileKey: { deviceType: 13, pages: ["Home"], dials: true, name: "sample-deck" }, at: new Date(0).toISOString() });
+  await writeJson(join(p.options.folder, "status.json"), { id: p.oldId, state: "running", protocol: 11, profileKey: p.options.profileKey, at: new Date(0).toISOString() });
   const [result] = await Promise.all([command([cli, "push", p.deckModule, "--out", p.outDir, "--timeout", "1"], p.root), answer()]);
   expect(result.code, result.stderr).toBe(2);
   expect(result.stderr).toContain("No shell answered");

@@ -60,6 +60,26 @@ it("parses only own data fields and looks up each field once", () => {
   } finally { snapshot.mockRestore(); }
 });
 
+it.each(["id", "requestId", "protocol", "state", "reason", "installAdvice"] as const)("ignores an inherited %s accessor in both the input and the parsed outcome", key => {
+  const record = { id: publication.id, protocol: 13, state: "refused" };
+  const previous = Object.getOwnPropertyDescriptor(Object.prototype, key);
+  let calls = 0;
+  let value: unknown;
+  try {
+    Object.defineProperty(Object.prototype, key, {
+      configurable: true,
+      get: () => { calls += 1; return "required"; },
+      set: () => { calls += 1; },
+    });
+    value = parsePushOutcome(record)?.[key];
+  } finally {
+    if (previous === undefined) Reflect.deleteProperty(Object.prototype, key);
+    else Object.defineProperty(Object.prototype, key, previous);
+  }
+  expect(calls).toBe(0);
+  expect(value).toBe(Object.getOwnPropertyDescriptor(record, key)?.value);
+});
+
 it("ignores accessors and rejects even revoked proxies without invoking caller code", () => {
   const trap = vi.fn((): never => { throw new Error("caller code"); });
   const accessor = Object.defineProperty({ ...publication, state: "refused", protocol: 13 }, "requestId", { get: trap });

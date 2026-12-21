@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { buildDeck, type DeckBuildOptions } from "./build-deck.js";
 import { hasCode } from "./error-code.js";
-import { PROTOCOL, PROFILE_RECOVERY, STRUCTURED_REFUSAL_PROTOCOL, parsePushOutcome, profileDifference, readJson, readStatus, writeCurrent, writeJson } from "./live-folder.js";
+import { PROTOCOL, PROFILE_RECOVERY, STRUCTURED_REFUSAL_PROTOCOL, ignoreMalformedJson, parsePushOutcome, profileDifference, readJson, readStatus, writeCurrent, writeJson } from "./live-folder.js";
 
 /** Push has only the timeout in addition to the shared pack inputs.
  *
@@ -100,12 +100,6 @@ function refused(reason: string | undefined, install: boolean): PushResult {
     .map(line => `  | ${line.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, char => `\\u{${char.codePointAt(0)?.toString(16) ?? ""}}`)}`).join("\n");
   const advice = install ? PROFILE_RECOVERY : "Check the LiquiDeck plugin log, fix the cause, then push again.";
   return { code: 1, message: `${diagnostic}\n${advice}` };
-}
-
-/** Malformed JSON provides no outcome. Filesystem errors still fail the push. */
-function ignoreMalformedJson(error: unknown): undefined {
-  if (error instanceof SyntaxError) return undefined;
-  throw error;
 }
 
 /**

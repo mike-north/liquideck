@@ -24,7 +24,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Worker } from "node:worker_threads";
 import type { KeptReceipt, ReactionHistoryUnavailableCause, ReactionHistory } from "@liquideck/core";
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "@liquideck/stream-deck-app";
-import { PROTOCOL, buildId, isProfileKey, parsePushRequest, profileDifference, readCurrent, readJson, writeCurrent, writeJson, type BuildInfo, type LiveStatus, type PushRequest, type PushResponse, type ShellConfig } from "./live-folder.js";
+import { PROTOCOL, buildId, ignoreMalformedJson, isProfileKey, parsePushRequest, profileDifference, readCurrent, readJson, writeCurrent, writeJson, type BuildInfo, type LiveStatus, type PushRequest, type PushResponse, type ShellConfig } from "./live-folder.js";
 import { BuildPruner } from "./build-storage.js";
 import { asError } from "./as-error.js";
 import { isImageCommand, isWorkerAnswer, type AppCommand, type AppEvent, type FromWorker, type HandoverCall, type ToWorker, type WorkerAnswer, type WorkerStart } from "./protocol.js";
@@ -715,7 +715,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   async function answerRequest(status: LiveStatus): Promise<void> {
     const request = await readJson<PushRequest>(join(options.folder, "request.json"));
     if (request?.id !== status.id || answeringRequestId === undefined || request.requestId !== answeringRequestId) return;
-    const response = await readJson<PushResponse>(join(options.folder, "response.json"));
+    const response = await readJson<PushResponse>(join(options.folder, "response.json")).catch(ignoreMalformedJson);
     if (response?.id === request.id && response.requestId === request.requestId) return;
     const refusal = firstRefusal?.requestId === request.requestId && firstRefusal.id === request.id ? firstRefusal : undefined;
     await writeJson(join(options.folder, "response.json"), refusal ?? { ...status, requestId: request.requestId });
@@ -1054,9 +1054,10 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   async function validateBuild(id: string): Promise<void> {
     const info = await readJson<BuildInfo>(join(options.folder, id, "build.json"));
     if (info === undefined) throw new Error("The deck build is missing build.json.");
-    if (!Number.isSafeInteger(info.protocol) || !isProfileKey(info.profileKey)) throw new Error("The deck build has invalid metadata.");
-    if (info.protocol !== PROTOCOL) throw new BuildCompatibilityError("This build uses another protocol.");
-    const difference = profileDifference(options.profileKey, info.profileKey);
+    const { protocol, profileKey } = info;
+    if (!Number.isSafeInteger(protocol) || !isProfileKey(profileKey)) throw new Error("The deck build has invalid metadata.");
+    if (protocol !== PROTOCOL) throw new BuildCompatibilityError("This build uses another protocol.");
+    const difference = profileDifference(options.profileKey, profileKey);
     if (difference !== undefined) throw new BuildCompatibilityError(difference);
   }
 

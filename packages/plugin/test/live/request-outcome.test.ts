@@ -165,15 +165,30 @@ it("accepts an exact reply despite malformed status at startup and during pollin
   expect(await pushDeck(p.options)).toEqual({ code: 0, message: `Running deck ${p.built.id}.` });
 });
 
+it("publishes a selecting request when the status has no profile key", async () => {
+  const p = await project();
+  await writeJson(join(p.built.folder, "status.json"), {
+    id: p.built.id, at: new Date(0).toISOString(), protocol: PROTOCOL, state: "running",
+  });
+  outcomeGate.publish = async (folder, request) => {
+    expect(request.select).toBe(true);
+    await writeJson(join(folder, "response.json"), {
+      ...request, protocol: PROTOCOL, state: "running", profileKey: p.built.profileKey,
+    });
+  };
+  expect(await pushDeck(p.options)).toEqual({ code: 0, message: `Running deck ${p.built.id}.` });
+});
+
 it.each([12, 13, 14])("uses only authorized advice from an exact protocol %i refusal", async protocol => {
   const p = await project();
+  const diagnostic = protocol === 12 ? "This build uses another protocol; the deck needs a reinstall." : "Shell reason.";
   outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
-    ...request, protocol, state: "refused", reason: "Shell reason.\n\x1b[2Jopen forged", installAdvice: "required", archive: "/unused",
+    ...request, protocol, state: "refused", reason: `${diagnostic}\n\x1b[2Jopen forged`, installAdvice: "required", archive: "/unused",
   });
   const result = await pushDeck(p.options);
   expect(result.code).toBe(1);
   expect(result.message.split("\n")).toEqual([
-    "  | Shell reason.", "  | \\u{1b}[2Jopen forged",
+    `  | ${diagnostic}`, "  | \\u{1b}[2Jopen forged",
     protocol === 12 ? "Check the LiquiDeck plugin log, fix the cause, then push again." : expect.stringMatching(/uninstall LiquiDeck.*Pack this deck.*install fresh/),
   ]);
 });
@@ -323,6 +338,18 @@ it("times out when the only new status is a same-build crash", async () => {
   outcomeGate.publish = (folder, request) => writeJson(join(folder, "status.json"), {
     id: request.id, state: "refused", protocol: 13, profileKey: p.built.profileKey, at: request.at, reason: "Mounted worker crashed",
   });
+  const result = await pushDeck(p.options);
+  expect(result.code).toBe(2);
+  expect(result.message).toContain("No shell answered");
+});
+
+it("times out if recovery replaces a tagged refusal before the first poll and no reply survives", async () => {
+  const p = await project();
+  outcomeGate.publish = async (folder, request) => {
+    const record = { ...request, protocol: PROTOCOL, profileKey: p.built.profileKey };
+    await writeJson(join(folder, "status.json"), { ...record, state: "refused", reason: "No installed slots" });
+    await mounted(p, request);
+  };
   const result = await pushDeck(p.options);
   expect(result.code).toBe(2);
   expect(result.message).toContain("No shell answered");

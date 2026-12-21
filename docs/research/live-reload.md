@@ -360,6 +360,8 @@ profileKey, at }` and describes the latest mount result. `request.json` is
   waiting, `push` remembers any protocol 13+ refused status with both IDs
   matching, even if status was absent at the start. If the deadline passes
   without an exact refusal, that status gives exit 1 and log-and-retry advice.
+  If reply writes keep failing and recovery replaces the tagged refusal before
+  the CLI observes it, the push times out with exit 2.
   Mounted crashes lack the request ID, and status alone never confirms success.
   Exits 0 running, 1 refused, 2 no shell answered, 3 another push holds the
   folder or its claim needs attention.
@@ -591,8 +593,11 @@ these events remain unverified.
 
 Protocol 13 adds structured install advice to exact replies and stamps refused
 push status with the request ID for the fallback in §4. Protocol 12 introduced
-the opaque request ID and selection intent. A protocol 12 exact refusal gets
-log-and-retry advice regardless of what its diagnostic says.
+the opaque request ID and selection intent. An installed protocol 12 shell
+refuses even a code-only protocol 13 push because the build and shell protocols
+must match. Its exact reply says a reinstall is needed, and the CLI prints
+that diagnostic with generic log-and-retry advice. A protocol 11 or older
+status-only refusal now times out with exit 2, where it previously gave exit 1.
 
 Protocol 11 adds `pending` and `saving` flags to correlated `openRuns` replies,
 a `receipt` to `released`, and required `receipt`, `inherited` and `confirmed`
