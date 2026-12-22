@@ -13,7 +13,7 @@ import { linesOf } from "./lines.js";
 const HOUR = 3_600_000;
 const SLICE = 200;
 /** A block narrower than this has no room for a title. */
-const NARROWEST = 40;
+const NARROWEST = 60;
 const BLOCK = { top: 26, height: 68, gap: 3 };
 
 /** Now is in the second slice, so an hour of the past stays in sight. */

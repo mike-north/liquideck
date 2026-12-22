@@ -9,6 +9,8 @@ import { startDeck } from "@liquideck/testing";
 import { describe, expect, it } from "vitest";
 import deck from "../src/deck.js";
 import { agents, answer, answered } from "../src/sources/agents.js";
+import { classify } from "../src/sources/hook-records.js";
+import { latest, sentBy } from "../src/sources/sample-sessions.js";
 import { at, meeting, MEETINGS, NOW, session, SESSIONS, start } from "./world.js";
 
 const ATTENTION = [[0, 0], [0, 1], [1, 0], [1, 1]] as const;
@@ -124,6 +126,14 @@ describe("answering a session", () => {
       { action: "answer", payload: { session: "infra", ask: "infra-1", choice: "deny" } },
       { action: "openSession", payload: "mobile" },
     ]);
+  });
+
+  it("offers the choices of the question the sample story asks", async () => {
+    const told = latest(sentBy(at("10:40"), at("10:39"))).find(({ session: name }) => name === "mobile");
+    if (told === undefined) throw new Error("The story has no mobile session.");
+    const live = await start({ sessions: [{ name: "mobile", ask: told.ask, since: told.at, ...classify(told.record) }] });
+    await live.key(0, 3).tap();
+    expect([3, 4, 5, 6].map((column) => live.key(1, column).texts)).toEqual([["Open"], ["SQLite"], ["Files"], ["Memory"]]);
   });
 
   it("changes only the request it was for", () => {

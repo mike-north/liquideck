@@ -38,7 +38,7 @@ const STORY: readonly (readonly [seconds: number, session: string, record: HookR
   [-300, "mobile", working("Add offline drafts")],
   [-120, "infra", working("Upgrade the staging database")],
   [6, "infra", runs("pnpm db:migrate --env staging")],
-  [20, "mobile", asks("Where should drafts live while the phone is offline?", { SQLite: "survives a restart, one more dependency.", Files: "survives a restart, slower to search.", Memory: "lost when the app closes." })],
+  [20, "mobile", asks("Where should drafts live while the phone is offline?", { SQLite: "one more dependency.", Files: "slow to search.", Memory: "lost on a restart." })],
   [45, "billing", { hook_event_name: "StopFailure", error: "rate_limit", last_assistant_message: "API Error: Rate limit reached" }],
   [70, "docs-site", runs("find content -name '*.md' -newer .last-publish -print0 | xargs -0 node scripts/publish.js --bucket docs-production --region us-west-2 --invalidate-cache --delete-missing --concurrency 8 && touch .last-publish")],
   [90, "web-app", stopped("The settings page uses the new components.\n\nShould I delete the old form code too?")],

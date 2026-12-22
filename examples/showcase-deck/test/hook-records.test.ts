@@ -22,11 +22,11 @@ describe("why a session stopped", () => {
     ["the turn ended with no list of background work", { hook_event_name: "Stop", last_assistant_message: "Fixed." }, "done", "Fixed."],
     ["it asked while background work runs", stop("Delete the old table?", "running"), "question", "Delete the old table?"],
     ["the question ends in Markdown", stop("Moved.\n\n**Delete the old code?**"), "question", "**Delete the old code?**"],
-    ["it set itself a wake-up", { hook_event_name: "Stop", last_assistant_message: "I'll look again in an hour.", session_crons: [{}] }, "working", "Waiting for background work"],
+    ["it set itself a wake-up", { hook_event_name: "Stop", last_assistant_message: "I'll look again in an hour.", session_crons: [{}] }, "working", "Waiting to start again"],
     ["an API error ended the turn", { hook_event_name: "StopFailure", error: "rate_limit", last_assistant_message: "API Error: Rate limit reached" }, "failed", "API Error: Rate limit reached"],
     ["the turn ended on a question", stop("All moved.\n\nDelete the old code too?"), "question", "Delete the old code too?"],
     ["the turn ended on a statement", stop("Why did it fail? A typo.\n\nIt is fixed."), "done", "It is fixed."],
-    ["background work is still running", stop("Tests are running.", "completed", "running"), "working", "Waiting for background work"],
+    ["background work is still running", stop("Tests are running.", "completed", "running"), "working", "Waiting to start again"],
     ["the user just wrote to it", { hook_event_name: "UserPromptSubmit", prompt: "Carry on" }, "working", "Carry on"],
   ])("%s", (_, record, status, says) => {
     expect(classify(record)).toEqual({ status, says, options: [] });

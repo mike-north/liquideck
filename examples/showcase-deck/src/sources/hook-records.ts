@@ -89,7 +89,7 @@ export function classify(record: HookRecord): Classified {
       if (isQuestion(says)) return { status: "question", says, options: [] };
       // A turn that ends with work still running, or a wake-up set, starts again by itself; nobody is needed yet.
       const resumes = record.background_tasks?.some((task) => task.status === "running") === true || (record.session_crons ?? []).length > 0;
-      return resumes ? { status: "working", says: "Waiting for background work", options: [] } : { status: "done", says, options: [] };
+      return resumes ? { status: "working", says: "Waiting to start again", options: [] } : { status: "done", says, options: [] };
     }
   }
 }

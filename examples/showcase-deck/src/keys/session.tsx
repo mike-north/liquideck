@@ -3,7 +3,8 @@
  * puts what it said on the strip and its answers on the keys beneath.
  *
  * The keys follow the order the source lists the sessions in, never how
- * pressing they are, so a session does not change keys when it stops.
+ * pressing they are, so with six or fewer a session does not change keys
+ * when it stops.
  */
 import { Animate, cutLine, key } from "@liquideck/core";
 import { agents, type Session } from "../sources/agents.js";
