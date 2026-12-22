@@ -30,8 +30,9 @@ What it shows, and which skill explains it:
 | `test/sources.test.ts`                     | a source read, and an action performed, through the test deck with no key                 | `build-a-key`              |
 | `test/style.test.tsx`                      | warming a key's white text while its shapes keep their white                              | `draw-a-key`               |
 | `test/data.ts`                             | test data typed by the source it is served to                                             | `the-model`                |
-| `test/mic-action-order.test.ts`            | a check for this repository, on a fake runner or none; not a pattern for a deck           | none                       |
-| `test/permission.test.ts`                  | a check for this repository, on a fake runner or none; not a pattern for a deck           | none                       |
+| `test/mic-writes.test.ts`                  | writes that undo each other, run one at a time                                            | `build-a-key`              |
+| `test/mic-action-order.test.ts`            | the mic's commands in order, on a fake runner; not a pattern for a deck                   | none                       |
+| `test/permission.test.ts`                  | that these tests cannot start a process; not a pattern for a deck                         | none                       |
 | `test/`                                    | the rest: the test deck, with data served, presses, the clock, failed runs, the style     | `build-a-key`              |
 
 The sources import `@ofocus/sdk` and Node's own modules, as a real deck's would.

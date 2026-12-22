@@ -650,9 +650,10 @@ export interface MountedDeck {
    *
    * Once stopped, the deck refuses `read`, every `perform` (an empty one
    * too) and every input that reaches a press, even one that gives
-   * no effects: each throws. It ends no held press, and `cancelPress` then
-   * does nothing. A later release still calls the press's handlers, `end`
-   * included, but their effects are refused: `keyUp` or `dialUp` throws.
+   * no effects: each throws. It ends no held press. `cancelPress` then runs
+   * no `end`, but still drops the press, so its later release does nothing.
+   * The release of a press still held calls its handlers, `end` included,
+   * but their effects are refused: `keyUp` or `dialUp` throws.
    * `pageShown`, `advanceTo` and `frame` go on working.
    *
    * Reached unstarted due work is cancelled. A waiting due continuation and

@@ -19,14 +19,24 @@ const LIVE_LEVEL = 75;
 /** How long one volume write may take, in milliseconds, before it is killed so that later writes can run. */
 const WRITE_TIMEOUT_MS = 5_000;
 
-/** The tail of the in-process write queue, including a possibly slow unmute. */
-let writes = Promise.resolve();
+/**
+ * Runs writes one at a time, in the order given, so that a later mute cannot
+ * be overtaken by a slow unmute. Each caller receives its own write's failure,
+ * and a failed write does not stop the ones behind it.
+ */
+export function oneAtATime(): (write: () => Promise<void>) => Promise<void> {
+  let last = Promise.resolve();
+  return (write) => {
+    const done = last.then(write);
+    last = done.catch(() => undefined);
+    return done;
+  };
+}
 
-/** Keep a later mute behind earlier writes. Each action still receives its own failure. */
+const inOrder = oneAtATime();
+
 function setInputVolume(level: number): Promise<void> {
-  const write = writes.then(async () => { await run(OSASCRIPT, ["-e", `set volume input volume ${String(level)}`], { timeout: WRITE_TIMEOUT_MS, killSignal: "SIGKILL" }); });
-  writes = write.catch(() => undefined);
-  return write;
+  return inOrder(async () => { await run(OSASCRIPT, ["-e", `set volume input volume ${String(level)}`], { timeout: WRITE_TIMEOUT_MS, killSignal: "SIGKILL" }); });
 }
 
 export const mic = defineSource({

@@ -73,15 +73,17 @@ is not running`. Write it, usually the export's own word. The deck cannot
   stale, so the source never catches its way to a zero.
 - **The actions.** The source's actions sit beside it, in `defineActions`.
   Each is `action(run, { expect })`, and `expect` says what the data becomes
-  when it works. When a key's `end` undoes its `down`, run those two writes
-  one at a time in the source, so that a slow start cannot land after the
-  stop. Put a time limit on each, or a write that hangs blocks the stop. The
-  limit must end the write itself, as killing its process does; giving up
+  when it works.
+- **Writes that undo each other.** A key can start something as it goes down
+  and stop it when the press ends (`down` and `end`, step 3). Run those two
+  writes one at a time in the source, so that a slow start cannot land after
+  the stop. Put a time limit on each, or a write that hangs blocks the stop.
+  The limit must end the write itself, as killing its process does; giving up
   waiting lets it land late. Where a write may still land after its limit, as
   a network request may, the order is not certain: tell the user. An
   `exclusive` group does not replace this, since it only signals the earlier
-  run to stop. Test the order through a function that takes the write as a
-  parameter.
+  run to stop. [`src/sources/mic.ts`](../../examples/src/sources/mic.ts) does
+  this with `oneAtATime`, whose test hands it writes of its own.
 - **Opening.** Opening a URL is an action `@liquideck/core` ships,
   `openUrl(url)`, macOS only; an app is opened through its URL scheme.
   Nobody writes a process for it, and no action of the deck's own is named
@@ -283,18 +285,18 @@ hold, down, up, end })`:
   when something must happen before the release can be told apart, as going
   live does; anything that can wait belongs in `tap` or `hold`.
 - `end` runs at most once, for the control that went down. It receives the
-  reason, the reading at down and the current view. On a matching release
-  it receives `released` after the release handlers. A page change,
-  the device no longer showing the key or dial (a swipe to another page), or a container closing or showing
-  another item ends the press with `cancelled`; step 4 covers a key replaced
-  inside a container. An up without a matching down does
-  nothing.
+  reason, the reading at down and the current view. On a matching release it
+  receives `released` after the release handlers. A page change, the device no
+  longer showing the key or dial (a swipe to another page), a container closing
+  or showing another item, or a container opening over the key ends the press
+  with `cancelled`; step 4 covers a key replaced inside a container. An up
+  without a matching down does nothing.
 - **When not to rely on `end`.** An undo that must happen regardless is data,
   by the model's rule for changes to the world
   ([`the-model`](../the-model/SKILL.md#the-rule-what-must-be-undone-lives-in-the-world)).
-  `end` may never run when the deck stops, a push replaces the build, the device
-  disconnects, the app misreports which keys are showing or a drawing throws while the
-  press is held.
+  `end` may never run when the deck stops, a push replaces the build, the
+  device disconnects, the app misreports which keys are showing or a drawing
+  throws while the press is held.
 - **Which gesture opens an app.** A key that shows something opens its app
   on a `hold`, and keeps its `tap` for the deck: a ring's tap opens its list
   in the cascade, and its hold opens OmniFocus. A key whose only job is to
@@ -328,8 +330,10 @@ mute. The mic's source prevents this by sending its volume writes one at a time
 and killing one that hangs
 ([`src/sources/mic.ts`](../../examples/src/sources/mic.ts)). A key whose `end`
 undoes its `down` needs the same from its source: ask the orchestrating agent
-for the curator to follow "The actions" in step 1. If the mute command
-fails, the mic stays live and the failure is logged without a retry.
+for the curator to follow "Writes that undo each other" in step 1. If the mute
+command fails, the mic stays live and the failure is logged without a retry.
+The mic can also stay live in the cases above where `end` never runs. Tell the
+user so, and do not promise that it always mutes.
 
 Its test presses each case, a tap and a hold from muted and from live, and
 asserts what fired and what the key shows after. The test deck's `tap()` and

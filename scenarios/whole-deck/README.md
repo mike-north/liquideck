@@ -757,8 +757,8 @@ study evidence remain unchanged.
 ### Instrument change: 2026-12-22 — ending a held press
 
 `build-a-key` now teaches `end` on keys and dials, with its reasons `released`
-and `cancelled`. A page change, a lost slot, or a container closing or showing
-another item cancels a held press, and a release with no matching down does
+and `cancelled`. A page change, a lost slot, a container closing or showing
+another item, or a container opening over the key cancels a held press, and a release with no matching down does
 nothing. Inside one showing, replacing a key that has `end` cancels its press,
 so the key is created once in `content`. The mic mutes on `cancelled`, and its
 source sends volume writes in order. The guide names the cases where `end` may
