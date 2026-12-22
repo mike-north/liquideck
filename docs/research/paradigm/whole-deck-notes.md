@@ -3,7 +3,7 @@
 # Whole-deck scenario: notes for the assessor
 
 For the assessor only. The builder never sees this file. It goes with
-`scratch/whole-deck-ask.md` and says, for each page or group of keys, which
+[`whole-deck-ask.md`](whole-deck-ask.md) and says, for each page or group of keys, which
 parts of `docs/legibility-phase.md` the ask leans on and what I expect to be
 hard or impossible with the framework as it stands on `main` at `aa2b7ae`.
 The expectations were checked against the API reports

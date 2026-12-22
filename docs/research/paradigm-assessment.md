@@ -1,12 +1,17 @@
 # The programming model: an assessment
 
+> **A record, not a plan.** This is the assessment that led to today's model. The decisions it asked
+> for are under "Decided", and [PR 164](https://github.com/mike-north/liquideck/pull/164) carried them
+> out on 2026-11-03. "Today" below means the model that change deleted; the code in `packages/` is the
+> authority now. Corrections made on 2026-12-22, before this was merged, are marked where they apply.
+
 Written 2026-11-02, on `main` at `aa2b7ae`. Read-only: no framework code changed.
 
 **The question.** Is the programming model itself now the biggest lever on agent legibility and
 fluency, and should we change it before we go further?
 
 **The short answer.** Yes. Today's model holds up for three keys and breaks down for a whole deck.
-A fresh agent built a realistic 69-key deck with it. `pnpm run check` stayed green, but 19
+A fresh agent built a realistic 69-key deck with it. `pnpm run check` stayed green, but 18
 behaviours from the ask were left out or changed, and 40% of the lines that matter are plumbing.
 The agent named the same four missing pieces we found. A different model, "stores and views",
 wrote the hard parts of the same deck at 83% intent in 60% of the lines, with every behaviour as
@@ -66,7 +71,7 @@ the standard's rules ([`alternatives.md`, §4](paradigm/alternatives.md)):
 | ------------------------------------------------------ | ------------------------------------------------- | ------------------------------ |
 | Intent share, the seven hard parts (with sources)      | 61.2% (639 lines, 248 plumbing)                   | 82.7% (376 lines, 65 plumbing) |
 | Intent share, whole deck, keys, state and layout       | 59.5%                                             | —                              |
-| Asked behaviours in those parts not delivered as asked | 19 (18 from framework limits)                     | 0                              |
+| Asked behaviours in those parts not delivered as asked | 18 (17 from framework limits)                     | 0                              |
 | Concepts used                                          | about 27 (20 of the 22, plus 7 workaround idioms) | 15 of 16                       |
 
 **Where today's plumbing is.**
@@ -92,12 +97,18 @@ keys, such as a module acting as a store. Instead, the builder dropped the coupl
 The builder's own summary names the four missing pieces: "a page-switch sink, a ticking clock
 available to every key, state shared between keys, press-down and release events on a key".
 
-**Five compromises it didn't report.** The most important one:
+The study first counted 19. One was struck out on review: a deck started on a Saturday does open on
+Home, as asked ([`alternatives.md`, §4, item 3](paradigm/alternatives.md)). The sketch's 0 is by
+reading, not by running; review also found it showed nine tasks where the ask allows eight, now fixed
+in [`model-a-sketch.md`](paradigm/model-a-sketch.md).
+
+**Five things it didn't report.** The most important one:
 
 - **The page is chosen once, when the module loads.** The layout's default export is
   `startPage(new Date())`. `pack` evaluates the module once to write the profile, and the plugin
-  evaluates it again when it starts. So a deck started on a Friday shows Work all weekend. The
-  tests check `startPage(date)` and never the default export.
+  evaluates it again when it starts. So a deck packed on one side of a weekend and started on the
+  other can run one page on a profile written for the other. That is read from the code, not
+  observed. The tests check `startPage(date)` and never the default export.
 
 The other four:
 
@@ -193,6 +204,11 @@ The whole sketch is in [`paradigm/model-a-sketch.md`](paradigm/model-a-sketch.md
   escape hatch, and every kind has exact meanings a reader must know.
 
 ### What it costs
+
+> **Superseded; do not follow this sequence.** It keeps the old forms beside the new. "Decided" below
+> chose a hard pivot instead, with no compatibility path, and
+> [PR 164](https://github.com/mike-north/liquideck/pull/164) deleted the old model, moved the new one
+> to the root imports and moved their callers in one change. The plan is kept as it was written.
 
 Nine tickets, each landing green on its own, with the old forms beside the new until the last
 ([`alternatives.md`, §5](paradigm/alternatives.md)):

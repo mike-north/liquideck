@@ -2,6 +2,8 @@
 
 The authoring API of model A and the parts of the whole deck written in it, copied from the study's sketch (`scratch/alternatives/stores/` in the worktree it was written in). It type-checks against the repository's strict `tsconfig.base.json`, with `liquideck` mapped to `api.d.ts` below. Nothing here is implemented: `api.d.ts` is declarations only. The shared frames, actions and test types the three models have in common are in the second half.
 
+> Corrected after the study (2026-12-22): `taskRow` showed nine tasks on nine keys, where the ask allows eight and then a `+N` key. Both limits are now 8, and the cascade test has a nine-task case. The line counts in `alternatives.md` are from before that test was added; they leave tests out of the share.
+
 ## `api.d.ts`
 
 ```ts
@@ -387,7 +389,7 @@ export function taskRow(view: View): Row | undefined {
       key({ show: () => word("Back", PALETTE.grey), tap: cascade.back() }),
     ];
   }
-  const shown = tasks.length > 9 ? tasks.slice(0, 8) : tasks;
+  const shown = tasks.length > 8 ? tasks.slice(0, 8) : tasks;
   return [
     ...shown.map((each, index) =>
       key({
@@ -395,7 +397,7 @@ export function taskRow(view: View): Row | undefined {
         tap: cascade.choose(each.id),
       }),
     ),
-    ...(tasks.length > 9 ? [key({ show: () => word(`+${String(tasks.length - 8)}`, PALETTE.grey), tap: openPerspective(list) })] : []),
+    ...(tasks.length > 8 ? [key({ show: () => word(`+${String(tasks.length - 8)}`, PALETTE.grey), tap: openPerspective(list) })] : []),
   ];
 }
 
@@ -506,6 +508,7 @@ export const focusDial = dial({
  * @see whole-deck-ask.md, "OmniFocus" and "What each app serves in a test"
  */
 import { BLANK, serving, startDeck } from "liquideck";
+import { PALETTE } from "shared/domain.js";
 import { OMNIFOCUS_NORMAL } from "shared/test-data.js";
 import { omnifocus } from "shared/sources/omnifocus.js";
 import { describe, expect, it } from "vitest";
@@ -531,6 +534,23 @@ describe("the OmniFocus cascade", () => {
 
     await live.advance(20_000);
     expect(live.key(1, 0).shows).toEqual({ type: "text", text: "Ghostty", color: "#5e5ce6" });
+  });
+
+  it("shows eight of nine tasks, then +1, which opens OmniFocus on the list", async () => {
+    const pastDue = Array.from({ length: 9 }, (_, index) => ({
+      id: `of-nine-${String(index + 1)}`,
+      title: `Task ${String(index + 1)}`,
+      due: new Date(2026, 9, index + 1),
+      flagged: false,
+    }));
+    const live = await startDeck(deck, { at: "2026-11-02T10:40", data: [serving(omnifocus, { ...OMNIFOCUS_NORMAL, pastDue })] });
+
+    await live.key(0, 5).tap();
+    expect(live.key(1, 7).shows).toEqual({ type: "text", text: "Task 8" });
+    expect(live.key(1, 8).shows).toEqual({ type: "text", text: "+1", color: PALETTE.grey, glow: 1 });
+
+    await live.key(1, 8).tap();
+    expect(live.fired).toEqual([{ action: "openPerspective", payload: "pastDue" }]);
   });
 });
 ```

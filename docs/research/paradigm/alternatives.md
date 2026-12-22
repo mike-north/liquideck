@@ -1,4 +1,6 @@
 > Kept as written for the assessment in `../paradigm-assessment.md`. Paths under `scratch/` and `runs/scale-01` refer to the worktrees and the eval run it was written in; they are not in the repository. Model A's sketch is in `model-a-sketch.md`.
+>
+> Corrected after the study (2026-12-22): the count of missed behaviours is 18, not 19 (section 4, item 3), and the migration plan in section 5 is superseded. Each correction is marked where it applies.
 
 # LiquiDeck programming model: three alternatives
 
@@ -7,9 +9,9 @@ A design study at `aa2b7ae` on `worktree-paradigm-inventory`. Nothing outside
 `pnpm exec tsc` installed the lockfile's dependencies into the git-ignored
 `node_modules/`. No package was added, and `git status` stays clean.
 
-The baseline is `scratch/paradigm-inventory-report.md` ("the inventory"). The
-limits X1 to X15 come from
-`../paradigm-scale-deck/scratch/whole-deck-notes.md:40-221` ("the notes").
+The baseline is [`inventory.md`](inventory.md) ("the inventory"). The limits
+X1 to X15 come from [`whole-deck-notes.md`](whole-deck-notes.md) ("the
+notes").
 
 **Where the code is.** Everything is under `scratch/alternatives/`:
 - `shared/` holds what is the same in all three models: frames, sources and
@@ -532,7 +534,7 @@ These all add plumbing, so the estimate sits at or below run 1's share.
 |---|---|---|---|---|---|
 | **Concepts to hold** | 22 (inventory §1), plus about 3 workaround idioms (clock source, round-trip store, merged source) | 20 of the 22 used (not the set, not children or routing), plus 7 workaround idioms (listed below): about 27 | 16 | 19 | 15, plus about 15 kind operations |
 | **Intent share, step 3 parts** (without / with layer 1) | about 45% (range 35–55%); 5 of the 8 parts only as workarounds or not as asked | **58.1% / 61.2%** (545 lines with 228½ plumbing / 639 with 248). Whole deck: 59.5% for presentation, state and layout (1,224 / 495½); 69.9% with the sources (1,750 / 526) | 83.0% / 82.7% (247 / 376 lines) | 79.1% / 80.1% | 84.7% / 83.7% |
-| **What the parts do** | — | 19 asked behaviours in these parts are missing or changed, 18 of them because of framework limits (listed below). The share cannot see them | as asked | as asked | as asked |
+| **What the parts do** | — | 18 asked behaviours in these parts are missing or changed, 17 of them because of framework limits (listed below). The share cannot see them | as asked | as asked | as asked |
 | **X limits left** | X1 to X12, X14 and X15 (13 of them; X13 is within capability) | the same 13. X5's couplings were dropped, not plumbed | X12's six-slice strip; X7 only through `down`/`up` | as A | as A |
 | **Power lost** | — | — | None. Per-placement sink and source binding moves into code; `defineEffect` must be kept | as A; a stateless value becomes a one-state mode | None while `custom` exists; behaviour beyond the kinds becomes a second model |
 | **Predict the cascade** | Region and home-key rules, `FlowKey` frames, give-back (`legibility-phase.md:735-753`), child-first routing (`flow.ts:551-562`), and 20 s only through a clock in data (X3) | `flows/omnifocus-row.ts` (125 lines): the home key stepping through `ORDER`; `IDLE_REFRESHES`, which closes after two OmniFocus reports (30–60 s); the `gone` list; task keys routed by string name in a `switch`; `FlowKey` columns relative to the region; plus `layout.ts:152`, which places the region | `state/cascade.ts` (5 messages, `idle` from the last message) and `deck.ts` row 2 `taskRow(view) ?? launchers` | the chart's 3 states and their transitions, plus the `during` bindings and their order | 3 entities, 2 rules, and the exact meaning of `value.reset`, `marks.clear` and `idle(...)` |
@@ -626,13 +628,24 @@ nothing there.
   - idles counted in reports (`omnifocus-row.ts:20`, `govee-dial.ts:30`,
     `calendar-dial.ts:17`, `key-lights-dial.ts:40`).
 
-**The 19 behaviours in the step 3 parts that today's deck doesn't deliver as
-asked.** Each is from the closing report unless marked.
+**The 18 behaviours in the step 3 parts that today's deck doesn't deliver as
+asked.** Each is from the closing report unless marked. The study listed 19;
+item 3 is struck out, and the other numbers are kept.
 
 *Pages:*
 1. The page key does nothing.
 2. The swipe doesn't flip.
-3. Home at weekends is chosen only when the module loads (unreported).
+3. ~~Home at weekends is chosen only when the module loads.~~ Not a miss. The
+   ask says which page the deck starts on, not that a running deck changes
+   page at the weekend. A Saturday cold start loads the module on Saturday, so
+   the runtime picks Home, as asked. What the code does leave open is a
+   mismatch between packing and running: the profile gets the slots of the
+   page chosen on the day it was packed. Packed on a weekday (36 slots) and
+   started at a weekend, Home's 33 keys all have a slot and three slots are
+   left over. Packed at a weekend and started on a weekday, three Work keys
+   have no slot. This is read from the code (`pack.ts:157-174`,
+   `plugin.ts:20`); nobody has packed and started the deck across that
+   boundary, so it is not counted.
 
 *Night and the looks:*
 4. Night mode changes no other key.
@@ -694,7 +707,7 @@ I found it in the code and the closing report does not say it.
 
 | X | Notes expected | The builder did | Reported? |
 |---|---|---|---|
-| X1 pages | Home as one region flow (most likely), two layouts, 36 keys only, or a page key with no action | Two `defineLayout`s in the one `layout.ts` (`layout.ts:105,169`). The page keys fire `show` into a no-op (`layout.ts:66,148,210`). The default export picks a page with `startPage(new Date())` (`layout.ts:216-218`) | Page flip and swipe: reported. **The page is chosen once, when the module loads: unreported.** `pack` evaluates the module to write the profile (`packages/plugin/src/pack/pack.ts:157-174`), and the plugin evaluates it again at start (`packages/plugin/src/plugin.ts:20`). So the profile carries the page of the day `build:deck` ran, the runtime mounts the page of the day the plugin started, and a deck started on a Friday shows Work all weekend. The tests check `startPage(date)` (`test/work-rest.test.ts:354-356`), never the default export |
+| X1 pages | Home as one region flow (most likely), two layouts, 36 keys only, or a page key with no action | Two `defineLayout`s in the one `layout.ts` (`layout.ts:105,169`). The page keys fire `show` into a no-op (`layout.ts:66,148,210`). The default export picks a page with `startPage(new Date())` (`layout.ts:216-218`) | Page flip and swipe: reported. **The page is chosen once, when the module loads: unreported.** `pack` evaluates the module to write the profile (`packages/plugin/src/pack/pack.ts:157-174`), and the plugin evaluates it again at start (`packages/plugin/src/plugin.ts:20`). So the profile carries the page of the day `build:deck` ran, and the runtime mounts the page of the day the plugin started. A Saturday cold start does show Home, as asked; the two can differ when packing and starting fall on different sides of a weekend (section 4, item 3). The tests check `startPage(date)` (`test/work-rest.test.ts:354-356`), never the default export |
 | X2 frames | The ring as the general key, Unicode glyphs, many compromises | Rings everywhere (`look.ts:27-33`), and Unicode glyphs for every icon (💡 ☾ 🎙 ☕ 🔒 ♥). Text is always white. App names stand in for icons. Word wrap is written by hand (`look.ts:111-135`). A marquee is a `defineEffect` (`music-keys.ts:47-53`), which the notes thought nothing drew | White text and names for icons: reported. Not reported: whether the app draws the glyphs, which is unverified, and the notes flagged it |
 | X3 time | A clock source; time computed in fetches | A 1 s clock source (`sources/clock.ts:17-22`), and `now` served by every source (`shapes.ts:1-7`). Each key's time moves at its source's cadence. Idles are counted in reports | Reported, effect by effect (looks up to 90 s late, countdowns once a minute, the cascade 30–60 s, dial 3 1.5–3 min, dial 5 1–2 min, Away's hint about 3 s) |
 | X4 one source | Merged sources | No merged sources. The clock feeds 25 keys that need only the look. The page keys read Govee and Claude to show what waits. Meeting mode's mic keeps its own idea, because the row's source is the calendar | The mic: reported |
@@ -788,7 +801,7 @@ model-independent, worth about 20 lines in presentation and 14 in layer 1:
   carry the missing capability.
 - **The gap is smaller than I estimated, but still large.** On like-for-like
   parts, today scores 61.2% against A's 82.7%, in 1.7× the lines, while
-  missing 19 asked behaviours.
+  missing 18 asked behaviours.
 - **Four changes to the plan:**
   - **Ticket 1 adds fitting text to lines** (wrap and truncate). It replaces
     `look.ts:111-135`.
@@ -804,6 +817,13 @@ model-independent, worth about 20 lines in presentation and 14 in layer 1:
   - **The measure gets a delivered count** (below).
 
 ### Migration, in ticket order
+
+> **Superseded; do not follow this sequence.** It keeps the old forms beside
+> the new until ticket 9. The project then decided on a hard pivot with no
+> compatibility path (`../paradigm-assessment.md`, "Decided"), and
+> [PR 164](https://github.com/mike-north/liquideck/pull/164) made it on
+> 2026-11-03: one change deleted the old model, moved the new one to the root
+> imports and moved their callers. The plan is kept as the study wrote it.
 
 Each ticket lands green on its own, with the old forms living beside the new
 until ticket 9.
@@ -885,7 +905,7 @@ until ticket 9.
 scenario:
 - `runs/scale-01/project`;
 - its 133 tests;
-- the 19-item list in section 4.
+- the list of missed behaviours in section 4.
 
 The same tests, rewritten in `startDeck` and `key(row, col)`, measure the
 rerun.
@@ -933,7 +953,7 @@ rerun.
    *Experiment, free:* from now on, every scenario run also scores
    *delivered*. That is the ask's behaviours, each marked delivered, changed
    or missing, as the builder's closing report already lists them. Report it
-   beside the intent share, and count the 19 above as today's baseline for
+   beside the intent share, and count the 18 above as today's baseline for
    the parts.
 6. **Whether A holds at the whole deck's scale.** I wrote seven parts, not 69
    keys and six dials. Meeting mode, the calendar keys and dial 5 are the
