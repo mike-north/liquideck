@@ -157,3 +157,13 @@ packages/*/types/
 packages/*/temp/
 /temp/
 docs/api/
+
+# Claude Code local configuration (auto-added)
+.claude/*.local.*
+
+# Throwaway decks the pack-dirname test writes while it runs
+packages/plugin/test/dirname-deck/.probe-*/
+
+# Nx pilot (nx.json): workspace data, and the task cache when NX_CACHE_DIRECTORY or
+# cacheDirectory puts it here (Nx 24 keeps it under ~/.nx by default)
+.nx/

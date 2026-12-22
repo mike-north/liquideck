@@ -1,0 +1,172 @@
+/**
+ * Ownership of immutable build storage, independent of which generations the
+ * shell knows are obsolete. Producers pin a complete publication until their
+ * selection/acknowledgement work ends. Pruning accepts explicit eligibility,
+ * claims unowned storage under a short per-hash metadata transaction, and then
+ * removes that unique claimed path outside the transaction. Republishing the
+ * same hash never joins an older directory's removal I/O.
+ */
+import { randomUUID } from "node:crypto";
+import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import { setImmediate as yieldTurn } from "node:timers/promises";
+
+import { hasCode } from "./error-code.js";
+import { buildId, snapshotFields } from "./live-folder.js";
+
+/** Milliseconds allowed for short metadata contention, never a build-age or deletion-eligibility heuristic. */
+const CLAIM_WAIT_MS = 10_000;
+
+/** A successful metadata claim is distinct from a callback that legitimately returns undefined. */
+interface Claimed<T> { readonly value: T }
+
+/** Release this metadata claim and only an empty owner directory; concurrent/new producer state remains intact. */
+function releaseClaim(claim: string, owners: string): void {
+  rmdirSync(claim);
+  try { rmdirSync(owners); }
+  catch (error) { if (!hasCode(error, "ENOTEMPTY") && !hasCode(error, "ENOENT")) throw error; }
+}
+
+/**
+ * Attempt one synchronous metadata transaction for a content hash. No await,
+ * worker retirement or recursive removal occurs while the claim is held.
+ * Producers for other hashes are independent; a busy pruner simply defers.
+ */
+function tryClaim<T>(folder: string, id: string, work: (owners: string) => T): Claimed<T> | undefined {
+  const owners = join(folder, ".build-owners", buildId(id));
+  const claim = join(owners, ".claim");
+  mkdirSync(owners, { recursive: true });
+  try { mkdirSync(claim); }
+  catch (error) {
+    // An empty parent can disappear as its preceding owner releases it.
+    if (hasCode(error, "EEXIST") || hasCode(error, "ENOENT")) return undefined;
+    throw error;
+  }
+  try { return { value: work(owners) }; }
+  finally { releaseClaim(claim, owners); }
+}
+
+/**
+ * Producers yield only for another short same-hash metadata transaction, never
+ * for settling or deletion I/O. Unknown ownership is reported after a bound;
+ * it is never guessed stale, removed by age or bypassed after a denial.
+ */
+async function producerClaim<T>(folder: string, id: string, work: (owners: string) => T): Promise<T> {
+  const deadline = Date.now() + CLAIM_WAIT_MS;
+  for (;;) {
+    const claimed = tryClaim(folder, id, work);
+    if (claimed !== undefined) return claimed.value;
+    if (Date.now() >= deadline) throw new Error("This build's publication metadata is still claimed; publication cannot proceed safely.");
+    await yieldTurn();
+  }
+}
+
+/** Read absence as absence only; unreadable or malformed state cannot authorize deletion. */
+function optional(path: string): string | undefined {
+  try { return readFileSync(path, "utf8"); }
+  catch (error) { if (hasCode(error, "ENOENT")) return undefined; throw error; }
+}
+
+/** Current/request references protect pending activation even after its producer has finished or timed out. */
+function selected(folder: string, id: string): boolean {
+  const current = optional(join(folder, "current"));
+  if (current !== undefined && buildId(current.trim()) === id) return true;
+  const contents = optional(join(folder, "request.json"));
+  if (contents === undefined) return false;
+  const requested = snapshotFields(JSON.parse(contents), ["id"])?.id;
+  if (typeof requested !== "string") throw new Error("The live request does not identify a complete build.");
+  return buildId(requested) === id;
+}
+
+/**
+ * Publish or reuse complete immutable storage and retain its producer ownership.
+ * Pin registration and publication share pruning's same-hash metadata claim,
+ * closing both the new-publication and cached-hash reuse windows.
+ *
+ * @param folder - The project's live folder.
+ * @param staging - Complete private staging storage, on the same filesystem.
+ * @param id - Its content hash.
+ * @returns An idempotent release to call when the producer finishes all selection, packing and acknowledgement work.
+ * @internal
+ */
+export async function publishBuild(folder: string, staging: string, id: string): Promise<() => Promise<void>> {
+  const token = `producer-${randomUUID()}`;
+  await producerClaim(folder, id, owners => {
+    const pin = join(owners, token);
+    writeFileSync(pin, "", { flag: "wx" });
+    try { renameSync(staging, join(folder, id)); }
+    catch (error) {
+      if (!hasCode(error, "EEXIST") && !hasCode(error, "ENOTEMPTY")) { unlinkSync(pin); throw error; }
+    }
+  });
+  let released = false;
+  return async () => {
+    if (released) return;
+    await producerClaim(folder, id, owners => {
+      try { unlinkSync(join(owners, token)); }
+      catch (error) { if (!hasCode(error, "ENOENT")) throw error; }
+      released = true;
+    });
+  };
+}
+
+/** One eligibility decision: unknown/protected storage remains, absence is complete, or a uniquely claimed directory is owned for removal. */
+type Removal = { readonly kind: "retained" | "missing" } | { readonly kind: "claimed"; readonly path: string };
+
+/**
+ * Filesystem removal for builds the shell has independently proved obsolete.
+ * Directory inventory alone never grants eligibility. Failed removals stay
+ * owned by this instance and can be retried without touching a newer canonical
+ * directory that happens to carry the same hash.
+ *
+ * @internal
+ */
+export class BuildPruner {
+  /** One project's immutable storage and private ownership metadata. */
+  private readonly folder: string;
+  /** Only paths this instance atomically claimed belong to its deletion queue. */
+  private readonly pending = new Set<string>();
+
+  /**
+   * Create the project's private removal owner; it discovers no garbage itself.
+   * @param folder - The live folder whose accepted-build history the caller owns.
+   * @internal
+   */
+  constructor(folder: string) { this.folder = folder; }
+
+  /**
+   * Claim explicit obsolete accepted builds, then finish owned removals. Busy
+   * metadata, producer pins, current/request references and unrelated file kinds
+   * retain the canonical directory. No producer waits for the recursive I/O.
+   *
+   * @param eligible - Accepted build ids outside the caller's current/previous retained pair.
+   * @returns Ids whose canonical storage was claimed or was already absent in this call; old pending-job completion says nothing about a fresh same-hash directory.
+   * @throws Error for failed filesystem work or unreadable selection state; claimed storage remains owned for a later retry.
+   * @internal
+   */
+  async prune(eligible: readonly string[]): Promise<readonly string[]> {
+    const claimed: string[] = [];
+    for (const id of eligible) {
+      const result = tryClaim<Removal>(this.folder, id, owners => {
+        if (readdirSync(owners).some(name => name !== ".claim") || selected(this.folder, id)) return { kind: "retained" };
+        const canonical = join(this.folder, id);
+        try { if (!lstatSync(canonical).isDirectory()) return { kind: "retained" }; }
+        catch (error) { if (hasCode(error, "ENOENT")) return { kind: "missing" }; throw error; }
+        const path = join(this.folder, `.prune-${id}-${randomUUID()}`);
+        renameSync(canonical, path);
+        return { kind: "claimed", path };
+      });
+      if (result === undefined || result.value.kind === "retained") continue;
+      if (result.value.kind === "claimed") this.pending.add(result.value.path);
+      claimed.push(id);
+    }
+    // Claim ownership is already released. A producer can publish/reselect the
+    // same id while this I/O waits; only the old uniquely named storage is freed.
+    for (const path of this.pending) {
+      await rm(path, { recursive: true, force: true });
+      this.pending.delete(path);
+    }
+    return claimed;
+  }
+}

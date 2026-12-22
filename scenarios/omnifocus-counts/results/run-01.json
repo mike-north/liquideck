@@ -1,5 +1,6 @@
 {
   "scenario": "omnifocus-counts",
+  "arm": "today",
   "run": {
     "date": "2026-11-02",
     "claudeCodeVersion": "2.1.316",

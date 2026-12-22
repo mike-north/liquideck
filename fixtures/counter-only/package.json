@@ -2,23 +2,24 @@
   "name": "counter-only",
   "version": "0.0.0",
   "private": true,
-  "description": "A fixture user project: the sample deck frozen at the point where it holds only the counter",
+  "description": "The starter user project: the counter key, written in JSX, and nothing else",
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "check": "pnpm run check:types && pnpm run check:layers",
+    "check": "pnpm run check:types && pnpm run check:places && pnpm run test",
     "check:types": "tsc -p tsconfig.json",
-    "check:layers": "liquideck-layers",
-    "dev": "liquideck-simulator src/layout.ts",
-    "build:deck": "liquideck-plugin pack src/layout.ts",
-    "test": "vitest run"
+    "check:places": "liquideck-testing places",
+    "test": "vitest run",
+    "dev": "liquideck-simulator src/deck.ts",
+    "build:deck": "liquideck-plugin pack src/deck.ts",
+    "push:deck": "liquideck-plugin push src/deck.ts"
   },
   "dependencies": {
     "@liquideck/core": "workspace:^"
   },
   "devDependencies": {
-    "@liquideck/layers": "workspace:^",
     "@liquideck/plugin": "workspace:^",
+    "@liquideck/secrets": "workspace:^",
     "@liquideck/simulator": "workspace:^",
     "@liquideck/testing": "workspace:^",
     "@types/node": "^24.19.2",

@@ -1,0 +1,87 @@
+{
+  "run": "run4-heavy",
+  "set": "heavy",
+  "startedAt": 1793728649772,
+  "phases": [
+    {
+      "name": "heavy-k1-f16",
+      "n": 1,
+      "slices": 0,
+      "heavy": true,
+      "onMs": 10000,
+      "offMs": 5000,
+      "on": 1793728652273,
+      "off": 1793728662274
+    },
+    {
+      "name": "heavy-stock-k27s6",
+      "n": 27,
+      "slices": 6,
+      "heavy": true,
+      "onMs": 10000,
+      "offMs": 5000,
+      "on": 1793728667275,
+      "off": 1793728677275
+    },
+    {
+      "name": "heavy-k36s6-f16",
+      "n": 36,
+      "slices": 6,
+      "fps": 16,
+      "cap": 1000,
+      "heavy": true,
+      "onMs": 10000,
+      "offMs": 5000,
+      "on": 1793728682276,
+      "off": 1793728692277
+    },
+    {
+      "name": "heavy-k36s6-f20",
+      "n": 36,
+      "slices": 6,
+      "fps": 20,
+      "cap": 1000,
+      "heavy": true,
+      "onMs": 10000,
+      "offMs": 8000,
+      "on": 1793728697278,
+      "off": 1793728707283
+    },
+    {
+      "name": "heavy-k36s6-f24",
+      "n": 36,
+      "slices": 6,
+      "fps": 24,
+      "cap": 1000,
+      "heavy": true,
+      "onMs": 10000,
+      "offMs": 10000,
+      "on": 1793728715284,
+      "off": 1793728725285
+    },
+    {
+      "name": "heavy-k36s6-f32",
+      "n": 36,
+      "slices": 6,
+      "fps": 32,
+      "cap": 1000,
+      "heavy": true,
+      "onMs": 10000,
+      "offMs": 20000,
+      "on": 1793728735286,
+      "off": 1793728745286
+    },
+    {
+      "name": "heavy-k36s6-f24-30s",
+      "n": 36,
+      "slices": 6,
+      "fps": 24,
+      "cap": 1000,
+      "heavy": true,
+      "onMs": 30000,
+      "offMs": 20000,
+      "on": 1793728765287,
+      "off": 1793728795288
+    }
+  ]
+}

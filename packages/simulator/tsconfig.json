@@ -3,7 +3,9 @@
   "compilerOptions": {
     "lib": ["es2024", "dom"],
     "noEmit": true,
-    "types": ["node"]
+    "types": ["node"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "@liquideck/core"
   },
-  "include": ["src/**/*.ts", "test/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "test/**/*.tsx"]
 }

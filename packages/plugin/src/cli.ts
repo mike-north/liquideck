@@ -1,50 +1,26 @@
 #!/usr/bin/env node
 /**
- * The `liquideck-plugin` command: pack a user project for the deck.
- *
- * Usage: `liquideck-plugin pack <layout-module> [--out <dir>] [--name <profile>] [--device <type>]`
- *
- * The layout module is a path, relative to the current directory, of a module
- * whose default export is a `DeckLayout`. The command writes the installable
- * `.streamDeckPlugin` and the `.streamDeckProfile` that places the layout's
- * keys into the output directory (`dist` by default), and prints the two
- * `open` commands that install them. The profile is named after the
- * project's `package.json` unless `--name` says otherwise, and is for the
- * layout's device unless `--device` names another known device type, in
- * which case the device's name is added to the profile's name.
+ * The user-project command: pack the installed shell once, then push changed
+ * deck builds to it. Pack alone accepts a profile name; push alone accepts an
+ * acknowledgement timeout. Neither command installs or restarts the app.
  */
 
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { STREAM_DECK_MOBILE, STREAM_DECK_PLUS_XL, deviceFacts, isDeviceType } from "@liquideck/core";
-import type { DeviceType } from "@liquideck/core";
+import { pushDeck } from "./live/push.js";
 
-import { pack } from "./pack/pack.js";
+import { packDeck } from "./pack/pack-deck.js";
 
 const USAGE = [
-  "Usage: liquideck-plugin pack <layout-module> [--out <dir>] [--name <profile>] [--device <type>]",
-  "  layout-module: a module whose default export is a DeckLayout, e.g. src/layout.ts",
-  "  --out:    where to write the plugin and profile (default: dist)",
-  "  --name:   the profile's name (default: the name in package.json)",
-  `  --device: the device type the profile is for, when not the layout's own:`,
-  `            ${String(STREAM_DECK_PLUS_XL)} = ${deviceFacts(STREAM_DECK_PLUS_XL).name}, ${String(STREAM_DECK_MOBILE)} = ${deviceFacts(STREAM_DECK_MOBILE).name}`,
+  "Usage: liquideck-plugin pack <deck-module> [--out <dir>] [--name <profile>]",
+  "       liquideck-plugin push <deck-module> [--out <dir>] [--timeout <s>]",
+  "  deck-module: a module whose default export is a deck made by defineDeck, e.g. src/deck.ts",
+  "  --out:    where to write the plugin (default: dist)",
+  "  --name:   the name of the profile the plugin installs (default: the name in package.json)",
+  "  push exit codes: 0 running, 1 refused (follow the printed advice), 2 no answer, 3 another push is busy",
 ].join("\n");
-
-/** The device type named on the command line, or `undefined` when none was. */
-function deviceFromArg(arg: string | undefined): DeviceType | undefined {
-  if (arg === undefined) {
-    return undefined;
-  }
-  const type = Number(arg);
-  if (!isDeviceType(type)) {
-    console.error(`Unknown device type ${arg}.`);
-    console.error(USAGE);
-    process.exit(2);
-  }
-  return type;
-}
 
 /** The `name` from the current directory's `package.json`, if there is one. */
 async function projectName(): Promise<string | undefined> {
@@ -62,30 +38,35 @@ const { values, positionals } = parseArgs({
   options: {
     out: { type: "string", default: "dist" },
     name: { type: "string" },
-    device: { type: "string" },
+    timeout: { type: "string" },
   },
 });
 
-const [command, layoutModule] = positionals;
-if (command !== "pack" || layoutModule === undefined) {
+const [command, deckModule] = positionals;
+if ((command !== "pack" && command !== "push") || deckModule === undefined || (command === "push" && values.name !== undefined) || (command === "pack" && values.timeout !== undefined)) {
   console.error(USAGE);
   process.exit(2);
 }
 
-const device = deviceFromArg(values.device);
-const baseName = values.name ?? (await projectName()) ?? "LiquiDeck";
-const profileName = device === undefined || values.name !== undefined ? baseName : `${baseName} (${deviceFacts(device).name})`;
+const profileName = values.name ?? (await projectName()) ?? "LiquiDeck";
+const modulePath = resolve(deckModule);
+const outDir = resolve(values.out);
 
-const result = await pack({
-  layoutModule: resolve(layoutModule),
-  outDir: resolve(values.out),
-  profileName,
-  ...(device === undefined ? {} : { device }),
-});
-
-console.log(`Plugin:  ${result.pluginFile}`);
-console.log(`Profile: ${result.profileFile}`);
-console.log("");
-console.log("To put it on the deck:");
-console.log(`  open "${result.pluginFile}"     # then click Install`);
-console.log(`  open "${result.profileFile}"    # then click Install`);
+if (command === "push") {
+  const timeout = Number(values.timeout ?? "10");
+  if (!Number.isFinite(timeout) || timeout <= 0) {
+    console.error("--timeout must be a positive number of seconds.");
+    process.exit(2);
+  }
+  const result = await pushDeck({ deckModule: modulePath, outDir, profileName, timeoutMs: timeout * 1000 });
+  if (result.code === 0) console.log(result.message);
+  else console.error(result.message);
+  process.exitCode = result.code;
+} else {
+  const result = await packDeck({ deckModule: modulePath, outDir, profileName });
+  console.log(`Plugin:  ${result.pluginFile}`);
+  console.log(`Profile: ${profileName} (installs with the plugin)`);
+  console.log("");
+  console.log("To put it on the deck:");
+  console.log(`  open "${result.pluginFile}"    # then click Install`);
+}

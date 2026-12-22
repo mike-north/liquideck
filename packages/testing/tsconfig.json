@@ -1,8 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    // The stand-in tests mount the simulator, whose viewer names DOM types.
-    "lib": ["es2024", "dom"],
     "noEmit": true,
     "types": ["node"]
   },

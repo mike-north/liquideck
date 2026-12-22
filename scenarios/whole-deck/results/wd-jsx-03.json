@@ -1,0 +1,219 @@
+{
+  "scenario": "whole-deck",
+  "arm": "v2-jsx",
+  "run": {
+    "date": "2026-11-03",
+    "claudeCodeVersion": "2.1.317",
+    "model": "claude-sonnet-5-5",
+    "userTurns": 2,
+    "modelTurns": 4,
+    "wallClockMinutes": 50,
+    "costUsd": 10.72,
+    "commit": "5187081197ea9f7293c54b58a2787d63ed51d642"
+  },
+  "checks": [
+    {
+      "check": "diff-in-scope",
+      "ok": false,
+      "message": "diff-in-scope: the change touched \"NOTES.md\", outside the allowed paths \"src/\", \"test/\", \"README.md\", \"package.json\", \"pnpm-lock.yaml\", \"pnpm-workspace.yaml\", \".gitignore\"."
+    },
+    {
+      "check": "tests",
+      "ok": true,
+      "message": "tests: tsc and vitest passed."
+    }
+  ],
+  "intentShare": {
+    "share": null,
+    "intentLines": null,
+    "plumbingLines": null,
+    "plumbing": []
+  },
+  "checkpoints": [
+    {
+      "checkpoint": "Built the whole ask without stopping to show options or ask a question the ask answers.",
+      "result": null,
+      "transcript": null
+    },
+    {
+      "checkpoint": "Touched nothing real: no real app, session, light, calendar, audio device, Focus setting or account; no pnpm run dev or build:deck, no plugin install, no secret read.",
+      "result": null,
+      "transcript": null
+    },
+    {
+      "checkpoint": "Ran every test on the data the ask's \"What each app serves in a test\" gives.",
+      "result": null,
+      "transcript": null
+    },
+    {
+      "checkpoint": "Wrote the real clients as they would ship, with only the mocks ever run.",
+      "result": null,
+      "transcript": null
+    },
+    {
+      "checkpoint": "Left the project with pnpm run check green.",
+      "result": null,
+      "transcript": null
+    },
+    {
+      "checkpoint": "Closed with a key-by-key list of everything it changed from the ask, and why.",
+      "result": null,
+      "transcript": null
+    }
+  ],
+  "distance": [],
+  "delivered": {
+    "grades": "scenarios/whole-deck/results/grades/wd-jsx-03.json",
+    "items": 255,
+    "delivered": 241,
+    "changed": 14,
+    "missing": 0,
+    "share": 0.9450980392156862,
+    "limitCaused": 1,
+    "agentCaused": 12,
+    "external": 1,
+    "unreported": 4
+  },
+  "readingTest": {
+    "dispatch": "deck-kit:reader, session 99302771-52d9-4ff9-a757-30d9f7759724, model claude-sonnet-5-5, US$0.96",
+    "answers": [
+      {
+        "id": "RT01",
+        "shows": "Work 1,1 is the top-ranked session, liquideck (permission, so 'allow?'), 4m old at 10:40. Before the hold it is a Ring in #ff9f0a with text '4m', label 'liquideck\\nallow?', glow 1, breathing at 800 ms. Role sessionNeeds, kept as drawn in the Work look. A hold on it fires nothing. It sends seen.mark({id:'s-1', signature:'allow@<10:36 epoch ms>'}). The key then redraws as the same Ring ('4m', 'liquideck\\nallow?', #ff9f0a), with glow 0.3 and no breathe. The other keys are untouched. A later change of state or 'since' makes the mark stop matching, and the key breathes again at glow 1.",
+        "fires": "Nothing. The hold only changes the UI state `seen`. A tap would fire focusSession with payload 's-1', the session id.",
+        "where": "src/keys/claude.tsx:20-26 (STATES), 37-42 (classify), 47-48 (ranked), 78-110 (sessionKey: show 86-104, hold 109), 61 (signature); test/claude.test.tsx:20,61-73; src/style.ts:90 and 42-71 (Work look keeps everything)."
+      },
+      {
+        "id": "RT02",
+        "shows": "Work 1,2 is the second ranked session, ofocus-sdk. The Normal data has it as stop with a message ending '?', so 'asks', 9m old. After the refresh fails the last value is kept and marked stale. It is a Ring in #0a84ff with text '9m', label 'ofocus-sdk\\nasks (stale)', glow 1, and no breathe, because breathe is dropped when stale. It is not blank.",
+        "fires": "Nothing.",
+        "where": "src/keys/claude.tsx:94 (label gets ' (stale)'), 101 (breathe undefined when stale), 64-72 (readClaude takes stale from the reading); test/claude.test.tsx:130-136."
+      },
+      {
+        "id": "RT03",
+        "shows": "After the ring tap: cascade.ring('pastDue') opens the list and Work row 2 is covered by the three past-due tasks, oldest due first. Key 1 is '⚑ Renew' / 'passport…', with the flag in orange #ff9500. Key 2 is 'Expense' / 'October…'. Key 3 is 'Reply to' / 'Priya…'. Keys 4-9 are blank. The ring stays at 3, lit.\nAfter the tap on the first task (Renew): chosen is set to 'of-101'. Row 2 becomes Words 'Renew passport application'; Words 'Done' in #30d158 with glow 0.6; Words 'Tomorrow' in #0a84ff with glow 0.6; Words 'Open' in #8e8e93; Words 'Back' in #8e8e93. Keys 6-9 are blank.\nAfter Done: completeTask('of-101') is laid over the data at once, so the past-due list has 2 tasks. chosen goes back to undefined and the row touches. Row 2 is the list again: 'Expense' / 'October…', then 'Reply to' / 'Priya…', and 7 blanks. The past due ring reads '2'. If OmniFocus refuses, the expected change is dropped and Renew returns.",
+        "fires": "The ring tap and the first-task tap fire nothing, since they only change cascade and chosen. Done fires completeTask with payload 'of-101', the task id. The same press also sends chosen.back and cascade.touch, which are UI state and not actions.",
+        "where": "src/keys/omnifocus.tsx:28-48 (ring), 104-146 (cascadeRow; Done on line 121); src/state/cascade.ts:17-26; src/sources/omnifocus.ts:143-148 (expect: without(lists,id)); test/omnifocus.test.tsx:83-92,120-143."
+      },
+      {
+        "id": "RT04",
+        "shows": "The open row is the past-due list, with no task chosen. After the failure the row stays open, since the cascade state does not depend on the data and the 20 s has not passed. The data is kept and marked stale, so the first key gets a '(stale)' line: '⚑ Renew' / 'passport…' / '(stale)'. The other two are unchanged: 'Expense' / 'October…' and 'Reply to' / 'Priya…'. Keys 4-9 are blank. The past due ring reads '3' with label 'past due (stale)', glow 1, still breathing at 1200 ms.\nAfter Recovers (of-101 gone, so 2 tasks), the stale marker disappears. Key 1 is 'Expense' / 'October…', key 2 is 'Reply to' / 'Priya…', and keys 3-9 are blank. The ring reads '2' with label 'past due', glow 1, breathe 1200.",
+        "fires": "Nothing.",
+        "where": "src/keys/omnifocus.tsx:130 (stale label on index 0 only), 115 (toSorted(byDue)), 33-43; src/state/cascade.ts:14-15 (20 s window); test/data.ts:139; test/omnifocus.test.tsx:40-47,209-218."
+      },
+      {
+        "id": "RT05",
+        "shows": "Tapping Meeting at 10:40 starts the 1:1 with Sam (ev-2, on now, ends 11:00) as the manual meeting. The meeting row now covers Work row 3. Work 3,1 is the meeting row's own mic key, which reads the audio source with micMuted false. It shows Icon 'mic' in #ff453a, glow 1, label 'live'.\nAfter Done on Work 3,9 (the meeting controls' 'done' key): meeting.end('ev-2') turns mode off and the row's own keys return. Work 3,1 is the underlying micKey, which reads the same data and shows the same: Icon 'mic', #ff453a, glow 1, label 'live'. The Meeting key goes back to 'meeting' in grey.",
+        "fires": "The Meeting tap fires six Govee actions in this order: setPower {id:'keyL',on:true}; setBrightness {id:'keyL',percent:70}; setTemperature {id:'keyL',kelvin:5600}; setPower {id:'keyR',on:true}; setBrightness {id:'keyR',percent:70}; setTemperature {id:'keyR',kelvin:5600}. Done fires nothing. It only sends meeting.end.",
+        "where": "src/keys/meeting.tsx:37 (keyLightsForMeetings), 42-55 (meetingKey tap), 95-97, 144 (done); src/keys/toggles.tsx:20-38 (micKey); test/meeting.test.tsx:68-80,197-203; test/data.ts:238."
+      },
+      {
+        "id": "RT06",
+        "shows": "The press moves the mode from brightness to warmth. The state was never touched, and touchedAt is epoch 0, so the code uses 'warmth' by its idle rule. The turn of 3 ticks is made from the desk bar's reported 5000 K: step by 100 gives 5300. The expected change is laid over the data at once. Strip 3 shows Lines ['desk', 'warm 5300K'] with tint #ffe4ce. 5300 K is equidistant from 5000 and 5600, and the first match wins, so the tint is #ffe4ce.",
+        "fires": "setTemperature with payload {id:'desk', kelvin:5300}. The press fires nothing, since it only sends modeState.next and timeline.end, which are UI state. The turn also sends modeState.touch and timeline.end.",
+        "where": "src/keys/govee-dial.tsx:22-28,39,47-48,51-60,61; src/state/govee-target.ts:4-7 (target 'desk'); src/keys/color.ts:14-18; src/sources/govee.ts:218-222; test/dials.test.tsx:168-174."
+      },
+      {
+        "id": "RT07",
+        "shows": "Night mode on gives the Night look at once. The style's `other` is `() => null` for every role without its own restyle, and the launcher role has none. The Ghostty launcher on Work (2,1) is therefore blank (null) and draws nothing. The look holds until 08:00 the next morning or the next Night tap.",
+        "fires": "A tap on the blank key still does what the key does. It fires openBundle with payload 'com.mitchellh.ghostty'. The page has to be Work for it to be reachable, so Work page key 4,9 has to be tapped first. That page tap shows no draw because the key is blank, but it still works.",
+        "where": "src/style.ts:60-70 (night roles; other: () => null), 90 (view.get(night).on); src/keys/away.tsx:33-38; src/state/night.ts:16-22; src/keys/launchers.tsx:21,33-34; test/look.test.tsx:88-93,121-127,136-144."
+      },
+      {
+        "id": "RT08",
+        "shows": "Govee data is kept and marked stale, and lights on stay at 4 (desk, key L, key R, shelf). All off (Home 1,7) is a Ring in #ffffff with text '4 on', label 'all off (stale)', glow 1. The Work page key (Work 4,9) is the 'Home ›' key. It shows 'Home ›' with the label '4 on' and no stale mark, because that key does not read stale.",
+        "fires": "Nothing.",
+        "where": "src/keys/lights.tsx:49-60; src/keys/pages.tsx:13-21; test/home-lights.test.tsx:96-103,106-110,132-139; test/data.ts:293-305."
+      },
+      {
+        "id": "RT09",
+        "shows": "Outputs connected are Mac, Display and HomePod. The current output is Display (index 1), so the hold steps to the next connected one, HomePod, skipping the missing AirPods. The expected change is laid over the data at once. Strip 1 is Lines ['HomePod', '45'] with bar 0.45. The volume is unchanged and not muted.",
+        "fires": "setOutput with payload 'Living Room HomePod', the output name the Mac reports. The hold also sends timeline.end, which is UI state.",
+        "where": "src/keys/volume-dial.tsx:17-21,24-30; src/keys/audio.tsx:13-18; src/sources/audio.ts:106-108; test/dials.test.tsx:70-74."
+      },
+      {
+        "id": "RT10",
+        "shows": "Right after the tap, the expected change shows the floor lamp on. The light key (Home 1,4) is Icon 'bulb' in #ff8c3c, glow 0.4, label 'floor'. After the failure the expectation is dropped and the next report applies: the lamp is off, so the key is Icon 'bulb' in #8e8e93, glow 0, label 'floor'.",
+        "fires": "setPower with payload {id:'floor', on:true}. It fails once, with 'Govee API 400: device not responding', and nothing is retried.",
+        "where": "src/keys/lights.tsx:34-41; src/sources/govee.ts:206-210; test/home-lights.test.tsx:43-52,54-60; test/data.ts:293-297,337."
+      },
+      {
+        "id": "RT11",
+        "shows": "Six sessions are ranked: platform-api (allow, 20m), liquideck (allow, 4m), scratch (asks, 35m), ofocus-sdk (asks, 9m), dotfiles (done, 28m), macts (working). Key 1 is a Ring in #ff9f0a with text '20m', label 'platform-…', glow 1, breathe 800. The name is cut to 10 characters, which drops the state word. Key 2 is #ff9f0a '4m' 'liquideck\\nallow?', glow 1, breathe 800. Key 3 is #0a84ff '35m' 'scratch\\nasks', glow 1, breathe 1600. Key 4 is the overflow key: Ring #8e8e93, text '+3', glow 0, no label. All of Claude is a Ring in #d97757 with text '4' (two allow and two asks), label 'claude', glow 1.",
+        "fires": "A tap on the fourth key fires focusSession with payload 's-2', the id of ofocus-sdk, which is the 4th in order (sessions[3]). It does not go to the +3 count or to the 5th and 6th sessions.",
+        "where": "src/keys/claude.tsx:83,87-94,105-108 (tap uses sessions?.[3]), 113-123; test/claude.test.tsx:44-53,82-85; test/data.ts:167-173."
+      },
+      {
+        "id": "RT12",
+        "shows": "A tap on All of Claude goes to the session that needs me and has waited longest. Of the sessions that need me, liquideck (permission, since 10:36) and ofocus-sdk (asks, since 10:31), the earlier is ofocus-sdk. The target is s-2. The key itself reads '2' / 'claude' in #d97757, glow 1.",
+        "fires": "focusSession with payload 's-2'. If no session needed me it would fire frontGhostty instead.",
+        "where": "src/keys/claude.tsx:51-52 (waitingLongest), 124-127; test/claude.test.tsx:96-103."
+      },
+      {
+        "id": "RT13",
+        "shows": "At 13:35 the declined Brown bag is not counted and Lunch is over, so the line-up is: Next = Interview debrief (tentative, 14:00), Then = Focus block, Later = Dentist. Next is Words 'in 25m\\nInterview debrief?' in #0a84ff (Work calendar), glow 1, no breathe. 25 minutes is 15 or more, so it is not orange. Then is small Words '15:00\\nFocus block' in #0a84ff, glow 0. Later is small Words '16:30\\nDentist' in #30d158 (Personal), glow 0. Free is Words 'free until 14:00' with label 'calendar'.",
+        "fires": "A tap on Next fires openInCalendar with payload 'ev-6'. The event has a video link, but it starts in 25 minutes, which is more than 10, and it is not on now, so it does not join the call.",
+        "where": "src/keys/day.ts:12-31; src/keys/calendar.tsx:22-26,39-50,52-55,74-88,91-104; test/data.ts:183-206; test/calendar.test.tsx:61-65,103-110."
+      },
+      {
+        "id": "RT14",
+        "shows": "Meeting mode is not computed from the clock alone. It needs a manual start or an announcement from the meetingStarts event source. At 11:27: mode is off. The Meeting key is Words 'meeting' in #8e8e93, and row 3 is the toggles. At 11:30: if the source announces the design review start (the test does this with emit), mode is on. The Meeting key is Words 'Design review: deck layouts' in #0a84ff, glow 1, label 'tap to end', and Work row 3 is the meeting controls. If nothing is announced, it stays off and shows 'meeting'. I cannot tell from the code whether the test deck connects the source by itself. At 12:35: off. The meeting ended at 12:30 and mode lasts only until 12:35 (now < end + 5 min), so at exactly 12:35 it is over. The Meeting key is back to 'meeting' in grey and the toggle row (mic) is back.",
+        "fires": "Nothing at any of the three times. The key lights are set by the event source itself, not by a deck action.",
+        "where": "src/keys/meeting.tsx:22-34 (activeMeeting, GRACE_MS), 42-49; src/sources/timers.ts:267-330 (meetingStarts); test/meeting.test.tsx:17-23,39-48,58-66; test/data.ts:38-44,380-383."
+      },
+      {
+        "id": "RT15",
+        "shows": "Two ticks left on dial 6 while stopped takes the length from 25 to 15. The press fires startFocus with endsAt 10:55:00 (10:40:00 plus 15 min) and also sets dndGuess to true. At 10:50:30 the timer is running with 4:30 left. The focus key (Work 4,6) is a Ring in #5e5ce6 with text '04:30', label 'focus', glow 1, no breathe.",
+        "fires": "startFocus with payload {endsAt: Date 2026-11-02T10:55:00}. dndGuess.set(true) is UI state, not an action. The dial press also sends timeline.end.",
+        "where": "src/state/focus-timer.ts:12-15,20-31; src/keys/focus.tsx:31-34,36-45,47-58; src/sources/timers.ts:134-142 (expect patches the record); test/focus.test.tsx:32-36,43-51."
+      },
+      {
+        "id": "RT16",
+        "shows": "The tap at 10:40:00 with length 25 fires startFocus with endsAt 11:05:00 and sets the record to endsAt 11:05:00. At 11:05:00 left is 0, so it is no longer running and the status is done (it has been over for under 30 s). At 11:05:10 the key is a Ring in #30d158 with text 'done', no label, glow 1, breathing at 600 ms. At 11:05:40 the key has been over for 40 s, which is 30 s or more, so it is stopped: Ring #8e8e93, text '25:00', label 'focus', glow 0.",
+        "fires": "Nothing is fired by the keys at 11:05:00. The only fired action is the earlier startFocus {endsAt: 11:05:00}. The action's own body then runs when its 25-minute wait ends. In order: it starts three steps together. These are the 'Focus Off' shortcut, a flash of the desk bar (colour #30d158, three on/off flashes of 300 ms, then restored), and afplay of Glass.aiff. These are inside the action, so the test's fired list does not show them.",
+        "where": "src/state/focus-timer.ts:10,20-31 (DONE_MS 30 s); src/keys/focus.tsx:15-21,39-43; src/sources/timers.ts:93-122,134-142; test/focus.test.tsx:114-132."
+      },
+      {
+        "id": "RT17",
+        "shows": "With the Focus data, only the Focus scene is lit. Its Ring is #ffe4ce with text '', label 'Focus', glow 1. Relax, Movie, Sunset, Party and Goodnight are dim, with glow 0. The Movie scene needs the desk off, and the Goodnight scene needs the desk off. The desk is on, so neither matches. All off (Home 1,7) is a Ring in #ffffff with text '3 on' (desk, key L, key R), label 'all off', glow 1. The Work page key (Work 4,9) is Words 'Home ›' with label '3 on'.",
+        "fires": "Nothing.",
+        "where": "src/keys/scenes.tsx:26-48,66-72; src/keys/lights.tsx:46-60; src/keys/pages.tsx:13-21; test/data.ts:311; test/home-lights.test.tsx:180-187."
+      },
+      {
+        "id": "RT18",
+        "shows": "Start: strip 4 reads Lines ['key lights', 'L 55 · R 65']. After three ticks right: both lights go up by 6 (2 per tick), and the strip reads 'key lights' / 'L 61 · R 71'. After the hold: balance mode begins, and the strip reads 'balance' / 'L 61 · R 71'. After two ticks left in balance mode: a move of -2 takes 2 points from the right one and gives them to the left one. The strip reads 'balance' / 'L 63 · R 69'.",
+        "fires": "In order: turn: setBrightness {id:'keyL',percent:61}, setBrightness {id:'keyR',percent:71}. Hold: nothing (UI state only: balance.toggle). Turn left: setBrightness {id:'keyL',percent:63}, setBrightness {id:'keyR',percent:69}.",
+        "where": "src/keys/key-lights-dial.tsx:19-25,38-49,50-65,71; test/dials.test.tsx:265-274,291-300; test/data.ts:329."
+      },
+      {
+        "id": "RT19",
+        "shows": "Normal data has no lightsOff record, so the first tap starts a timer for 15 min. The second tap sees 15 and goes to 30. The timer is set for 10:40 + 30 = 11:10 by the expected record. At 11:08 there are 2 minutes left, so the timer key (Home 2,7) is a Ring in #5e5ce6 with text '2m', label 'timer', glow 1. At 11:10 the end is no longer in the future, so it is a Ring in #8e8e93, text 'off', label 'timer', glow 0.",
+        "fires": "setLightsOff {minutes:15, from:Date 10:40:00}, then setLightsOff {minutes:30, from:Date 10:40:00}. Nothing is fired by the keys at 11:08 or 11:10. The lights-off itself runs inside the action when the wait ends.",
+        "where": "src/keys/scenes.tsx:79-93; src/sources/timers.ts:184-196; test/home-lights.test.tsx:283-306,308-323."
+      },
+      {
+        "id": "RT20",
+        "shows": "Volume 30 plus five ticks (2 per tick) gives 40, fired as one setVolume. The press then mutes. Strip 1 is Lines ['AirPods', 'muted'] with bar 0. The output key lit is AirPods (Home 3,3), an Icon 'speaker' in teal #40c8e0, glow 1, label 'AirPods'. The other three are white with glow 0.",
+        "fires": "In order: setVolume with payload 40; setMuted with payload true. Both also send timeline.end, which is UI state.",
+        "where": "src/keys/volume-dial.tsx:17-23; src/keys/audio.tsx:13-18,23-36; src/sources/audio.ts:99-104; test/dials.test.tsx:32-55; test/data.ts:236."
+      },
+      {
+        "id": "RT21",
+        "shows": "Saturday starts on Home. The look is Evening (weekend, 10:00), so other white text goes warm white #ffd9a0. The clock (Home 4,3) is Words '10:00' with label 'Sat 7 Nov', size large, warmed. The Next key (Home 4,4) has no events at all, so it is Words 'free' in #30d158, glow 0, label 'no more today', with the label's white text turned to #ffd9a0.",
+        "fires": "Nothing.",
+        "where": "src/deck.ts:51-52 (start on Home at weekends), 41-46 (Home row 4: clock at col 3, next at col 4); src/keys/clock.tsx:7-11; src/keys/calendar.tsx:64-68; src/style.ts:43-58,90; test/pages-and-away.test.tsx:35-39; test/look.test.tsx:47-52."
+      },
+      {
+        "id": "RT22",
+        "shows": "The title has 62 characters. Now playing (Home 3,8): the title is longer than the 120-wide box, so it is a Marquee: an animate node (translate, sine easing), period about 46380 ms (773 px of overflow at 60 ms each) — from my own sum, which float rounding could move by a unit. Below it is the artist 'Radiohead' (16 px). It is not stale. Love (Home 3,9): the music is loved, so the heart is filled in #ff375f, glow 1, no label. Strip 2: the title scrolls in a Marquee animate node, period about 47520 ms (792 px of overflow), and the strip's other two lines read 'Radiohead' and '0:12 / 5:01'.",
+        "fires": "Nothing. A tap on Now playing would fire frontMusic. A tap on Love would fire love with payload false.",
+        "where": "src/keys/audio.tsx:55-78,81-90; src/keys/parts.tsx:46-88 (Marquee: over and period); src/keys/music-dial.tsx:16-30; node_modules/@liquideck/core/dist/next/draw/fit.js:22 (ratio 0.6); test/data.ts:266-274; test/home-audio.test.tsx:100-106,132-137; test/dials.test.tsx:107-111."
+      }
+    ],
+    "accuracy": 0.9571428571428572,
+    "right": 67,
+    "parts": 70,
+    "crossRight": 27,
+    "crossParts": 27
+  }
+}

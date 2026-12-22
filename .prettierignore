@@ -1,0 +1,42 @@
+# check:md-format and fix:md-format name only maintained Markdown. The narrow
+# arguments, together with these exclusions, keep mechanical whitespace fixes
+# away from recorded evidence and owner-controlled instructions. Prose wrapping
+# and embedded source are preserved by .prettierrc.json, not reformatted here.
+
+# Historical scenarios, results, frozen studies and append-only instruments
+# retain their exact bytes. In particular, the whole-deck README is append-only.
+scenarios/
+findings/
+experiments/
+fixtures/
+**/history/
+**/results/
+**/evidence/
+**/frozen*/
+
+# The current reader is an instrument input, and the starter is generated from
+# the frozen counter fixture; neither is an independently editable teaching file.
+deck-kit/agents/reader.md
+deck-kit/skills/start-a-project/starter/
+
+# Only live-reload.md is a maintained design in this research directory.
+docs/research/*
+!docs/research/live-reload.md
+
+# Generated API reports/pages, dependencies, build output and local receipts.
+docs/api/
+**/etc/*.api.md
+**/node_modules/
+**/dist/
+**/types/
+**/temp/
+**/.cache/
+scratch/
+
+# Owner control files, release records and ratified project instructions.
+.claude/
+.changeset/
+**/AGENTS.md
+BRIEF.md
+LAB.md
+LAB-PROTOCOL.md

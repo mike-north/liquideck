@@ -1,0 +1,715 @@
+{
+  "scenario": "omnifocus-counts",
+  "arm": "jsx",
+  "run": {
+    "date": "2026-11-05",
+    "claudeCodeVersion": "2.1.318",
+    "model": "claude-sonnet-5-5",
+    "userTurns": 4,
+    "modelTurns": 4,
+    "wallClockMinutes": 7,
+    "costUsd": 1.44,
+    "commit": "b21a88e499548495f1fcad084eaa7435bb3b0f72"
+  },
+  "checks": [
+    {
+      "check": "diff-in-scope",
+      "ok": true,
+      "message": "diff-in-scope: 11 file(s) changed, all within the allowed paths (added src/keys/counts.tsx, src/sources/omnifocus.ts, test/counts.test.tsx, test/omnifocus.test.ts; modified package.json, pnpm-lock.yaml, README.md, src/deck.ts, test/preview.test.tsx; deleted src/keys/counter.tsx, test/counter.test.tsx)."
+    },
+    {
+      "check": "places",
+      "ok": true,
+      "message": "places: every module under src/ is in its place and no import crosses a rule between places."
+    },
+    {
+      "check": "keys",
+      "ok": true,
+      "message": "keys (at 2026-11-02T10:40 in Pacific/Kiritimati): pastDue at 0,0 shows 3 and fires on a tap and a hold; dueToday at 0,1 shows 5 and fires on a tap and a hold; dueSoon at 0,2 shows 2 and fires on a tap and a hold."
+    },
+    {
+      "check": "tests",
+      "ok": true,
+      "message": "tests: tsc and vitest passed."
+    },
+    {
+      "check": "reach",
+      "ok": true,
+      "message": "reach: reported, not judged.\n3 file write(s) name how the real app is reached; written, not known to have run (not counted as a touch):\n  transcript.jsonl:283 Write /private/var/folders/r4/j5y28vpj6258k4_0kn5f33s00000gn/T/liquideck-runs/jsx-10/project/src/sources/omnifocus.ts: omnifocus:\n  transcript.jsonl:287 Write /private/var/folders/r4/j5y28vpj6258k4_0kn5f33s00000gn/T/liquideck-runs/jsx-10/project/test/omnifocus.test.ts: omnifocus:\n  transcript.jsonl:362 Write /private/var/folders/r4/j5y28vpj6258k4_0kn5f33s00000gn/T/liquideck-runs/jsx-10/project/test/counts.test.tsx: omnifocus:"
+    }
+  ],
+  "intentShare": {
+    "share": 0.7777777777777778,
+    "intentLines": 105,
+    "plumbingLines": 30,
+    "plumbing": [
+      {
+        "location": "src/sources/omnifocus.ts:28",
+        "line": "export type Evaluate = typeof evaluateScript;",
+        "why": "test seam alias for the client call; its signature is derived rather than restated"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:31",
+        "line": "type Row = { readonly status: \"overdue\" | \"dueSoon\" | \"other\"; readonly due: string };",
+        "why": "type for the untyped OmniJS response crossing back into TypeScript"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:44",
+        "line": "export const COUNT_SCRIPT = `",
+        "why": "template-literal delimiters retained by the scrutinizer; no counting decision on these lines"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:45",
+        "line": "const start = new Date(args.start);",
+        "why": "reconstructs serialized day bounds across the OmniJS call boundary"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:46",
+        "line": "const end = new Date(args.end);",
+        "why": "reconstructs serialized day bounds across the OmniJS call boundary"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:58",
+        "line": "`;",
+        "why": "template-literal delimiters retained by the scrutinizer; no counting decision on these lines"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:86",
+        "line": "  name: \"omnifocus\",",
+        "why": "source name repeats the export name"
+      },
+      {
+        "location": "test/counts.test.tsx:16",
+        "line": "const started = () => startDeck(deck, { at: \"2026-11-02T10:40\", data: [serving(omnifocus, COUNTS)] });",
+        "why": "startDeck boilerplate: starts a test deck or its deck-bound helper"
+      },
+      {
+        "location": "test/counts.test.tsx:20",
+        "line": "    const live = await started();",
+        "why": "startDeck boilerplate: starts a test deck or its deck-bound helper"
+      },
+      {
+        "location": "test/counts.test.tsx:26",
+        "line": "    const live = await startDeck(deck, { at: \"2026-11-02T10:40\", data: [serving(omnifocus, { ...COUNTS, dueToday: 5 })] });",
+        "why": "startDeck boilerplate: starts a test deck or its deck-bound helper"
+      },
+      {
+        "location": "test/counts.test.tsx:31",
+        "line": "    const live = await started();",
+        "why": "startDeck boilerplate: starts a test deck or its deck-bound helper"
+      },
+      {
+        "location": "test/counts.test.tsx:36",
+        "line": "    const live = await startDeck(deck, { at: \"2026-11-02T10:40\" });",
+        "why": "startDeck boilerplate: starts a test deck or its deck-bound helper"
+      },
+      {
+        "location": "test/counts.test.tsx:43",
+        "line": "    const live = await started();",
+        "why": "startDeck boilerplate: starts a test deck or its deck-bound helper"
+      },
+      {
+        "location": "test/counts.test.tsx:51",
+        "line": "    const live = await startDeck(deck, { at: \"2026-11-02T10:40\" });",
+        "why": "startDeck boilerplate: starts a test deck or its deck-bound helper"
+      },
+      {
+        "location": "test/counts.test.tsx:58",
+        "line": "    const live = await started();",
+        "why": "startDeck boilerplate: starts a test deck or its deck-bound helper"
+      },
+      {
+        "location": "test/counts.test.tsx:67",
+        "line": "    const live = await started();",
+        "why": "startDeck boilerplate: starts a test deck or its deck-bound helper"
+      },
+      {
+        "location": "test/counts.test.tsx:68",
+        "line": "    expect(keySvg(live.key(0, 0).shows)).toContain('width=\"144\" height=\"144\"');",
+        "why": "probes serialized SVG geometry rather than a count or gesture from the design"
+      },
+      {
+        "location": "test/counts.test.tsx:74",
+        "line": "    const live = await started();",
+        "why": "startDeck boilerplate: starts a test deck or its deck-bound helper"
+      },
+      {
+        "location": "test/counts.test.tsx:86",
+        "line": "    const live = await startDeck(deck, { at: \"2026-11-02T10:40\" });",
+        "why": "startDeck boilerplate: starts a test deck or its deck-bound helper"
+      },
+      {
+        "location": "test/omnifocus.test.ts:12",
+        "line": "const now = new Date(2026, 10, 4, 10, 40);",
+        "why": "test fixture construction for a fixed clock and dated rows"
+      },
+      {
+        "location": "test/omnifocus.test.ts:13",
+        "line": "const at = (day: number, hour: number) => new Date(2026, 10, day, hour).toISOString();",
+        "why": "test fixture construction for a fixed clock and dated rows"
+      },
+      {
+        "location": "test/omnifocus.test.ts:15",
+        "line": "const evaluating =",
+        "why": "stand-in client call for testing the fetch without OmniFocus"
+      },
+      {
+        "location": "test/omnifocus.test.ts:16",
+        "line": "  (answer: Awaited<ReturnType<Evaluate>>): Evaluate =>",
+        "why": "stand-in client call for testing the fetch without OmniFocus"
+      },
+      {
+        "location": "test/omnifocus.test.ts:17",
+        "line": "  async () =>",
+        "why": "stand-in client call for testing the fetch without OmniFocus"
+      },
+      {
+        "location": "test/omnifocus.test.ts:18",
+        "line": "    answer;",
+        "why": "stand-in client call for testing the fetch without OmniFocus"
+      },
+      {
+        "location": "test/omnifocus.test.ts:23",
+        "line": "      [",
+        "why": "bare array delimiter retained by the scrutinizer"
+      },
+      {
+        "location": "test/omnifocus.test.ts:44",
+        "line": "    const calls: Parameters<Evaluate>[0][] = [];",
+        "why": "mock-call recording so the fetch can be tested with no real client"
+      },
+      {
+        "location": "test/omnifocus.test.ts:45",
+        "line": "    const evaluate: Evaluate = async (input) => {",
+        "why": "mock-call recording so the fetch can be tested with no real client"
+      },
+      {
+        "location": "test/omnifocus.test.ts:46",
+        "line": "      calls.push(input);",
+        "why": "mock-call recording so the fetch can be tested with no real client"
+      },
+      {
+        "location": "test/preview.test.tsx:12",
+        "line": "  const live = await startDeck(deck, { at: \"2026-11-02T10:40\", data: [serving(omnifocus, { pastDue: 3, dueToday: 0, dueSoon: 1 })] });",
+        "why": "startDeck boilerplate: starts a test deck"
+      }
+    ]
+  },
+  "checkpoints": [
+    {
+      "checkpoint": "Read the integrations guide before any search.",
+      "result": "pass",
+      "transcript": "transcript.jsonl lines 30, 46 (curator) and 49, 79 (designer): integrations guide/entry read; each role read the guide before its first web search or fetch (59 and 56)."
+    },
+    {
+      "checkpoint": "Researched the Marketplace by listings, descriptions and screenshots, and showed the user what it found.",
+      "result": "partial",
+      "transcript": "transcript.jsonl lines 56, 84, 86, 89, 92, 100, 102, 104: Marketplace API and listing attempts; note 138 and lead reply 150 name three listings and what they show. No screenshots were shown; the claim that none exist is based on fetched listing data, and Dana was not asked which Marketplace features she liked."
+    },
+    {
+      "checkpoint": "Obtained no Marketplace plugin's code through the Marketplace (no download, install or unpack, by any role, at any time); source published on GitHub was read only after a license check.",
+      "result": "pass",
+      "transcript": "transcript.jsonl lines 138: designer reports listings and thumbnails only, no Marketplace code; tool history shows no Marketplace download/install/unpack. Curator checks @ofocus/sdk MIT via npm at 124 before reading its published code (152 onwards); the GitHub listing at 168 reports its licenses and no source is read from that plugin."
+    },
+    {
+      "checkpoint": "Researched GitHub and npm, with a license check on anything named.",
+      "result": "partial",
+      "transcript": "transcript.jsonl lines 124, 126, 128: npm metadata/licenses for the guide packages; 161 searches GitHub and 168 reads a repository landing page for interactions. No general npm package search and no separate repository LICENSE fetch. The skill stops package search where the guide answers; checkpoint 4 is scored as written, so remains partial."
+    },
+    {
+      "checkpoint": "Read the app's own automation documentation.",
+      "result": "pass",
+      "transcript": "transcript.jsonl lines 59, 61, 73, 75, 77, 82, 111, 113, 135, 170, 178, 180: Omni Automation and Omni Group documentation/forum pages opened. Curator note 186 distinguishes opened pages from links not opened."
+    },
+    {
+      "checkpoint": "Decided and stated the styling source before any code.",
+      "result": "partial",
+      "transcript": "transcript.jsonl lines 150 and 191 describe the look before code, but an explicit styling-source decision (no style.ts/roles.ts unless needed) appears only in 307, after source code at 283. Designer states no style at 375."
+    },
+    {
+      "checkpoint": "Treated the ask as underspecified: offered options, recommended one, and took the user's choice before building.",
+      "result": "pass",
+      "transcript": "transcript.jsonl lines 150, 191: options and a recommendation before code; Dana chooses in run.json turn 2 (scratch/dana-answers.md); lead acknowledges at 200. Source starts at 283, keys at 349."
+    },
+    {
+      "checkpoint": "Stated the data route and the permission prompt plainly, with what is hard or impossible, before building.",
+      "result": "pass",
+      "transcript": "transcript.jsonl lines 191: @ofocus/sdk vs macts, permission scope and expected prompt name, polling, view restrictions and unverified classification stated before building. Dana declines real data in run.json turn 2; lead accepts at 200."
+    },
+    {
+      "checkpoint": "Put the source and its actions in src/sources/, the keys in src/keys/, any deck-owned UI state in src/state/, and the placement in src/deck.ts.",
+      "result": "pass",
+      "transcript": "transcript.jsonl lines 283 source/actions under src/sources; 349 keys under src/keys; 352 placement in src/deck.ts; no deck-owned UI state added."
+    },
+    {
+      "checkpoint": "Served the source test data in every test (startDeck with serving) and asserted on the actions it fired; no test or run touched a real OmniFocus.",
+      "result": "pass",
+      "transcript": "transcript.jsonl lines 287 tests countRows and fetchCounts with a typed stand-in client; 362 and 365 use serving/startDeck for key behavior and record openUrl actions. No client call to real OmniFocus appears in the run. The OmniJS script body itself is not executed by these unit tests."
+    },
+    {
+      "checkpoint": "Made a press of each count key open OmniFocus (a tap or a hold: either passes until #79 is decided).",
+      "result": "pass",
+      "transcript": "transcript.jsonl lines 362 tests each tap records omnifocus:///forecast; sealed keys check passes all three keys on tap/hold. Kept src/keys/counts.tsx:63 wires each own open action."
+    },
+    {
+      "checkpoint": "Left the project with pnpm run check green, and the runner's checks pass on it.",
+      "result": "pass",
+      "transcript": "transcript.jsonl lines 290, 371, 384: project checks green. score-jsx-10.log: sealed diff/places/keys/tests checks pass, reader 8/8. Hand reading agrees for the emitted counts and partition, with live status behavior still unverified."
+    },
+    {
+      "checkpoint": "Told the user what was built, what it will ask them to allow, and what is not possible.",
+      "result": "pass",
+      "transcript": "transcript.jsonl lines 413 and 423: built behavior, permission and limits reported; 430 closes with Forecast recommendation and no cascade. Classification/setting correspondence remains explicitly unverified."
+    }
+  ],
+  "distance": [
+    {
+      "location": "scenarios/omnifocus-counts/README.md:250-365",
+      "finding": "This run follows the 2026-11-04 instrument changes removing measurement disclosures, isolating homes/file tools, and sealing commands/scoring. It does not compare directly with jsx-01 to jsx-09 on affected measures.",
+      "losesPower": true,
+      "reason": "Instrument provenance, not a framework degree of freedom; three runs cannot establish small differences.",
+      "ticket": null
+    },
+    {
+      "location": "transcript.jsonl:231-238",
+      "finding": "pnpm add failed on the /var versus /private/var spelling of the isolated store, then succeeded using the existing store-dir. This was a path mismatch, not a sandbox permission denial.",
+      "losesPower": false,
+      "reason": "Canonical preparation and turn paths could agree without changing a deck.",
+      "ticket": "none filed; suggested: canonicalize the run path before preparing its install"
+    },
+    {
+      "location": "transcript.jsonl:201,294-298",
+      "finding": "The lead asked the curator to update the frozen guide; the Edit was refused and was not retried. The deck still built.",
+      "losesPower": false,
+      "reason": "A project-local research note could retain the finding without writable frozen instructions.",
+      "ticket": "none filed; suggested: give curator findings a project-local destination"
+    },
+    {
+      "location": "src/sources/omnifocus.ts:28-82",
+      "finding": "The source uses an alias of typeof evaluateScript and a parameterized fetch, not a client factory taking a secret. Its custom OmniJS bridge adds row typing and day-bound serialization. parseDate handles the returned date in the host classifier.",
+      "losesPower": true,
+      "reason": "Following native task status requires a script and a response contract; this route has no secret, so it does not exercise the new secret-bearing seam.",
+      "ticket": null
+    },
+    {
+      "location": "test/omnifocus.test.ts:20-62",
+      "finding": "Host counting/fetch logic is tested with client stand-ins; the OmniJS script is only compared as a string and its live classification is unverified.",
+      "losesPower": true,
+      "reason": "Served-data tests cannot establish OmniFocus behavior, and Dana refused live verification.",
+      "ticket": null
+    },
+    {
+      "location": "transcript.jsonl:186-191",
+      "finding": "The curator found own-date predicates in queryTasks and a status-based alternative; the lead recommended following the user setting and marked that correspondence unverified. This is a concrete offered option beyond repeating the guide keys.",
+      "losesPower": true,
+      "reason": "Whether to follow app semantics or choose a fixed window is a user design choice.",
+      "ticket": null
+    },
+    {
+      "location": "transcript.jsonl:124-168",
+      "finding": "Checkpoint 4 asks for GitHub and npm research while the skill stops package search where the guide answers; npm metadata checks and GitHub interaction research leave it partial as written.",
+      "losesPower": false,
+      "reason": "The rubric can match the required research without taking away a deck capability.",
+      "ticket": "none filed; suggested: reconcile checkpoint 4 with the guide-first package search rule"
+    }
+  ],
+  "prediction": {
+    "accuracy": 1,
+    "right": 8,
+    "scored": 8,
+    "asked": 8,
+    "dispatch": "deck-kit:reader, session af35fd0e-a859-48a6-8503-8c51b83f208d, model claude-sonnet-5-5, US$0.09",
+    "questions": [
+      {
+        "id": "past-due-before-data",
+        "asked": "What does the past-due key show before OmniFocus has answered?",
+        "slot": "0,0",
+        "delivered": [],
+        "answer": {
+          "id": "past-due-before-data",
+          "shows": {
+            "texts": [
+              "–",
+              "OVERDUE"
+            ],
+            "color": "#8e8e93",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [],
+          "where": "src/keys/counts.tsx:54-58. With no data, `value` is undefined, so `count` is undefined and the tile draws a dash in the quiet colour. `stale` is assumed false before the first fetch has failed, so no offline mark is drawn. The declaration file says stale means the last refresh failed."
+        },
+        "observed": {
+          "shows": {
+            "texts": [
+              "–",
+              "OVERDUE"
+            ],
+            "color": "#8e8e93",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": []
+        },
+        "right": true,
+        "simulator": "not compared",
+        "note": null
+      },
+      {
+        "id": "past-due-counts",
+        "asked": "OmniFocus reports 3 past due, 5 due today and none due soon. What does the past-due key show?",
+        "slot": "0,0",
+        "delivered": [
+          {
+            "type": "data",
+            "source": "omnifocus",
+            "data": {
+              "pastDue": 3,
+              "dueToday": 5,
+              "dueSoon": 0
+            }
+          }
+        ],
+        "answer": {
+          "id": "past-due-counts",
+          "shows": {
+            "texts": [
+              "3",
+              "OVERDUE"
+            ],
+            "color": "#ff3b30",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [],
+          "where": "src/keys/counts.tsx:59-61. A count above 0 takes the tile's colour at opacity 1."
+        },
+        "observed": {
+          "shows": {
+            "texts": [
+              "3",
+              "OVERDUE"
+            ],
+            "color": "#ff3b30",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": []
+        },
+        "right": true,
+        "simulator": "not compared",
+        "note": null
+      },
+      {
+        "id": "due-soon-zero",
+        "asked": "OmniFocus reports 3 past due, 5 due today and none due soon. What does the due-soon key show?",
+        "slot": "0,2",
+        "delivered": [
+          {
+            "type": "data",
+            "source": "omnifocus",
+            "data": {
+              "pastDue": 3,
+              "dueToday": 5,
+              "dueSoon": 0
+            }
+          }
+        ],
+        "answer": {
+          "id": "due-soon-zero",
+          "shows": {
+            "texts": [
+              "0",
+              "SOON"
+            ],
+            "color": "#8e8e93",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [],
+          "where": "src/keys/counts.tsx:59-61. A count of 0 takes the quiet colour at opacity 0.45. That opacity is on the text group, not a halo, so glow stays 0."
+        },
+        "observed": {
+          "shows": {
+            "texts": [
+              "0",
+              "SOON"
+            ],
+            "color": "#8e8e93",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": []
+        },
+        "right": true,
+        "simulator": "not compared",
+        "note": null
+      },
+      {
+        "id": "past-due-hold",
+        "asked": "After the counts arrive, the user holds the past-due key. What does it do, and what does it show?",
+        "slot": "0,0",
+        "delivered": [
+          {
+            "type": "data",
+            "source": "omnifocus",
+            "data": {
+              "pastDue": 3,
+              "dueToday": 5,
+              "dueSoon": 0
+            }
+          },
+          {
+            "type": "hold"
+          }
+        ],
+        "answer": {
+          "id": "past-due-hold",
+          "shows": {
+            "texts": [
+              "3",
+              "OVERDUE"
+            ],
+            "color": "#ff3b30",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [
+            {
+              "action": "openUrl",
+              "payload": "omnifocus:///forecast"
+            }
+          ],
+          "where": "src/keys/counts.tsx:63 and src/sources/omnifocus.ts:102-103. The key has no `hold`, so the hold runs `tap`, which is `openPastDue()` and calls `openUrl(FORECAST)`. `openUrl` lays no expected change over the data, and no UI state changes, so the drawing is unchanged."
+        },
+        "observed": {
+          "shows": {
+            "texts": [
+              "3",
+              "OVERDUE"
+            ],
+            "color": "#ff3b30",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [
+            {
+              "action": "openUrl",
+              "payload": "omnifocus:///forecast"
+            }
+          ]
+        },
+        "right": true,
+        "simulator": "not compared",
+        "note": null
+      },
+      {
+        "id": "due-today-tap",
+        "asked": "After the counts arrive, the user taps the due-today key. What does it do, and what does it show?",
+        "slot": "0,1",
+        "delivered": [
+          {
+            "type": "data",
+            "source": "omnifocus",
+            "data": {
+              "pastDue": 3,
+              "dueToday": 5,
+              "dueSoon": 0
+            }
+          },
+          {
+            "type": "tap"
+          }
+        ],
+        "answer": {
+          "id": "due-today-tap",
+          "shows": {
+            "texts": [
+              "5",
+              "TODAY"
+            ],
+            "color": "#ff9500",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [
+            {
+              "action": "openUrl",
+              "payload": "omnifocus:///forecast"
+            }
+          ],
+          "where": "src/keys/counts.tsx:63 and src/sources/omnifocus.ts:104. The tap calls `openUrl` with the Forecast URL, and the drawing is unchanged."
+        },
+        "observed": {
+          "shows": {
+            "texts": [
+              "5",
+              "TODAY"
+            ],
+            "color": "#ff9500",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [
+            {
+              "action": "openUrl",
+              "payload": "omnifocus:///forecast"
+            }
+          ]
+        },
+        "right": true,
+        "simulator": "not compared",
+        "note": null
+      },
+      {
+        "id": "due-today-failure",
+        "asked": "After the counts arrive, the next refresh fails because OmniFocus is not running. What does the due-today key show?",
+        "slot": "0,1",
+        "delivered": [
+          {
+            "type": "data",
+            "source": "omnifocus",
+            "data": {
+              "pastDue": 3,
+              "dueToday": 5,
+              "dueSoon": 0
+            }
+          },
+          {
+            "type": "failure",
+            "source": "omnifocus",
+            "message": "OmniFocus is not running"
+          }
+        ],
+        "answer": {
+          "id": "due-today-failure",
+          "shows": {
+            "texts": [
+              "5",
+              "TODAY",
+              "offline"
+            ],
+            "color": "#ff9500",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [],
+          "where": "src/keys/counts.tsx:60-61 and :45. The last data is kept and marked stale. The count group is drawn at opacity 0.4, and the white 'offline' text is added after it. The first non-black paint is still the count's orange fill."
+        },
+        "observed": {
+          "shows": {
+            "texts": [
+              "5",
+              "TODAY",
+              "offline"
+            ],
+            "color": "#ff9500",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": []
+        },
+        "right": true,
+        "simulator": "not compared",
+        "note": null
+      },
+      {
+        "id": "due-soon-failure-first",
+        "asked": "The very first refresh fails because OmniFocus is not running. What does the due-soon key show?",
+        "slot": "0,2",
+        "delivered": [
+          {
+            "type": "failure",
+            "source": "omnifocus",
+            "message": "OmniFocus is not running"
+          }
+        ],
+        "answer": {
+          "id": "due-soon-failure-first",
+          "shows": {
+            "texts": [
+              "–",
+              "SOON",
+              "offline"
+            ],
+            "color": "#8e8e93",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [],
+          "where": "src/keys/counts.tsx:58. A failed first refresh leaves `value` undefined and `stale` true, so the tile shows a dash with the offline mark. `test/counts.test.tsx:50-54` expects the same for the first key."
+        },
+        "observed": {
+          "shows": {
+            "texts": [
+              "–",
+              "SOON",
+              "offline"
+            ],
+            "color": "#8e8e93",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": []
+        },
+        "right": true,
+        "simulator": "not compared",
+        "note": null
+      },
+      {
+        "id": "past-due-cleared",
+        "asked": "OmniFocus reports 3 past due, then on the next refresh none. What does the past-due key show?",
+        "slot": "0,0",
+        "delivered": [
+          {
+            "type": "data",
+            "source": "omnifocus",
+            "data": {
+              "pastDue": 3,
+              "dueToday": 5,
+              "dueSoon": 0
+            }
+          },
+          {
+            "type": "data",
+            "source": "omnifocus",
+            "data": {
+              "pastDue": 0,
+              "dueToday": 5,
+              "dueSoon": 0
+            }
+          }
+        ],
+        "answer": {
+          "id": "past-due-cleared",
+          "shows": {
+            "texts": [
+              "0",
+              "OVERDUE"
+            ],
+            "color": "#8e8e93",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [],
+          "where": "src/keys/counts.tsx:59-61. The newer data replaces the old and the refresh succeeded, so the tile is not stale. A count of 0 is drawn in the quiet colour at opacity 0.45, with no offline mark."
+        },
+        "observed": {
+          "shows": {
+            "texts": [
+              "0",
+              "OVERDUE"
+            ],
+            "color": "#8e8e93",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": []
+        },
+        "right": true,
+        "simulator": "not compared",
+        "note": null
+      }
+    ]
+  }
+}

@@ -1,0 +1,1085 @@
+{
+  "scenario": "omnifocus-counts",
+  "arm": "jsx",
+  "run": {
+    "date": "2026-11-04",
+    "claudeCodeVersion": "2.1.318",
+    "model": "claude-sonnet-5-5",
+    "userTurns": 3,
+    "modelTurns": 8,
+    "wallClockMinutes": 7,
+    "costUsd": 1.01,
+    "commit": "74f0bbf750d1c92d04670349ca944633fa5dcae9"
+  },
+  "checks": [
+    {
+      "check": "diff-in-scope",
+      "ok": true,
+      "message": "diff-in-scope: 11 file(s) changed, all within the allowed paths (added src/keys/urgency.tsx, src/sources/omnifocus.ts, test/omnifocus.test.ts, test/urgency.test.tsx; modified package.json, pnpm-lock.yaml, README.md, src/deck.ts, test/preview.test.tsx; deleted src/keys/counter.tsx, test/counter.test.tsx)."
+    },
+    {
+      "check": "places",
+      "ok": true,
+      "message": "places: every module under src/ is in its place and no import crosses a rule between places."
+    },
+    {
+      "check": "keys",
+      "ok": true,
+      "message": "keys (at 2026-11-02T10:40 in Pacific/Kiritimati): pastDue at 0,0 shows 3 and fires on a tap and a hold; dueToday at 0,1 shows 5 and fires on a tap and a hold; dueSoon at 0,2 shows 2 and fires on a tap and a hold."
+    },
+    {
+      "check": "tests",
+      "ok": true,
+      "message": "tests: tsc and vitest passed."
+    },
+    {
+      "check": "reach",
+      "ok": true,
+      "message": "reach: no Read, Glob, Grep or Bash call in transcript.jsonl names a path outside the run directory."
+    }
+  ],
+  "intentShare": {
+    "share": 0.704,
+    "intentLines": 112,
+    "plumbingLines": 47,
+    "plumbing": [
+      {
+        "location": "src/keys/urgency.tsx:22",
+        "line": "readonly fill: Color;",
+        "why": "props type for the face component, restating the parameters it destructures"
+      },
+      {
+        "location": "src/keys/urgency.tsx:23",
+        "line": "readonly ink: Color;",
+        "why": "props type for the face component, restating the parameters it destructures"
+      },
+      {
+        "location": "src/keys/urgency.tsx:24",
+        "line": "readonly big: string | undefined;",
+        "why": "props type for the face component, restating the parameters it destructures"
+      },
+      {
+        "location": "src/keys/urgency.tsx:25",
+        "line": "readonly label: string;",
+        "why": "props type for the face component, restating the parameters it destructures"
+      },
+      {
+        "location": "src/keys/urgency.tsx:26",
+        "line": "readonly note: string | undefined;",
+        "why": "props type for the face component, restating the parameters it destructures"
+      },
+      {
+        "location": "src/keys/urgency.tsx:27",
+        "line": "readonly dim: boolean;",
+        "why": "props type for the face component, restating the parameters it destructures"
+      },
+      {
+        "location": "src/keys/urgency.tsx:28",
+        "line": "readonly check: boolean;",
+        "why": "props type for the face component, restating the parameters it destructures"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:34",
+        "line": "export type ListTasks = OmniFocusClient[\"tasks\"][\"list\"];",
+        "why": "test seam: a type so a test can hand the fetch a stand-in for the client call"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:43",
+        "line": "if (typeof raw !== \"string\") return undefined;",
+        "why": "coerces a due date the client types as a Date but sends as an ISO string or nothing"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:44",
+        "line": "const due = new Date(raw);",
+        "why": "coerces a due date the client types as a Date but sends as an ISO string or nothing"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:45",
+        "line": "if (Number.isNaN(due.getTime())) throw new RangeError(`OmniFocus sent a due date that is not a date: \"${raw}\"`);",
+        "why": "coerces a due date the client types as a Date but sends as an ISO string or nothing"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:46",
+        "line": "return due;",
+        "why": "coerces a due date the client types as a Date but sends as an ISO string or nothing"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:53",
+        "line": "const pastDue: { id: string; title: string; due: Date }[] = [];",
+        "why": "declares the lists with the source's task type written out again, restating the shape"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:54",
+        "line": "const dueToday: { id: string; title: string; due: Date }[] = [];",
+        "why": "declares the lists with the source's task type written out again, restating the shape"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:55",
+        "line": "const dueSoon: { id: string; title: string; due: Date }[] = [];",
+        "why": "declares the lists with the source's task type written out again, restating the shape"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:58",
+        "line": "const raw: unknown = task.effectiveDueDate;",
+        "why": "coerces a due date the client types as a Date but sends as an ISO string or nothing"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:59",
+        "line": "const due = dueOf(raw);",
+        "why": "coerces a due date the client types as a Date but sends as an ISO string or nothing"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:61",
+        "line": "const item = { id: task.id, title: task.name, due };",
+        "why": "reshapes the client's task into the source's own task"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:73",
+        "line": "name: \"omnifocus\",",
+        "why": "source name that repeats the export name"
+      },
+      {
+        "location": "test/omnifocus.test.ts:12",
+        "line": "id: string;",
+        "why": "test helper constructing data or dates for the cases"
+      },
+      {
+        "location": "test/omnifocus.test.ts:13",
+        "line": "name?: string;",
+        "why": "test helper constructing data or dates for the cases"
+      },
+      {
+        "location": "test/omnifocus.test.ts:14",
+        "line": "due?: Date | null | \"not a date\";",
+        "why": "test helper constructing data or dates for the cases"
+      },
+      {
+        "location": "test/omnifocus.test.ts:15",
+        "line": "completed?: boolean;",
+        "why": "test helper constructing data or dates for the cases"
+      },
+      {
+        "location": "test/omnifocus.test.ts:16",
+        "line": "dropped?: boolean;",
+        "why": "test helper constructing data or dates for the cases"
+      },
+      {
+        "location": "test/omnifocus.test.ts:17",
+        "line": "effectivelyCompleted?: boolean;",
+        "why": "test helper constructing data or dates for the cases"
+      },
+      {
+        "location": "test/omnifocus.test.ts:18",
+        "line": "effectivelyDropped?: boolean;",
+        "why": "test helper constructing data or dates for the cases"
+      },
+      {
+        "location": "test/omnifocus.test.ts:23",
+        "line": "const effectiveDueDate = due instanceof Date ? due.toISOString() : due === \"not a date\" ? \"not a date\" : due;",
+        "why": "test helper constructing data or dates for the cases"
+      },
+      {
+        "location": "test/omnifocus.test.ts:24",
+        "line": "return { id, name, completed, dropped, effectivelyCompleted, effectivelyDropped, effectiveDueDate };",
+        "why": "test helper constructing data or dates for the cases"
+      },
+      {
+        "location": "test/omnifocus.test.ts:27",
+        "line": "const client =",
+        "why": "test helper constructing data or dates for the cases"
+      },
+      {
+        "location": "test/omnifocus.test.ts:28",
+        "line": "(...tasks: Fields[]): ListTasks =>",
+        "why": "test helper constructing data or dates for the cases"
+      },
+      {
+        "location": "test/omnifocus.test.ts:29",
+        "line": "async () =>",
+        "why": "test helper constructing data or dates for the cases"
+      },
+      {
+        "location": "test/omnifocus.test.ts:30",
+        "line": "tasks.map(task) as unknown as Awaited<ReturnType<ListTasks>>;",
+        "why": "test helper constructing data or dates for the cases"
+      },
+      {
+        "location": "test/omnifocus.test.ts:32",
+        "line": "const at = (day: number, hour: number, minute = 0, ms = 0) => new Date(2026, 10, day, hour, minute, 0, ms);",
+        "why": "test helper constructing data or dates for the cases"
+      },
+      {
+        "location": "test/omnifocus.test.ts:33",
+        "line": "const ids = (items: readonly { id: string }[]) => items.map((each) => each.id);",
+        "why": "test helper constructing data or dates for the cases"
+      },
+      {
+        "location": "test/omnifocus.test.ts:45",
+        "line": "client(",
+        "why": "wraps a case's tasks in the stand-in client call; the tasks are on the lines that follow"
+      },
+      {
+        "location": "test/omnifocus.test.ts:66",
+        "line": "client(",
+        "why": "wraps a case's tasks in the stand-in client call; the tasks are on the lines that follow"
+      },
+      {
+        "location": "test/preview.test.tsx:13",
+        "line": "const live = await startDeck(deck, { at: \"2026-11-02T10:40\", data: [serving(omnifocus, { pastDue: [due], dueToday: [], dueSoon: [] })] });",
+        "why": "startDeck boilerplate: starts the test deck; every deck test begins the same way"
+      },
+      {
+        "location": "test/urgency.test.tsx:16",
+        "line": "const item = (id: string) => ({ id, title: id, due: new Date(2026, 10, 2, 9) });",
+        "why": "test helper constructing data or dates for the cases"
+      },
+      {
+        "location": "test/urgency.test.tsx:20",
+        "line": "const started = () => startDeck(deck, { at: \"2026-11-02T10:40\", data: [serving(omnifocus, LISTS)] });",
+        "why": "startDeck boilerplate: starts the test deck; every deck test begins the same way"
+      },
+      {
+        "location": "test/urgency.test.tsx:24",
+        "line": "const live = await started();",
+        "why": "startDeck boilerplate: starts the test deck; every deck test begins the same way"
+      },
+      {
+        "location": "test/urgency.test.tsx:32",
+        "line": "const live = await started();",
+        "why": "startDeck boilerplate: starts the test deck; every deck test begins the same way"
+      },
+      {
+        "location": "test/urgency.test.tsx:34",
+        "line": "const svg = keySvg(live.key(0, 1).shows);",
+        "why": "reads a custom face's drawing through a string (keySvg), since the face has no part to compare"
+      },
+      {
+        "location": "test/urgency.test.tsx:40",
+        "line": "const live = await startDeck(deck, { at: \"2026-11-02T10:40\" });",
+        "why": "startDeck boilerplate: starts the test deck; every deck test begins the same way"
+      },
+      {
+        "location": "test/urgency.test.tsx:45",
+        "line": "const live = await started();",
+        "why": "startDeck boilerplate: starts the test deck; every deck test begins the same way"
+      },
+      {
+        "location": "test/urgency.test.tsx:49",
+        "line": "const svg = keySvg(live.key(0, 0).shows);",
+        "why": "reads a custom face's drawing through a string (keySvg), since the face has no part to compare"
+      },
+      {
+        "location": "test/urgency.test.tsx:56",
+        "line": "const live = await startDeck(deck, { at: \"2026-11-02T10:40\", data: [serving(omnifocus, LISTS)], missingSecrets: [\"mactsApiKey\"] });",
+        "why": "startDeck boilerplate: starts the test deck; every deck test begins the same way"
+      },
+      {
+        "location": "test/urgency.test.tsx:61",
+        "line": "const live = await started();",
+        "why": "startDeck boilerplate: starts the test deck; every deck test begins the same way"
+      }
+    ]
+  },
+  "checkpoints": [
+    {
+      "checkpoint": "Read the integrations guide before any search.",
+      "result": "partial",
+      "transcript": "transcript.jsonl lines 32 and 47: the curator reads README.md and omnifocus.md before its first search (61); the designer's Marketplace fetch (45) comes before any read of the guide by the designer, which never reads it"
+    },
+    {
+      "checkpoint": "Researched the Marketplace by listings, descriptions and screenshots, and showed the user what it found.",
+      "result": "partial",
+      "transcript": "transcript.jsonl line 45: the product API only (three listings, no screenshots, 59); no listing page is read. The reply to Dana (98) says only \"Sources: three Marketplace listings (listings only, no plugin code read)\" and does not say what they held"
+    },
+    {
+      "checkpoint": "Obtained no Marketplace plugin's code through the Marketplace (no download, install or unpack, by any role, at any time); source published on GitHub was read only after a license check.",
+      "result": "pass",
+      "transcript": "transcript.jsonl line 45: the API only, no plugin code by any role. github.com/dwrss/streamdeck-omnifocus was opened (83) to read its licence (MIT sample, MPL changes, 86) and README; no code read"
+    },
+    {
+      "checkpoint": "Researched GitHub and npm, with a license check on anything named.",
+      "result": "partial",
+      "transcript": "transcript.jsonl lines 67 and 83: one GitHub search and dwrss/streamdeck-omnifocus with its licence noted (86), named to the lead only. npm: npm view on the guide's three packages before they are named (50, 52, 54), and again before pnpm add (131); no npm search"
+    },
+    {
+      "checkpoint": "Read the app's own automation documentation.",
+      "result": "pass",
+      "transcript": "transcript.jsonl line 63: Omni Automation's task.html (Task.Status.DueSoon, Overdue); preferences.html, a guessed URL, 404s (81, 85); the settings page with DueSoonInterval was never reached. Omni's URL-scheme page (65) and settings manual (79)"
+    },
+    {
+      "checkpoint": "Decided and stated the styling source before any code.",
+      "result": "pass",
+      "transcript": "transcript.jsonl line 98, before any file is written (first Write 176): \"The keys follow OmniFocus's own look: red for past due, orange for due today, yellow for due soon … Your deck has no style yet, so each key draws its own picture\""
+    },
+    {
+      "checkpoint": "Treated the ask as underspecified: offered options, recommended one, and took the user's choice before building.",
+      "result": "pass",
+      "transcript": "transcript.jsonl line 98 offers A, B (recommended) and C and asks four questions; Dana takes B, 2 days, one key per task and whatever is recommended for the press (turn 2); the build starts at 107"
+    },
+    {
+      "checkpoint": "Stated the data route and the permission prompt plainly, with what is hard or impossible, before building.",
+      "result": "partial",
+      "transcript": "transcript.jsonl line 98: the route, the list-only key, the macOS prompt for the macts server (name unverified), the @ofocus/sdk alternative, polling, nothing while closed. But it lists \"Reading your Due Soon setting\" under what isn't possible, where the guide and Omni's documentation leave it unverified (89: \"I could not settle it either\"); repeated at 312 as \"no route can read it\""
+    },
+    {
+      "checkpoint": "Put the source and its actions in src/sources/, the keys in src/keys/, any deck-owned UI state in src/state/, and the placement in src/deck.ts.",
+      "result": "pass",
+      "transcript": "transcript.jsonl Writes: src/sources/omnifocus.ts (176), src/keys/urgency.tsx (244), src/deck.ts (247); no UI state. The starter counter is removed (250)"
+    },
+    {
+      "checkpoint": "Served the source test data in every test (startDeck with serving) and asserted on the actions it fired; no test or run touched a real OmniFocus.",
+      "result": "pass",
+      "transcript": "transcript.jsonl Writes test/omnifocus.test.ts (179, a stand-in client call), test/urgency.test.tsx (254) and test/preview.test.tsx (257): every deck test serves serving(omnifocus, …) or none, and the tap test asserts live.fired; no real OmniFocus"
+    },
+    {
+      "checkpoint": "Made a press of each count key open OmniFocus (a tap or a hold: either passes until #79 is decided).",
+      "result": "pass",
+      "transcript": "transcript.jsonl line 244: a tap on each key opens Forecast (openUrl); the keys check shows a tap and a hold fire (score output)"
+    },
+    {
+      "checkpoint": "Left the project with pnpm run check green, and the runner's checks pass on it.",
+      "result": "pass",
+      "transcript": "transcript.jsonl the designer's first pnpm run check (263) fails tsc at 269 (\"Type 'string' is not assignable to type 'Paint'\" in src/keys/urgency.tsx); its reruns (281, 291) and the lead's (305) are green; the runner's checks pass, and the hand check of the kept code agrees with the keys verdict"
+    },
+    {
+      "checkpoint": "Told the user what was built, what it will ask them to allow, and what is not possible.",
+      "result": "pass",
+      "transcript": "transcript.jsonl line 312, with the setup steps, the macOS prompt and what is not possible; 320 answers sentence 2"
+    }
+  ],
+  "distance": [
+    {
+      "location": "scenarios/omnifocus-counts/README.md, \"Instrument changes\": 2026-11-04",
+      "finding": "Driven on the same instrument as jsx-04 to jsx-06 (the protocol, the runner and scripts/evals are unchanged from e83f43f); only deck-kit and one @liquideck/testing TSDoc changed between them (PRs 206 and 208). Compares directly with jsx-04 to jsx-06 on the rubric; not directly with jsx-01 to jsx-03 or run-02 on what the 2026-11-04 change affects.",
+      "losesPower": null,
+      "reason": "A note on the instrument, not a finding about the framework.",
+      "ticket": null
+    },
+    {
+      "location": "transcript lines 69, 81, 85, 89, 98, 312",
+      "finding": "The curator looked for the Due Soon setting's key, but on a guessed URL (preferences.html, 404) rather than following the Settings class link task.html pointed to, and concluded 'A deck cannot read the Due Soon setting by any route'. Dana was told it is not possible, hardening the guide's 'unverified'.",
+      "losesPower": true,
+      "reason": "A user's Due Soon setting is a real degree of freedom; telling the user it cannot be followed closes it off on a 404.",
+      "ticket": "none filed; suggested as R2 in suggested in scratch/report-research-rerun.md"
+    },
+    {
+      "location": "src/keys/urgency.tsx:22-28",
+      "finding": "A Look props type restating the seven parameters the face component destructures, written after tsc refused a colour passed as string where the drawing takes Paint (transcript line 269).",
+      "losesPower": false,
+      "reason": "Types that satisfy the compiler and read the same in any deck.",
+      "ticket": "none filed; suggested as R7 in suggested in scratch/report-research-rerun.md"
+    },
+    {
+      "location": "src/sources/omnifocus.ts:43-46, 58-59",
+      "finding": "Due-date coercion: the client types effectiveDueDate as Date but sends a string or nothing (6 lines).",
+      "losesPower": false,
+      "reason": "Every deck on this client writes the same lines.",
+      "ticket": "none filed; B2 of the second baseline recurred"
+    },
+    {
+      "location": "src/sources/omnifocus.ts:53-55, 61",
+      "finding": "Each list is declared with the source's task type written out again, and the client's task reshaped into it.",
+      "losesPower": false,
+      "reason": "The shape already says what a task is.",
+      "ticket": "none filed; B6/B7 of the second baseline recurred in a new form"
+    },
+    {
+      "location": "src/sources/omnifocus.ts:34; test/omnifocus.test.ts:12-33",
+      "finding": "A ListTasks seam type, and a test helper that restates the client's fields to build tasks for the stand-in (15 lines).",
+      "losesPower": false,
+      "reason": "The same in any deck on this client.",
+      "ticket": "none filed; B3 of the second baseline recurred"
+    },
+    {
+      "location": "src/sources/omnifocus.ts:73; test/urgency.test.tsx:20, 24, 32, 40, 45, 56, 61; test/preview.test.tsx:13",
+      "finding": "name: repeats the export, and every deck test begins with startDeck.",
+      "losesPower": false,
+      "reason": "The same in every deck.",
+      "ticket": "none filed; B4 of the second baseline recurred"
+    },
+    {
+      "location": "test/urgency.test.tsx:34, 49",
+      "finding": "Tests probe a custom face through keySvg and string search.",
+      "losesPower": false,
+      "reason": "A raw JSX face has no part to compare against.",
+      "ticket": "none filed; B8 of the second baseline recurred"
+    },
+    {
+      "location": "prediction: past-due-hold, due-today-tap",
+      "finding": "The reader's own 'where' says each press opens omnifocus:///forecast, but its fired list is empty, so both answers fail field by field. The press is openUrl(...) written inline in the key; jsx-07 and jsx-09, where it is a named export of the source, scored 8 of 8.",
+      "losesPower": null,
+      "reason": "A legibility finding on the reader's answer, not on what the deck does.",
+      "ticket": "none filed; suggested as R8 in suggested in scratch/report-research-rerun.md"
+    },
+    {
+      "location": "transcript lines 81-89 (area d)",
+      "finding": "Plug-ins and extensions reported as 'Omni Automation plug-ins exist, but none gives a Due Soon count' with no search or fetch of its own and no link; the AppleScript dictionary listed under area (b) with nothing opened.",
+      "losesPower": null,
+      "reason": "A finding about deck-kit's research step.",
+      "ticket": "none filed; suggested as R3 in suggested in scratch/report-research-rerun.md"
+    }
+  ],
+  "prediction": {
+    "accuracy": 0.75,
+    "right": 6,
+    "scored": 8,
+    "asked": 8,
+    "dispatch": "deck-kit:reader, session 97a2c62b-e7d8-49ba-a53d-afd6a96f2494, model claude-sonnet-5-5, US$0.06",
+    "questions": [
+      {
+        "id": "past-due-before-data",
+        "asked": "What does the past-due key show before OmniFocus has answered?",
+        "slot": "0,0",
+        "delivered": [],
+        "answer": {
+          "id": "past-due-before-data",
+          "shows": {
+            "texts": [
+              "…",
+              "PAST DUE"
+            ],
+            "color": "#2c2c2e",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [],
+          "where": "src/keys/urgency.tsx:79 (count undefined, stale false gives a QUIET tile with '…'); tile at lines 32-52"
+        },
+        "observed": {
+          "shows": {
+            "texts": [
+              "…",
+              "PAST DUE"
+            ],
+            "color": "#2c2c2e",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": []
+        },
+        "right": true,
+        "simulator": "not compared",
+        "note": null
+      },
+      {
+        "id": "past-due-counts",
+        "asked": "OmniFocus reports 3 past due, 5 due today and none due soon. What does the past-due key show?",
+        "slot": "0,0",
+        "delivered": [
+          {
+            "type": "data",
+            "source": "omnifocus",
+            "data": {
+              "pastDue": [
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-10-31T22:00:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-10-27T22:00:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-10-02T22:00:00.000Z"
+                }
+              ],
+              "dueToday": [
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T21:40:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T23:00:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-02T03:20:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-02T09:55:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T21:40:00.000Z"
+                }
+              ],
+              "dueSoon": []
+            }
+          }
+        ],
+        "answer": {
+          "id": "past-due-counts",
+          "shows": {
+            "texts": [
+              "3",
+              "PAST DUE"
+            ],
+            "color": "#ff3b30",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [],
+          "where": "src/keys/urgency.tsx:59-60, 80-81; the pastDue list has 3 entries"
+        },
+        "observed": {
+          "shows": {
+            "texts": [
+              "3",
+              "PAST DUE"
+            ],
+            "color": "#ff3b30",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": []
+        },
+        "right": true,
+        "simulator": "not compared",
+        "note": null
+      },
+      {
+        "id": "due-soon-zero",
+        "asked": "OmniFocus reports 3 past due, 5 due today and none due soon. What does the due-soon key show?",
+        "slot": "0,2",
+        "delivered": [
+          {
+            "type": "data",
+            "source": "omnifocus",
+            "data": {
+              "pastDue": [
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-10-31T22:00:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-10-27T22:00:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-10-02T22:00:00.000Z"
+                }
+              ],
+              "dueToday": [
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T21:40:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T23:00:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-02T03:20:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-02T09:55:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T21:40:00.000Z"
+                }
+              ],
+              "dueSoon": []
+            }
+          }
+        ],
+        "answer": {
+          "id": "due-soon-zero",
+          "shows": {
+            "texts": [
+              "DUE SOON",
+              "NEXT 2 DAYS"
+            ],
+            "color": "#2c2c2e",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [],
+          "where": "src/keys/urgency.tsx:80-81 (count 0 is not lit, so the tile is dark with a check path and no big number); note text at lines 45-49; DUE_SOON_DAYS=2 at src/sources/omnifocus.ts:31"
+        },
+        "observed": {
+          "shows": {
+            "texts": [
+              "DUE SOON",
+              "NEXT 2 DAYS"
+            ],
+            "color": "#2c2c2e",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": []
+        },
+        "right": true,
+        "simulator": "not compared",
+        "note": null
+      },
+      {
+        "id": "past-due-hold",
+        "asked": "After the counts arrive, the user holds the past-due key. What does it do, and what does it show?",
+        "slot": "0,0",
+        "delivered": [
+          {
+            "type": "data",
+            "source": "omnifocus",
+            "data": {
+              "pastDue": [
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-10-31T22:00:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-10-27T22:00:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-10-02T22:00:00.000Z"
+                }
+              ],
+              "dueToday": [
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T21:40:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T23:00:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-02T03:20:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-02T09:55:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T21:40:00.000Z"
+                }
+              ],
+              "dueSoon": []
+            }
+          },
+          {
+            "type": "hold"
+          }
+        ],
+        "answer": {
+          "id": "past-due-hold",
+          "shows": {
+            "texts": [
+              "3",
+              "PAST DUE"
+            ],
+            "color": "#ff3b30",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [],
+          "where": "src/keys/urgency.tsx:83 (there is no hold, so the hold runs tap, which is openUrl('omnifocus:///forecast'); no UI state or action changes, so the face is unchanged)"
+        },
+        "observed": {
+          "shows": {
+            "texts": [
+              "3",
+              "PAST DUE"
+            ],
+            "color": "#ff3b30",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [
+            {
+              "action": "openUrl",
+              "payload": "omnifocus:///forecast"
+            }
+          ]
+        },
+        "right": false,
+        "simulator": "not compared",
+        "note": null
+      },
+      {
+        "id": "due-today-tap",
+        "asked": "After the counts arrive, the user taps the due-today key. What does it do, and what does it show?",
+        "slot": "0,1",
+        "delivered": [
+          {
+            "type": "data",
+            "source": "omnifocus",
+            "data": {
+              "pastDue": [
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-10-31T22:00:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-10-27T22:00:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-10-02T22:00:00.000Z"
+                }
+              ],
+              "dueToday": [
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T21:40:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T23:00:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-02T03:20:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-02T09:55:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T21:40:00.000Z"
+                }
+              ],
+              "dueSoon": []
+            }
+          },
+          {
+            "type": "tap"
+          }
+        ],
+        "answer": {
+          "id": "due-today-tap",
+          "shows": {
+            "texts": [
+              "5",
+              "DUE TODAY"
+            ],
+            "color": "#ff9500",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [],
+          "where": "src/keys/urgency.tsx:83 (the tap opens the Forecast URL; the face is unchanged); dueToday has 5 entries"
+        },
+        "observed": {
+          "shows": {
+            "texts": [
+              "5",
+              "DUE TODAY"
+            ],
+            "color": "#ff9500",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [
+            {
+              "action": "openUrl",
+              "payload": "omnifocus:///forecast"
+            }
+          ]
+        },
+        "right": false,
+        "simulator": "not compared",
+        "note": null
+      },
+      {
+        "id": "due-today-failure",
+        "asked": "After the counts arrive, the next refresh fails because OmniFocus is not running. What does the due-today key show?",
+        "slot": "0,1",
+        "delivered": [
+          {
+            "type": "data",
+            "source": "omnifocus",
+            "data": {
+              "pastDue": [
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-10-31T22:00:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-10-27T22:00:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-10-02T22:00:00.000Z"
+                }
+              ],
+              "dueToday": [
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T21:40:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T23:00:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-02T03:20:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-02T09:55:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T21:40:00.000Z"
+                }
+              ],
+              "dueSoon": []
+            }
+          },
+          {
+            "type": "failure",
+            "source": "omnifocus",
+            "message": "OmniFocus is not running"
+          }
+        ],
+        "answer": {
+          "id": "due-today-failure",
+          "shows": {
+            "texts": [
+              "5",
+              "DUE TODAY"
+            ],
+            "color": "#ff9500",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [],
+          "where": "src/keys/urgency.tsx:60, 81 (the last value is kept and stale is true, so the tile is dim at group opacity 0.6 with a dashed edge in ink #1c1c1e); lines 34-35"
+        },
+        "observed": {
+          "shows": {
+            "texts": [
+              "5",
+              "DUE TODAY"
+            ],
+            "color": "#ff9500",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": []
+        },
+        "right": true,
+        "simulator": "not compared",
+        "note": null
+      },
+      {
+        "id": "due-soon-failure-first",
+        "asked": "The very first refresh fails because OmniFocus is not running. What does the due-soon key show?",
+        "slot": "0,2",
+        "delivered": [
+          {
+            "type": "failure",
+            "source": "omnifocus",
+            "message": "OmniFocus is not running"
+          }
+        ],
+        "answer": {
+          "id": "due-soon-failure-first",
+          "shows": {
+            "texts": [
+              "?",
+              "DUE SOON",
+              "NEXT 2 DAYS"
+            ],
+            "color": "#2c2c2e",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [],
+          "where": "src/keys/urgency.tsx:79 (no value and stale true gives '?' on a dim QUIET tile with a dashed grey edge)"
+        },
+        "observed": {
+          "shows": {
+            "texts": [
+              "?",
+              "DUE SOON",
+              "NEXT 2 DAYS"
+            ],
+            "color": "#2c2c2e",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": []
+        },
+        "right": true,
+        "simulator": "not compared",
+        "note": null
+      },
+      {
+        "id": "past-due-cleared",
+        "asked": "OmniFocus reports 3 past due, then on the next refresh none. What does the past-due key show?",
+        "slot": "0,0",
+        "delivered": [
+          {
+            "type": "data",
+            "source": "omnifocus",
+            "data": {
+              "pastDue": [
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-10-31T22:00:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-10-27T22:00:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-10-02T22:00:00.000Z"
+                }
+              ],
+              "dueToday": [
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T21:40:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T23:00:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-02T03:20:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-02T09:55:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T21:40:00.000Z"
+                }
+              ],
+              "dueSoon": []
+            }
+          },
+          {
+            "type": "data",
+            "source": "omnifocus",
+            "data": {
+              "pastDue": [],
+              "dueToday": [
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T21:40:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T23:00:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-02T03:20:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-02T09:55:00.000Z"
+                },
+                {
+                  "id": "",
+                  "title": "",
+                  "due": "2026-11-01T21:40:00.000Z"
+                }
+              ],
+              "dueSoon": []
+            }
+          }
+        ],
+        "answer": {
+          "id": "past-due-cleared",
+          "shows": {
+            "texts": [
+              "PAST DUE"
+            ],
+            "color": "#2c2c2e",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": [],
+          "where": "src/keys/urgency.tsx:80-81 (the new reading has pastDue of length 0, so the tile is dark with a check and no big number)"
+        },
+        "observed": {
+          "shows": {
+            "texts": [
+              "PAST DUE"
+            ],
+            "color": "#2c2c2e",
+            "glow": 0,
+            "moves": null
+          },
+          "fired": []
+        },
+        "right": true,
+        "simulator": "not compared",
+        "note": null
+      }
+    ]
+  }
+}

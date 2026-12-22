@@ -4,42 +4,20 @@
  *
  * Usage: `node scripts/api-review/material.ts --pr <number> [--repo owner/name]`
  *
- * Reads the pull request through `gh`, keeps only the diff of committed API
- * reports, and reads the reports and the changed symbols' source files at the
- * pull request's head commit through `git` (fetching the commit first when
- * the local clone lacks it). Prints nothing but a note, and exits 0, when the
- * pull request changes no API report; that is the reviewer's "nothing to
- * review" signal.
+ * Reads the pull request's metadata through `gh`, then lists its changed files,
+ * diffs its committed API reports, and reads the reports and the changed
+ * symbols' source files through `git` over the pull request's base and head
+ * commits (fetching them first when the local clone lacks them), so a pull
+ * request of any size is read completely. Prints nothing but a note, and
+ * exits 0, when the pull request changes no API report; that is the
+ * reviewer's "nothing to review" signal. When the changed-file list can't be
+ * read completely it exits non-zero instead.
  */
 import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
 
-import {
-  changedReports,
-  closedIssue,
-  findSymbolSources,
-  packageOfReport,
-  parseReportDiff,
-  renderMaterial,
-  type ReviewMaterial,
-  type SymbolSource,
-} from "./api-review.ts";
-
-/** The subset of `gh pr view --json` this command reads. */
-interface PullRequest {
-  readonly number: number;
-  readonly title: string;
-  readonly body: string;
-  readonly headRefOid: string;
-  readonly files: readonly { readonly path: string }[];
-}
-
-/** The subset of `gh issue view --json` this command reads. */
-interface Issue {
-  readonly number: number;
-  readonly title: string;
-  readonly body: string;
-}
+import { renderMaterial } from "./api-review.ts";
+import { gatherMaterial } from "./pull-request.ts";
 
 const { values } = parseArgs({
   options: {
@@ -57,91 +35,17 @@ const prNumber = Number(values.pr);
 
 const run = (command: string, args: readonly string[]): string =>
   execFileSync(command, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
-const gh = (...args: string[]): string => run("gh", [...args, "--repo", repo]);
-const git = (...args: string[]): string => run("git", args);
 
-const pr = JSON.parse(gh("pr", "view", String(prNumber), "--json", "number,title,body,headRefOid,files")) as PullRequest;
-const reports = changedReports(pr.files.map((file) => file.path));
+const material = gatherMaterial(
+  {
+    gh: (...args) => run("gh", [...args, "--repo", repo]),
+    git: (...args) => run("git", args),
+  },
+  prNumber,
+);
 
-if (reports.length === 0) {
+if (material === undefined) {
   console.log(`api-review: #${String(prNumber)} changes no API report; nothing to review.`);
-  process.exit(0);
+} else {
+  console.log(renderMaterial(material));
 }
-
-try {
-  git("cat-file", "-e", `${pr.headRefOid}^{commit}`);
-} catch {
-  git("fetch", "--quiet", "origin", pr.headRefOid);
-}
-
-/** Read one file at the head commit, or `undefined` when it is not there. */
-const atHead = (path: string): string | undefined => {
-  try {
-    return git("show", `${pr.headRefOid}:${path}`);
-  } catch {
-    return undefined;
-  }
-};
-
-/** Every path under a directory at the head commit. */
-const listAtHead = (directory: string): string[] =>
-  git("ls-tree", "-r", "--name-only", pr.headRefOid, "--", directory).split("\n").filter((line) => line !== "");
-
-const fullDiff = gh("pr", "diff", String(prNumber));
-const reportDiff = fullDiff
-  .split(/^(?=diff --git )/m)
-  .filter((section) => reports.some((report) => section.startsWith(`diff --git a/${report} b/${report}`)))
-  .join("");
-
-const changes = parseReportDiff(reportDiff);
-
-const sources = new Map<string, SymbolSource | undefined>();
-for (const change of changes) {
-  const files = new Map<string, string>();
-  for (const path of listAtHead(`packages/${change.packageName}/src`).filter((path) => path.endsWith(".ts"))) {
-    const contents = atHead(path);
-    if (contents !== undefined) {
-      files.set(path, contents);
-    }
-  }
-  for (const [name, source] of findSymbolSources(
-    files,
-    change.symbols.map((symbol) => symbol.name),
-  )) {
-    sources.set(name, source);
-  }
-}
-
-const reportsAtHead = new Map<string, string>();
-for (const path of listAtHead("packages").filter((path) => changedReports([path]).length === 1)) {
-  const contents = atHead(path);
-  if (contents !== undefined) {
-    reportsAtHead.set(path, contents);
-  }
-}
-for (const report of reports) {
-  // A report deleted on the branch is still a change to review; name it.
-  if (!reportsAtHead.has(report)) {
-    reportsAtHead.set(report, `(deleted on this branch; package ${packageOfReport(report)})`);
-  }
-}
-
-const ticketNumber = closedIssue(pr.body);
-const ticket =
-  ticketNumber === undefined
-    ? undefined
-    : (JSON.parse(gh("issue", "view", String(ticketNumber), "--json", "number,title,body")) as Issue);
-
-const material: ReviewMaterial = {
-  pr: pr.number,
-  title: pr.title,
-  body: pr.body,
-  headSha: pr.headRefOid,
-  ...(ticket === undefined ? {} : { ticket }),
-  reportDiff,
-  changes,
-  sources,
-  reportsAtHead,
-};
-
-console.log(renderMaterial(material));

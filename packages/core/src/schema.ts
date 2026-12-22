@@ -1,163 +1,41 @@
 /**
  * The data schema: what a source says about the shape of its data.
  *
- * A client on the source base publishes a JSON Schema for the data it
- * delivers, so that a mock can generate conforming data mechanically and a
- * test can check an event against it, with no fixture written by hand. This
+ * A polled source publishes a JSON Schema for the data it
+ * delivers, so that tools can inspect the contract and every report is checked against
+ * the same rules before it becomes visible to a view. This
  * module holds the small, hand-written subset of JSON Schema the framework
- * uses: four scalar kinds and a date, closed objects of them nested as deep
- * as a client likes, lists of such objects, and fields that may be missing.
+ * uses: scalar kinds, closed string choices and dates, closed objects nested as deep
+ * as a source likes, lists of such objects, and fields that may be missing.
  * It is deliberately not a general JSON Schema implementation; the subset
- * grows only when a client's data needs a keyword it lacks, as the list did
- * when the first flow showed one key per record of a source's data, and the
- * date and the missing field did when a key first showed a task's due date.
+ * describes the data a source may deliver, independently of controls and
+ * presentation.
  *
- * A client author never writes the schema itself. They write a
+ * A source author never writes the schema itself. They write a
  * {@link DataShape}, the shorthand `{ overdue: "integer" }`, and
  * `defineSource` compiles it into the {@link DataSchema} that is published
- * and typed through {@link DataOf}. The three are one fact in three forms:
+ * and checked against the inferred data type. The three are one fact in three forms:
  * the shorthand an author reads, the standard document a tool reads, and the
  * type the compiler checks a fetch against.
  *
- * The data itself never leaves the process: a source's data reaches its keys
- * as the very values the fetch returned. A date is therefore a `Date` in the
- * data and the type, and the published schema describes it as JSON writes a
- * `Date`, an ISO 8601 date-time string.
+ * The running deck keeps a snapshot of the shaped values. A date stays a
+ * `Date` in the data and the type. The published schema describes it as JSON
+ * writes a `Date`, an ISO 8601 date-time string.
  */
 
-/**
- * The scalar kinds a field can hold. These are JSON Schema's own type names;
- * `integer` is a `number` with no fractional part. A date is not among them,
- * because JSON has no date type: a shape names it `"date"` beside these, and
- * it is published as a string (see {@link DateSchema}).
- *
- * @public
- */
-export type ScalarKind = "integer" | "number" | "string" | "boolean";
-
-/**
- * The shorthand for a list of records: the record's shape in square
- * brackets, as a JSON example of the list would be written with one element.
- * `{ tasks: [{ id: "string", title: "string" }] }` is a field holding any
- * number of tasks, each with an id and a title.
- *
- * Only records can be listed, because a list exists to put one key per
- * record on the deck; a list of bare scalars has had no need yet.
- *
- * @public
- */
-export type ListShape = readonly [DataShape];
-
-/**
- * The shorthand a client author writes for the shape of its data: a field
- * name to a scalar kind, to `"date"`, to a nested shape, or to a list of
- * records.
- *
- * No field but those named may appear; a shape says exactly what a data
- * event carries. Two counts are described whole by
- * `{ overdue: "integer", dueToday: "integer" }`.
- *
- * A field is present in every event unless its name ends in `?`, which
- * says it may be missing: `{ title: "string", "due?": "date" }` is a task
- * whose due date may be missing. The `?` is not part of the field's name:
- * the data's `due` is a `Date`, or is absent or `undefined` when the task
- * has none. Any kind may be marked so, a nested shape or a list included.
- *
- * A `"date"` is a moment in time, with a time of day, not a calendar day:
- * it is published as {@link DateSchema}, `format: "date-time"`. The field
- * holds a `Date` that names a real moment, never an invalid one.
- *
- * @public
- */
-export interface DataShape {
-  /**
-   * The field's {@link FieldKind}: a scalar kind, `"date"`, the shape of the
-   * object it holds, or the shape of the records it lists. A name written
-   * with `?` marks a field that may be missing. A name is never empty and
-   * never given twice, with and without the `?`: `defineSource` refuses a
-   * shape that breaks either with a `RangeError` naming the field.
-   */
-  readonly [field: string]: FieldKind;
-}
-
-/**
- * What one field of a {@link DataShape} holds, as the shorthand names it: a
- * scalar kind, `"date"`, the shape of the object it holds, or the shape of
- * the records it lists. `"integer"` holds a whole number, such as a count;
- * `[{ title: "string" }]` holds a list of titled records. Whether a field
- * may be missing is not part of its kind: that is the `?` on the field's
- * name.
- *
- * It is what a {@link DataShape} maps each field's name to, named on its own
- * for a definition about one field, such as
- * {@link DataButtonSetDefinition.kind}.
- *
- * @public
- */
-export type FieldKind = ScalarKind | "date" | DataShape | ListShape;
-
-/**
- * The TypeScript type of the value a field of kind `Kind` holds: `number`
- * for `"integer"` and `"number"`, `string`, `boolean`, a `Date` for `"date"`,
- * the type a nested shape describes, or a read-only list of the type a
- * listed record's shape describes.
- *
- * This is the type of one field; {@link DataOf} applies it to every field of
- * a shape, and adds `undefined` to a field written with `?`.
- *
- * @typeParam Kind - The field's kind, as a {@link DataShape} names it.
- *
- * @public
- */
-export type FieldValue<Kind extends FieldKind> = Kind extends "integer" | "number"
-  ? number
-  : Kind extends "string"
-    ? string
-    : Kind extends "boolean"
-      ? boolean
-      : Kind extends "date"
-        ? Date
-        : Kind extends readonly [infer Item extends DataShape]
-          ? readonly DataOf<Item>[]
-          : Kind extends DataShape
-            ? DataOf<Kind>
-            : never;
-
-/**
- * The TypeScript type of the data a {@link DataShape} describes, each field
- * typed by {@link FieldValue}, so a client's `fetch` is checked against the
- * shape it declared and nothing downstream needs a second declaration of the
- * same fields.
- *
- * A field written with `?` is named without it and is its kind's type or
- * `undefined`, so code reading it must say what a missing one looks like,
- * and a fetch says `undefined` where it has none: `{ "due?": "date" }` is
- * `{ readonly due: Date | undefined }`.
- * At run time a marked field may be absent as well as `undefined`:
- * {@link schemaViolations} accepts either, so read it with
- * `data.due === undefined`, never with `in`. A `"date"` field is a `Date`
- * that names a real moment; an invalid one fails the refresh and is logged
- * by its field.
- *
- * @typeParam Shape - The shape: a source's, as `defineSource` infers it from
- * the client, or a button's `accepts`.
- *
- * @public
- */
-export type DataOf<Shape extends DataShape> = {
-  readonly [Field in keyof Shape as Field extends `${infer Name}?` ? Name : Field]:
-    | FieldValue<Shape[Field]>
-    | (Field extends `${string}?` ? undefined : never);
-};
+import { listSlots } from "./list-slots.js";
+import { diagnostic, renderDiagnostic, type Diagnostic } from "./diagnostic.js";
+import { isOneOf } from "./one-of-shape.js";
+import type { DataShape, ListShape, ScalarKind } from "./shape.js";
 
 /**
  * A JSON Schema for one scalar value.
- *
- * @public
  */
 export interface ScalarSchema {
   /** The JSON Schema type of the value. */
   readonly type: ScalarKind;
+  /** Allowed string values, when the shape names a closed choice. */
+  readonly enum?: readonly string[];
 }
 
 /**
@@ -168,8 +46,6 @@ export interface ScalarSchema {
  * In the data a source delivers the value is a `Date`, and
  * {@link schemaViolations} checks it as one: a `Date` naming a real moment
  * conforms, and a string, even a well-formed one, does not.
- *
- * @public
  */
 export interface DateSchema {
   /**
@@ -192,8 +68,6 @@ export interface DateSchema {
  * present, the rest may be missing, and no other property is allowed. This
  * is the shape every source publishes at its root, and the shape a nested
  * {@link DataShape} compiles to.
- *
- * @public
  */
 export interface ObjectSchema {
   /** Discriminates an object schema from a scalar one. */
@@ -213,8 +87,6 @@ export interface ObjectSchema {
 /**
  * A JSON Schema for a list of records: any number of items, each a closed
  * object. This is what a {@link ListShape} compiles to.
- *
- * @public
  */
 export interface ArraySchema {
   /** Discriminates a list from a scalar and an object. */
@@ -227,10 +99,7 @@ export interface ArraySchema {
  * The subset of JSON Schema a source's data is described in: a scalar, a
  * date, a closed object of scalars, dates, objects and lists, or a list of
  * such objects. A document in this subset is a valid JSON Schema any
- * standard tool can read; the framework's own validator and mock read
- * nothing more than this.
- *
- * @public
+ * standard tool can read; the runtime validates reports using only this subset.
  */
 export type DataSchema = ScalarSchema | DateSchema | ObjectSchema | ArraySchema;
 
@@ -247,16 +116,16 @@ function isListShape(kind: DataShape | ListShape): kind is ListShape {
 const MAY_BE_MISSING = "?";
 
 /**
- * Compile a client's shorthand shape into the JSON Schema it publishes.
+ * Compile a source's shorthand shape into the JSON Schema it publishes.
  *
- * @param shape - The shape a client author wrote.
+ * @param shape - The shape a source author wrote.
  * @returns A closed object schema whose `required` lists every field not
  * marked as possibly missing, nested shapes compiled the same way.
  * @throws RangeError when a field's name is only the `?`, or the same name
  * is given twice, once with the `?` and once without.
  */
 export function schemaFor(shape: DataShape): ObjectSchema {
-  const properties: Record<string, DataSchema> = {};
+  const properties = new Map<string, DataSchema>();
   const required: string[] = [];
   for (const [written, kind] of Object.entries(shape)) {
     const mayBeMissing = written.endsWith(MAY_BE_MISSING);
@@ -264,15 +133,17 @@ export function schemaFor(shape: DataShape): ObjectSchema {
     if (field === "") {
       throw new RangeError(`A data shape names a field ${JSON.stringify(written)}; a field needs a name before its "?".`);
     }
-    if (field in properties) {
+    if (properties.has(field)) {
       throw new RangeError(`A data shape names the field ${JSON.stringify(field)} twice, with and without "?"; name it once.`);
     }
-    properties[field] = schemaOfKind(kind);
+    properties.set(field, schemaOfKind(kind));
     if (!mayBeMissing) {
       required.push(field);
     }
   }
-  return { type: "object", properties, required, additionalProperties: false };
+  // fromEntries defines own properties, so a field named like an inherited
+  // name (`toString`, `__proto__`) is a field, not a prototype write.
+  return { type: "object", properties: Object.fromEntries(properties), required, additionalProperties: false };
 }
 
 /** The schema one field's kind compiles to. */
@@ -282,6 +153,9 @@ function schemaOfKind(kind: DataShape[string]): DataSchema {
   }
   if (typeof kind === "string") {
     return { type: kind };
+  }
+  if (isOneOf(kind)) {
+    return { type: "string", enum: [...kind.oneOf] };
   }
   return isListShape(kind) ? { type: "array", items: schemaFor(kind[0]) } : schemaFor(kind);
 }
@@ -309,66 +183,176 @@ function schemaOfKind(kind: DataShape[string]): DataSchema {
  *
  * @param schema - The schema to check against.
  * @param value - Any value, usually data a source is about to deliver.
+ * @param protect - Protect complete diagnostic values before they are shortened.
  * @returns The violations found, in document order; empty when the value
  * conforms.
- *
- * @public
  */
-export function schemaViolations(schema: DataSchema, value: unknown): readonly string[] {
-  const violations: string[] = [];
+export function schemaViolations(schema: DataSchema, value: unknown, protect: (text: string) => string = text => text): readonly string[] {
+  return schemaDiagnostics(schema, value).map(value => renderDiagnostic(value, protect));
+}
+
+/** Check a value while retaining complete diagnostic values for later rendering. */
+export function schemaDiagnostics(schema: DataSchema, value: unknown): readonly Diagnostic[] {
+  const violations: Diagnostic[] = [];
   collectViolations(schema, value, "$", violations);
   return violations;
 }
 
+/**
+ * Capture the shaped parts of a report before checking it. Each declared
+ * property is read once, so validation and a consumer see the same values.
+ * Unknown string properties remain visible to validation; symbol keys are
+ * outside the shape and do not become part of the captured report.
+ * @internal
+ */
+export function snapshotReport(schema: DataSchema, value: unknown, protect: (text: string) => string = text => text): { readonly value: unknown; readonly violations: readonly string[] } {
+  const snapshot = snapshotDiagnostics(schema, value);
+  return { value: snapshot.value, violations: snapshot.violations.map(value => renderDiagnostic(value, protect)) };
+}
+
+/** Capture a report and retain complete unreadable-value diagnostics for later rendering. */
+export function snapshotDiagnostics(schema: DataSchema, value: unknown): { readonly value: unknown; readonly violations: readonly Diagnostic[] } {
+  const violations: Diagnostic[] = [];
+  const captured = captureValue(schema, value, "$", violations);
+  return { value: captured, violations };
+}
+
+/** Capture and validation name the unreadable property and retain its cause for protected rendering. */
+function unreadableProperty(path: string, error: unknown): Diagnostic {
+  return diagnostic(`${path}: unreadable (getter threw: `, thrownDiagnostic(error), ")");
+}
+
+/**
+ * An object schema reads enumerable own fields regardless of the record's
+ * prototype. Arrays and Dates have their own schema kinds.
+ */
+function isReportRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Date);
+}
+
+/** Copy shaped containers, retaining the path of any unreadable property. */
+function captureValue(schema: DataSchema, value: unknown, path: string, violations: Diagnostic[]): unknown {
+  if (schema.type === "object" && isReportRecord(value)) {
+    const result: Record<string, unknown> = {};
+    for (const field of Object.keys(value)) {
+      const property = Object.hasOwn(schema.properties, field) ? schema.properties[field] : undefined;
+      let fieldValue: unknown;
+      if (property !== undefined) {
+        const fieldPath = `${path}.${field}`;
+        try {
+          fieldValue = value[field];
+        } catch (error: unknown) {
+          violations.push(unreadableProperty(fieldPath, error));
+          continue;
+        }
+        fieldValue = captureValue(property, fieldValue, fieldPath, violations);
+      }
+      Object.defineProperty(result, field, { value: fieldValue, enumerable: true, configurable: true, writable: true });
+    }
+    return result;
+  }
+  if (schema.type === "array" && Array.isArray(value)) {
+    const result: unknown[] = new Array(value.length);
+    for (const index of listSlots(value)) {
+      if (!Object.hasOwn(value, index)) continue;
+      const itemPath = `${path}[${String(index)}]`;
+      let item: unknown;
+      try {
+        item = value[index];
+      } catch (error: unknown) {
+        violations.push(unreadableProperty(itemPath, error));
+        continue;
+      }
+      Object.defineProperty(result, index, { value: captureValue(schema.items, item, itemPath, violations), enumerable: true, configurable: true, writable: true });
+    }
+    return result;
+  }
+  if ("format" in schema && value instanceof Date && isMoment(value)) {
+    return new Date(Date.prototype.getTime.call(value));
+  }
+  return value;
+}
+
 /** Walk a value beside its schema, appending each violation found. */
-function collectViolations(schema: DataSchema, value: unknown, path: string, violations: string[]): void {
+function collectViolations(schema: DataSchema, value: unknown, path: string, violations: Diagnostic[]): void {
   if (schema.type === "object") {
-    if (typeof value !== "object" || value === null || Array.isArray(value) || value instanceof Date) {
-      violations.push(`${path}: expected an object, got ${show(value)}`);
+    if (!isReportRecord(value)) {
+      const detail = showDiagnostic(value);
+      violations.push(diagnostic(`${path}: expected an object, got `, detail));
       return;
     }
-    const record: Record<string, unknown> = { ...value };
+    const fields = Object.keys(value);
     for (const [field, property] of Object.entries(schema.properties)) {
-      if (record[field] === undefined && !schema.required.includes(field)) {
+      const present = fields.includes(field);
+      if (!present) {
+        if (schema.required.includes(field)) violations.push(diagnostic(`${path}.${field}: missing`));
         continue;
       }
-      if (!(field in record)) {
-        violations.push(`${path}.${field}: missing`);
+      const fieldPath = `${path}.${field}`;
+      let fieldValue: unknown;
+      try {
+        fieldValue = value[field];
+      } catch (error: unknown) {
+        violations.push(unreadableProperty(fieldPath, error));
         continue;
       }
-      collectViolations(property, record[field], `${path}.${field}`, violations);
+      if (!schema.required.includes(field) && fieldValue === undefined) continue;
+      collectViolations(property, fieldValue, fieldPath, violations);
     }
-    for (const field of Object.keys(record)) {
-      if (!(field in schema.properties)) {
-        violations.push(`${path}.${field}: not in the schema`);
+    for (const field of fields) {
+      if (!Object.hasOwn(schema.properties, field)) {
+        violations.push(diagnostic(`${path}.${field}: not in the schema`));
       }
     }
     return;
   }
   if (schema.type === "array") {
     if (!Array.isArray(value)) {
-      violations.push(`${path}: expected a list, got ${show(value)}`);
+      const detail = showDiagnostic(value);
+      violations.push(diagnostic(`${path}: expected a list, got `, detail));
       return;
     }
-    value.forEach((item: unknown, index) => {
-      collectViolations(schema.items, item, `${path}[${String(index)}]`, violations);
-    });
+    // One missing position explains a sparse list without walking its
+    // declared length. Inherited positions never supply missing data.
+    for (const index of listSlots(value)) {
+      const itemPath = `${path}[${String(index)}]`;
+      let item: unknown;
+      try {
+        item = Object.hasOwn(value, index) ? value[index] : undefined;
+      } catch (error: unknown) {
+        violations.push(unreadableProperty(itemPath, error));
+        continue;
+      }
+      collectViolations(schema.items, item, itemPath, violations);
+    }
     return;
   }
   if ("format" in schema) {
     if (!isMoment(value)) {
-      violations.push(`${path}: expected a date, got ${show(value)}`);
+      const detail = showDiagnostic(value);
+      violations.push(diagnostic(`${path}: expected a date, got `, detail));
     }
     return;
   }
   if (!isScalar(schema.type, value)) {
-    violations.push(`${path}: expected ${describeKind(schema.type)}, got ${show(value)}`);
+    const detail = showDiagnostic(value);
+    violations.push(diagnostic(`${path}: expected ${describeKind(schema.type)}, got `, detail));
+  } else if (schema.enum !== undefined && typeof value === "string" && !schema.enum.includes(value)) {
+    const choices = schema.enum.map((each) => JSON.stringify(each)).join(", ");
+    const detail = showDiagnostic(value);
+    violations.push(diagnostic(`${path}: expected one of ${choices}, got `, detail));
   }
 }
 
 /** Whether a value is a `Date` that names a real moment, not the invalid `Date` a bad parse makes. */
 function isMoment(value: unknown): value is Date {
-  return value instanceof Date && !Number.isNaN(value.getTime());
+  if (!(value instanceof Date)) return false;
+  try {
+    return !Number.isNaN(Date.prototype.getTime.call(value));
+  } catch {
+    // A Date prototype does not give a forged instance or Proxy a time value.
+    return false;
+  }
 }
 
 /** Whether a value is one JSON value of the given scalar kind. */
@@ -390,19 +374,94 @@ function describeKind(kind: ScalarKind): string {
   return kind === "integer" ? "an integer" : `a ${kind}`;
 }
 
+/** Maximum number of formatted characters retained from a diagnostic value. */
+const SHOWN_PREFIX_LENGTH = 80;
+
+/** End a JSON prefix before any escape that would be cut in half. */
+function jsonPrefix(text: string, limit: number): string {
+  let end = 0;
+  while (end < text.length && end < limit) {
+    const width = text[end] === "\\" ? (text[end + 1] === "u" ? 6 : 2) : 1;
+    if (end + width > limit) break;
+    end += width;
+  }
+  return text.slice(0, end);
+}
+
+/** Retain a whole redaction marker when it crosses the display boundary. */
+function shortenedPrefix(text: string, json: boolean): string {
+  const take = (value: string, length: number) => json ? jsonPrefix(value, length) : value.slice(0, length);
+  for (const match of text.matchAll(/\[secret [^\]]+\]/g)) {
+    const start = match.index;
+    const marker = match[0];
+    if (start < SHOWN_PREFIX_LENGTH && start + marker.length > SHOWN_PREFIX_LENGTH) {
+      if (marker.length > SHOWN_PREFIX_LENGTH) return "";
+      return take(text.slice(0, start), SHOWN_PREFIX_LENGTH - marker.length) + marker;
+    }
+  }
+  return take(text, SHOWN_PREFIX_LENGTH);
+}
+
+/** Keep the full text for protection. At display time, shorten its protected form and report the original length. */
+function valueDiagnostic(text: string, json = false): Diagnostic {
+  const format = (safe: string): string => text.length > SHOWN_PREFIX_LENGTH || safe.length > SHOWN_PREFIX_LENGTH
+    ? `${shortenedPrefix(safe, json)}… (${String(text.length)} characters)` : safe;
+  return { parts: [{ text, format }] };
+}
+
+/** Describe a thrown value without allowing its conversion to throw again. @internal */
+export function describeThrown(error: unknown, protect: (text: string) => string = text => text): string {
+  return renderDiagnostic(thrownDiagnostic(error), protect);
+}
+
+/** Capture a thrown value before its eventual recipient formats it. */
+export function thrownDiagnostic(error: unknown): Diagnostic {
+  try {
+    return valueDiagnostic(error instanceof Error ? error.message : String(error));
+  } catch {
+    return diagnostic("<unprintable value>");
+  }
+}
+
 /**
- * A value as it reads in a violation. JSON where JSON can say it; the
- * values JSON cannot carry (`undefined`, `NaN`, infinities) by their own
- * names, since those are exactly the ones worth seeing in a message; and a
- * `Date` as `Date(...)` around its ISO string, or `Date(invalid)`, so it
- * never reads as the string JSON would make of it.
+ * Render a diagnostic value in its actual form, shortening long text with its
+ * original length and providing a fallback for values that cannot be printed.
  */
-function show(value: unknown): string {
-  if (value instanceof Date) {
-    return `Date(${isMoment(value) ? value.toISOString() : "invalid"})`;
+function showDiagnostic(value: unknown): Diagnostic {
+  try {
+    if (typeof value === "string") {
+      const encoded = JSON.stringify(value).slice(1, -1);
+      const text = `"${encoded}"`;
+      return { parts: [{ text, quoted: true, format: safe => {
+        const opening = safe.startsWith('"') ? '"' : "";
+        const closing = safe.endsWith('"') ? '"' : "";
+        const content = safe.slice(opening.length, closing === "" ? undefined : -1);
+        return value.length > SHOWN_PREFIX_LENGTH || content.length > SHOWN_PREFIX_LENGTH
+          ? `${opening}${shortenedPrefix(content, true)}…${closing} (${String(value.length)} characters)` : safe;
+      } }] };
+    }
+    if (typeof value === "bigint") {
+      return valueDiagnostic(`${String(value)}n`);
+    }
+    if (typeof value === "symbol") {
+      return valueDiagnostic(String(value));
+    }
+    if (value instanceof Date) {
+      return valueDiagnostic(`Date(${isMoment(value) ? Date.prototype.toISOString.call(value) : "invalid"})`);
+    }
+    if (value === undefined || (typeof value === "number" && !Number.isFinite(value))) {
+      const text = String(value);
+      return diagnostic(text);
+    }
+    const json: unknown = JSON.stringify(value);
+    return typeof json === "string"
+      ? valueDiagnostic(json, true)
+      : diagnostic("<unprintable value>");
+  } catch {
+    try {
+      return valueDiagnostic(String(value) || "<unprintable value>");
+    } catch {
+      return diagnostic("<unprintable value>");
+    }
   }
-  if (value === undefined || (typeof value === "number" && !Number.isFinite(value))) {
-    return String(value);
-  }
-  return JSON.stringify(value);
 }

@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { STREAM_DECK_MOBILE, STREAM_DECK_PLUS_XL, deviceFacts, isDeviceType } from "../src/index.js";
+import { STREAM_DECK_PLUS_XL, deviceFacts } from "../src/device.js";
 
 describe("deviceFacts", () => {
   it("knows the Stream Deck + XL as type 13", () => {
@@ -30,25 +30,5 @@ describe("deviceFacts", () => {
     const facts = deviceFacts(STREAM_DECK_PLUS_XL);
     expect(facts.dials).toBe(6);
     expect(facts.strip).toEqual({ slices: 6, sliceWidth: 200, sliceHeight: 100 });
-  });
-});
-
-describe("Stream Deck Mobile", () => {
-  it("is type 3 with a 5 by 3 key grid, no dials and no strip", () => {
-    expect(STREAM_DECK_MOBILE).toBe(3);
-    const facts = deviceFacts(STREAM_DECK_MOBILE);
-    expect(facts.name).toBe("Stream Deck Mobile");
-    expect(facts.keys).toEqual({ columns: 5, rows: 3 });
-    expect(facts.dials).toBe(0);
-    expect(facts.strip.slices).toBe(0);
-  });
-});
-
-describe("isDeviceType", () => {
-  it("knows the + XL and Mobile and nothing else", () => {
-    expect(isDeviceType(13)).toBe(true);
-    expect(isDeviceType(3)).toBe(true);
-    expect(isDeviceType(7)).toBe(false);
-    expect(isDeviceType(-1)).toBe(false);
   });
 });

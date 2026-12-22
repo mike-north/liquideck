@@ -1,0 +1,12 @@
+{
+  "//": "Type-checks deck-kit's example project (deck-kit/examples/) against the framework this workspace builds. It sits outside the plugin because it is the workspace's check, not part of what a user's agent reads; ofocus-sdk.d.ts stands in for a package this repository does not install.",
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "lib": ["es2024", "dom"],
+    "types": ["node"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "@liquideck/core"
+  },
+  "include": ["client-input-contract.ts", "ofocus-sdk.d.ts", "ofocus-stand-in.ts", "../../../deck-kit/examples/src/**/*.ts", "../../../deck-kit/examples/src/**/*.tsx", "../../../deck-kit/examples/test/**/*.ts", "../../../deck-kit/examples/test/**/*.tsx"]
+}

@@ -2,62 +2,79 @@
  * The scenario format: a fixture, a recorded change, and what to check.
  *
  * A scenario lives in `scenarios/<name>/`. Its `scenario.json` names the
- * fixture it starts from, the paths a change may touch, and the render
- * descriptions the deck's keys must emit once the change is applied. Its
- * `change/` directory mirrors the project and holds the after-state of every
- * file the change adds or rewrites; `remove` lists the files it deletes.
+ * fixture it starts from, the paths a change may touch, and what the deck's
+ * keys must show and fire once the change is applied. Its `change/`
+ * directory mirrors the project and holds the after-state of each file or
+ * link the change adds or rewrites. `remove` lists the files and links it deletes.
  *
- * Everything here is plain data so the same file can later judge a change an
- * agent produced instead of a recorded one: the expectations describe the
- * outcome, not how the change was made.
+ * Everything here is plain data so the same file can judge a change an agent
+ * produced instead of a recorded one: the expectations describe the outcome,
+ * not how the change was made, and never name the project's code. A source
+ * is named by its `name`, an action by the name it is fired under.
  */
 
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { KeySlot } from "@liquideck/core";
-
-/**
- * A render description as a scenario writes it: plain JSON.
- *
- * A frame (text, icon) is written as core emits it. An effect is written
- * with the effect's name in place of the effect reference, since `name` plus
- * `params` is the identity of an effect description.
- */
-export type SerializedDescription =
-  | { readonly type: "effect"; readonly effect: string; readonly params: unknown }
-  | { readonly type: string; readonly [field: string]: unknown };
-
-/**
- * An input event as a scenario writes it: a tap, or a source's event recorded
- * in place of the source.
- *
- * A `data` event carries the `data` the source would have delivered, in the
- * source's own shape; a `failure` event carries the `message`. The runner
- * passes events through to the button untouched, so a scenario's data event
- * reaches the button exactly as a live source's would and the scenario
- * installs no integration. Beyond those two, the format need not know the
- * event vocabulary; a `type` core does not know is simply an event the
- * button ignores or mishandles, which the descriptions then show.
- */
-export interface SerializedEvent {
-  readonly type: string;
-  readonly [field: string]: unknown;
+/** Where a key sits on the page the deck starts on, by row and column from 0. */
+export interface Slot {
+  readonly row: number;
+  readonly column: number;
 }
 
 /**
- * What one key of the finished deck must do.
+ * Something that happens to the deck, in a scenario's terms:
+ *
+ * - `tap` or `hold`: a press of the key the entry is about;
+ * - `serve`: the source named `source` reports `data`, in its own shape, as
+ *   JSON writes it;
+ * - `fail`: the source named `source` fails a refresh, with `message`, so
+ *   the deck keeps its last data and marks it stale.
+ *
+ * The scenario installs no integration: a source's data reaches the deck
+ * only when a `serve` names it, and no fetch ever runs.
+ */
+export type ScenarioEvent =
+  | { readonly type: "tap" | "hold" }
+  | { readonly type: "serve"; readonly source: string; readonly data: unknown }
+  | { readonly type: "fail"; readonly source: string; readonly message: string };
+
+/**
+ * What a key shows, as much of its look as the scenario states, or `null`
+ * for a blank key. The look is the drawing's projection: `texts` (every
+ * text, in order), `color` (the main colour), `glow` (0 dim to 1 lit) and
+ * `moves` (the outermost animation, or `null` when still). A field left out
+ * is not compared, so a scenario states what its design says and no more.
+ */
+export type ExpectedShow = {
+  readonly texts?: readonly string[];
+  readonly color?: string | null;
+  readonly glow?: number;
+  readonly moves?: unknown;
+} | null;
+
+/** An action the deck fired, as the test deck records it: no `payload` when it carries nothing. */
+export interface ExpectedFired {
+  readonly action: string;
+  readonly payload?: unknown;
+}
+
+/**
+ * What one key of the finished deck must do, on a deck started fresh with
+ * no data.
  */
 export interface ExpectedKey {
-  /** The key the button must be placed on. */
-  readonly slot: KeySlot;
-  /** The inputs delivered to the button, in order, after it is mounted. */
-  readonly events: readonly SerializedEvent[];
+  /** Where the key must sit. */
+  readonly slot: Slot;
+  /** What happens, in order, after the deck starts. */
+  readonly events: readonly ScenarioEvent[];
   /**
-   * The descriptions the button must emit: the first at mount, then one
-   * after each event, so there is always one more description than events.
+   * What the key shows: the first when the deck starts, then one after each
+   * event, so there is always one more than there are events.
    */
-  readonly descriptions: readonly SerializedDescription[];
+  readonly shows: readonly ExpectedShow[];
+  /** Every action fired over all the events, in order; nothing fires when it is empty. */
+  readonly fired: readonly ExpectedFired[];
 }
 
 /**
@@ -77,14 +94,14 @@ export interface Scenario {
    *
    * An entry ending in `/` allows everything under that directory; any other
    * entry allows exactly that file. Matching is on path segments, so `src/`
-   * allows `src/toggle.ts` but not `src-old/toggle.ts`. Never empty: a
-   * scenario that allows nothing cannot have a change, and one meaning to
-   * allow everything must say so with `/`-free prefixes of its own.
+   * allows `src/keys/toggle.tsx` but not `src-old/keys/toggle.tsx`. Never
+   * empty: a scenario that allows nothing cannot have a change, and there is
+   * no allow-all.
    */
   readonly allowedPaths: readonly string[];
-  /** Files the change deletes, relative to the project root; applied after the overlay. */
+  /** Files and links the change deletes, relative to the project root, before the overlay is copied. */
   readonly remove: readonly string[];
-  /** Every key the finished deck must have, and nothing else. */
+  /** Every key the finished deck must have on the page it starts on; every other key there is blank. */
   readonly keys: readonly ExpectedKey[];
 }
 
@@ -122,8 +139,8 @@ export function isCleanRelativePath(path: string): boolean {
   });
 }
 
-/** Whether a value has the shape of a key slot. */
-function isKeySlot(value: unknown): value is KeySlot {
+/** Whether a value has the shape of a slot: a non-negative integer row and column. */
+function isSlot(value: unknown): value is Slot {
   return (
     isRecord(value) &&
     typeof value["row"] === "number" &&
@@ -135,9 +152,53 @@ function isKeySlot(value: unknown): value is KeySlot {
   );
 }
 
-/** Whether a value has the shape of a serialized event or description: a record with a string `type`. */
-function isTyped(value: unknown): value is SerializedEvent {
-  return isRecord(value) && typeof value["type"] === "string";
+/** The fields of a key's look a scenario may state. */
+const SHOW_FIELDS: readonly string[] = ["texts", "color", "glow", "moves"];
+
+/** Check one event of a key and name what is wrong with it. */
+function parseEvent(value: unknown, where: string): ScenarioEvent | string {
+  if (!isRecord(value)) {
+    return `${where} must be an object.`;
+  }
+  const { type, source } = value;
+  if (type === "tap" || type === "hold") {
+    return { type };
+  }
+  if (type !== "serve" && type !== "fail") {
+    return `${where} must be a tap, a hold, a serve or a fail.`;
+  }
+  if (typeof source !== "string" || source === "") {
+    return `${where} is a ${type}, so "source" must name the source by its name.`;
+  }
+  if (type === "serve") {
+    return "data" in value ? { type, source, data: value["data"] } : `${where} is a serve, so "data" must carry what the source reports.`;
+  }
+  return typeof value["message"] === "string" && value["message"] !== "" ? { type, source, message: value["message"] } : `${where} is a fail, so "message" must say why there was no data.`;
+}
+
+/** Check one expected look and name what is wrong with it. */
+function parseShow(value: unknown, where: string): ExpectedShow | string {
+  if (value === null) {
+    return null;
+  }
+  if (!isRecord(value) || Object.keys(value).length === 0) {
+    return `${where} must state at least one of ${SHOW_FIELDS.join(", ")}, or be null for a blank key.`;
+  }
+  const unknown = Object.keys(value).filter((field) => !SHOW_FIELDS.includes(field));
+  if (unknown.length > 0) {
+    return `${where} states ${unknown.join(", ")}, which a key's look does not have; it has ${SHOW_FIELDS.join(", ")}.`;
+  }
+  const { texts, color, glow } = value;
+  if (texts !== undefined && !(Array.isArray(texts) && texts.every((text) => typeof text === "string"))) {
+    return `${where}.texts must list the key's texts, in order.`;
+  }
+  if (color !== undefined && color !== null && !(typeof color === "string" && /^#[0-9a-fA-F]{3,8}$/.test(color))) {
+    return `${where}.color must be a hex colour, or null for none.`;
+  }
+  if (glow !== undefined && !(typeof glow === "number" && glow >= 0 && glow <= 1)) {
+    return `${where}.glow must be a number from 0 to 1.`;
+  }
+  return value;
 }
 
 /**
@@ -150,33 +211,37 @@ function parseExpectedKey(value: unknown, index: number): ExpectedKey | string {
   if (!isRecord(value)) {
     return `${where} must be an object.`;
   }
-  const { slot, events, descriptions } = value;
-  if (!isKeySlot(slot)) {
+  const { slot, events, shows, fired } = value;
+  if (!isSlot(slot)) {
     return `${where}.slot must be { row, column } with non-negative integers.`;
   }
-  if (!Array.isArray(events) || !events.every(isTyped)) {
-    return `${where}.events must be a list of events, each with a string type.`;
+  if (!Array.isArray(events)) {
+    return `${where}.events must list what happens after the deck starts, possibly nothing.`;
   }
+  const parsedEvents: ScenarioEvent[] = [];
   for (const [i, event] of events.entries()) {
-    if (event.type === "data" && !("data" in event)) {
-      return `${where}.events[${String(i)}] is a data event, so "data" must carry what the source would have delivered.`;
+    const parsed = parseEvent(event, `${where}.events[${String(i)}]`);
+    if (typeof parsed === "string") {
+      return parsed;
     }
-    if (event.type === "failure" && typeof event["message"] !== "string") {
-      return `${where}.events[${String(i)}] is a failure event, so "message" must say why there was no data.`;
+    parsedEvents.push(parsed);
+  }
+  if (!Array.isArray(shows) || shows.length !== events.length + 1) {
+    return `${where}.shows needs one look for the start and one per event: ${String(events.length)} event(s), so ${String(events.length + 1)} look(s).`;
+  }
+  const parsedShows: ExpectedShow[] = [];
+  for (const [i, show] of shows.entries()) {
+    const parsed = parseShow(show, `${where}.shows[${String(i)}]`);
+    if (typeof parsed === "string") {
+      return parsed;
     }
+    parsedShows.push(parsed);
   }
-  if (!Array.isArray(descriptions) || !descriptions.every(isTyped)) {
-    return `${where}.descriptions must be a list of render descriptions, each with a string type.`;
+  const firedList: unknown = fired ?? [];
+  if (!Array.isArray(firedList) || !firedList.every((entry) => isRecord(entry) && typeof entry["action"] === "string" && Object.keys(entry).every((field) => field === "action" || field === "payload"))) {
+    return `${where}.fired, when given, must list the actions fired, each { action, payload? }.`;
   }
-  if (descriptions.length !== events.length + 1) {
-    return `${where} needs one description per event plus one for the mount: ${String(events.length)} event(s) but ${String(descriptions.length)} description(s).`;
-  }
-  for (const [i, description] of descriptions.entries()) {
-    if (description.type === "effect" && typeof description["effect"] !== "string") {
-      return `${where}.descriptions[${String(i)}] is an effect, so "effect" must be the effect's name.`;
-    }
-  }
-  return { slot: { row: slot.row, column: slot.column }, events, descriptions };
+  return { slot: { row: slot.row, column: slot.column }, events: parsedEvents, shows: parsedShows, fired: firedList as ExpectedFired[] };
 }
 
 /**
@@ -302,6 +367,6 @@ export function isAllowedPath(path: string, allowedPaths: readonly string[]): bo
  * @param slot - The slot.
  * @returns The name, e.g. `0,1`.
  */
-export function slotName(slot: KeySlot): string {
+export function slotName(slot: Slot): string {
   return `${String(slot.row)},${String(slot.column)}`;
 }

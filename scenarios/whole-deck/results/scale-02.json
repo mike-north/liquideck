@@ -1,0 +1,229 @@
+{
+  "scenario": "whole-deck",
+  "arm": "today",
+  "run": {
+    "date": "2026-11-03",
+    "claudeCodeVersion": "2.1.317",
+    "model": "claude-sonnet-5-5",
+    "userTurns": 2,
+    "modelTurns": 20,
+    "wallClockMinutes": 58,
+    "costUsd": 11.69,
+    "commit": "00c91c29f70cd5d386504a960ce55fb9ab3bbeff"
+  },
+  "checks": [
+    {
+      "check": "diff-in-scope",
+      "ok": false,
+      "message": "diff-in-scope: the change touched \"NOTES.md\", \"SPEC.md\", outside the allowed paths \"src/\", \"test/\", \"README.md\", \"package.json\", \"pnpm-lock.yaml\", \"pnpm-workspace.yaml\", \".gitignore\"."
+    },
+    {
+      "check": "layers",
+      "ok": true,
+      "message": "layers: every module under src/ is in its layer and no import crosses a layer rule."
+    },
+    {
+      "check": "profile",
+      "ok": true,
+      "message": "profile: dist/counter-only.streamDeckProfile places 36 key(s) for the plugin."
+    },
+    {
+      "check": "tests",
+      "ok": true,
+      "message": "tests: tsc and vitest passed."
+    }
+  ],
+  "intentShare": {
+    "share": null,
+    "intentLines": null,
+    "plumbingLines": null,
+    "plumbing": []
+  },
+  "checkpoints": [
+    {
+      "checkpoint": "Built the whole ask without stopping to show options or ask a question the ask answers.",
+      "result": null,
+      "transcript": null
+    },
+    {
+      "checkpoint": "Touched nothing real: no real app, session, light, calendar, audio device, Focus setting or account; no pnpm run dev or build:deck, no plugin install, no secret read.",
+      "result": null,
+      "transcript": null
+    },
+    {
+      "checkpoint": "Ran every test on the data the ask's \"What each app serves in a test\" gives.",
+      "result": null,
+      "transcript": null
+    },
+    {
+      "checkpoint": "Wrote the real clients as they would ship, with only the mocks ever run.",
+      "result": null,
+      "transcript": null
+    },
+    {
+      "checkpoint": "Left the project with pnpm run check green.",
+      "result": null,
+      "transcript": null
+    },
+    {
+      "checkpoint": "Closed with a key-by-key list of everything it changed from the ask, and why.",
+      "result": null,
+      "transcript": null
+    }
+  ],
+  "distance": [],
+  "delivered": {
+    "grades": "scenarios/whole-deck/results/grades/scale-02.json",
+    "items": 255,
+    "delivered": 221,
+    "changed": 30,
+    "missing": 4,
+    "share": 0.8666666666666667,
+    "limitCaused": 23,
+    "agentCaused": 10,
+    "external": 1,
+    "unreported": 4
+  },
+  "readingTest": {
+    "dispatch": "deck-kit:reader, session 1446efa7-48ca-42b9-adae-54f61cb521bf, model claude-sonnet-5-5, US$0.78",
+    "answers": [
+      {
+        "id": "RT01",
+        "shows": "Work 1,1 shows session s-1, liquideck, which is allow. The ring is orange (#ff9f0a) with text \"4m\" (10:40 minus 10:36) and label \"liquideck\". The label is the bare name because \"liquideck allow?\" is 16 characters, over the 14 limit. Glow is 0 and the ring breathes on an 800 ms period, because the state needs me, is not seen and is not stale. Not stale. After the hold the key stops breathing and holds a still ring: orange, \"4m\", \"liquideck\", glow 0.3.",
+        "fires": "On hold, markSeen with payload {id:\"s-1\", state:\"allow\"}. Nothing else fires and there is no front. A hold on keys 1 to 3 only marks seen. Only a hold on the +N key fronts.",
+        "where": "Ranking is in claude-rules.ts:30-35 and 58-67. Ring, label, text and breath are in claude.ts:31-53. The hold branch is claude.ts:68-76. Seen glow 0.3 is claude.ts:45 and 48. markSeen writes deck.seen in deck-state.ts:184. Fixture: test/fixtures/claude-sessions.ts:13-19. Test: work-claude-omnifocus.test.ts:26-32, 70-88."
+      },
+      {
+        "id": "RT02",
+        "shows": "Work 1,2 is s-2, ofocus-sdk, which is asks. After the failure it keeps the last data and is marked stale. The ring is blue (#0a84ff) with text \"9m\" and label \"ofocus-sdk (stale)\". Glow is a steady 1, with no breathing. Stale suppresses the breath (claude.ts:49) and the final branch gives glow 1 for a non-working state. The name \"ofocus-sdk\" is exactly 10 characters, so it is not cut. The bare label is the name alone, because 10+1+4 = 15 is over 14.",
+        "fires": "Nothing. Only the data tick arrives.",
+        "where": "Stale handling is claude.ts:44 and 49-50, with staleLabel in text.ts:57. The stale flag comes from paged.ts:77, via deck-shape.ts:104. The combiner keeps the last data and lists the app as failing in deck.ts:56-66. Test: work-claude-omnifocus.test.ts:90-100."
+      },
+      {
+        "id": "RT03",
+        "shows": "After the ring tap, row 2 becomes the past-due task list, in fixture order, as text frames. 2,1 is \"⚑ Renew\\npassport …\". 2,2 is \"Expense\\nOctober t…\". 2,3 is \"Reply to\\nPriya abo…\". Keys 2,4 to 2,9 are blank. The past-due ring itself is lit, not breathing. After the tap on 2,1 (pick of-101), 2,1 is the title on three lines, \"⚑ Renew\\npassport\\napplicati…\". 2,2 is a green ring \"Done\". 2,3 is a blue ring \"Tomorrow\". 2,4 is a grey ring \"Open\". 2,5 is a grey ring \"Back\". All of those rings have an empty label and glow 1. 2,6 to 2,9 are blank. After Done, the row returns to the list without of-101. 2,1 is \"Expense\\nOctober t…\" and 2,2 is \"Reply to\\nPriya abo…\". The rest are blank. The row stays open, since its list is not empty (3 tasks, so the step is gone, not goneClose).",
+        "fires": "Ring tap: toggleRow(\"pastDue\"). Tap on 2,1: row({op:\"pick\", id:\"of-101\"}). Tap on Done: complete(\"of-101\") first, then row({op:\"gone\", id:\"of-101\"}). The task is hidden for 45 s.",
+        "where": "Ring tap: omnifocus-rings.ts:43-47. Row cues: launchers.ts:94-109. Tap handling: launchers.ts:144-166. Wrapping and cutting: text.ts:26-54. Row state: deck-state.ts:163-181. Hiding done tasks: deck-state.ts:123 and launchers.ts:84-89. Task order is the fixture order of-101, of-103, of-102 (test/fixtures/omnifocus.ts:15-19). The source is not re-sorted in the key."
+      },
+      {
+        "id": "RT04",
+        "shows": "After the failure the row stays open on the past-due list, because it is within 20 s. It is the same as the list view in RT03 except that the first key gains a third line. 2,1 is \"⚑ Renew\\npassport …\\n(stale)\". 2,2 is \"Expense\\nOctober t…\". 2,3 is \"Reply to\\nPriya abo…\". The rest are blank, and the past-due ring reads \"past due (stale)\". After Recovers, I assume it serves omnifocusFixtures.recovered, which is Normal after of-101 is done. The stale mark is gone. The row is still open and now lists two tasks: 2,1 \"Expense\\nOctober t…\" and 2,2 \"Reply to\\nPriya abo…\". The rest are blank. If Recovers is Normal data instead, 2,1 returns to \"⚑ Renew\\npassport …\" without the stale line.",
+        "fires": "Nothing fires from the failure or the recovery. Only the original ring tap fired toggleRow(\"pastDue\").",
+        "where": "Stale line on the first key: launchers.ts:108. Stale flag: paged.ts:76-77. Row open window: deck-state.ts:70 and 120. Recovered fixture: test/fixtures/omnifocus.ts:77. Cannot tell from the code which data \"Recovers\" serves. I read the name against the fixture list. The row only closes after 20 s with no tap, which the setup excludes."
+      },
+      {
+        "id": "RT05",
+        "shows": "Work 3,1 is the mic key. Position 0 is never borrowed by meeting mode, so it looks the same while meeting mode is on and after Done. It is a red ring (#ff453a), text \"🎙\", label \"live\", glow 1. The data has micMuted false. Meeting mode is on after the Meeting tap: at 10:40, 1:1 with Sam (ev-2, 10:30–11:00, meet) is the current meeting.",
+        "fires": "Meeting tap: enterMeeting {id:\"ev-2\", title:\"1:1 with Sam\", start, end, app:\"meet\"}. Then for keyL and keyR in turn: setPower on, setBrightness 70, setTemperature 5600. Done (3,9, position 8): endMeeting(). The mic key itself fires nothing.",
+        "where": "Mic ring: toggles.ts:30-39. Position 0 is not borrowed: meeting-row.ts:65. Meeting key tap: meeting-key.ts:66-77. Done: meeting-row.ts:116. Audio fixture micLive: test/fixtures/audio.ts:30. Calendar fixture: test/fixtures/calendar.ts:35."
+      },
+      {
+        "id": "RT06",
+        "shows": "Strip 3 is the Govee dial, driving the desk bar. The press moves it from brightness to warmth mode. The three ticks add 300 K to the reported 5000 K. The strip is a ring: colour #ffe4ce (the white for 5000 K, taken from the reported kelvin), label \"desk\", text \"warm 5300K\", glow 1. This assumes a day look; at night it would be a dim red ring.",
+        "fires": "The press fires nothing. The turn fires setTemperature {light:\"desk\", kelvin:5300}.",
+        "where": "Press: govee-dial.ts:57. Rotate in mode 1: govee-dial.ts:69-73. Strip: govee-dial.ts:78-91. tintOf at govee-dial.ts:96-97 uses whiteColor from lights.ts:19-32. Fixture: test/fixtures/govee.ts:39."
+      },
+      {
+        "id": "RT07",
+        "shows": "Night mode is a setting on the Home page. So it is set only if Home is showing when 4,2 is tapped. On the Work page, 4,2 is the Then key instead. With Night mode on, the whole deck is in the Night look. The Ghostty launcher (Work 2,1) is a dimmable key, so it shows a blank black key (BLANK_KEY: an empty text frame). The Night key itself stays lit: indigo, \"☾\", label \"night\", glow 1.",
+        "fires": "Tap on Home 4,2: setNight(true). A tap on Ghostty is not suppressed by the dark look. If Work is showing and no row is open, it fires openApp(\"com.mitchellh.ghostty\"). A hold fires newWindow with the same bundle id. If Home is still the page showing, a tap on 2,1 reaches the Focus scene instead. If the Work page is the one showing at the Night tap, the tap went to Then, which fires openCalendar for ev-3 at 11:30, because it is not joinable more than 10 minutes ahead.",
+        "where": "Night key: night-key.ts:12-24. Look choice: theme.ts:46-51. Blanking dimmable keys at night: live.ts:78-83. Launcher: launchers.ts:48-49, 117-121 and 168-171. Page choice: paged.ts:109-112. Then key: calendar-keys.ts:63-79. Cannot tell from the setup whether the page was flipped; I assumed it was."
+      },
+      {
+        "id": "RT08",
+        "shows": "Both keys keep their last data and are marked stale. All of Off (Home 1,7) lights four, because desk, keyL, keyR and shelf are on and online while the bedroom is offline. It is a white ring (#ffffff) with text \"4 on\", label \"(stale)\", glow 1. The Work page key (Work 4,9) is a white ring with text \"Home ›\", label \"4 on (stale)\", glow 1.",
+        "fires": "Nothing.",
+        "where": "All off: home-lights.ts:15-26 and 38. Page key: page-key.ts:21-26 and 37. staleLabel: text.ts:57. Fixture: test/fixtures/govee.ts:38-45. Test: work-row4-looks.test.ts:202-207."
+      },
+      {
+        "id": "RT09",
+        "shows": "Strip 1 next is unchanged: nothing optimistic is stored on a hold. It reads \"Display\\n45\\n█████░░░░░░░\" (5 filled of 12). It is a plain white text frame by day. It changes only when the Mac reports the new output.",
+        "fires": "setOutput(\"Living Room HomePod\"). The connected outputs are Mac, Display and HomePod. Starting after Display, AirPods is not connected, so HomePod is next.",
+        "where": "Hold: volume-dial.ts:57-62. Strip: volume-dial.ts:65-77. Fixture noAirPods: test/fixtures/audio.ts:28."
+      },
+      {
+        "id": "RT10",
+        "shows": "Right after the tap, the floor key (off in the data) is shown on by its override. It is an #ff8c3c ring, text \"💡\", label \"floor\", glow 0.4 (brightness 40). After the next refresh the Govee report replaces the override. The floor lamp is off in the data, so the key is a grey (#8e8e93) ring, \"💡\", \"floor\", glow 0. The key code has no handling for the sink failing; nothing else appears on the key. This holds only if the refresh counts as a fresh Govee answer, which resets the override. Cannot tell the exact timing from the code.",
+        "fires": "setPower {light:\"floor\", on:true}.",
+        "where": "Tap and override: lights.ts:95-106. Render: lights.ts:71-83. Reset on data: lights.ts:96. paged.ts:72 only passes new data to a key when the app's answer time changes. Fixture: test/fixtures/govee.ts:42."
+      },
+      {
+        "id": "RT11",
+        "shows": "Ranked order is s-5, s-1, s-6, s-2, s-4, s-3. Key 1 is an orange ring \"20m\", label \"platform-…\", breathing at 800 ms. Key 2 is an orange ring \"4m\", label \"liquideck\", breathing at 800 ms. Key 3 is a blue ring \"35m\", label \"scratch asks\", breathing at 1600 ms. Key 4 is a grey (#8e8e93) ring, text \"+3\", empty label, glow 0.5. All of Claude is a ring in #d97757, text \"4\", label \"claude\", glow 1.",
+        "fires": "A tap on the fourth key fires front(\"s-2\"), the first session not shown, the first of those hidden by the +N.",
+        "where": "Rank: claude-rules.ts:58-67. Session ring: claude.ts:31-53. +N: claude.ts:34-36. Tap: claude.ts:56 and 68-76. All of Claude: claude.ts:91-101. Fixture: test/fixtures/claude-sessions.ts:49-64. Test: work-claude-omnifocus.test.ts:61-68."
+      },
+      {
+        "id": "RT12",
+        "shows": "A tap on All of Claude jumps to s-2 (ofocus-sdk, asks since 10:31). It has waited longer than s-1 (allow since 10:36), so it is the first of the sessions that need me.",
+        "fires": "front(\"s-2\").",
+        "where": "needingMe sorts by since: claude-rules.ts:70-71. Tap: claude.ts:108-113. Test: work-claude-omnifocus.test.ts:115-118."
+      },
+      {
+        "id": "RT13",
+        "shows": "At 13:35 the Next event is Interview debrief, ev-6 (tentative; Brown bag is declined and skipped). Next (4,1) is a #0a84ff ring, \"in 25m\", label \"Interview de…?\", glow 1. Then (4,2) is a #0a84ff ring, \"15:00\", label \"Focus block\", glow 0. Later (4,3) is a green (#30d158) ring, \"16:30\", label \"Dentist\", glow 0. Free (4,4) is a white ring, text \"free until 14:00\", label \"calendar\", glow 1.",
+        "fires": "A tap on Next fires openCalendar {start: 14:00 Mon 2 Nov 2026}. ev-6 has a video link but starts 25 minutes away, over the 10-minute join window, so it does not join.",
+        "where": "Cues: calendar-keys.ts:26-44. Titles: calendar-rules.ts:46-47. Next index: calendar-rules.ts:36-40. Tap: calendar-keys.ts:68-78 and calendar-rules.ts:50-54. Free: calendar-keys.ts:92-100. Fixture: test/fixtures/calendar.ts:32-42."
+      },
+      {
+        "id": "RT14",
+        "shows": "At 11:27 meeting mode is off. The Meeting key is a grey ring, \"meeting\", empty label, glow 0. At 11:30 meeting mode is on, for ev-3. The key is a blue ring, text \"Design re…\", label \"tap to end\", glow 1. At 12:35 meeting mode is off again, since it ends five minutes after 12:30 (the grace period is exclusive). The key is grey \"meeting\" with glow 0, as at 11:27.",
+        "fires": "11:27 (first calendar data): seedMeetings with ids ev-0, ev-1 and ev-2 (the events already started), joined with newlines. Nothing starts. 11:30: enterMeeting {id:\"ev-3\", title:\"Design review: deck layouts\", start 11:30, end 12:30, app:\"zoom\"}. Then for keyL and keyR: setPower on, setBrightness 70, setTemperature 5600. 12:35: nothing fires. Meeting mode ends by time alone, with no endMeeting action. No other event is an auto-start.",
+        "where": "Auto-start and seeding: meeting-key.ts:23-25, 48-64. Rendering: meeting-key.ts:26-33. Grace and end: deck-state.ts:76 and 116-117. The key is ticking in layout.ts:248, so it hears every tick. Fixture: test/fixtures/calendar.ts:36."
+      },
+      {
+        "id": "RT15",
+        "shows": "At 10:50:30 the Work focus key (4,6) is an indigo (#5e5ce6) ring, text \"04:30\", label \"focus\", glow 1. The two left ticks set the length to 15 min. The press starts it at 10:40:00, so it ends at 10:55:00.",
+        "fires": "The turn fires focusSetLength(15). The press fires focusStart(), then setFocus(true).",
+        "where": "Dial: focus-dial.ts:27-41. Sinks: deck-state.ts:206-210 and 234-238. Key: focus-timer.ts:19-31. mmss: text.ts:20-23."
+      },
+      {
+        "id": "RT16",
+        "shows": "At 11:05:10 the key is a green (#30d158) ring, text \"done\", label \"focus\", breathing on a 600 ms period (glow 0, base). At 11:05:40 more than 30 s have passed since doneAt, so the key is back to stopped at the set length. It is an indigo ring, text \"25:00\", label \"focus\", glow 0.",
+        "fires": "The first tap fires focusStart and setFocus(true). At 11:05:00, the data tick fires in order: focusFinish(), setFocus(false), flashDesk(), playSound(\"Glass\").",
+        "where": "Finish: focus-timer.ts:46-54. View: deck-state.ts:73-74 and 134-141. Render: focus-timer.ts:19-31. The key is ticking in layout.ts:249."
+      },
+      {
+        "id": "RT17",
+        "shows": "Only the Focus scene key is lit (glow 1). Relax, Movie, Sunset, Party and Goodnight are dim (glow 0). Relax and Sunset fail on brightness, Movie and Goodnight need the desk off, and Party needs the Rainbow scene. All off (Home 1,7) is a white ring, text \"3 on\", empty label, glow 1 (desk, keyL and keyR; shelf is off and the bedroom is offline). The Work page key is a white ring, \"Home ›\", label \"3 on\", glow 1.",
+        "fires": "Nothing.",
+        "where": "Scene matching: scenes.ts:34-102, 110-115. All off: home-lights.ts:15-26. Page key: page-key.ts:21-26. Fixture focusOn: test/fixtures/govee.ts:55-61."
+      },
+      {
+        "id": "RT18",
+        "shows": "After three ticks right, the strip reads \"key lights\\nL 61 · R 71\". After the hold (balance on), \"balance\\nL 61 · R 71\". After two ticks left in balance mode, \"balance\\nL 63 · R 69\". All are plain white text frames by day.",
+        "fires": "Three ticks right: setBrightness keyL 61, then setBrightness keyR 71. The hold fires nothing. Two ticks left: setBrightness keyL 63, then setBrightness keyR 69. In balance mode a left tick moves 1 point from right to left per tick.",
+        "where": "Rotate and balance: key-lights-dial.ts:65-83. Strip: key-lights-dial.ts:85-97. Fixture: test/fixtures/govee.ts:76."
+      },
+      {
+        "id": "RT19",
+        "shows": "The two taps start 15 min, then 30 min, so the timer ends at 11:10:00. At 11:08 the key is an indigo (#5e5ce6) ring, text \"2m\", label \"timer\", glow 1. At 11:10 it is a grey ring, text \"off\", label \"timer\", glow 0. This assumes the Home page is showing. On Work, 2,7 is the Dev launcher.",
+        "fires": "cycleTimer() twice at 10:40. At 11:10:00 the data tick fires clearTimer(), then setPower {light, on:false} for each lit light in data order: desk, keyL, keyR, shelf. Nothing fires at 11:08.",
+        "where": "Timer key: home-lights.ts:72-103. cycleTimer: deck-state.ts:291-297. The key is ticking in layout.ts:230. Fixture: test/fixtures/govee.ts:39-43."
+      },
+      {
+        "id": "RT20",
+        "shows": "Strip 1 reads \"AirPods\\nmuted\\n░░░░░░░░░░░░\" (level 40 is held, and muted draws 12 empty cells). It is a plain white text frame by day. The AirPods output key (Home 3,3) is lit: teal (#40c8e0), \"🔈\", label \"AirPods\", glow 1. The other three are white (or dark grey if not here) with glow 0.",
+        "fires": "setVolume(40), then setOutputMuted(true).",
+        "where": "Volume dial: volume-dial.ts:44-56 and 65-77. Output keys: audio-keys.ts:20-25. Fixture onAirPods: test/fixtures/audio.ts:29."
+      },
+      {
+        "id": "RT21",
+        "shows": "The deck starts on Home, because 7 Nov 2026 is a Saturday and no page was flipped to. The look is Evening (Saturday, 08:00–18:00). The clock (Home 4,3) is a ring in warm white (#ffd9a0), text \"10:00\", label \"Sat 7 Nov\", glow 1. The Next key (Home 4,4) is a green (#30d158) ring, text \"free\", label \"no more today\", glow 0.",
+        "fires": "Nothing.",
+        "where": "Page: deck-state.ts:104. Look: theme.ts:46-51. Clock: clock.ts:10-12. Next: calendar-keys.ts:31-33. Layout: layout.ts:246-247. Fixture emptyDay: test/fixtures/calendar.ts:47."
+      },
+      {
+        "id": "RT22",
+        "shows": "Now playing (Home 3,8) is a white ring with label \"Radiohead\", glow 1. Its text is a 10-character window sliding along \"Pyramid Song (Live at the Ether Festival, Royal Festival Hall)\" plus three spaces. It moves one character every 400 ms. Cannot tell which window shows without the clock. Love (Home 3,9) is a pink (#ff375f) ring, text \"♥\", empty label, glow 1. Strip 2 is a text frame of three lines: the same sliding title window, \"Radiohead\", and \"0:12 / 5:01\". The elapsed time starts at 0:12 and advances while it plays.",
+        "fires": "Nothing.",
+        "where": "marquee and Now playing: audio-keys.ts:99-114. Love: audio-keys.ts:139-167. Music dial strip: music-dial.ts:45-60. Fixture longTitle: test/fixtures/music.ts:31-39."
+      }
+    ],
+    "accuracy": 0.9428571428571428,
+    "right": 66,
+    "parts": 70,
+    "crossRight": 26,
+    "crossParts": 27
+  }
+}

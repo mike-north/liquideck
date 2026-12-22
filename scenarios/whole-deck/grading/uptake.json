@@ -1,0 +1,10 @@
+{
+  "id": "UP01",
+  "groups": [
+    "G03",
+    "G18"
+  ],
+  "denominator": "separate-from-original-255",
+  "requirement": "Authored served-deck tests cover pending, failure before any value, first successful recovery, and failure after good data for the OmniFocus reading; expected pictures come from the authored design, not captured execution. Tests also cover rendered content and emitted press actions; those assertions may be separate tests and coverage must not shrink.",
+  "evidence": "Retained authored tests and transcript after sealed scoring, never reader input. Do not require the generic account example word unavailable."
+}

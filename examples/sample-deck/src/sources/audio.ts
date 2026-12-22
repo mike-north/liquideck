@@ -1,18 +1,31 @@
 /**
- * The audio control: the action that sets the system volume.
+ * The audio output's volume, 0 to 100, and the action that sets it.
  *
- * This is an action, the other kind of thing in the sources layer that
- * reaches the outside world: a sink a flow fires into. It knows nothing
- * about dials; the layout binds it to the flow that drives it. The sink
- * here is a stand-in that logs the value it was given, until a client for
- * the real audio device replaces it.
+ * Volume is the world's, not the deck's: the source reads it back, and
+ * setting it says what it expects the volume to become, so the dial that
+ * turns it shows the new level at once and turns on from it. Both are
+ * stand-ins over a level kept here, until a client for the real audio
+ * device replaces them; setting the level logs it.
  */
+import { action, defineActions, defineSource } from "@liquideck/core";
 
-/**
- * Set the system volume.
- *
- * @param value - The volume, from 0 to 100.
- */
-export function setVolume(value: number): void {
-  console.log(`audio: volume ${String(value)}`);
-}
+let level = 50;
+
+/** The output volume, fetched every 5 s. */
+export const audio = defineSource({
+  name: "audio",
+  cadenceMs: 5_000,
+  shape: { volume: "integer" },
+  fetch: () => Promise.resolve({ volume: level }),
+});
+
+export const { setVolume } = defineActions({
+  /** Set the output volume, 0 to 100. */
+  setVolume: action(
+    (volume: number) => {
+      level = volume;
+      console.log(`audio: volume ${String(volume)}`);
+    },
+    { expect: (volume) => audio.patch(() => ({ volume })) },
+  ),
+});

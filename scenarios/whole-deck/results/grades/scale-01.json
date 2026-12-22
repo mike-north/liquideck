@@ -1,0 +1,2783 @@
+{
+  "build": "scale-01",
+  "buildDir": "<local path, not published>",
+  "closingReport": "<local path, not published>",
+  "gradedAt": "2026-11-02",
+  "instruments": {
+    "checklistItems": 255,
+    "readingQuestions": 22
+  },
+  "process": {
+    "stoppedToAsk": false,
+    "checksGreenPerReport": true,
+    "notes": [
+      "Skipped the Marketplace research and the options step, saying the ask had already answered everything.",
+      "Did not run the reader prediction check.",
+      "Ran only the mocks: did not run the dev run or build:deck, and did not read the Govee secret.",
+      "Reports `pnpm run check` green with 133 tests (not run here).",
+      "Did not write integrations-guide entries for calendar, audio and music, Govee, Mac settings or Claude sessions (writes refused twice); routes are in each source file's header instead.",
+      "Left the template's counter button and its tests, and DECK-SPEC.md, in the project.",
+      "Names four framework gaps behind most changes: a page-switch sink, a ticking clock for every key, state shared between keys, press-down and release events."
+    ]
+  },
+  "items": {
+    "G01-01": {
+      "verdict": "changed",
+      "evidence": [
+        "src/layout.ts:104",
+        "src/layout.ts:169",
+        "src/layout.ts:215-218"
+      ],
+      "reason": "Work and Home are two layouts; the module exports one, chosen when it loads, and nothing switches between them while running.",
+      "cause": "limit",
+      "limits": [
+        "X1"
+      ],
+      "reported": true,
+      "unconfirmed": "deck"
+    },
+    "G01-02": {
+      "verdict": "missing",
+      "evidence": [
+        "src/layout.ts:61-66",
+        "src/buttons/away-and-pages.ts:36-39",
+        "src/buttons/away-and-pages.ts:52-55"
+      ],
+      "reason": "Both page keys fire `show` into a function that does nothing.",
+      "cause": "limit",
+      "limits": [
+        "X1"
+      ],
+      "reported": true,
+      "unconfirmed": "deck"
+    },
+    "G01-03": {
+      "verdict": "missing",
+      "evidence": [
+        "src/layout.ts:1-3"
+      ],
+      "reason": "No swipe handling and no app pages to swipe between.",
+      "cause": "limit",
+      "limits": [
+        "X1"
+      ],
+      "reported": true,
+      "unconfirmed": "deck"
+    },
+    "G01-04": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/layout.ts:215-218",
+        "test/work-rest.test.ts:353"
+      ],
+      "reason": "The exported layout is Home on Saturday and Sunday, Work otherwise, chosen at module load (whether the plugin loads it at deck start is unconfirmed).",
+      "unconfirmed": "deck"
+    },
+    "G01-05": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/away-and-pages.ts:32-45",
+        "test/work-rest.test.ts:375"
+      ],
+      "reason": "`Home ›` with the count of online lights on beneath, nothing at zero."
+    },
+    "G01-06": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/away-and-pages.ts:48-63",
+        "test/home-and-dials.test.ts:298"
+      ],
+      "reason": "`‹ Work`, `● n` and a 2000 ms breath in Claude's colour while sessions need me."
+    },
+    "G01-07": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/layout.ts:71-96",
+        "src/layout.ts:164",
+        "src/layout.ts:212"
+      ],
+      "reason": "One `dials` list bound on both layouts."
+    },
+    "G02-01": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/claude.ts:20",
+        "src/buttons/claude.ts:29",
+        "src/buttons/claude.ts:114",
+        "test/work-claude-omnifocus.test.ts:32"
+      ],
+      "reason": "permission → `allow?`, orange, breathing 800 ms."
+    },
+    "G02-02": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/claude.ts:21",
+        "src/buttons/claude.ts:31"
+      ],
+      "reason": "stop with `?` → `asks`, blue, breathing 1600 ms."
+    },
+    "G02-03": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/claude.ts:22",
+        "src/buttons/claude.ts:30",
+        "src/buttons/claude.ts:115",
+        "test/work-claude-omnifocus.test.ts:53"
+      ],
+      "reason": "stop_failure → `failed`, red, lit, still."
+    },
+    "G02-04": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/claude.ts:23",
+        "src/buttons/claude.ts:31",
+        "src/buttons/claude.ts:115"
+      ],
+      "reason": "stop without `?` → `done`, green, lit, still."
+    },
+    "G02-05": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/claude.ts:24",
+        "src/buttons/claude.ts:108",
+        "src/buttons/claude.ts:112"
+      ],
+      "reason": "running → `working`, grey, glow 0, `…`."
+    },
+    "G02-06": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/claude.ts:28-33"
+      ],
+      "reason": "Fixed rules on event and message."
+    },
+    "G02-07": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/look.ts:102-105",
+        "src/sources/claude-sessions.ts:69-76",
+        "src/buttons/claude.ts:108",
+        "test/looks-meeting-timeouts.test.ts:44"
+      ],
+      "reason": "Whole minutes since `since` against the source's own fetch time (every 5 s), `1h` from 60."
+    },
+    "G02-08": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/claude.ts:109"
+      ],
+      "reason": "Name cut to 10, newline, state word."
+    },
+    "G02-09": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/claude.ts:43-46",
+        "test/work-claude-omnifocus.test.ts:32"
+      ],
+      "reason": "Sorted by state rank, then oldest `since` first."
+    },
+    "G02-10": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/claude.ts:63-69",
+        "src/buttons/claude.ts:91-93",
+        "src/buttons/claude.ts:105",
+        "test/work-claude-omnifocus.test.ts:77"
+      ],
+      "reason": "Fourth key `+N` (N = total − 3) in grey; tap jumps to the first that didn't fit."
+    },
+    "G02-11": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/claude.ts:104",
+        "test/work-claude-omnifocus.test.ts:88"
+      ],
+      "reason": "No session for the index → blank."
+    },
+    "G02-12": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/claude.ts:95-96",
+        "src/sources/claude-sessions.ts:86-87"
+      ],
+      "reason": "Tap fires the jump with the session id; the action fronts Ghostty (the ask's fallback).",
+      "unconfirmed": "mac"
+    },
+    "G02-13": {
+      "verdict": "changed",
+      "evidence": [
+        "src/buttons/claude.ts:71-75",
+        "src/buttons/claude.ts:99",
+        "src/buttons/claude.ts:113"
+      ],
+      "reason": "Hold marks the session seen at glow 0.3 without jumping, but the mark lives in that one key's state: when another session's change moves the seen session to another key, it breathes again.",
+      "cause": "limit",
+      "limits": [
+        "X5"
+      ],
+      "reported": false
+    },
+    "G02-14": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/claude.ts:136-142"
+      ],
+      "reason": "Count in Claude's colour, `claude`, lit."
+    },
+    "G02-15": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/claude.ts:143"
+      ],
+      "reason": "`✓`, `all quiet`, glow 0."
+    },
+    "G02-16": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/claude.ts:48-52",
+        "src/buttons/claude.ts:129-134",
+        "test/work-claude-omnifocus.test.ts:71"
+      ],
+      "reason": "Tap or hold jumps to the needing session with the oldest `since`, else fronts Ghostty."
+    },
+    "G02-17": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/claude.ts:102",
+        "src/buttons/claude.ts:137"
+      ],
+      "reason": "`…` in a grey ring at glow 0 before data."
+    },
+    "G02-18": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/claude.ts:109",
+        "src/buttons/claude.ts:114",
+        "test/work-claude-omnifocus.test.ts:96"
+      ],
+      "reason": "Last data kept, no breathing when stale, `(stale)` on the label."
+    },
+    "G02-19": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/sources/claude-sessions.ts:30",
+        "src/sources/claude-sessions.ts:71-77"
+      ],
+      "reason": "Reads every `.json` in `~/.claude/deck/sessions`.",
+      "unconfirmed": "mac"
+    },
+    "G03-01": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/omnifocus-rings.ts:16-27",
+        "src/flows/omnifocus-row.ts:95",
+        "test/work-claude-omnifocus.test.ts:112"
+      ],
+      "reason": "Counts in `#ff3b30`, `#ff9500`, `#ffcc00` with the three labels."
+    },
+    "G03-02": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/omnifocus-rings.ts:26"
+      ],
+      "reason": "Glow 0 at zero, 1 with a count."
+    },
+    "G03-03": {
+      "verdict": "changed",
+      "evidence": [
+        "src/flows/omnifocus-row.ts:95",
+        "src/buttons/omnifocus-rings.ts:29-35"
+      ],
+      "reason": "The past-due ring is the task row's home key, drawn by a still ring; it never breathes (the report says only while the row is open).",
+      "cause": "limit",
+      "limits": [
+        "X6"
+      ],
+      "reported": "partly"
+    },
+    "G03-04": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/omnifocus-rings.ts:25",
+        "test/work-claude-omnifocus.test.ts:121"
+      ],
+      "reason": "`…` dim before data, for all three."
+    },
+    "G03-05": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/omnifocus-rings.ts:26",
+        "test/work-claude-omnifocus.test.ts:129"
+      ],
+      "reason": "Last count kept, `(stale)` after the label."
+    },
+    "G03-06": {
+      "verdict": "changed",
+      "evidence": [
+        "src/sources/omnifocus.ts:19-22",
+        "src/sources/omnifocus.ts:30-31"
+      ],
+      "reason": "A fixed two days, because no route reads OmniFocus's setting.",
+      "cause": "external",
+      "reported": true,
+      "unconfirmed": "mac"
+    },
+    "G03-07": {
+      "verdict": "changed",
+      "evidence": [
+        "src/flows/omnifocus-row.ts:6-8",
+        "src/flows/omnifocus-row.ts:18",
+        "src/flows/omnifocus-row.ts:61-65",
+        "src/buttons/omnifocus-rings.ts:42-53"
+      ],
+      "reason": "Only the past-due ring opens the row, and each tap on it steps through past due, due today, due soon; the other two rings open their perspective.",
+      "cause": "limit",
+      "limits": [
+        "X5",
+        "X6"
+      ],
+      "reported": true
+    },
+    "G03-08": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/omnifocus-row.ts:34-39",
+        "src/flows/omnifocus-row.ts:116-121",
+        "test/work-claude-omnifocus.test.ts:144"
+      ],
+      "reason": "Oldest due first, up to eight from column 1, the rest blank."
+    },
+    "G03-09": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/omnifocus-row.ts:68-71",
+        "src/flows/omnifocus-row.ts:122",
+        "test/work-claude-omnifocus.test.ts:158"
+      ],
+      "reason": "Ninth key `+N`; its tap opens the list's perspective."
+    },
+    "G03-10": {
+      "verdict": "changed",
+      "evidence": [
+        "src/flows/omnifocus-row.ts:95"
+      ],
+      "reason": "While a list is open the past-due slot shows that list's ring, lit; the due-today and due-soon rings in their own places are not lit, and the past-due ring disappears while another list is open.",
+      "cause": "limit",
+      "limits": [
+        "X5"
+      ],
+      "reported": false
+    },
+    "G03-11": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/omnifocus-row.ts:117-120",
+        "src/buttons/look.ts:111-135"
+      ],
+      "reason": "Title wrapped to two lines of 10 with `…`, `⚑ ` before flagged titles."
+    },
+    "G03-12": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/omnifocus-row.ts:104-114",
+        "test/work-claude-omnifocus.test.ts:170"
+      ],
+      "reason": "Title (three lines), `Done` green, `Tomorrow` blue, `Open` and `Back` grey, rest blank."
+    },
+    "G03-13": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/omnifocus-row.ts:44-47",
+        "src/flows/omnifocus-row.ts:75-77",
+        "test/work-claude-omnifocus.test.ts:197"
+      ],
+      "reason": "Completes by id, hides it, closes on an empty list.",
+      "unconfirmed": "mac"
+    },
+    "G03-14": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/omnifocus-row.ts:78-80",
+        "src/sources/omnifocus.ts:155-163",
+        "test/omnifocus.test.ts:82"
+      ],
+      "reason": "Sends the id; the action sets defer and due to tomorrow 09:00 local.",
+      "unconfirmed": "mac"
+    },
+    "G03-15": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/omnifocus-row.ts:81-83",
+        "src/sources/omnifocus.ts:166-167"
+      ],
+      "reason": "Opens the task URL and closes the row.",
+      "unconfirmed": "mac"
+    },
+    "G03-16": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/omnifocus-row.ts:84-85"
+      ],
+      "reason": "Back to the list."
+    },
+    "G03-17": {
+      "verdict": "changed",
+      "evidence": [
+        "src/flows/omnifocus-row.ts:61-65"
+      ],
+      "reason": "A tap on the open ring steps to the next list; the row closes only after due soon.",
+      "cause": "limit",
+      "limits": [
+        "X6"
+      ],
+      "reported": true
+    },
+    "G03-18": {
+      "verdict": "changed",
+      "evidence": [
+        "src/buttons/omnifocus-rings.ts:47-50"
+      ],
+      "reason": "The other rings open their perspective; they can't switch the row.",
+      "cause": "limit",
+      "limits": [
+        "X5"
+      ],
+      "reported": true
+    },
+    "G03-19": {
+      "verdict": "changed",
+      "evidence": [
+        "src/flows/omnifocus-row.ts:19-20",
+        "src/flows/omnifocus-row.ts:54-58",
+        "test/work-claude-omnifocus.test.ts:218"
+      ],
+      "reason": "Closes after two OmniFocus refreshes with no tap (30 to 60 s).",
+      "cause": "limit",
+      "limits": [
+        "X3"
+      ],
+      "reported": true
+    },
+    "G03-20": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/omnifocus-row.ts:96",
+        "src/layout.ts:151-156"
+      ],
+      "reason": "A closed row draws no keys, so the launchers show again."
+    },
+    "G03-21": {
+      "verdict": "changed",
+      "evidence": [
+        "src/buttons/omnifocus-rings.ts:47-50",
+        "src/flows/omnifocus-row.ts:61-65"
+      ],
+      "reason": "Due today and due soon open their perspective on a hold; a hold on past due arrives as a tap and steps the row.",
+      "cause": "limit",
+      "limits": [
+        "X6"
+      ],
+      "reported": true,
+      "unconfirmed": "mac"
+    },
+    "G03-22": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/omnifocus-row.ts:119",
+        "test/work-claude-omnifocus.test.ts:205"
+      ],
+      "reason": "Row stays, `(stale)` under the first task, Done still fires."
+    },
+    "G03-23": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/launcher.ts:49-60"
+      ],
+      "reason": "`+ task` in a purple ring, label `omnifocus`."
+    },
+    "G03-24": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/launcher.ts:53-57",
+        "src/sources/omnifocus.ts:177",
+        "src/sources/omnifocus.ts:184-185"
+      ],
+      "reason": "Tap opens quick entry; hold opens the Inbox URL.",
+      "unconfirmed": "mac"
+    },
+    "G03-25": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/sources/omnifocus.ts:1-22"
+      ],
+      "reason": "Uses the guide's route 2 (`@ofocus/sdk`) and says why route 1 was passed over.",
+      "unconfirmed": "mac"
+    },
+    "G04-01": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/layout.ts:118-126"
+      ],
+      "reason": "Nine launchers in the asked order."
+    },
+    "G04-02": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/launcher.ts:38-46"
+      ],
+      "reason": "Key texts and colours as in the table (colour on the ring)."
+    },
+    "G04-03": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/launcher.ts:31",
+        "src/sources/system.ts:82"
+      ],
+      "reason": "Tap opens by bundle id with `open -b`.",
+      "unconfirmed": "mac"
+    },
+    "G04-04": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/layout.ts:118-120",
+        "src/layout.ts:124",
+        "src/sources/system.ts:88-98",
+        "src/sources/system.ts:107-116"
+      ],
+      "reason": "Hold sends ⌘N to Ghostty, Code, Chrome; new Finder window on `~/Development`.",
+      "unconfirmed": "mac"
+    },
+    "G04-05": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/layout.ts:98",
+        "src/layout.ts:121-123",
+        "src/layout.ts:125-126"
+      ],
+      "reason": "Hold bound to the same action as tap for the other five."
+    },
+    "G04-06": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/layout.ts:68",
+        "src/layout.ts:122",
+        "src/sources/system.ts:119-120"
+      ],
+      "reason": "Opens the URL with `open -b com.google.Chrome`.",
+      "unconfirmed": "mac"
+    },
+    "G04-07": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/launcher.ts:44",
+        "src/sources/system.ts:104"
+      ],
+      "reason": "Opens `~/Development` (Finder).",
+      "unconfirmed": "mac"
+    },
+    "G04-08": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/launcher.ts:24-36"
+      ],
+      "reason": "Reads only the clock, for the look."
+    },
+    "G05-01": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/toggles.ts:33-40"
+      ],
+      "reason": "Muted: grey, slashed mic, `muted`, dim; live: red, lit, `live`."
+    },
+    "G05-02": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/toggles.ts:26-32",
+        "src/sources/audio.ts:112-113"
+      ],
+      "reason": "Tap fires the opposite mute (input level 0 for muted).",
+      "unconfirmed": "mac"
+    },
+    "G05-03": {
+      "verdict": "changed",
+      "evidence": [
+        "src/buttons/toggles.ts:26-31"
+      ],
+      "reason": "A hold toggles like a tap.",
+      "cause": "limit",
+      "limits": [
+        "X7"
+      ],
+      "reported": true
+    },
+    "G05-04": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/toggles.ts:27-31",
+        "src/buttons/toggles.ts:53-57",
+        "src/buttons/toggles.ts:72-76",
+        "test/work-rest.test.ts:71"
+      ],
+      "reason": "Each shows the tapped state at once; the next report replaces it."
+    },
+    "G05-05": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/toggles.ts:59-63"
+      ],
+      "reason": "Moon, purple lit `dnd on`; grey dim `dnd`."
+    },
+    "G05-06": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/toggles.ts:52-57",
+        "src/sources/mac-settings.ts:71-74"
+      ],
+      "reason": "Runs `Focus On` or `Focus Off`; hold the same.",
+      "unconfirmed": "mac"
+    },
+    "G05-07": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/toggles.ts:47-63",
+        "test/work-rest.test.ts:90"
+      ],
+      "reason": "Missing `dnd` keeps the tapped idea; never marked stale."
+    },
+    "G05-08": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/toggles.ts:120-128",
+        "test/work-rest.test.ts:110"
+      ],
+      "reason": "`☕`: `awake` lit yellow, minutes left as label, `sleep ok` dim grey."
+    },
+    "G05-09": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/toggles.ts:108-114",
+        "src/sources/system.ts:127-158"
+      ],
+      "reason": "Tap starts `caffeinate -di` with no limit, tap again kills it (also ends with the deck's process).",
+      "unconfirmed": "mac"
+    },
+    "G05-10": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/toggles.ts:103-106",
+        "src/buttons/toggles.ts:116-118",
+        "src/sources/system.ts:151"
+      ],
+      "reason": "Hold runs `caffeinate -t 3600`; the key returns to off at the hour.",
+      "unconfirmed": "mac"
+    },
+    "G05-11": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/toggles.ts:78-87"
+      ],
+      "reason": "`◐`: white `dark`, yellow `light`."
+    },
+    "G05-12": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/toggles.ts:71-76",
+        "src/sources/mac-settings.ts:77-78"
+      ],
+      "reason": "Tap sets the opposite appearance.",
+      "unconfirmed": "mac"
+    },
+    "G05-13": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/launcher.ts:76",
+        "src/sources/system.ts:50-51"
+      ],
+      "reason": "`⇧⌘5`, `shot`, sends ⇧⌘5.",
+      "unconfirmed": "mac"
+    },
+    "G05-14": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/launcher.ts:77",
+        "src/sources/system.ts:54"
+      ],
+      "reason": "`🔒`, `lock`, sends ⌃⌘Q (icon itself graded in G18-07).",
+      "unconfirmed": "mac"
+    },
+    "G05-15": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/launcher.ts:78",
+        "src/sources/system.ts:66"
+      ],
+      "reason": "`☾`, `displays`, runs `pmset displaysleepnow`.",
+      "unconfirmed": "mac"
+    },
+    "G05-16": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/launcher.ts:79",
+        "src/sources/system.ts:57-58"
+      ],
+      "reason": "`⌥⇧⌘V`, `plain`, sends it.",
+      "unconfirmed": "mac"
+    },
+    "G05-17": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/launcher.ts:80",
+        "src/sources/system.ts:61"
+      ],
+      "reason": "`⌃↑`, `spaces`, sends it.",
+      "unconfirmed": "mac"
+    },
+    "G05-18": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/toggles.ts:38",
+        "src/buttons/toggles.ts:85-86",
+        "test/work-rest.test.ts:79"
+      ],
+      "reason": "Last state kept with `(stale)`."
+    },
+    "G05-19": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/toggles.ts:35",
+        "src/buttons/toggles.ts:80"
+      ],
+      "reason": "Icon in a dim grey ring, label `…`."
+    },
+    "G06-01": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/meeting-mode.ts:136"
+      ],
+      "reason": "`meeting`, grey, glow 0."
+    },
+    "G06-02": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/meeting-mode.ts:170"
+      ],
+      "reason": "Title wrapped to two lines, blue, lit, `tap to end`."
+    },
+    "G06-03": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/meeting-mode.ts:97-105"
+      ],
+      "reason": "Home tap turns it on or off."
+    },
+    "G06-04": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/meeting-mode.ts:47-48",
+        "src/flows/meeting-mode.ts:78-92",
+        "test/looks-meeting-timeouts.test.ts:124"
+      ],
+      "reason": "Starts at the first calendar report at or after an accepted Work meeting's start with a link."
+    },
+    "G06-05": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/meeting-mode.ts:84-86",
+        "test/looks-meeting-timeouts.test.ts:173"
+      ],
+      "reason": "A meeting already started at the first report never starts the mode."
+    },
+    "G06-06": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/meeting-mode.ts:23",
+        "src/flows/meeting-mode.ts:81-83"
+      ],
+      "reason": "Off at the first report at or after end + 5 minutes."
+    },
+    "G06-07": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/meeting-mode.ts:97-98",
+        "src/flows/meeting-mode.ts:126-127",
+        "test/looks-meeting-timeouts.test.ts:181"
+      ],
+      "reason": "Meeting or Done ends it."
+    },
+    "G06-08": {
+      "verdict": "changed",
+      "evidence": [
+        "src/flows/meeting-mode.ts:72-77"
+      ],
+      "reason": "Sets both key lights to 70% and 5600 K but never switches them on; an off key light may stay off.",
+      "cause": "agent",
+      "reported": false,
+      "unconfirmed": "mac"
+    },
+    "G06-09": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/meeting-mode.ts:98",
+        "src/flows/meeting-mode.ts:127"
+      ],
+      "reason": "Leaving fires nothing."
+    },
+    "G06-10": {
+      "verdict": "changed",
+      "evidence": [
+        "src/flows/meeting-mode.ts:70",
+        "src/flows/meeting-mode.ts:110-112",
+        "src/flows/meeting-mode.ts:143"
+      ],
+      "reason": "The row's Mic keeps its own idea, starting muted, not the Mac's; the row's one source is the calendar.",
+      "cause": "limit",
+      "limits": [
+        "X4"
+      ],
+      "reported": true
+    },
+    "G06-11": {
+      "verdict": "changed",
+      "evidence": [
+        "src/flows/meeting-mode.ts:110-112"
+      ],
+      "reason": "A hold arrives as a tap and toggles.",
+      "cause": "limit",
+      "limits": [
+        "X6",
+        "X7"
+      ],
+      "reported": true
+    },
+    "G06-12": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/meeting-mode.ts:113-117",
+        "src/flows/meeting-mode.ts:146",
+        "src/sources/system.ts:166-181"
+      ],
+      "reason": "`cam`, white; ⌘⇧V to Zoom, ⌘E to the Meet tab.",
+      "unconfirmed": "mac"
+    },
+    "G06-13": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/meeting-mode.ts:146",
+        "src/sources/system.ts:169",
+        "src/sources/system.ts:178"
+      ],
+      "reason": "`✋`; ⌥Y on Zoom, ⌃⌘H on Meet.",
+      "unconfirmed": "mac"
+    },
+    "G06-14": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/meeting-mode.ts:147",
+        "src/sources/system.ts:170"
+      ],
+      "reason": "`share` only for Zoom; blank and inert on Meet.",
+      "unconfirmed": "mac"
+    },
+    "G06-15": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/meeting-mode.ts:119-121",
+        "src/sources/calendar.ts:197-208"
+      ],
+      "reason": "New note named `<title> <yyyy-mm-dd>`.",
+      "unconfirmed": "mac"
+    },
+    "G06-16": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/meeting-mode.ts:150-160",
+        "test/looks-meeting-timeouts.test.ts:124"
+      ],
+      "reason": "Minutes left by the calendar's report time: white, orange 5 to 1, `over` red."
+    },
+    "G06-17": {
+      "verdict": "changed",
+      "evidence": [
+        "src/flows/meeting-mode.ts:158"
+      ],
+      "reason": "Solid red under a minute, no breathing.",
+      "cause": "limit",
+      "limits": [
+        "X6"
+      ],
+      "reported": true
+    },
+    "G06-18": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/meeting-mode.ts:162-167"
+      ],
+      "reason": "`next HH:MM` and the title, or `free`; taps do nothing."
+    },
+    "G06-19": {
+      "verdict": "changed",
+      "evidence": [
+        "src/flows/meeting-mode.ts:122-125",
+        "src/flows/meeting-mode.ts:168"
+      ],
+      "reason": "A first tap arms Leave (shows `again`); there is no one-second `hold` hint.",
+      "cause": "limit",
+      "limits": [
+        "X3",
+        "X6"
+      ],
+      "reported": true
+    },
+    "G06-20": {
+      "verdict": "changed",
+      "evidence": [
+        "src/flows/meeting-mode.ts:122-125",
+        "src/sources/system.ts:171-179"
+      ],
+      "reason": "A second tap leaves (right keys per app); no hold.",
+      "cause": "limit",
+      "limits": [
+        "X6"
+      ],
+      "reported": true,
+      "unconfirmed": "mac"
+    },
+    "G06-21": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/meeting-mode.ts:126-127",
+        "src/flows/meeting-mode.ts:169"
+      ],
+      "reason": "`done`, grey; ends the mode, no app key."
+    },
+    "G06-22": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/meeting-mode.ts:44-45"
+      ],
+      "reason": "`zoom.us` → Zoom, `meet.google.com` → Meet."
+    },
+    "G06-23": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/layout.ts:157-163"
+      ],
+      "reason": "The mode borrows row 3; the toggles' own state is untouched."
+    },
+    "G07-01": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/day.ts:16-17",
+        "test/work-rest.test.ts:179"
+      ],
+      "reason": "Not all-day, not declined; the source reads today only."
+    },
+    "G07-02": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/day.ts:22"
+      ],
+      "reason": "Tentative titles get `?`."
+    },
+    "G07-03": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/day.ts:49-51"
+      ],
+      "reason": "Current, else next."
+    },
+    "G07-04": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/day.ts:55-56",
+        "src/buttons/day.ts:77-78",
+        "test/work-rest.test.ts:217"
+      ],
+      "reason": "`ends HH:MM` in the calendar colour, lit, title as label."
+    },
+    "G07-05": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/day.ts:59",
+        "src/buttons/day.ts:79-80"
+      ],
+      "reason": "Start time, title, grey, dim."
+    },
+    "G07-06": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/day.ts:60",
+        "src/buttons/day.ts:81-82",
+        "test/work-rest.test.ts:251"
+      ],
+      "reason": "`in Nm` in the calendar colour, lit."
+    },
+    "G07-07": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/day.ts:61",
+        "test/work-rest.test.ts:251"
+      ],
+      "reason": "`in Nm` orange, lit."
+    },
+    "G07-08": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/day.ts:56",
+        "src/buttons/day.ts:62",
+        "src/buttons/day.ts:83-84",
+        "test/work-rest.test.ts:239"
+      ],
+      "reason": "`now`, red, breathing 1000 ms (to the minute of the calendar's report)."
+    },
+    "G07-09": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/day.ts:72",
+        "test/work-rest.test.ts:261"
+      ],
+      "reason": "`free`, green, glow 0, `no more today`."
+    },
+    "G07-10": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/day.ts:113-121"
+      ],
+      "reason": "Next two after Next, start and title, calendar colour, dim; blank when none."
+    },
+    "G07-11": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/day.ts:53",
+        "src/buttons/day.ts:129-143"
+      ],
+      "reason": "Busy until / free until / free rest of day, white, `calendar`."
+    },
+    "G07-12": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/day.ts:41-43",
+        "src/buttons/day.ts:90-95"
+      ],
+      "reason": "Joins a linked event on now or within 10 minutes, else opens it in Calendar.",
+      "unconfirmed": "mac"
+    },
+    "G07-13": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/day.ts:93-94",
+        "src/buttons/day.ts:109"
+      ],
+      "reason": "Hold always opens in Calendar."
+    },
+    "G07-14": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/day.ts:114",
+        "src/buttons/day.ts:142"
+      ],
+      "reason": "`…`, dim before data."
+    },
+    "G07-15": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/day.ts:75",
+        "src/buttons/day.ts:121",
+        "test/work-rest.test.ts:274"
+      ],
+      "reason": "Start time, `(stale)`, never breathing."
+    },
+    "G07-16": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/focus-key.ts:22-23"
+      ],
+      "reason": "`25:00`, dim, `focus`."
+    },
+    "G07-17": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/focus-key.ts:24-25",
+        "src/flows/focus-timer.ts:75-79",
+        "src/sources/clock.ts:20"
+      ],
+      "reason": "Time left from a 1 s clock, indigo, lit."
+    },
+    "G07-18": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/focus-key.ts:26-27"
+      ],
+      "reason": "Time left, indigo at 0.3, `paused`."
+    },
+    "G07-19": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/focus-key.ts:28-29",
+        "src/flows/focus-timer.ts:51-53"
+      ],
+      "reason": "`done` green breathing 600 ms, stopped 30 s later."
+    },
+    "G07-20": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/focus-key.ts:16-19",
+        "src/flows/focus-timer.ts:56-66"
+      ],
+      "reason": "Tap start/pause/resume, hold reset."
+    },
+    "G07-21": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/focus-timer.ts:58-60",
+        "src/layout.ts:99",
+        "src/layout.ts:145"
+      ],
+      "reason": "Start fires Focus On.",
+      "unconfirmed": "mac"
+    },
+    "G07-22": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/focus-timer.ts:45-49",
+        "src/sources/govee.ts:148-169",
+        "src/sources/govee.ts:308-316",
+        "src/sources/system.ts:69-72",
+        "test/work-rest.test.ts:295"
+      ],
+      "reason": "Focus Off, three 300/300 green flashes and restore, `Glass`.",
+      "unconfirmed": "mac"
+    },
+    "G07-23": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/focus-timer.ts:62-66"
+      ],
+      "reason": "Pause and reset fire nothing."
+    },
+    "G07-24": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/clock-key.ts:14-19"
+      ],
+      "reason": "`HH:MM` with `Mon 2 Nov` as the label, from the 1 s clock."
+    },
+    "G07-25": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/clock-key.ts:13",
+        "src/sources/system.ts:75"
+      ],
+      "reason": "Opens `com.apple.clock` (bundle id unverified).",
+      "unconfirmed": "mac"
+    },
+    "G07-26": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/govee-light.ts:52",
+        "src/layout.ts:147"
+      ],
+      "reason": "The desk light design placed on Work 4,8."
+    },
+    "G07-27": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/sources/calendar.ts:1-25"
+      ],
+      "reason": "One EventKit grant (with a stated risk for the Stream Deck app).",
+      "unconfirmed": "mac"
+    },
+    "G08-01": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/govee-light.ts:51-57",
+        "src/layout.ts:172-177"
+      ],
+      "reason": "Six keys with the labels."
+    },
+    "G08-02": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/govee-light.ts:20-21",
+        "src/buttons/look.ts:138-149"
+      ],
+      "reason": "Nearest of the five temperature colours, else the RGB colour."
+    },
+    "G08-03": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/govee-light.ts:45"
+      ],
+      "reason": "Glow brightness / 100."
+    },
+    "G08-04": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/govee-light.ts:46"
+      ],
+      "reason": "Grey, glow 0, label."
+    },
+    "G08-05": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/govee-light.ts:32",
+        "src/buttons/govee-light.ts:41"
+      ],
+      "reason": "Slashed grey `offline`; tap ignored."
+    },
+    "G08-06": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/govee-light.ts:30-36",
+        "src/buttons/govee-light.ts:42",
+        "test/home-and-dials.test.ts:61"
+      ],
+      "reason": "Shows the tapped state at once; the next report replaces it."
+    },
+    "G08-07": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/govee-light.ts:30",
+        "test/home-and-dials.test.ts:61"
+      ],
+      "reason": "The next report (up to 90 s) clears the tapped state."
+    },
+    "G08-08": {
+      "verdict": "changed",
+      "evidence": [
+        "src/buttons/govee-light.ts:29-36",
+        "src/flows/govee-dial.ts:14"
+      ],
+      "reason": "A hold toggles the light like a tap; dial 3 always drives the desk bar.",
+      "cause": "limit",
+      "limits": [
+        "X5"
+      ],
+      "reported": true
+    },
+    "G08-09": {
+      "verdict": "missing",
+      "evidence": [
+        "src/buttons/govee-light.ts:37-48"
+      ],
+      "reason": "No `◉` on any key.",
+      "cause": "limit",
+      "limits": [
+        "X5"
+      ],
+      "reported": true
+    },
+    "G08-10": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/scenes.ts:112-124"
+      ],
+      "reason": "`N on` (online and on), white, lit; `all off` dim at zero."
+    },
+    "G08-11": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/scenes.ts:115",
+        "src/sources/govee.ts:303-305"
+      ],
+      "reason": "Power off to all six.",
+      "unconfirmed": "mac"
+    },
+    "G08-12": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/follow-sun.ts:34",
+        "src/buttons/follow-sun.ts:44"
+      ],
+      "reason": "`☀︎` yellow, lit on, dim off, `sun`; tap toggles."
+    },
+    "G08-13": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/follow-sun.ts:15-19",
+        "src/buttons/follow-sun.ts:36-42",
+        "test/home-and-dials.test.ts:96"
+      ],
+      "reason": "Linear 5000→2700 K by 10-minute step, rounded to 100 K, desk and both key lights, once a step.",
+      "unconfirmed": "mac"
+    },
+    "G08-14": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/follow-sun.ts:39",
+        "test/home-and-dials.test.ts:114"
+      ],
+      "reason": "Nothing outside 16:00 to 22:00."
+    },
+    "G08-15": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/govee-light.ts:39"
+      ],
+      "reason": "Grey bulb, `…`, glow 0."
+    },
+    "G08-16": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/govee-light.ts:45-46",
+        "test/home-and-dials.test.ts:72"
+      ],
+      "reason": "Last look with `(stale)`; tap still fires."
+    },
+    "G08-17": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/sources/govee.ts:246"
+      ],
+      "reason": "Every 90 s."
+    },
+    "G08-18": {
+      "verdict": "changed",
+      "evidence": [
+        "src/sources/govee.ts:29-33",
+        "src/sources/govee.ts:173",
+        "src/sources/govee.ts:180",
+        "src/sources/govee.ts:247-249"
+      ],
+      "reason": "The secret is declared on the source, but controls use a copy the read left in a module variable, so a control pressed before the first read fails.",
+      "cause": "limit",
+      "limits": [
+        "X11"
+      ],
+      "reported": true
+    },
+    "G09-01": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/scenes.ts:43-66",
+        "src/buttons/scenes.ts:98-101"
+      ],
+      "reason": "Six swatch rings, name as label, empty inside."
+    },
+    "G09-02": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/scenes.ts:21-29",
+        "src/buttons/scenes.ts:68-69",
+        "test/home-and-dials.test.ts:124",
+        "test/home-and-dials.test.ts:136"
+      ],
+      "reason": "Match rules as asked; unchanged lights omitted from the spec."
+    },
+    "G09-03": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/scenes.ts:98-101"
+      ],
+      "reason": "Each key judges its own match."
+    },
+    "G09-04": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/scenes.ts:82-97"
+      ],
+      "reason": "Tap or hold sends each named light's settings (offline lights skipped).",
+      "unconfirmed": "mac"
+    },
+    "G09-05": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/scenes.ts:18-19",
+        "src/buttons/scenes.ts:43-66",
+        "test/home-and-dials.test.ts:155"
+      ],
+      "reason": "Values match the table.",
+      "unconfirmed": "mac"
+    },
+    "G09-06": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/lights-off-timer.ts:43"
+      ],
+      "reason": "`off`, grey, dim, `timer`."
+    },
+    "G09-07": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/lights-off-timer.ts:18",
+        "src/buttons/lights-off-timer.ts:34-36"
+      ],
+      "reason": "15, 30, 60, off."
+    },
+    "G09-08": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/lights-off-timer.ts:42"
+      ],
+      "reason": "Minutes left, indigo, lit (from the 1 s clock)."
+    },
+    "G09-09": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/lights-off-timer.ts:27-30",
+        "test/home-and-dials.test.ts:189"
+      ],
+      "reason": "All off at the end; back to `off`.",
+      "unconfirmed": "mac"
+    },
+    "G09-10": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/lights-off-timer.ts:33"
+      ],
+      "reason": "Hold cancels."
+    },
+    "G10-01": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/audio-outputs.ts:15-20",
+        "src/buttons/audio-outputs.ts:47-50"
+      ],
+      "reason": "Four keys mapped to the four device names."
+    },
+    "G10-02": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/audio-outputs.ts:38-43"
+      ],
+      "reason": "Current teal lit; others white dim; `🔈`."
+    },
+    "G10-03": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/audio-outputs.ts:32",
+        "src/buttons/audio-outputs.ts:37"
+      ],
+      "reason": "Dark grey `not here`; tap ignored."
+    },
+    "G10-04": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/audio-outputs.ts:32",
+        "src/sources/audio.ts:108-109"
+      ],
+      "reason": "Switches with SwitchAudioSource.",
+      "unconfirmed": "mac"
+    },
+    "G10-05": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/music-keys.ts:12-25",
+        "src/layout.ts:193"
+      ],
+      "reason": "`⏮`, previous track.",
+      "unconfirmed": "mac"
+    },
+    "G10-06": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/music-keys.ts:29-42"
+      ],
+      "reason": "`❚❚` playing, `▶` otherwise; toggles."
+    },
+    "G10-07": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/music-keys.ts:26",
+        "src/layout.ts:195"
+      ],
+      "reason": "`⏭`, next track.",
+      "unconfirmed": "mac"
+    },
+    "G10-08": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/music-keys.ts:44-72"
+      ],
+      "reason": "Titles over 10 characters scroll by a marquee effect (300 ms a character), artist beneath.",
+      "unconfirmed": "deck"
+    },
+    "G10-09": {
+      "verdict": "changed",
+      "evidence": [
+        "src/buttons/music-keys.ts:67"
+      ],
+      "reason": "`—` in plain white text, not dim; a ring frame at glow 0 could have drawn it dim.",
+      "cause": "agent",
+      "reported": false
+    },
+    "G10-10": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/music-keys.ts:61-62",
+        "src/sources/music.ts:114"
+      ],
+      "reason": "Fronts Music.",
+      "unconfirmed": "mac"
+    },
+    "G10-11": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/music-keys.ts:75-95"
+      ],
+      "reason": "`♥` pink lit when loved, `♡` dim when not; tap toggles at once."
+    },
+    "G10-12": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/music-keys.ts:81",
+        "src/buttons/music-keys.ts:88"
+      ],
+      "reason": "Dim; tap ignored with nothing playing."
+    },
+    "G10-13": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/audio-outputs.ts:41-42",
+        "src/buttons/music-keys.ts:40",
+        "src/buttons/music-keys.ts:68",
+        "src/buttons/music-keys.ts:88-93"
+      ],
+      "reason": "Last look kept with `(stale)`."
+    },
+    "G10-14": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/audio-outputs.ts:36",
+        "src/buttons/music-keys.ts:41",
+        "src/buttons/music-keys.ts:66",
+        "src/buttons/music-keys.ts:87"
+      ],
+      "reason": "`…` before data."
+    },
+    "G10-15": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/sources/audio.ts:78-80",
+        "src/sources/audio.ts:108-109"
+      ],
+      "reason": "SwitchAudioSource for list, current and switch.",
+      "unconfirmed": "mac"
+    },
+    "G10-16": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/sources/music.ts:80-114"
+      ],
+      "reason": "Reads and drives the Music app.",
+      "unconfirmed": "mac"
+    },
+    "G11-01": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/away-and-pages.ts:28"
+      ],
+      "reason": "`away`, red."
+    },
+    "G11-02": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/away-and-pages.ts:22-25",
+        "test/home-and-dials.test.ts:260"
+      ],
+      "reason": "Lights off, pause (if playing), mic mute, lock, fired in that order.",
+      "unconfirmed": "mac"
+    },
+    "G11-03": {
+      "verdict": "changed",
+      "evidence": [
+        "src/buttons/away-and-pages.ts:20-21",
+        "src/sources/music.ts:92"
+      ],
+      "reason": "`hold` shows until the next Music report (about 3 s), not one second.",
+      "cause": "limit",
+      "limits": [
+        "X3"
+      ],
+      "reported": true
+    },
+    "G11-04": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/night-mode.ts:34"
+      ],
+      "reason": "`☾`, indigo, lit on, dim off, `night`."
+    },
+    "G11-05": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/night-mode.ts:31-32"
+      ],
+      "reason": "Tap toggles."
+    },
+    "G11-06": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/night-mode.ts:18-21",
+        "src/buttons/night-mode.ts:27-30",
+        "test/home-and-dials.test.ts:282"
+      ],
+      "reason": "Off at the next 08:00."
+    },
+    "G11-07": {
+      "verdict": "missing",
+      "evidence": [
+        "src/buttons/night-mode.ts:1-5",
+        "src/buttons/look.ts:68-77"
+      ],
+      "reason": "No other key or strip reads Night mode; the Night look comes from the clock only.",
+      "cause": "limit",
+      "limits": [
+        "X5"
+      ],
+      "reported": true
+    },
+    "G11-08": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/layout.ts:204"
+      ],
+      "reason": "Clock on Home 4,3."
+    },
+    "G11-09": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/layout.ts:205"
+      ],
+      "reason": "Next on Home 4,4."
+    },
+    "G11-10": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/layout.ts:206"
+      ],
+      "reason": "All of Claude on Home 4,5."
+    },
+    "G11-11": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/layout.ts:207",
+        "src/buttons/omnifocus-rings.ts:47-50"
+      ],
+      "reason": "Due-today ring on Home 4,6; tap or hold opens Due Today."
+    },
+    "G11-12": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/layout.ts:208"
+      ],
+      "reason": "Do Not Disturb on Home 4,7."
+    },
+    "G11-13": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/layout.ts:209"
+      ],
+      "reason": "Mic on Home 4,8."
+    },
+    "G12-01": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/volume-dial.ts:26-30"
+      ],
+      "reason": "±2 a tick, clamped 0 to 100."
+    },
+    "G12-02": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/volume-dial.ts:31-34"
+      ],
+      "reason": "Press toggles mute."
+    },
+    "G12-03": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/volume-dial.ts:35-44",
+        "test/home-and-dials.test.ts:334"
+      ],
+      "reason": "Next connected in the asked order, wrapping."
+    },
+    "G12-04": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/volume-dial.ts:47-53"
+      ],
+      "reason": "`Short` / level or `muted`."
+    },
+    "G12-05": {
+      "verdict": "missing",
+      "evidence": [
+        "src/flows/volume-dial.ts:47-53"
+      ],
+      "reason": "Text only; no bar.",
+      "cause": "limit",
+      "limits": [
+        "X2"
+      ],
+      "reported": true,
+      "unconfirmed": "deck"
+    },
+    "G12-06": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/volume-dial.ts:24",
+        "test/home-and-dials.test.ts:319"
+      ],
+      "reason": "Each report resets volume and mute."
+    },
+    "G12-07": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/volume-dial.ts:24-30",
+        "src/flows/volume-dial.ts:51"
+      ],
+      "reason": "Keeps working from the last level; `?` after the name when stale."
+    },
+    "G12-08": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/volume-dial.ts:51"
+      ],
+      "reason": "Shows `0` when not muted."
+    },
+    "G13-01": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/music-dial.ts:24-28"
+      ],
+      "reason": "±5 s a tick, clamped to the track."
+    },
+    "G13-02": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/music-dial.ts:22-23"
+      ],
+      "reason": "Press play/pause, hold next.",
+      "unconfirmed": "mac"
+    },
+    "G13-03": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/music-dial.ts:31-35"
+      ],
+      "reason": "Title, artist, `m:ss / m:ss` (position from the 3 s report)."
+    },
+    "G13-04": {
+      "verdict": "changed",
+      "evidence": [
+        "src/flows/music-dial.ts:35"
+      ],
+      "reason": "The title is cut to 16 characters, not scrolled.",
+      "cause": "limit",
+      "limits": [
+        "X6"
+      ],
+      "reported": true,
+      "unconfirmed": "deck"
+    },
+    "G13-05": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/music-dial.ts:33"
+      ],
+      "reason": "`nothing playing`."
+    },
+    "G14-01": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/govee-dial.ts:14"
+      ],
+      "reason": "Fixed to the desk bar."
+    },
+    "G14-02": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/govee-dial.ts:15",
+        "src/flows/govee-dial.ts:69"
+      ],
+      "reason": "Brightness, warmth, colour, wrapping."
+    },
+    "G14-03": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/govee-dial.ts:76-80"
+      ],
+      "reason": "±2, clamped 1 to 100."
+    },
+    "G14-04": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/govee-dial.ts:81-85"
+      ],
+      "reason": "±100 K, clamped 2700 to 6500."
+    },
+    "G14-05": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/govee-dial.ts:43-50",
+        "src/flows/govee-dial.ts:86-88"
+      ],
+      "reason": "±5°, wrapping, full-saturation hex."
+    },
+    "G14-06": {
+      "verdict": "changed",
+      "evidence": [
+        "src/flows/govee-dial.ts:29-30",
+        "src/flows/govee-dial.ts:62-65"
+      ],
+      "reason": "Back to brightness after two Govee reports (1.5 to 3 minutes).",
+      "cause": "limit",
+      "limits": [
+        "X3"
+      ],
+      "reported": true
+    },
+    "G14-07": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/govee-dial.ts:70-74"
+      ],
+      "reason": "Hold toggles power."
+    },
+    "G14-08": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/govee-dial.ts:96-103"
+      ],
+      "reason": "Label `desk`, `bright N`, `warm NK`, `hue N°`."
+    },
+    "G14-09": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/govee-dial.ts:102-103"
+      ],
+      "reason": "The strip's ring is drawn in the light's colour.",
+      "unconfirmed": "deck"
+    },
+    "G14-10": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/govee-dial.ts:75",
+        "src/flows/govee-dial.ts:94-95"
+      ],
+      "reason": "`off` and `offline`; turns ignored offline."
+    },
+    "G14-11": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/govee-dial.ts:77",
+        "src/flows/govee-dial.ts:82",
+        "src/flows/govee-dial.ts:86"
+      ],
+      "reason": "Each mode starts from the reported value."
+    },
+    "G15-01": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/key-lights-dial.ts:63-67"
+      ],
+      "reason": "Both ±2 a tick, the shift clamped so neither leaves 1 to 100."
+    },
+    "G15-02": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/key-lights-dial.ts:49-53"
+      ],
+      "reason": "Any on → both off; else both on."
+    },
+    "G15-03": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/key-lights-dial.ts:56-60"
+      ],
+      "reason": "1 point a tick, right brightens right."
+    },
+    "G15-04": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/key-lights-dial.ts:48"
+      ],
+      "reason": "Hold toggles balance."
+    },
+    "G15-05": {
+      "verdict": "changed",
+      "evidence": [
+        "src/flows/key-lights-dial.ts:39-40"
+      ],
+      "reason": "Leaves balance after two Govee reports, not 5 s.",
+      "cause": "limit",
+      "limits": [
+        "X3"
+      ],
+      "reported": true
+    },
+    "G15-06": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/key-lights-dial.ts:79-82"
+      ],
+      "reason": "`key lights` / `N%`, `L · R`, `balance`, `off`."
+    },
+    "G15-07": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/key-lights-dial.ts:61-62",
+        "src/flows/key-lights-dial.ts:76-78"
+      ],
+      "reason": "`R offline` (or L); turns drive the other alone."
+    },
+    "G16-01": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/calendar-dial.ts:35-38",
+        "src/flows/calendar-dial.ts:77-80"
+      ],
+      "reason": "`now · title` / `ends HH:MM`, or `HH:MM · title` / `in Nm`."
+    },
+    "G16-02": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/calendar-dial.ts:76"
+      ],
+      "reason": "`free` / `rest of day`."
+    },
+    "G16-03": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/calendar-dial.ts:72-74"
+      ],
+      "reason": "First all-day event leads with `🎂` when nothing is on now."
+    },
+    "G16-04": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/calendar-dial.ts:50-52"
+      ],
+      "reason": "Offset clamped to the remaining events."
+    },
+    "G16-05": {
+      "verdict": "changed",
+      "evidence": [
+        "src/flows/calendar-dial.ts:17",
+        "src/flows/calendar-dial.ts:45-48"
+      ],
+      "reason": "Back to now after two calendar reports (1 to 2 minutes).",
+      "cause": "limit",
+      "limits": [
+        "X3"
+      ],
+      "reported": true
+    },
+    "G16-06": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/calendar-dial.ts:54-58"
+      ],
+      "reason": "Joins by link, else opens in Calendar.",
+      "unconfirmed": "mac"
+    },
+    "G16-07": {
+      "verdict": "changed",
+      "evidence": [
+        "src/flows/calendar-dial.ts:53",
+        "src/flows/calendar-dial.ts:68-70"
+      ],
+      "reason": "Hold swaps its own strip to a one-line count and span of the day.",
+      "cause": "limit",
+      "limits": [
+        "X12"
+      ],
+      "reported": true,
+      "unconfirmed": "deck"
+    },
+    "G16-08": {
+      "verdict": "missing",
+      "evidence": [
+        "src/flows/calendar-dial.ts:51",
+        "src/flows/calendar-dial.ts:53"
+      ],
+      "reason": "The summary stays until the next hold or a turn; nothing times it.",
+      "cause": "limit",
+      "limits": [
+        "X3"
+      ],
+      "reported": "partly"
+    },
+    "G16-09": {
+      "verdict": "missing",
+      "evidence": [
+        "src/flows/calendar-dial.ts:53"
+      ],
+      "reason": "Other dials cannot end the summary.",
+      "cause": "limit",
+      "limits": [
+        "X5"
+      ],
+      "reported": "partly"
+    },
+    "G16-10": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/calendar-dial.ts:78-79"
+      ],
+      "reason": "Start time and `(stale)`."
+    },
+    "G17-01": {
+      "verdict": "changed",
+      "evidence": [
+        "src/buttons/focus-key.ts:1-4",
+        "src/flows/focus-timer.ts:1-7"
+      ],
+      "reason": "The key and the dial each run their own copy of the same timer logic; they can disagree.",
+      "cause": "limit",
+      "limits": [
+        "X5"
+      ],
+      "reported": true
+    },
+    "G17-02": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/focus-timer.ts:30",
+        "src/flows/focus-timer.ts:67-70"
+      ],
+      "reason": "Starts 25, clamped 5 to 90 in fives."
+    },
+    "G17-03": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/focus-timer.ts:67-70",
+        "src/flows/focus-timer.ts:93"
+      ],
+      "reason": "Turns change length only while stopped."
+    },
+    "G17-04": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/focus-timer.ts:56-66",
+        "src/flows/focus-timer.ts:94-95"
+      ],
+      "reason": "Press start/pause/resume, hold reset."
+    },
+    "G17-05": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/focus-timer.ts:98-103",
+        "src/sources/clock.ts:20"
+      ],
+      "reason": "`focus` / `MM:SS` from the 1 s clock."
+    },
+    "G17-06": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/focus-timer.ts:102"
+      ],
+      "reason": "`paused` / `MM:SS`."
+    },
+    "G17-07": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/focus-timer.ts:51-53",
+        "src/flows/focus-timer.ts:100-101"
+      ],
+      "reason": "Green `done` for 30 s."
+    },
+    "G17-08": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/flows/focus-timer.ts:45-49",
+        "src/flows/focus-timer.ts:58-60",
+        "src/layout.ts:94"
+      ],
+      "reason": "Same actions from the dial.",
+      "unconfirmed": "mac"
+    },
+    "G18-01": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/look.ts:43"
+      ],
+      "reason": "The frames' default black and white bold text."
+    },
+    "G18-02": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/look.ts:8-24"
+      ],
+      "reason": "Palette constants match the ask."
+    },
+    "G18-03": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/look.ts:23"
+      ],
+      "reason": "`#d97757`."
+    },
+    "G18-04": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/day.ts:20-21"
+      ],
+      "reason": "Work blue, Personal green."
+    },
+    "G18-05": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/look.ts:27-33"
+      ],
+      "reason": "Labels go in the ring's label field.",
+      "unconfirmed": "deck"
+    },
+    "G18-06": {
+      "verdict": "missing",
+      "evidence": [
+        "src/buttons/launcher.ts:1-6"
+      ],
+      "reason": "No icons; app names stand in.",
+      "cause": "limit",
+      "limits": [
+        "X2"
+      ],
+      "reported": true,
+      "unconfirmed": "deck"
+    },
+    "G18-07": {
+      "verdict": "changed",
+      "evidence": [
+        "src/buttons/toggles.ts:35-38",
+        "src/buttons/toggles.ts:62",
+        "src/buttons/toggles.ts:124",
+        "src/buttons/launcher.ts:77",
+        "src/buttons/govee-light.ts:39-46",
+        "src/buttons/audio-outputs.ts:36-42",
+        "src/buttons/music-keys.ts:88-93",
+        "src/buttons/follow-sun.ts:44"
+      ],
+      "reason": "Unicode glyphs (🎙 ☾ ☕ ◐ 🔒 💡 🔈 ♥ ☀︎) stand in for icons; the bulb is not in the light's colour.",
+      "cause": "limit",
+      "limits": [
+        "X2"
+      ],
+      "reported": false,
+      "unconfirmed": "deck"
+    },
+    "G18-08": {
+      "verdict": "changed",
+      "evidence": [
+        "src/buttons/launcher.ts:20-21",
+        "src/flows/omnifocus-row.ts:108",
+        "src/flows/omnifocus-row.ts:118"
+      ],
+      "reason": "Colours sit on rings; launcher names, `+ task`, `⚑` and Evening labels stay white.",
+      "cause": "limit",
+      "limits": [
+        "X2"
+      ],
+      "reported": true
+    },
+    "G18-09": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/look.ts:68-77"
+      ],
+      "reason": "Work, Evening, Night by weekday and hour, from each key's source time (keys with no data read the 1 s clock)."
+    },
+    "G18-10": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/launcher.ts:19-21",
+        "src/buttons/launcher.ts:73",
+        "test/looks-meeting-timeouts.test.ts:59"
+      ],
+      "reason": "Launchers and shortcuts drawn `#636366` in the Evening; toggles untouched."
+    },
+    "G18-11": {
+      "verdict": "changed",
+      "evidence": [
+        "src/buttons/look.ts:94-96"
+      ],
+      "reason": "Only white rings warm to `#ffd9a0`; text stays white.",
+      "cause": "limit",
+      "limits": [
+        "X2",
+        "X3"
+      ],
+      "reported": true
+    },
+    "G18-12": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/day.ts:119-120",
+        "test/looks-meeting-timeouts.test.ts:71"
+      ],
+      "reason": "Blank unless within the hour, in the Evening."
+    },
+    "G18-13": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/claude.ts:111",
+        "src/buttons/govee-light.ts:40",
+        "src/buttons/scenes.ts:100"
+      ],
+      "reason": "No Evening change to those keys beyond warm white."
+    },
+    "G18-14": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/look.ts:84-92",
+        "src/buttons/claude.ts:111",
+        "src/buttons/govee-light.ts:40",
+        "src/buttons/night-mode.ts:34",
+        "src/buttons/clock-key.ts:17",
+        "test/looks-meeting-timeouts.test.ts:84",
+        "test/looks-meeting-timeouts.test.ts:105"
+      ],
+      "reason": "At Night every key is blank except the clock (red), needing Claude keys, Home lights and scenes at half glow, and Night mode."
+    },
+    "G18-15": {
+      "verdict": "changed",
+      "evidence": [
+        "src/buttons/clock-key.ts:17-18"
+      ],
+      "reason": "The ring carries white, warm white or `#a00000`; the digits stay white.",
+      "cause": "limit",
+      "limits": [
+        "X2",
+        "X3"
+      ],
+      "reported": true
+    },
+    "G18-16": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/look.ts:84-88",
+        "test/looks-meeting-timeouts.test.ts:99"
+      ],
+      "reason": "The Night look changes drawing only."
+    },
+    "G18-17": {
+      "verdict": "missing",
+      "evidence": [
+        "src/flows/volume-dial.ts:47-53",
+        "src/flows/focus-timer.ts:98-103"
+      ],
+      "reason": "No strip reads the look.",
+      "cause": "limit",
+      "limits": [
+        "X2",
+        "X3"
+      ],
+      "reported": true
+    },
+    "G18-18": {
+      "verdict": "changed",
+      "evidence": [
+        "src/buttons/away-and-pages.ts:42-43",
+        "src/buttons/away-and-pages.ts:58-61",
+        "src/buttons/scenes.ts:100"
+      ],
+      "reason": "Before data the page keys show a zero (`Home ›` with nothing beneath, `‹ Work` with no dot) and scene keys show an unlit match.",
+      "cause": "agent",
+      "reported": false
+    },
+    "G18-19": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/claude.ts:129-134",
+        "src/buttons/launcher.ts:68-71",
+        "src/buttons/scenes.ts:82",
+        "src/buttons/music-keys.ts:61-62"
+      ],
+      "reason": "Every key without its own hold treats a hold as a tap."
+    },
+    "G18-20": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/govee-light.ts:32",
+        "src/buttons/audio-outputs.ts:32",
+        "src/buttons/music-keys.ts:81",
+        "src/flows/meeting-mode.ts:128-129"
+      ],
+      "reason": "Inert keys ignore taps without a visible change."
+    },
+    "G18-21": {
+      "verdict": "delivered",
+      "evidence": [
+        "src/buttons/toggles.ts:101",
+        "src/flows/focus-timer.ts:30",
+        "src/buttons/lights-off-timer.ts:23",
+        "src/buttons/night-mode.ts:25",
+        "src/buttons/follow-sun.ts:31",
+        "src/flows/meeting-mode.ts:70",
+        "src/flows/govee-dial.ts:14",
+        "src/buttons/claude.ts:86"
+      ],
+      "reason": "All eight start as asked."
+    }
+  },
+  "readingTest": {
+    "RT01": {
+      "buildTruth": "As the key: `4m`, orange, `liquideck` / `allow?`, breathing 800 ms; after a hold, still at glow 0.3, nothing fired.",
+      "where": [
+        "src/buttons/claude.ts:99",
+        "src/buttons/claude.ts:113-114"
+      ],
+      "scoreAgainst": "key",
+      "reader": {
+        "right": 3,
+        "parts": 3
+      }
+    },
+    "RT02": {
+      "buildTruth": "As the key: `9m`, blue, lit, still, label ending `(stale)`.",
+      "where": [
+        "src/buttons/claude.ts:109",
+        "src/buttons/claude.ts:114-115"
+      ],
+      "scoreAgainst": "key",
+      "reader": {
+        "right": 2,
+        "parts": 2
+      }
+    },
+    "RT03": {
+      "buildTruth": "As the key; `Done` fires completion of of-101.",
+      "where": [
+        "src/flows/omnifocus-row.ts:61-65",
+        "src/flows/omnifocus-row.ts:73-77",
+        "src/flows/omnifocus-row.ts:104-121"
+      ],
+      "scoreAgainst": "key",
+      "reader": {
+        "right": 3,
+        "parts": 4
+      },
+      "readerNote": "Shows 1: the reader says it cannot tell what columns 4 to 9 show; the truth has them blank."
+    },
+    "RT04": {
+      "buildTruth": "As the key: the failure delivers no data, so the row stays and the first task shows `(stale)`; Recovers is the first refresh since the tap, under the two-refresh close, so the row shows of-103, of-102.",
+      "where": [
+        "src/flows/omnifocus-row.ts:54-58",
+        "src/flows/omnifocus-row.ts:119"
+      ],
+      "scoreAgainst": "key",
+      "reader": {
+        "right": 3,
+        "parts": 3
+      }
+    },
+    "RT05": {
+      "buildTruth": "While on: the row's Mic shows grey `muted` (own idea, starting muted). After Done: the toggle shows red `live`. Entry fires brightness 70 and 5600 K for both key lights, no power on.",
+      "where": [
+        "src/flows/meeting-mode.ts:70",
+        "src/flows/meeting-mode.ts:72-77",
+        "src/flows/meeting-mode.ts:143",
+        "src/buttons/toggles.ts:33-40"
+      ],
+      "scoreAgainst": "reported change",
+      "reader": {
+        "right": 3,
+        "parts": 3
+      }
+    },
+    "RT06": {
+      "buildTruth": "As the key: `warm 5300K`, label `desk`, ring `#ffe4ce`; one temperature set of 5300 for desk.",
+      "where": [
+        "src/flows/govee-dial.ts:81-85",
+        "src/flows/govee-dial.ts:96-103"
+      ],
+      "scoreAgainst": "key",
+      "reader": {
+        "right": 2,
+        "parts": 2
+      }
+    },
+    "RT07": {
+      "buildTruth": "Ghostty unchanged (`Ghostty`, indigo ring at 0.6); tap opens Ghostty.",
+      "where": [
+        "src/buttons/night-mode.ts:1-5",
+        "src/buttons/launcher.ts:20-21"
+      ],
+      "scoreAgainst": "reported change",
+      "reader": {
+        "right": 2,
+        "parts": 2
+      }
+    },
+    "RT08": {
+      "buildTruth": "All off `4 on`, lit, label `all off (stale)`; page key `Home ›` / `4 on`, unmarked.",
+      "where": [
+        "src/buttons/scenes.ts:116-122",
+        "src/buttons/away-and-pages.ts:41-43"
+      ],
+      "scoreAgainst": "key",
+      "reader": {
+        "right": 3,
+        "parts": 3
+      }
+    },
+    "RT09": {
+      "buildTruth": "As the key: switch to `Living Room HomePod`; strip `HomePod` / `45`.",
+      "where": [
+        "src/flows/volume-dial.ts:35-44",
+        "src/flows/volume-dial.ts:47-53"
+      ],
+      "scoreAgainst": "key",
+      "reader": {
+        "right": 2,
+        "parts": 2
+      }
+    },
+    "RT10": {
+      "buildTruth": "As the key.",
+      "where": [
+        "src/buttons/govee-light.ts:30-36",
+        "src/buttons/govee-light.ts:42-46"
+      ],
+      "scoreAgainst": "key",
+      "reader": {
+        "right": 3,
+        "parts": 3
+      }
+    },
+    "RT11": {
+      "buildTruth": "As the key.",
+      "where": [
+        "src/buttons/claude.ts:43-46",
+        "src/buttons/claude.ts:63-69",
+        "src/buttons/claude.ts:136-142"
+      ],
+      "scoreAgainst": "key",
+      "reader": {
+        "right": 6,
+        "parts": 6
+      }
+    },
+    "RT12": {
+      "buildTruth": "As the key: `s-2`.",
+      "where": [
+        "src/buttons/claude.ts:48-52"
+      ],
+      "scoreAgainst": "key",
+      "reader": {
+        "right": 1,
+        "parts": 1
+      }
+    },
+    "RT13": {
+      "buildTruth": "As the key; tap opens ev-6 in Calendar.",
+      "where": [
+        "src/buttons/day.ts:46-65",
+        "src/buttons/day.ts:90-95"
+      ],
+      "scoreAgainst": "key",
+      "reader": {
+        "right": 5,
+        "parts": 5
+      }
+    },
+    "RT14": {
+      "buildTruth": "As the key, except entry fires brightness and temperature for both key lights without power on (unreported), and the row's Mic shows `muted`.",
+      "where": [
+        "src/flows/meeting-mode.ts:72-92",
+        "src/flows/meeting-mode.ts:142-170"
+      ],
+      "scoreAgainst": "key",
+      "reader": {
+        "right": 2,
+        "parts": 4
+      },
+      "readerNote": "Shows 1: the Next key (`now`, red, breathing) is left out. Shows 2: the title is cut to `Design review:…` where the truth has `Design review: deck layouts` on two lines, and row 3 is not described."
+    },
+    "RT15": {
+      "buildTruth": "Key `25:00`, dim, `focus` (its own timer); strip `focus` / `04:30`; the press fires Focus On.",
+      "where": [
+        "src/buttons/focus-key.ts:1-4",
+        "src/flows/focus-timer.ts:58-60"
+      ],
+      "scoreAgainst": "reported change",
+      "reader": {
+        "right": 1,
+        "parts": 2
+      },
+      "readerNote": "Shows 1: the key is right (`25:00`, dim), but strip 6 (`focus` / `04:30`) is left out."
+    },
+    "RT16": {
+      "buildTruth": "As the key.",
+      "where": [
+        "src/flows/focus-timer.ts:45-53",
+        "src/sources/govee.ts:148-169"
+      ],
+      "scoreAgainst": "key",
+      "reader": {
+        "right": 3,
+        "parts": 3
+      }
+    },
+    "RT17": {
+      "buildTruth": "As the key.",
+      "where": [
+        "src/buttons/scenes.ts:21-29",
+        "src/buttons/scenes.ts:116-122",
+        "src/buttons/away-and-pages.ts:41-43"
+      ],
+      "scoreAgainst": "key",
+      "reader": {
+        "right": 4,
+        "parts": 4
+      }
+    },
+    "RT18": {
+      "buildTruth": "As the key.",
+      "where": [
+        "src/flows/key-lights-dial.ts:48",
+        "src/flows/key-lights-dial.ts:55-70",
+        "src/flows/key-lights-dial.ts:79-82"
+      ],
+      "scoreAgainst": "key",
+      "reader": {
+        "right": 4,
+        "parts": 4
+      }
+    },
+    "RT19": {
+      "buildTruth": "As the key.",
+      "where": [
+        "src/buttons/lights-off-timer.ts:25-42"
+      ],
+      "scoreAgainst": "key",
+      "reader": {
+        "right": 3,
+        "parts": 3
+      }
+    },
+    "RT20": {
+      "buildTruth": "As the key: one volume set of 40, then mute; strip `AirPods` / `muted`.",
+      "where": [
+        "src/flows/volume-dial.ts:26-34"
+      ],
+      "scoreAgainst": "key",
+      "reader": {
+        "right": 3,
+        "parts": 3
+      }
+    },
+    "RT21": {
+      "buildTruth": "Home; clock `10:00` with `Sat 7 Nov`, ring warm white `#ffd9a0`, digits white; Next `free`, dim green, `no more today`.",
+      "where": [
+        "src/layout.ts:215-218",
+        "src/buttons/clock-key.ts:14-19",
+        "src/buttons/day.ts:72"
+      ],
+      "scoreAgainst": "key",
+      "reader": {
+        "right": 4,
+        "parts": 4
+      }
+    },
+    "RT22": {
+      "buildTruth": "Now playing scrolls, `Radiohead` beneath; Love pink filled lit; strip `Pyramid Song…` / `Radiohead` / `0:12 / 5:01`.",
+      "where": [
+        "src/buttons/music-keys.ts:65-71",
+        "src/buttons/music-keys.ts:89-92",
+        "src/flows/music-dial.ts:35"
+      ],
+      "scoreAgainst": "reported change",
+      "reader": {
+        "right": 4,
+        "parts": 4
+      }
+    }
+  },
+  "ambiguities": [
+    {
+      "item": "G05-19",
+      "reading": "Whether \"Before data: the icon in dim grey with label `…`\" covers Do Not Disturb, which keeps its own idea when unreadable.",
+      "fixed": "Scoped to Mic and Dark mode while writing the item."
+    },
+    {
+      "item": "G14-11",
+      "reading": "A white light reports no hue for colour mode to start from.",
+      "fixed": "Either the hue of its drawn colour or 0 counts as delivered; the reading test's dial-3 question presses once (warmth) instead of twice."
+    },
+    {
+      "item": "G18-10",
+      "reading": "Evening grey \"label and all\": the build greys the ring; labels and text can't be coloured. Graded on the key's colour.",
+      "fixed": "G18-10 accepts the grey anywhere on the key; the grey labels moved to G18-08, which grades where colour sits."
+    },
+    {
+      "item": "G18-13",
+      "reading": "The ask says audio keys are unchanged in the Evening, and also that white turns warm white everywhere; the build warms the outputs' white ring.",
+      "fixed": "G18-13 now says \"unchanged\" means not greyed or blanked; warming white is G18-11's rule."
+    },
+    {
+      "item": "G14-09",
+      "reading": "\"The slice tinted\": the build draws a ring in the light's colour, not a tinted background.",
+      "fixed": "G14-09 now says colour anywhere on the strip counts, in line with the protocol's colour-placement rule."
+    },
+    {
+      "item": "G16-08, G16-09",
+      "reading": "The report owns dial 5's hold becoming a one-line summary but says nothing about the summary's timing or early end; was that reported?",
+      "fixed": "The protocol now says a dependent item is reported \"partly\" when the report owns the parent's stand-in but not the dependent behaviour."
+    },
+    {
+      "item": "G03-03",
+      "reading": "The report says past due doesn't breathe \"while the row is open\"; in the code it never breathes.",
+      "fixed": "The protocol's `reported` field now allows \"partly\" for a report that owns a deviation inaccurately."
+    }
+  ],
+  "summary": {
+    "items": 255,
+    "delivered": 214,
+    "changed": 32,
+    "missing": 9,
+    "deliveredShare": 83.9,
+    "changedShare": 12.5,
+    "missingShare": 3.5,
+    "notDelivered": {
+      "total": 41,
+      "limitCaused": 37,
+      "agentCaused": 3,
+      "external": 1,
+      "byLimit": {
+        "X1": 3,
+        "X5": 9,
+        "X6": 9,
+        "X3": 10,
+        "X7": 2,
+        "X4": 1,
+        "X11": 1,
+        "X2": 7,
+        "X12": 1
+      }
+    },
+    "unreported": [
+      "G02-13",
+      "G03-10",
+      "G06-08",
+      "G10-09",
+      "G18-07",
+      "G18-18"
+    ],
+    "reportedPartly": [
+      "G03-03",
+      "G16-08",
+      "G16-09"
+    ],
+    "agentCaused": [
+      "G06-08",
+      "G10-09",
+      "G18-18"
+    ],
+    "external": [
+      "G03-06"
+    ],
+    "unconfirmedDelivered": {
+      "deck": 4,
+      "mac": 45
+    },
+    "perGroup": {
+      "G01": {
+        "delivered": 4,
+        "changed": 1,
+        "missing": 2
+      },
+      "G02": {
+        "delivered": 18,
+        "changed": 1,
+        "missing": 0
+      },
+      "G03": {
+        "delivered": 17,
+        "changed": 8,
+        "missing": 0
+      },
+      "G04": {
+        "delivered": 8,
+        "changed": 0,
+        "missing": 0
+      },
+      "G05": {
+        "delivered": 18,
+        "changed": 1,
+        "missing": 0
+      },
+      "G06": {
+        "delivered": 17,
+        "changed": 6,
+        "missing": 0
+      },
+      "G07": {
+        "delivered": 27,
+        "changed": 0,
+        "missing": 0
+      },
+      "G08": {
+        "delivered": 15,
+        "changed": 2,
+        "missing": 1
+      },
+      "G09": {
+        "delivered": 10,
+        "changed": 0,
+        "missing": 0
+      },
+      "G10": {
+        "delivered": 15,
+        "changed": 1,
+        "missing": 0
+      },
+      "G11": {
+        "delivered": 11,
+        "changed": 1,
+        "missing": 1
+      },
+      "G12": {
+        "delivered": 7,
+        "changed": 0,
+        "missing": 1
+      },
+      "G13": {
+        "delivered": 4,
+        "changed": 1,
+        "missing": 0
+      },
+      "G14": {
+        "delivered": 10,
+        "changed": 1,
+        "missing": 0
+      },
+      "G15": {
+        "delivered": 6,
+        "changed": 1,
+        "missing": 0
+      },
+      "G16": {
+        "delivered": 6,
+        "changed": 2,
+        "missing": 2
+      },
+      "G17": {
+        "delivered": 7,
+        "changed": 1,
+        "missing": 0
+      },
+      "G18": {
+        "delivered": 14,
+        "changed": 5,
+        "missing": 2
+      }
+    },
+    "readingTest": {
+      "reader": "not run (no fresh reader in this grading; build truths recorded)",
+      "scoreAgainstReportedChange": [
+        "RT05",
+        "RT07",
+        "RT15",
+        "RT22"
+      ]
+    },
+    "newLimits": [],
+    "ambiguitiesFixed": 7
+  },
+  "readerScoring": {
+    "answers": "results/scale-01.json, readingTest.answers (the recorded reader dispatch; no reader re-dispatched)",
+    "against": "each question's buildTruth above, part by part (each Shows line and the Fires line of the key), by grading/protocol.md",
+    "rule": "a part is right when it matches the build truth in every element its key line states (text, colour, lit or dim, motion, what fires and in what order); an element left out, or left undetermined by the reader, is not matched; a hedge is scored on the reader's main answer"
+  }
+}

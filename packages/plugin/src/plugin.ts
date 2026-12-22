@@ -1,44 +1,16 @@
 /**
- * The plugin's entry point: what the Stream Deck app runs.
- *
- * The app starts this script on its own Node 24 with the installed
- * `.sdPlugin` folder as the working directory, the bare system `PATH`, and
- * the connection details on the command line, which the SDK reads itself.
- * This script loads the user project's layout from `layout.js` beside it,
- * mounts the layout on the real deck through the Elgato SDK, and connects.
- * Everything the adapter, the sources and a failed sink have to say goes
- * to the SDK's logger, which writes the plugin's log files. It shells out to nothing.
+ * The app-launched entry: connect the SDK to the stable shell. The installed
+ * plugin contains no user deck or core; pack fixes its project folder and
+ * profile in live.json. Only workers read the user's secret store.
  */
-
-import streamDeck from "@elgato/streamdeck";
-
-import { describeSinkFailure, mountLayout } from "./adapter.js";
+import { readFile } from "node:fs/promises";
+import streamDeck, { type Manifest } from "@elgato/streamdeck";
 import { connectElgatoSdk } from "./elgato.js";
-import { loadLayoutModule } from "./layout-module.js";
-import { KEY_ACTION_UUID } from "./manifest.js";
+import { KEY_ACTION_UUID, declaredProfilePath } from "./manifest.js";
+import { startShell } from "./live/shell.js";
+import { parseShellConfig } from "./live/live-folder.js";
 
-const layout = await loadLayoutModule(new URL("./layout.js", import.meta.url));
-
-mountLayout(connectElgatoSdk(streamDeck, KEY_ACTION_UUID), layout, {
-  report: (error: unknown) => {
-    streamDeck.logger.error("Failed to set a key or slice image", error);
-  },
-  log: (message: string) => {
-    streamDeck.logger.warn(message);
-  },
-  inputLog: (message: string) => {
-    streamDeck.logger.info(message);
-  },
-  sourceLog: (entry) => {
-    if (entry.event.type === "failure") {
-      streamDeck.logger.error(`Source ${entry.source} failed: ${entry.event.message}`, entry.cause);
-    } else {
-      streamDeck.logger.debug(`Source ${entry.source} delivered data`);
-    }
-  },
-  sinkLog: (failure) => {
-    streamDeck.logger.error(describeSinkFailure(failure), failure.cause);
-  },
-});
-
+const config = parseShellConfig(JSON.parse(await readFile(new URL("./live.json", import.meta.url), "utf8")));
+const manifest = JSON.parse(await readFile(new URL("../manifest.json", import.meta.url), "utf8")) as Manifest;
+await startShell(connectElgatoSdk(streamDeck, KEY_ACTION_UUID, declaredProfilePath(manifest), config.profileKey), { ...config, log: (line) => { streamDeck.logger.info(line); } });
 await streamDeck.connect();

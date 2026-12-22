@@ -1,5 +1,5 @@
 /**
- * The "no 1.0" rule: every LiquiDeck package stays in 0.x until Mike
+ * The "no 1.0" rule: every LiquiDeck package stays in 0.x until the project owner
  * deliberately cuts 1.0. In 0.x a `major` changeset is the only bump that
  * reaches 1.0.0, so the rule reduces to: no changeset may declare a `major`
  * release for any package.

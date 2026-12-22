@@ -2,10 +2,10 @@
 # agent (the supervisor) turns green, so nothing merges before it has signed
 # off. See docs/process.md for the command the supervisor runs.
 #
-# The run resolves the pull request's current head commit and sets the
-# `supervisor-sign-off` commit status on it. Branch protection on main
-# requires that context, and a later push to the pull request creates a new
-# head commit with no status, so the sign-off has to be repeated.
+# The run checks the reviewed commit against the pull request's current head
+# and sets the `supervisor-sign-off` commit status on the reviewed commit.
+# Branch protection on main requires that context, and a later push creates
+# a new head commit with no status, so sign-off has to be repeated.
 name: supervisor-sign-off
 
 on:
@@ -15,6 +15,10 @@ on:
         description: Pull request number to sign off
         required: true
         type: number
+      sha:
+        description: Full commit SHA reviewed and checked by CI
+        required: true
+        type: string
 
 permissions:
   pull-requests: read
@@ -25,17 +29,26 @@ jobs:
     name: supervisor-sign-off
     runs-on: ubuntu-latest
     steps:
-      - name: Set the supervisor-sign-off status on the pull request head
+      - name: Set the supervisor-sign-off status on the reviewed commit
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ inputs.pr }}
+          SHA: ${{ inputs.sha }}
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
+          if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Expected a full lowercase commit SHA" >&2
+            exit 1
+          fi
           head=$(gh pr view "$PR" --repo "$REPO" --json headRefOid --jq .headRefOid)
-          echo "Signing off $REPO#$PR at $head"
-          gh api --method POST "repos/$REPO/statuses/$head" \
+          if [[ "$head" != "$SHA" ]]; then
+            echo "Pull request head differs from the reviewed commit" >&2
+            exit 1
+          fi
+          echo "Signing off $REPO#$PR at $SHA"
+          gh api --method POST "repos/$REPO/statuses/$SHA" \
             -f state=success \
             -f context=supervisor-sign-off \
             -f description="Signed off by the supervisor for #$PR" \

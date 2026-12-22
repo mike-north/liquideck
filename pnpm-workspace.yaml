@@ -14,3 +14,7 @@ minimumReleaseAgeExclude:
 # only double-checks that, so it is not needed.
 allowBuilds:
   esbuild: false
+  # Nx's install script checks that the platform is supported and updates the
+  # Nx Cloud client when the workspace uses Nx Cloud, which this one never does
+  # (nx.json). An unsupported platform still fails at the first nx command.
+  nx: false

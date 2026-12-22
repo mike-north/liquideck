@@ -1,6 +1,6 @@
 /**
  * Running a scenario: prepare a work copy of its fixture, apply the change,
- * run the five checks, report.
+ * run the four checks, report.
  *
  * The three steps are exported separately on purpose. A recorded scenario
  * uses all three. A later agent eval uses the first to hand an agent a fresh
@@ -10,11 +10,12 @@
 
 import { join } from "node:path";
 
-import { checkDescriptions, checkDiffInScope, checkLayers, checkProfile, checkTests, loadLayout } from "./checks.ts";
+import { checkDiffInScope, checkKeys, checkProjectPlaces, checkTests } from "./checks.ts";
 import type { CheckResult } from "./checks.ts";
 import { CHANGE_DIR, readScenario } from "./scenario.ts";
 import type { Scenario } from "./scenario.ts";
-import { applyChange, changedPaths, prepareWorkdir } from "./workdir.ts";
+import { trustedRunner } from "./trusted-runner.ts";
+import { applyChange, changedScopePaths, prepareWorkdir } from "./workdir.ts";
 
 /** Where the workspace keeps its fixtures, scenarios and work copies. */
 export interface WorkspacePaths {
@@ -59,11 +60,11 @@ export async function applyScenarioChange(scenario: Scenario, workdir: string): 
 }
 
 /**
- * Step 3: the five checks on the changed copy, every one run regardless of
+ * Step 3: the four checks on the changed copy, every one run regardless of
  * the others.
  *
- * The diff is computed first, before the profile check writes `dist/`; the
- * layer check follows it, reading the sources before anything builds them.
+ * The diff is computed first, before anything is bundled or built inside the
+ * copy.
  *
  * @returns The verdicts in report order.
  */
@@ -71,18 +72,19 @@ export async function runChecks(paths: WorkspacePaths, scenario: Scenario, workd
   const fixtureDir = join(paths.fixturesDir, scenario.fixture);
   const results: CheckResult[] = [];
 
-  results.push(checkDiffInScope(await changedPaths(fixtureDir, workdir), scenario.allowedPaths));
-  results.push(await checkLayers(workdir));
+  results.push(checkDiffInScope(await changedScopePaths(fixtureDir, workdir), scenario.allowedPaths));
+  results.push(await checkProjectPlaces(workdir));
 
+  // A scenario's work copy is this repository's fixture with its recorded change, so it runs as trusted code.
+  const runner = trustedRunner(workdir, `${workdir}.deck.mjs`);
   try {
-    const layout = await loadLayout(workdir, `${workdir}.layout.mjs`);
-    results.push(checkDescriptions(layout, scenario.keys));
+    const loaded = await runner.loadDeck();
+    results.push(await checkKeys(loaded, scenario.keys));
   } catch (error: unknown) {
-    results.push({ check: "descriptions", ok: false, message: `descriptions: the layout could not be loaded: ${error instanceof Error ? error.message : String(error)}` });
+    results.push({ check: "keys", ok: false, message: `keys: the deck could not be loaded: ${error instanceof Error ? error.message : String(error)}` });
   }
 
-  results.push(await checkProfile(workdir, scenario.keys.map((key) => key.slot)));
-  results.push(await checkTests(workdir));
+  results.push(await checkTests(runner));
   return results;
 }
 

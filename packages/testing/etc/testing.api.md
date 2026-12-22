@@ -4,142 +4,103 @@
 
 ```ts
 
-import type { ActionShape } from '@liquideck/core';
-import type { ActionSink } from '@liquideck/core';
-import type { ActionStandIn } from '@liquideck/core';
-import type { ButtonDefinition } from '@liquideck/core';
-import type { Children } from '@liquideck/core';
-import type { DeckLayout } from '@liquideck/core';
-import type { FlowDefinition } from '@liquideck/core';
-import type { FlowInput } from '@liquideck/core';
-import type { FlowSurface } from '@liquideck/core';
-import type { FrameDescription } from '@liquideck/core';
-import type { KeyInput } from '@liquideck/core';
-import type { KeySlot } from '@liquideck/core';
-import type { RenderDescription } from '@liquideck/core';
-import type { SecretStore } from '@liquideck/core';
-import type { SinkLog } from '@liquideck/core';
-import type { Source } from '@liquideck/core';
-import type { SourceDefinition } from '@liquideck/core';
-import type { SourceLog } from '@liquideck/core';
+import { Action } from '@liquideck/core';
+import { Deck } from '@liquideck/core';
+import { DialNumber } from '@liquideck/core';
+import { Effects } from '@liquideck/core';
+import { Feed } from '@liquideck/core';
+import { Reading } from '@liquideck/core';
+import { ShownControl } from '@liquideck/core';
+import { Source } from '@liquideck/core';
 
 // @public
-export function createHeadlessDeck(layout: DeckLayout, options?: HeadlessDeckOptions): HeadlessDeck;
+export function checkPlaces(projectDir: string): Promise<readonly PlaceViolation[]>;
 
 // @public
-export function createHeadlessFlow<State, Data, Actions extends ActionShape, C extends Children>(definition: FlowDefinition<State, Data, Actions, C>): HeadlessFlow;
-
-// @public
-export function createHeadlessSurface<State, Data, Actions extends ActionShape>(definition: ButtonDefinition<State, Data, Actions>): HeadlessSurface;
-
-// @public
-export function createStandIns(layout: DeckLayout, options?: StandInsOptions): StandIns;
-
-// @public
-export interface FailedAction {
-    readonly action: string;
-    readonly message: string;
-}
-
-// @public
-export interface FiredAction {
+export interface Fired {
     readonly action: string;
     readonly payload?: unknown;
 }
 
 // @public
-export interface HeadlessDeck {
-    advance(ms: number): Promise<void>;
-    dial(dial: number | FlowDefinition<unknown, unknown, ActionShape, Children>): HeadlessFlow;
-    down(key: KeySlot | ButtonDefinition<unknown, unknown, ActionShape>): void;
-    home(home: KeySlot | FlowDefinition<unknown, unknown, ActionShape, Children>): HeadlessFlow;
-    key(key: KeySlot | ButtonDefinition<unknown, unknown, ActionShape>): HeadlessSurface;
-    shown(key: KeySlot | ButtonDefinition<unknown, unknown, ActionShape>): readonly FrameDescription[];
-    source<Data>(definition: SourceDefinition<Data>): MockSource<Data>;
-    tap(key: KeySlot | ButtonDefinition<unknown, unknown, ActionShape>): void;
-    up(key: KeySlot | ButtonDefinition<unknown, unknown, ActionShape>): void;
-}
+export function formatPlaceViolation(violation: PlaceViolation): string;
 
 // @public
-export type HeadlessDeckOptions = StandInsOptions;
+export type PlacePath = "src/sources/" | "src/state/" | "src/keys/" | "src/roles.ts" | "src/style.ts" | "src/deck.ts";
 
 // @public
-export interface HeadlessFlow {
-    advance(ms: number): Promise<void>;
-    deliver(event: FlowInput): FlowSurface;
-    down(): void;
-    readonly failed: readonly FailedAction[];
-    readonly fired: readonly FiredAction[];
-    readonly frames: readonly FrameDescription[];
-    press(): FlowSurface;
-    rotate(ticks: number): FlowSurface;
-    readonly surfaces: readonly FlowSurface[];
-    tap(key: string): FlowSurface;
-    up(): FlowSurface;
-}
+export type PlaceRule = "every-module-has-a-place" | "sources-know-nothing-of-the-deck" | "made-in-its-place" | "only-sources-and-actions-reach-the-world";
 
 // @public
-export interface HeadlessSurface {
-    advance(ms: number): Promise<void>;
-    deliver(event: KeyInput): RenderDescription;
-    down(): void;
-    readonly failed: readonly FailedAction[];
-    readonly fired: readonly FiredAction[];
-    readonly frames: readonly FrameDescription[];
-    rendered<Kind extends RenderDescription["type"]>(kind: Kind): Extract<RenderDescription, {
-        readonly type: Kind;
-    }>;
-    readonly renders: readonly RenderDescription[];
-    up(): RenderDescription;
-}
+export const PLACES: readonly PlacePath[];
 
 // @public
-export interface MockSource<Data> extends Source<Data> {
-    fail(message?: string): void;
-    serve(data: Data): void;
-}
-
-// @public
-export function mockSource<Data>(definition: SourceDefinition<Data>, options?: MockSourceOptions<Data>): MockSource<Data>;
-
-// @public
-export interface MockSourceOptions<Data = unknown> {
-    readonly data?: Data;
-    readonly log?: SourceLog;
-    readonly seed?: number;
+export interface PlaceViolation {
+    readonly file: string;
+    readonly found: string;
+    readonly line: number | undefined;
+    readonly remedy: string;
+    readonly rule: PlaceRule;
 }
 
 // @public
 export interface Serving<Data> {
     readonly data: Data;
-    readonly source: SourceDefinition<Data>;
+    readonly source: Source<Data>;
 }
 
 // @public
-export function serving<Data>(source: SourceDefinition<Data>, data: NoInfer<Data>): Serving<Data>;
+export function serving<Data>(source: Source<Data>, data: NoInfer<Data>): Serving<Data>;
 
 // @public
-export interface StandIns {
-    readonly actions: readonly ActionStandIn[];
-    failed(at: KeySlot | number | ButtonDefinition<unknown, unknown, ActionShape> | FlowDefinition<unknown, unknown, ActionShape, Children>): readonly FailedAction[];
-    fired(at: KeySlot | number | ButtonDefinition<unknown, unknown, ActionShape> | FlowDefinition<unknown, unknown, ActionShape, Children>): readonly FiredAction[];
-    settled(): Promise<void>;
-    readonly sinkLog: SinkLog;
-    readonly sources: readonly Source<unknown>[];
-}
+export function startDeck(deck: Deck, options: StartDeckOptions): Promise<TestDeck>;
 
 // @public
-export interface StandInsOptions {
-    readonly actions?: readonly ActionStandIn[];
+export interface StartDeckOptions {
+    readonly at: string;
     readonly data?: readonly Serving<unknown>[];
-    readonly failing?: readonly (SourceDefinition<unknown> | ActionSink)[];
-    readonly real?: readonly (SourceDefinition<unknown> | ActionSink)[];
-    readonly secrets?: Readonly<Record<string, string>>;
-    readonly secretStore?: SecretStore;
-    readonly sources?: readonly Source<unknown>[];
+    readonly missingSecrets?: readonly string[];
 }
 
 // @public
-export function startHeadlessDeck(layout: DeckLayout, options?: HeadlessDeckOptions): Promise<HeadlessDeck>;
+export interface TestDeck {
+    advance(ms: number): Promise<void>;
+    advanceToNextFetch(source: Source<unknown>): Promise<void>;
+    dial(number: DialNumber): TestDial;
+    disconnect(feed: Feed<unknown>): Promise<void>;
+    emit<Event>(feed: Feed<Event>, event: NoInfer<Event>): Promise<void>;
+    fail(source: Source<unknown>, message: string): Promise<void>;
+    failRun(action: Pick<Action<unknown>, "actionName">, message: string): Promise<void>;
+    readonly fired: readonly Fired[];
+    flipTo(page: string): Promise<void>;
+    key(row: number, column: number): TestKey;
+    readonly logged: readonly string[];
+    readonly page: string;
+    perform(effects: Effects): Promise<void>;
+    read<Data>(source: Source<Data>): Promise<Reading<Data>>;
+    replug(): Promise<void>;
+    serve<Data>(source: Source<Data>, data: NoInfer<Data>): Promise<void>;
+    readonly strip: TestStrip;
+    workRun(action: Pick<Action<unknown>, "actionName">): Promise<void>;
+}
+
+// @public
+export interface TestDial extends ShownControl {
+    hold(): Promise<void>;
+    press(): Promise<void>;
+    tap(): Promise<void>;
+    turn(ticks: number): Promise<void>;
+}
+
+// @public
+export interface TestKey extends ShownControl {
+    hold(): Promise<void>;
+    tap(): Promise<void>;
+}
+
+// @public
+export interface TestStrip extends ShownControl {
+    tap(): Promise<void>;
+}
 
 ```

@@ -1,7 +1,7 @@
 {
   "name": "@liquideck/simulator",
   "version": "0.0.0",
-  "description": "LiquiDeck simulator: a browser viewer that draws a Stream Deck and runs a user project's layout on it",
+  "description": "LiquiDeck simulator: a browser viewer that draws a Stream Deck and runs a user project's deck on it",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -26,15 +26,18 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && api-extractor run",
-    "check": "concurrently --success all --names types,api-report --prefix \"[{name}]\" \"pnpm run check:types\" \"pnpm run check:api-report\"",
+    "check": "concurrently --success all --names lint,types,api-report --prefix \"[{name}]\" \"pnpm run check:lint\" \"pnpm run check:types\" \"pnpm run check:api-report\"",
+    "check:lint": "eslint .",
     "check:types": "tsc -p tsconfig.json",
     "check:api-report": "api-extractor run",
+    "fix:lint": "eslint . --fix",
     "fix:api-report": "api-extractor run --local",
-    "test": "vitest run"
+    "test": "vitest run --root ../.. --project @liquideck/simulator"
   },
   "dependencies": {
     "@liquideck/core": "workspace:^",
     "@liquideck/secrets": "workspace:^",
+    "@liquideck/stream-deck-app": "workspace:^",
     "vite": "8.3.5"
   }
 }

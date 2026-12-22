@@ -1,7 +1,0 @@
----
-"@liquideck/testing": minor
----
-
-Start a headless deck with each source's data, and read what a key last rendered as its kind.
-
-`@liquideck/testing`: `startHeadlessDeck(layout, options)` mounts a layout as `createHeadlessDeck` does and starts it: every source is refreshed once, and the promise resolves once what each refresh brought has reached its keys, so a test reads a key at once, with no helper and no `advance(0)`. `data` lists what each source serves, each entry a `Serving` made by `serving(source, data)`, `data: [serving(omnifocus, { pastDue: 3, dueToday: 5, dueSoon: 7 })]`; `serving` types the data by the source's shape, so a wrong field is a compile error, and the data is checked against the schema again at mount. `failing` now takes a source as well as a sink, and a source named there fails from its first refresh, so its keys show what they show before any data, until the test hands it data with `serve`. `deck.source(definition)` returns the mock the deck made for a source, matched by name as every option matches a source, to `fail` or `serve` anew partway through. A key's `rendered(kind)` is the description it last rendered, as the kind the test names, `deck.key(pastDue).rendered("ring").label`, so `label`, `text` and `glow` read with no cast, and a field the kind lacks is a compile error. `data` and `failing` sources work the same in `createStandIns`. Nothing existing changes: `createHeadlessDeck` still starts nothing until the clock moves.

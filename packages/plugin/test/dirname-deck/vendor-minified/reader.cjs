@@ -1,0 +1,1 @@
+const here=__dirname;module.exports={value:here};require("definitely-not-installed-pkg-min");

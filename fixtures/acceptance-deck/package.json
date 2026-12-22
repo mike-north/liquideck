@@ -1,0 +1,23 @@
+{
+  "name": "acceptance-deck",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The acceptance deck: the complete JSX deck with behavior tests for pages, data, UI state and the clock",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "check": "pnpm run check:types && pnpm run check:places",
+    "check:types": "tsc -p tsconfig.json",
+    "check:places": "liquideck-testing places",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@liquideck/core": "workspace:^"
+  },
+  "devDependencies": {
+    "@liquideck/testing": "workspace:^",
+    "@types/node": "^24.19.2",
+    "typescript": "6.0.3",
+    "vitest": "5.0.5"
+  }
+}

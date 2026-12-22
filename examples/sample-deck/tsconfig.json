@@ -8,10 +8,14 @@
     "noEmit": true,
     "types": [
       "node"
-    ]
+    ],
+    "jsx": "react-jsx",
+    "jsxImportSource": "@liquideck/core"
   },
   "include": [
     "src/**/*.ts",
-    "test/**/*.ts"
+    "src/**/*.tsx",
+    "test/**/*.ts",
+    "test/**/*.tsx"
   ]
 }

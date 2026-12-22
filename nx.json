@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/nx/schemas/nx-schema.json",
+  "neverConnectToCloud": true,
+  "analytics": false,
+  "useDaemonProcess": false,
+  "tui": { "enabled": false },
+  "parallel": 2,
+  "namedInputs": {
+    "buildSources": [
+      "{projectRoot}/src/**/*",
+      "{projectRoot}/package.json",
+      "{projectRoot}/tsconfig.build.json",
+      "{projectRoot}/api-extractor*.json",
+      "{projectRoot}/etc/*.api.md"
+    ],
+    "buildShared": [
+      "{workspaceRoot}/tsconfig.base.json",
+      "{workspaceRoot}/api-extractor.base.json",
+      "{workspaceRoot}/pnpm-lock.yaml",
+      "{workspaceRoot}/pnpm-workspace.yaml",
+      { "runtime": "node --version" }
+    ],
+    "packageManifest": ["{projectRoot}/package.json"]
+  },
+  "targetDefaults": {
+    "build": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "buildSources",
+        "buildShared",
+        "^packageManifest",
+        { "dependentTasksOutputFiles": "**/*.d.ts", "transitive": true }
+      ]
+    }
+  }
+}

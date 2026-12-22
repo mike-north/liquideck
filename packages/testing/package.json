@@ -1,7 +1,7 @@
 {
   "name": "@liquideck/testing",
   "version": "0.0.0",
-  "description": "LiquiDeck testing: the user-facing test library, including the headless surface",
+  "description": "LiquiDeck testing: the test deck a user project proves its deck on, headless and on a fixed clock, and the check that keeps the project's modules in their places",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -11,6 +11,9 @@
       "default": "./dist/index.js"
     },
     "./package.json": "./package.json"
+  },
+  "bin": {
+    "liquideck-testing": "./dist/cli.js"
   },
   "files": [
     "dist"
@@ -23,16 +26,21 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && api-extractor run",
-    "check": "concurrently --success all --names types,api-report --prefix \"[{name}]\" \"pnpm run check:types\" \"pnpm run check:api-report\"",
+    "check": "concurrently --success all --names lint,types,api-report --prefix \"[{name}]\" \"pnpm run check:lint\" \"pnpm run check:types\" \"pnpm run check:api-report\"",
+    "check:lint": "eslint .",
     "check:types": "tsc -p tsconfig.json",
     "check:api-report": "api-extractor run",
+    "fix:lint": "eslint . --fix",
     "fix:api-report": "api-extractor run --local",
-    "test": "vitest run"
+    "test": "vitest run --root ../.. --project @liquideck/testing"
   },
   "dependencies": {
     "@liquideck/core": "workspace:^"
   },
+  "peerDependencies": {
+    "typescript": "^6.0.3"
+  },
   "devDependencies": {
-    "@liquideck/simulator": "workspace:^"
+    "typescript": "6.0.3"
   }
 }

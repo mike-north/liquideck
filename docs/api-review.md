@@ -1,7 +1,7 @@
 # API review
 
 How a change to a published package's public API gets its review. The rule is
-in `BRIEF.md` (Toolchain): any change to the public API needs Mike's approval,
+in `BRIEF.md` (Toolchain): any change to the public API needs the project owner's approval,
 or an API-review agent's when one exists, and that reviewer is strict about
 naming and documentation. This page is the reviewer.
 
@@ -18,7 +18,7 @@ The supervisor runs the review before signing off such a pull request:
 /api-review <n>
 ```
 
-`/api-review <n> --dry-run` reviews without posting. Mike can run either too.
+`/api-review <n> --dry-run` reviews without posting. The project owner can run either too.
 A push to the pull request moves its head, so the review runs again before the
 sign-off is repeated.
 
@@ -32,7 +32,7 @@ node scripts/api-review/material.ts --pr <n>
 prints `api-review: #<n> changes no API report; nothing to review.` when no
 report changed, and otherwise one Markdown document: the exported symbols each
 report change touches with their line numbers at the head commit, the report
-diff, each changed symbol's TSDoc as written in source at head, the pull
+diff, each changed symbol's TSDoc as written in source at head (the declaration the package's `src/index.ts` exports, followed through its re-exports, not a same-named internal one), the pull
 request description, the ticket it closes, and every package's full report at
 head. `scripts/api-review/api-review.ts` is the parsing, with its tests beside
 it; `material.ts` only talks to `gh` and `git`.
@@ -53,15 +53,17 @@ touching a report. It loses on each of the three counts that mattered:
   supervisor already uses for the sign-off. The repository today has no
   secrets at all, and this keeps it that way.
 - **Standing infrastructure.** A workflow is a runner, a secret to rotate, an
-  action version to track, and private-repository minutes. The session is
-  three files in the repository and one script.
-- **How Mike reads it.** A workflow can only post as the Actions bot, as a
+  action version to track, and private-repository minutes. The local review uses repository instructions and scripts without another
+  hosted runner.
+- **How the project owner reads it.** A workflow can only post as the Actions bot, as a
   comment or a submitted review. A pending review created by a bot token is
-  visible to nobody but the bot. The session posts a **pending** review from
-  Mike's own account, inline on the report lines, so it appears in his review
-  panel as a drafted review he adopts, edits or discards with one click. That
-  matches how he has approved API changes so far: by reading the "Public API
-  added" section and the report diff himself.
+  visible to nobody but the bot. API findings join one **pending** pipeline review from
+  the project owner's own account, inline on report lines where possible and alongside the
+  applicable teaching/design findings. It appears in the owner's review panel as a
+  drafted review the owner adopts, edits or discards; submission is independent of the
+  merge gate. That
+  matches how the owner has approved API changes so far: by reading the "Public API
+  added" section and the report diff directly.
 
 The cost is that the review is a step the supervisor runs, not something the
 repository enforces. The build process (`docs/process.md`) makes it part of
@@ -73,15 +75,17 @@ so the gate is the same one.
 Only the public API: the symbols the report diff touches, their shapes, names
 and TSDoc. Four questions, each strict:
 
-1. **Naming.** The brief's vocabulary (button, input event, render
-   description, effect, frame, surface, key, dial, touch strip, slice, slot,
-   layout, device facts, scheduler) and the patterns the existing API set:
-   `defineX` authors data, `createX` mounts a live instance, `readonly`
-   interfaces for data, discriminated unions on `type` with `<Kind>Event` and
-   `<Kind>Description` members, `row` and `column` zero-indexed from the top
-   left, sizes in device pixels, methods in the domain's voice. A synonym for
-   a word the brief already fixed, or an Elgato SDK name for a concept the
-   brief names differently, is a finding.
+1. **Naming.** The brief's vocabulary (data, source, action, UI state,
+   message, the clock, beat, view, key, dial, container, touch strip, slice,
+   page, picture, part, role, style, surface, slot, device facts, scheduler)
+   and the patterns the existing API set: `defineX` declares a deck's data
+   and wiring, a lower-case factory (`key`, `dial`, `state`) makes a control
+   or a piece of UI state, a capitalised part (`Ring`, `Words`) is drawn in
+   JSX, `readonly` interfaces for data, `row` and `column` zero-indexed from
+   the top left, sizes in device pixels, methods in the domain's voice. A
+   synonym for a word the brief already fixed, or an Elgato SDK name for a
+   concept the brief names differently, is a finding. "Store" is not a word
+   of the model.
 2. **TSDoc.** Every exported symbol and every member has a doc comment that
    says what the type cannot: meaning in the deck's terms, units and ranges,
    invariants and what happens on misuse (`@throws`), defaults for optionals,
@@ -103,20 +107,52 @@ request must say why and carry a changeset.
 
 Severities are `critical`, `important` and `suggestion`. The verdict is
 **changes requested** when any finding is critical or important, otherwise
-**clean**. The reviewer never approves: clean means it found nothing Mike
-needs to see before he approves.
+**clean**. The reviewer never approves: clean means it found nothing the project owner
+needs to see before approving.
 
 ## What it posts
 
-In record mode the findings go through the `code-review` plugin's review
-pipeline (`record-finding.mjs`, `merge-findings.mjs`, `post-review.mjs`),
-which posts one pending review on the pull request: an inline thread on each
-report line a finding anchors to, and a body with the verdict and summary.
-The poster refuses to touch a pending review it did not create, and refuses
-to post when the pull request's head has moved since the material was read.
-When the plugin is not installed, or with `--dry-run`, the reviewer's Markdown
-is saved to `scratch/api-review/pr-<n>/review.md` and shown instead; it is
-never posted by another route.
+In record mode the API reviewer records into `scratch/pr-review/pr-<n>/work`,
+the same area used by applicable teaching and design reviews. The
+[shared posting procedure](review-posting.md) initializes it once per head;
+a later skill reuses the area rather than clearing another reviewer's findings.
+The API review's scope, criteria and verdict are unchanged. Code review is
+unchanged too.
+
+Once every applicable specialist has recorded a verdict, their findings go
+through the `code-review` plugin's merger and poster **once**, leaving one
+pending review. Before every post, compare the raw count across reviewer SARIF
+files with the merged count, and compare their finding-id sets too. If counts
+differ or an id is absent, include the complete raw list in the body so different
+findings on the same line are not lost.
+
+Run the specialist skills sequentially. Read pending reviews before posting,
+then use the normal poster. It permits replacement when the review body and
+every inline comment carry its marker. Otherwise exit 6 stops the post: keep
+the findings as a file and inform the supervisor.
+
+Before each specialist live post, stop for a pending code-review draft, which
+shares the ownership marker but lacks the specialist posting note. For a
+specialist draft, validate the saved receipt's review id and full lowercase
+commit SHA, then compare the pending review's body with the saved body of the
+last successful post, normalizing only line endings and the one trailing output
+newline. Any difference stops the post: keep the findings as files and
+tell the supervisor. Save the posted body per head after every successful post,
+as the shared procedure describes.
+
+An edit inside a pipeline inline comment that keeps the marker is not detected.
+Within this specialist procedure, to keep a draft from being replaced,
+change its summary in any way, or add a comment. Code review's own poster
+replaces a marked specialist draft without the summary check when the body and
+every inline comment retain its marker. GitHub allows only one pending review
+per user on a pull request.
+
+The merge gate is every applicable reviewer's clean verdict at the current head
+and green CI. The combined review may still be pending at merge. The project owner submits
+it after reading it; submission is not a prerequisite for sign-off.
+
+When the plugin is absent or `--dry-run` is given, the API reviewer's Markdown
+stays at `scratch/api-review/pr-<n>/review.md`. Nothing is posted by another route.
 
 ## What it never does
 

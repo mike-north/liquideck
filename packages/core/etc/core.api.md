@@ -5,169 +5,160 @@
 ```ts
 
 // @public
-export type Act<Actions extends ActionShape> = [Actions] extends [never] ? NoEntries : {
-    readonly [Name in keyof Actions]: Actions[Name] extends "none" ? {
-        sink(): void;
-    }["sink"] : {
-        sink(payload: PayloadOf<Actions[Name]>): void;
-    }["sink"];
+export function across(row: number, column: number, keys: readonly Key[]): Placement;
+
+// @public
+export type Action<Payload> = (unknown extends Payload ? () => ActionDo : [Payload] extends [never] ? () => ActionDo : [
+Payload
+] extends [void] ? () => ActionDo : (payload: Payload) => ActionDo) & {
+    readonly actionName: string;
 };
 
 // @public
-export type ActionShape = Readonly<Record<string, ScalarKind | DataShape | "none">>;
+export function action<Payload, Secret extends string = never>(run: Run<Payload, Secret>, options?: ActionOptions<Payload>): ActionSpec<Payload, Secret>;
 
 // @public
-export type ActionSink = (payload: never) => unknown;
-
-// @public
-export interface ActionSinks {
-    readonly [name: string]: ActionSink | ActionSinks;
+export interface ActionDo extends Do {
+    readonly whenWorked: (effects: Effects) => Do;
 }
 
 // @public
-export type ActionStandIn = DialStandIn | RegionStandIn | KeyStandIn;
-
-// @public
-export interface ArraySchema {
-    readonly items: ObjectSchema;
-    readonly type: "array";
+export interface ActionGroupOptions<Secret extends string> {
+    readonly exclusive?: boolean;
+    readonly secrets?: readonly Secret[];
 }
 
 // @public
-export function bindActions(layout: DeckLayout, supplied?: readonly ActionStandIn[], options?: SinkOptions): ReadonlyMap<Placement, ActionSinks>;
+export interface ActionOptions<Payload> {
+    expect?(payload: Payload): ExpectedChange | readonly ExpectedChange[];
+}
 
 // @public
-export function bindSources(layout: DeckLayout, supplied?: readonly Source<unknown>[], options?: SourceOptions): ReadonlyMap<Placement, Source<unknown>>;
-
-// @public
-export const BLANK_KEY: FrameDescription;
-
-// @public
-export type BoundFlows<Flows extends readonly FlowPlacement[]> = {
-    readonly [Index in keyof Flows]: BoundFlowSource<Flows[Index]> extends Flows[Index] ? BoundSinks<Flows[Index]> : BoundFlowSource<Flows[Index]>;
+export type Actions<Specs> = {
+    readonly [Name in keyof Specs]: Specs[Name] extends ActionSpec<infer Payload, string> ? Action<Payload> : never;
 };
 
 // @public
-export type BoundFlowSource<P> = P extends {
-    readonly flow: FlowDefinition<unknown, infer Accepted, ActionShape, Children>;
-    readonly source: SourceDefinition<infer Served>;
-} ? unknown extends Accepted ? P : [Accepted] extends [never] ? {
-    readonly source: "this flow accepts no data: give it an `accepts` shape before feeding it from a source";
-} : [Served] extends [Accepted] ? P : {
-    readonly source: SourceDefinition<Accepted>;
-} : P;
-
-// @public
-export type BoundKeyActions<P> = P extends {
-    readonly button: ButtonDefinition<unknown, unknown, infer Actions>;
-} ? [Actions] extends [never] ? P : string extends keyof Actions ? P : P extends {
-    readonly actions: SinksOf<Actions>;
-} ? P : {
-    readonly actions: SinksOf<Actions>;
-} : P;
-
-// @public
-export type BoundKeys<Keys extends readonly KeyPlacement[]> = {
-    readonly [Index in keyof Keys]: BoundKeySource<Keys[Index]> extends Keys[Index] ? BoundKeyActions<Keys[Index]> : BoundKeySource<Keys[Index]>;
-};
-
-// @public
-export type BoundKeySource<P> = P extends {
-    readonly button: ButtonDefinition<unknown, infer Accepted, ActionShape>;
-    readonly source: SourceDefinition<infer Served>;
-} ? [Accepted] extends [never] ? {
-    readonly source: "this button accepts no data: give it an `accepts` shape before feeding it from a source";
-} : [Served] extends [Accepted] ? P : {
-    readonly source: SourceDefinition<Accepted>;
-} : P;
-
-// @public
-export type BoundSinks<P> = P extends {
-    readonly flow: FlowDefinition<unknown, unknown, infer Actions, infer C>;
-} ? [Actions] extends [never] ? [C] extends [never] ? P : string extends keyof C ? P : P extends {
-    readonly actions: FlowSinks<Actions, C>;
-} ? P : {
-    readonly actions: FlowSinks<Actions, C>;
-} : string extends keyof Actions ? P : P extends {
-    readonly actions: FlowSinks<Actions, C>;
-} ? P : {
-    readonly actions: FlowSinks<Actions, C>;
-} : P;
-
-// @public
-export interface Button {
-    deliver(event: KeyInput): RenderDescription;
-    render(): RenderDescription;
+export interface ActionSpec<Payload, Secret extends string> {
+    readonly __payload?: (payload: Payload) => void;
+    readonly __secret?: Secret;
 }
 
 // @public
-export interface ButtonDefinition<State, Data = never, Actions extends ActionShape = never> {
-    readonly accepts?: DataShape;
-    readonly actions?: Actions;
-    readonly initialState: State;
-    onInput(state: State, event: InputEvent<Data>, act: Act<Actions>): State;
-    render(state: State, freshness: Freshness): RenderDescription;
+export function Animate(props: Omit<AnimateNode, "type" | "children"> & {
+    readonly easing?: Easing | undefined;
+    readonly children?: Children;
+}): Node;
+
+// @public
+export interface AnimateNode {
+    readonly children?: readonly Child[];
+    readonly duration?: number | undefined;
+    readonly dwell?: number | undefined;
+    readonly easing?: Easing | undefined;
+    readonly opacity?: readonly [number, number] | undefined;
+    readonly period?: number | undefined;
+    readonly rotate?: readonly [number, number] | undefined;
+    readonly scale?: readonly [number, number] | undefined;
+    readonly start?: Date | undefined;
+    readonly translate?: readonly [readonly [number, number], readonly [number, number]] | undefined;
+    readonly type: "animate";
 }
 
 // @public
-export type Children = Readonly<Record<string, Reducer<unknown, ActionShape>>>;
-
-// @public
-export type ChildStates<C extends Children> = [C] extends [never] ? NoEntries : {
-    readonly [Name in keyof C]: C[Name] extends Reducer<infer State, ActionShape> ? State : never;
-};
-
-// @public
-export type ControlEvent = DialEvent | KeyTapEvent;
-
-// @public
-export function createButton<State, Data, Actions extends ActionShape>(definition: ButtonDefinition<State, Data, Actions>, sinks?: ActionSinks): Button;
-
-// @public
-export function createFlow<State, Data, Actions extends ActionShape, C extends Children>(definition: FlowDefinition<State, Data, Actions, C>, sinks?: ActionSinks): Flow;
-
-// @public
-export function createOverlay(layout: DeckLayout): Overlay;
-
-// @public
-export function createRenderScheduler(options: RenderSchedulerOptions): RenderScheduler;
-
-// @public
-export function createSource<Data>(definition: SourceDefinition<Data>, options?: SourceOptions): Source<Data>;
-
-// @public
-export function createSourcePoller(sources: Iterable<Source<unknown>>, options?: SourcePollerOptions): SourcePoller;
-
-// @public
-export interface DataButtonDefinition<Data, Actions extends ActionShape = never> {
-    readonly accepts: DataShape;
-    readonly actions?: Actions;
-    onPress?(press: TapEvent | HoldEvent, act: Act<Actions>): void;
-    render(data: Data | undefined, freshness: Freshness): RenderDescription;
+export interface Area {
+    readonly columns: number;
+    readonly rows: number;
 }
 
 // @public
-export interface DataButtonSetDefinition<Value, Entry, Actions extends ActionShape = never> {
-    readonly actions?: Actions;
-    readonly buttons: Readonly<Record<string, Entry>>;
-    readonly kind: FieldKind;
-    onPress?(press: TapEvent | HoldEvent, act: Act<Actions>, entry: Entry): void;
-    render(value: Value | undefined, freshness: Freshness, entry: Entry): RenderDescription;
+export function assertDueSourceRegistration(deck: Deck, source: Source<unknown>): void;
+
+// @public
+export function at(row: number, column: number, control: Key | Container): Placement;
+
+// @public
+export const BEAT_MS = 125;
+
+// @public
+export function Breathe(props: {
+    readonly period: number;
+    readonly children?: Children;
+}): Node;
+
+// @public
+export type Child = Node | string;
+
+// @public
+export type Children = Child | null | undefined | false | readonly Children[];
+
+// @public
+export type Color = `#${string}`;
+
+// @public
+export function columns(row: number, column: number, keys: readonly (readonly Key[])[]): Placement;
+
+// @public
+export type Component<Props> = (props: Props) => Node | null;
+
+// @public
+export interface ConnectContext<Shape extends DataShape, Secret extends string = never> {
+    readonly emit: (event: DataOf<Shape>) => void;
+    readonly secrets: Readonly<Record<Secret, string>>;
+    readonly signal: AbortSignal;
 }
 
 // @public
-export interface DataEvent<Data> {
-    readonly data: Data;
-    readonly type: "data";
+export interface Connection {
+    readonly emit: (event: unknown) => void;
+    readonly signal: AbortSignal;
 }
+
+// @public
+export interface Container {
+    readonly kind: "container";
+}
+
+// @public
+export function container<Item extends string | number>(spec: ContainerSpec<Item>): Container;
+
+// @public
+export interface ContainerSpec<Item extends string | number> {
+    readonly area: Area;
+    content(item: Item): readonly Key[] | ((view: View) => readonly Key[]);
+    shows(view: View): Item | undefined;
+}
+
+// @public
+export type Control = KeyControl | SliceControl;
+
+// @public
+export function controlId(control: Control): string;
+
+// @public
+export interface ControlImage {
+    readonly control: Control;
+    readonly image: string;
+}
+
+// @public
+export function cutLine(text: string, box: {
+    readonly width: number;
+    readonly fontSize: number;
+}): string;
 
 // @public
 export type DataOf<Shape extends DataShape> = {
-    readonly [Field in keyof Shape as Field extends `${infer Name}?` ? Name : Field]: FieldValue<Shape[Field]> | (Field extends `${string}?` ? undefined : never);
+    [Key in keyof ({
+        readonly [Field in keyof Shape as Field extends `${string}?` ? never : Field]: FieldValue<Shape[Field]>;
+    } & {
+        readonly [Field in keyof Shape as Field extends `${infer Name}?` ? Name : never]?: FieldValue<Shape[Field]> | undefined;
+    })]: ({
+        readonly [Field in keyof Shape as Field extends `${string}?` ? never : Field]: FieldValue<Shape[Field]>;
+    } & {
+        readonly [Field in keyof Shape as Field extends `${infer Name}?` ? Name : never]?: FieldValue<Shape[Field]> | undefined;
+    })[Key];
 };
-
-// @public
-export type DataSchema = ScalarSchema | DateSchema | ObjectSchema | ArraySchema;
 
 // @public
 export interface DataShape {
@@ -175,59 +166,69 @@ export interface DataShape {
 }
 
 // @public
-export interface DateSchema {
-    readonly format: "date-time";
-    readonly type: "string";
+export function days(moment: Date, first?: number, last?: number): Span;
+
+// @public
+export interface Deck {
+    readonly kind: "deck";
 }
 
 // @public
-export interface DeckLayout {
-    readonly device: DeviceType;
-    readonly flows?: readonly FlowPlacement[];
-    readonly keys: readonly KeyPlacement[];
+export interface DeckDescription {
+    readonly device: DeviceFacts;
+    readonly dials: readonly DialNumber[];
+    readonly pages: readonly string[];
+    readonly stripLayer: boolean;
 }
 
 // @public
-export const DEFAULT_CADENCE_MS = 30000;
+export interface DeckSpec {
+    readonly device: typeof STREAM_DECK_PLUS_XL;
+    readonly dials?: Partial<Record<DialNumber, Dial>>;
+    readonly dueSources?: readonly KeptSource<unknown>[];
+    readonly pages: readonly Page[];
+    readonly reactions?: readonly Reaction[];
+    start?(now: Date): string;
+    readonly strip?: StripLayer;
+    readonly style?: Style;
+    readonly undos?: readonly Undo<unknown>[];
+}
 
 // @public
-export function defineButton<State, const Shape extends DataShape = never, const Actions extends ActionShape = never>(definition: ButtonDefinition<State, DataOf<Shape>, Actions> & {
-    readonly accepts?: Shape;
-}): ButtonDefinition<State, DataOf<Shape>, Actions>;
+export function defineActions<const Specs extends Readonly<Record<string, ActionSpec<never, never>>>>(actions: Specs): Actions<Specs>;
 
 // @public
-export function defineDataButton<const Shape extends DataShape, const Actions extends ActionShape = never>(definition: DataButtonDefinition<DataOf<Shape>, Actions> & {
-    readonly accepts: Shape;
-}): ButtonDefinition<DataOf<Shape> | undefined, DataOf<Shape>, Actions>;
+export function defineActions<const Secret extends string, const Specs extends Readonly<Record<string, ActionSpec<never, Secret>>>>(options: ActionGroupOptions<Secret>, actions: Specs): Actions<Specs>;
 
 // @public
-export function defineDataButtonSet<const Kind extends FieldKind, const Buttons extends Readonly<Record<string, object>>, const Actions extends ActionShape = never>(definition: DataButtonSetDefinition<FieldValue<Kind>, Buttons[keyof Buttons], Actions> & {
-    readonly kind: Kind;
-    readonly buttons: Buttons;
-}): {
-    readonly [Field in keyof Buttons & string as Field extends `${infer Name}?` ? Name : Field]: ButtonDefinition<DataOf<Readonly<Record<Field, Kind>>> | undefined, DataOf<Readonly<Record<Field, Kind>>>, Actions>;
-};
+export function defineDeck(spec: DeckSpec): Deck;
 
 // @public
-export function defineEffect<Params>(effect: Effect<Params>): Effect<Params>;
+export function defineFeed<const Shape extends DataShape, const Secret extends string = never>(spec: FeedSpec<Shape, Secret>): Feed<DataOf<Shape>>;
 
 // @public
-export function defineFlow<State, const Shape extends DataShape = never, const Actions extends ActionShape = never, const C extends Children = never>(definition: FlowDefinition<State, DataOf<Shape>, Actions, C> & {
-    readonly accepts?: Shape;
-}): FlowDefinition<State, DataOf<Shape>, Actions, C>;
+export function defineKeptSource<const Shape extends DataShape>(spec: KeptSourceSpec<Shape>): KeptSource<DataOf<Shape>>;
 
 // @public
-export function defineLayout<const Keys extends readonly KeyPlacement[], const Flows extends readonly FlowPlacement[] = readonly []>(layout: {
-    readonly device: DeviceType;
-    readonly keys: Keys & BoundKeys<Keys>;
-    readonly flows?: Flows & BoundFlows<Flows>;
-}): DeckLayout;
+export function defineRoles<const Names extends readonly string[]>(...names: Names): Roles<Names[number]>;
 
 // @public
-export function defineReducer<State, const Actions extends ActionShape = never>(reducer: Reducer<State, Actions>): Reducer<State, Actions>;
+export function defineSource<const Shape extends DataShape, const Secret extends string = never>(spec: SourceSpec<Shape, Secret>): Source<DataOf<Shape>>;
 
 // @public
-export function defineSource<const Shape extends DataShape, const Name extends string = never>(client: SourceClient<Shape, Name>): SourceDefinition<DataOf<Shape>>;
+export function defineStyle<RoleName extends string, Look>(roles: Roles<RoleName>, spec: StyleSpec<RoleName, Look>): Style;
+
+// @public
+export function defineUndo<const Shape extends DataShape, const Secret extends string = never>(spec: {
+    readonly name: string;
+    readonly shape: Shape;
+    readonly secrets?: readonly Secret[];
+    readonly start: (record: UndoRecord<DataOf<Shape>>, context: RunContext<Secret>) => void | Promise<void>;
+    readonly undo: (record: UndoRecord<DataOf<Shape>>, context: RunContext<Secret>) => void | Promise<void>;
+}): Undo<DataOf<Shape>>;
+
+// @public
+export function describeDeck(deck: Deck): DeckDescription;
 
 // @public
 export interface DeviceFacts {
@@ -251,328 +252,503 @@ export interface DeviceFacts {
 export function deviceFacts(type: DeviceType): DeviceFacts;
 
 // @public
-export type DeviceType = typeof STREAM_DECK_PLUS_XL | typeof STREAM_DECK_MOBILE;
+export type DeviceType = typeof STREAM_DECK_PLUS_XL;
 
 // @public
-export type DialEvent = RotateEvent | PressEvent | HoldEvent;
-
-// @public
-export interface DialPlacement extends FlowPlacementBase {
-    readonly dial: number;
+export interface Dial {
+    readonly kind: "dial";
 }
 
 // @public
-export interface DialStandIn {
-    readonly actions: ActionSinks;
-    readonly dial: number;
+export function dial<It = undefined>(spec: DialSpec<It>): Dial;
+
+// @public
+export type DialNumber = 1 | 2 | 3 | 4 | 5 | 6;
+
+// @public
+export interface DialSpec<It> {
+    readonly end?: PressEnd<It>;
+    readonly hold?: Press<It>;
+    readonly press?: Press<It>;
+    read?(view: View): It;
+    readonly role?: Role;
+    show(it: It): Node | null;
+    readonly tap?: Press<It>;
+    turn?(ticks: number, it: It, view: View): Effects;
 }
 
 // @public
-export interface Effect<Params> {
-    frame(params: Params, timeMs: number): FrameDescription;
+export function dim(tree: Node, factor: number): Node;
+
+// @public
+export interface Do {
+    readonly kind: "do";
+}
+
+// @public
+export interface DueWork {
+    readonly at: Date;
+    perform(now: Date): Effects;
+}
+
+// @public
+export type Easing = "linear" | "in" | "out" | "in-out" | "sine";
+
+// @public
+export type Effects = Do | readonly Do[] | undefined;
+
+// @public
+export type ElementNode = {
+    [Tag in keyof Intrinsics]: {
+        readonly type: Tag;
+        readonly children?: readonly Child[];
+    } & Intrinsics[Tag];
+}[keyof Intrinsics];
+
+// @public
+export function exact(moment: Date): ExactMoment;
+
+// @public
+export type ExactMoment = Date & {
+    readonly [exactBrand]: true;
+};
+
+// @public
+export interface ExpectedChange {
+    readonly source: string;
+}
+
+// @public
+export interface Feed<Event> extends Source<readonly Stamped<Event>[]> {
+    readonly __event?: Event;
+}
+
+// @public
+export interface FeedSpec<Shape extends DataShape, Secret extends string = never> {
+    connect(context: ConnectContext<Shape, Secret>): Promise<void>;
+    readonly keep: number;
     readonly name: string;
+    readonly secrets?: readonly Secret[];
+    readonly shape: Shape;
 }
 
 // @public
-export interface EffectDescription<Params = unknown> {
-    readonly effect: Effect<Params>;
-    readonly params: Params;
-    readonly type: "effect";
+export interface FetchContext<Secret extends string> {
+    readonly read: <Data>(source: KeptSource<Data>) => Promise<Data>;
+    readonly secrets: Readonly<Record<Secret, string>>;
 }
 
 // @public
-export interface FailureEvent {
-    readonly message: string;
-    readonly type: "failure";
+export type FieldKind = ScalarKind | "date" | OneOf<string> | DataShape | ListShape;
+
+// @public
+export type FieldValue<Kind extends FieldKind> = Kind extends OneOf<infer Value> ? Value : Kind extends "integer" | "number" ? number : Kind extends "string" ? string : Kind extends "boolean" ? boolean : Kind extends "date" ? Date : Kind extends readonly [infer Item extends DataShape] ? readonly DataOf<Item>[] : Kind extends DataShape ? DataOf<Kind> : never;
+
+// @public
+export interface Frame {
+    readonly changed: readonly ControlImage[];
+    readonly moving: boolean;
+    readonly page: string;
 }
 
 // @public
-export interface FetchContext<Name extends string> {
-    readonly secrets: Readonly<Record<Name, string>>;
+export const FRAME_MS = 62.5;
+
+// @public
+export type Handler<S> = (state: S, message: Message) => S;
+
+// @public
+export interface Handover {
+    commit(history?: ReactionHistory): void;
+    commitWithoutHistory(cause: ReactionHistoryUnavailableCause): void;
+    invalidateKeptReceipt(): void;
+    readonly openRuns: number;
+    receiveKeptReceipt(receipt: KeptReceipt | "unknown"): void;
+    retire(): ReactionHistory;
+    readonly retirement: RetirementReport;
 }
 
 // @public
-export type FieldKind = ScalarKind | "date" | DataShape | ListShape;
+export const HOLD_MS = 500;
 
 // @public
-export type FieldValue<Kind extends FieldKind> = Kind extends "integer" | "number" ? number : Kind extends "string" ? string : Kind extends "boolean" ? boolean : Kind extends "date" ? Date : Kind extends readonly [infer Item extends DataShape] ? readonly DataOf<Item>[] : Kind extends DataShape ? DataOf<Kind> : never;
-
-// @public
-export interface Flow {
-    deliver(event: FlowInput): FlowSurface;
-    surface(): FlowSurface;
-}
-
-// @public
-export interface FlowDefinition<State, Data = never, Actions extends ActionShape = never, C extends Children = never> {
-    readonly accepts?: DataShape;
-    readonly actions?: Actions;
-    readonly children?: C;
-    readonly initialState: State;
-    onEvent(state: State, event: FlowEvent<Data>, act: Act<Actions>, children: ChildStates<C>): State;
-    route?(state: State, event: ControlEvent, children: ChildStates<C>): (keyof C & string) | undefined;
-    surface(state: State, children: ChildStates<C>, freshness: Freshness): FlowSurface;
-}
-
-// @public
-export type FlowEvent<Data = never> = ControlEvent | ([Data] extends [never] ? never : DataEvent<Data>);
-
-// @public
-export type FlowInput = ControlEvent | SourceEvent<unknown>;
-
-// @public
-export interface FlowKey {
-    readonly at: KeySlot;
-    readonly key: string;
-    readonly show: FrameDescription;
-}
-
-// @public
-export type FlowPlacement = DialPlacement | RegionPlacement;
-
-// @public
-export interface FlowPlacementBase {
-    readonly actions: ActionSinks;
-    readonly flow: FlowDefinition<unknown, unknown, ActionShape, Children>;
-    readonly source?: SourceDefinition<unknown>;
-}
-
-// @public
-export type FlowSinks<Actions extends ActionShape, C extends Children> = ([Actions] extends [never] ? unknown : SinksOf<Actions>) & ([C] extends [never] ? unknown : {
-    readonly [Name in keyof C as C[Name] extends Reducer<unknown, infer ChildActions> ? [ChildActions] extends [never] ? never : Name : never]: C[Name] extends Reducer<unknown, infer ChildActions> ? SinksOf<ChildActions> : never;
-});
-
-// @public
-export interface FlowSurface {
-    readonly home?: FrameDescription;
-    readonly keys?: readonly FlowKey[];
-    readonly strip?: FrameDescription;
-}
-
-// @public
-export type FrameDescription = TextDescription | IconDescription | RingDescription;
-
-// @public
-export interface Freshness {
-    readonly stale: boolean;
-}
-
-// @public
-export type GlowingFrame = IconDescription | RingDescription;
-
-// @public
-export interface HeldSlot {
-    readonly frame: FrameDescription;
-    readonly key: string | undefined;
-    readonly placement: RegionPlacement;
-}
-
-// @public
-export interface HoldEvent {
-    readonly type: "hold";
-}
-
-// @public
-export const HOME_KEY = "home";
-
-// @public
-export interface IconDescription {
-    readonly color: string;
+export function Icon(props: {
+    readonly name: IconName;
+    readonly color: Color;
     readonly glow: number;
-    readonly icon: IconName;
-    readonly type: "icon";
+    readonly label?: string | undefined;
+    readonly mark?: string | undefined;
+}): Node;
+
+// @public
+export type IconName = "bell" | "moon" | "bulb" | "bulb-slash" | "sun" | "mic" | "mic-slash" | "cup" | "speaker" | "heart" | "padlock";
+
+// @public
+export const IMAGES_PER_SECOND = 540;
+
+// @public
+export interface Intrinsics {
+    readonly circle: Presentation & {
+        readonly cx: number;
+        readonly cy: number;
+        readonly r: number;
+    };
+    readonly clipPath: {
+        readonly id: string;
+    };
+    readonly defs: object;
+    readonly ellipse: Presentation & {
+        readonly cx: number;
+        readonly cy: number;
+        readonly rx: number;
+        readonly ry: number;
+    };
+    readonly g: Presentation;
+    readonly line: Presentation & {
+        readonly x1: number;
+        readonly y1: number;
+        readonly x2: number;
+        readonly y2: number;
+    };
+    readonly linearGradient: {
+        readonly id: string;
+        readonly x1?: number;
+        readonly y1?: number;
+        readonly x2?: number;
+        readonly y2?: number;
+    };
+    readonly path: Presentation & {
+        readonly d: string;
+    };
+    readonly polygon: Presentation & {
+        readonly points: string;
+    };
+    readonly radialGradient: {
+        readonly id: string;
+        readonly cx?: number;
+        readonly cy?: number;
+        readonly r?: number;
+    };
+    readonly rect: Presentation & {
+        readonly x?: number;
+        readonly y?: number;
+        readonly width: number;
+        readonly height: number;
+        readonly rx?: number;
+    };
+    readonly stop: {
+        readonly offset: number;
+        readonly stopColor: Color;
+        readonly stopOpacity?: number;
+    };
+    readonly text: Presentation & {
+        readonly x: number;
+        readonly y: number;
+        readonly fontSize?: number;
+        readonly fontWeight?: "normal" | "bold";
+        readonly textAnchor?: "start" | "middle" | "end";
+    };
+    readonly tspan: Presentation & {
+        readonly x?: number;
+        readonly dy?: number;
+        readonly fontSize?: number;
+    };
 }
 
 // @public
-export type IconName = "bell";
-
-// @public
-export type InputEvent<Data = never> = TapEvent | HoldEvent | ([Data] extends [never] ? never : DataEvent<Data>);
-
-// @public
-export function isDeviceType(type: number): type is DeviceType;
-
-// @public
-export function isLongPress(heldMs: number): boolean;
-
-// @public
-export const KEY_IMAGE_MS = 1.35;
-
-// @public
-export type KeyInput = TapEvent | HoldEvent | SourceEvent<unknown>;
-
-// @public
-export interface KeyPlacement {
-    readonly actions?: ActionSinks;
-    readonly button: ButtonDefinition<unknown, unknown, ActionShape>;
-    readonly slot: KeySlot;
-    readonly source?: SourceDefinition<unknown>;
+export interface KeptReceipt {
+    readonly [keptReceiptBrand]: never;
 }
 
 // @public
-export interface KeyRegion {
-    readonly from: KeySlot;
-    readonly to: KeySlot;
+export interface KeptSource<Data> extends Source<Data> {
+    readonly [keptBrand]: Data;
+    patch(change: (data: Data) => Data): ExpectedChange;
 }
 
 // @public
-export interface KeySlot {
+export interface KeptSourceSpec<Shape extends DataShape> {
+    due?(data: DataOf<Shape>): DueWork | undefined;
+    readonly initial: DataOf<Shape>;
+    readonly name: string;
+    readonly shape: Shape;
+}
+
+// @public
+export interface KeptStore {
+    canRetryRead?(): boolean;
+    read(name: string): Promise<string | undefined>;
+    write(name: string, text: string): Promise<void>;
+    writeDurably?(name: string, text: string, previous: string | undefined): Promise<void>;
+}
+
+// @public
+export interface Key {
+    readonly kind: "key";
+}
+
+// @public
+export function key<It = undefined>(spec: KeySpec<It>): Key;
+
+// @public
+export interface KeyControl {
     readonly column: number;
+    readonly kind: "key";
     readonly row: number;
 }
 
 // @public
-export interface KeyStandIn {
-    readonly actions: ActionSinks;
-    readonly slot: KeySlot;
+export interface KeySpec<It> {
+    readonly down?: Press<It>;
+    readonly end?: PressEnd<It>;
+    readonly hold?: Press<It>;
+    read?(view: View): It;
+    readonly role?: Role | ((it: It) => Role);
+    show(it: It): Node | null;
+    readonly tap?: Press<It>;
+    readonly up?: Press<It>;
 }
 
 // @public
-export interface KeyTapEvent {
-    readonly key: string;
-    readonly type: "tap";
-}
-
-// Warning: (ae-forgotten-export) The symbol "LEVEL_ACTIONS" needs to be exported by the entry point index.d.ts
-//
-// @public
-export function level(options: LevelOptions): Reducer<number, typeof LEVEL_ACTIONS>;
+export function keySvg(tree: Node | null, now?: Date): string;
 
 // @public
-export interface LevelOptions {
-    readonly from: number;
-    readonly max?: number;
-    readonly min?: number;
-}
+export function Lines(props: {
+    readonly lines: readonly string[];
+    readonly color?: Color | undefined;
+    readonly tint?: Color | undefined;
+    readonly bar?: number | undefined;
+    readonly scroll?: boolean | undefined;
+}): Node;
 
 // @public
 export type ListShape = readonly [DataShape];
 
 // @public
-export const LONG_PRESS_MS = 500;
+export function liveWorld(options: LiveWorldOptions): World;
 
 // @public
-export const MAX_BACKLOG_MS = 50;
-
-// @public
-export type NoEntries = Readonly<Record<string, never>>;
-
-// @public
-export interface ObjectSchema {
-    readonly additionalProperties: false;
-    readonly properties: Readonly<Record<string, DataSchema>>;
-    readonly required: readonly string[];
-    readonly type: "object";
+export interface LiveWorldOptions {
+    readonly kept?: KeptStore;
+    readonly secrets: SecretStore;
 }
 
 // @public
-export interface Overlay {
-    apply(placement: RegionPlacement, surface: FlowSurface): readonly OverlayChange[];
-    at(slot: KeySlot): HeldSlot | undefined;
-    find(placement: RegionPlacement, key: string): KeySlot | undefined;
+export interface Message<Payload = never> {
+    readonly now: Date;
+    readonly payload: Payload;
 }
 
 // @public
-export interface OverlayChange {
-    readonly frame: FrameDescription | undefined;
-    readonly slot: KeySlot;
+export type Messages<S, Handlers> = {
+    readonly [Name in keyof Handlers]: Handlers[Name] extends (state: S, message: Message<infer Payload>) => S ? [Payload] extends [never] ? () => Do : unknown extends Payload ? () => Do : (payload: Payload) => Do : never;
+};
+
+// @public
+export interface MissingSecret {
+    readonly howToStore: string;
+    readonly name: string;
 }
 
 // @public
-export type PayloadOf<Kind> = Kind extends "integer" | "number" ? number : Kind extends "string" ? string : Kind extends "boolean" ? boolean : Kind extends DataShape ? DataOf<Kind> : never;
-
-// @public
-export function placedSlots(layout: DeckLayout): readonly KeySlot[];
-
-// @public
-export type Placement = KeyPlacement | FlowPlacement;
-
-// @public
-export interface PressEvent {
-    readonly type: "press";
+export class MissingSecretError extends Error {
+    constructor(declaredBy: string, missingSecret: MissingSecret);
+    readonly missingSecret: MissingSecret;
 }
 
 // @public
-export const pulse: Effect<PulseParams>;
+export function mountDeck(deck: Deck, options: MountOptions): MountedDeck;
 
 // @public
-export interface PulseParams {
-    readonly frame: UnlitFrame;
-    readonly periodMs: number;
+export interface MountedDeck {
+    advanceTo(moment: Date): void;
+    appeared(control: Control): void;
+    cancelPress(control: Control): void;
+    readonly clock: Date;
+    dial(number: DialNumber): ShownControl;
+    dialDown(number: DialNumber): void;
+    dialTurn(number: DialNumber, ticks: number): void;
+    dialUp(number: DialNumber): void;
+    disappeared(control: Control): void;
+    frame(): Frame;
+    readonly handover: Handover;
+    key(row: number, column: number): ShownControl;
+    keyDown(row: number, column: number): void;
+    keyUp(row: number, column: number): void;
+    nextDue(): Date | undefined;
+    nextFetch(source: Source<unknown>): Date | undefined;
+    readonly page: string;
+    pageShown(name: string): void;
+    perform(effects: Effects): void;
+    read<Data>(source: Source<Data>): Reading<Data>;
+    replugged(): void;
+    stop(): void;
+    readonly stripLayer: ShownControl;
+    touch(slice: DialNumber): void;
 }
 
 // @public
-export interface Reducer<State, Actions extends ActionShape = never> {
-    readonly actions?: Actions;
-    readonly initialState: State;
-    onEvent(state: State, event: FlowEvent, act: Act<Actions>): State;
+export interface MountOptions {
+    readonly at: Date;
+    readonly changed?: () => void;
+    readonly committed?: boolean;
+    readonly log?: (line: string) => void;
+    readonly now?: () => number;
+    readonly world: World;
 }
 
 // @public
-export interface RegionPlacement extends FlowPlacementBase {
-    readonly home: KeySlot;
-    readonly region: KeyRegion;
+export type Node = ElementNode | AnimateNode;
+
+// @public
+export const noSecrets: SecretStore;
+
+// @public
+export interface OneOf<Value extends string> {
+    readonly oneOf: readonly Value[];
 }
 
 // @public
-export function regionSlots(region: KeyRegion): readonly KeySlot[];
+export function oneOf<const Values extends readonly [string, ...string[]]>(...values: Values): OneOf<Values[number]>;
 
 // @public
-export interface RegionStandIn {
-    readonly actions: ActionSinks;
-    readonly home: KeySlot;
+export const openUrl: Action<string>;
+
+// @public
+export interface Page {
+    readonly name: string;
 }
 
 // @public
-export type RenderDescription = FrameDescription | EffectDescription;
+export function page(name: string, placed: readonly Placement[]): Page;
 
 // @public
-export function renderKeyImage(frame: FrameDescription, size: number): string;
+export type Paint = Color | "none" | `url(#${string})`;
 
 // @public
-export interface RenderScheduler {
-    forget(key: string): void;
-    isAnimating(key: string): boolean;
-    readonly pending: number;
-    show(key: string, description: RenderDescription): void;
-    tick(now: number): number | undefined;
+export function parseDate(value: unknown): Date | undefined;
+
+// @public
+export interface Placement {
+    readonly kind: "placement";
 }
 
 // @public
-export interface RenderSchedulerOptions {
-    readonly frameIntervalMs?: number;
-    readonly imageMs?: number;
-    readonly sink: (key: string, frame: FrameDescription) => void;
+export interface Presentation {
+    readonly clipPath?: `url(#${string})`;
+    readonly fill?: Paint;
+    readonly opacity?: number;
+    readonly stroke?: Paint;
+    readonly strokeDasharray?: string;
+    readonly strokeLinecap?: "butt" | "round" | "square";
+    readonly strokeWidth?: number;
+    readonly transform?: string;
 }
 
 // @public
-export function renderSliceImage(frame: FrameDescription, width: number, height: number): string;
+export type Press<It> = Effects | ((it: It, view: View) => Effects);
 
 // @public
-export interface RingDescription {
-    readonly color: string;
-    readonly glow: number;
-    readonly label: string;
+export type PressEnd<It> = Effects | ((reason: "released" | "cancelled", it: It, view: View) => Effects);
+
+// @public
+export function projectTree(tree: Node | null): TreeProjection;
+
+// @public
+export interface Reaction {
+    readonly kind: "reaction";
+}
+
+// @public
+export function reaction<Item extends string | number>(spec: ReactionSpec<Item>): Reaction;
+
+// @public
+export interface ReactionHistory {
+    readonly [historyBrand]: never;
+}
+
+// @public
+export type ReactionHistoryUnavailableCause = "failed" | "timeout";
+
+// @public
+export interface ReactionSpec<Item extends string | number> {
+    readonly enter: Press<Item>;
+    readonly name?: string;
+    read(view: View): Item | undefined;
+}
+
+// @public
+export interface Reading<Data> {
+    readonly expected: boolean;
+    readonly missingSecret: MissingSecret | undefined;
+    readonly stale: boolean;
+    readonly value: Data | undefined;
+}
+
+// @public
+export function recolor(tree: Node, color: Color): Node;
+
+// @public
+export function recolorWhite(tree: Node, color: Color): Node;
+
+// @public
+export function recolorWhiteText(tree: Node, color: Color): Node;
+
+// @public
+export interface RetirementReport {
+    readonly pending: boolean;
+    readonly receipt: KeptReceipt;
+    readonly saving: boolean;
+}
+
+// @public
+export function Ring(props: {
+    readonly color: Color;
     readonly text: string;
-    readonly type: "ring";
+    readonly label?: string | undefined;
+    readonly glow: number;
+    readonly breathe?: number | undefined;
+}): Node;
+
+// @public
+export interface Role<Name extends string = string> {
+    readonly [roleBrand]: true;
+    readonly name: Name;
 }
 
 // @public
-export interface RotateEvent {
-    readonly ticks: number;
-    readonly type: "rotate";
+export type Roles<Name extends string> = {
+    readonly [N in Name]: Role<N>;
+};
+
+// @public
+export type Run<Payload, Secret extends string> = (payload: Payload, context: RunContext<Secret>) => Promise<Effects | void> | Effects | void;
+
+// @public
+export interface RunContext<Secret extends string> {
+    readonly after: (ms: number, options?: {
+        readonly exact?: boolean;
+    }) => Promise<void>;
+    readonly now: Date;
+    readonly read: <Data>(source: KeptSource<Data>) => Promise<Data>;
+    readonly secrets: Readonly<Record<Secret, string>>;
+    readonly signal: AbortSignal;
+    readonly write: <Data>(source: KeptSource<Data>, change: (data: Data) => Data) => Promise<void>;
+}
+
+// @public
+export interface RunRequest {
+    readonly action: string;
+    readonly context: Omit<RunContext<string>, "secrets">;
+    readonly expects: readonly Source<unknown>[];
+    readonly hasPayload: boolean;
+    readonly payload: unknown;
+    readonly run: Run<unknown, string>;
+    readonly secrets: readonly string[];
 }
 
 // @public
 export type ScalarKind = "integer" | "number" | "string" | "boolean";
-
-// @public
-export interface ScalarSchema {
-    readonly type: ScalarKind;
-}
-
-// @public
-export function schemaViolations(schema: DataSchema, value: unknown): readonly string[];
 
 // @public
 export interface SecretStore {
@@ -581,105 +757,180 @@ export interface SecretStore {
 }
 
 // @public
-export interface SinkFailure {
-    readonly action: string;
-    readonly cause: unknown;
-    readonly message: string;
-    readonly placement: Placement;
+export interface ShownControl {
+    readonly shows: Node | null;
+    readonly texts: readonly string[];
 }
 
 // @public
-export type SinkLog = (failure: SinkFailure) => void;
+export function showPage(name: string): Do;
 
 // @public
-export interface SinkOptions {
-    readonly log?: SinkLog;
+export interface SliceControl {
+    readonly dial: DialNumber;
+    readonly kind: "slice";
 }
-
-// @public
-export type SinksOf<Actions extends ActionShape> = [Actions] extends [never] ? NoEntries : {
-    readonly [Name in keyof Actions]: Actions[Name] extends "none" ? {
-        sink(): unknown;
-    }["sink"] : {
-        sink(payload: PayloadOf<Actions[Name]>): unknown;
-    }["sink"];
-};
 
 // @public
 export interface Source<Data> {
-    readonly cadenceMs: number;
+    readonly __data?: Data;
     readonly name: string;
-    refresh(): Promise<SourceEvent<Data>>;
-    readonly schema: ObjectSchema;
-    subscribe(listener: (event: SourceEvent<Data>) => void): () => void;
+    patch(change: (data: Data) => Data): ExpectedChange;
+    readonly secrets: readonly string[];
+    readonly shape: DataShape;
 }
 
 // @public
-export interface SourceClient<Shape extends DataShape, Name extends string = never> {
+export type SourceData<Definition extends Source<unknown>> = Definition extends Source<infer Data> ? Data : never;
+
+// @public
+export interface SourceSpec<Shape extends DataShape, Secret extends string = never> {
     readonly cadenceMs?: number;
-    fetch(context: FetchContext<Name>): Promise<DataOf<Shape>>;
+    fetch(context: FetchContext<Secret>): Promise<DataOf<Shape>>;
     readonly name: string;
-    readonly secrets?: readonly Name[];
+    readonly secrets?: readonly Secret[];
     readonly shape: Shape;
 }
 
 // @public
-export interface SourceDefinition<Data> {
-    readonly cadenceMs: number;
-    fetch(context: FetchContext<string>): Promise<Data>;
-    readonly name: string;
-    readonly schema: ObjectSchema;
-    readonly secrets: readonly string[];
+export interface Span {
+    readonly end: Date;
+    readonly start: Date;
 }
 
 // @public
-export type SourceEvent<Data> = DataEvent<Data> | FailureEvent;
+export type Stamped<Event> = Event & {
+    readonly at: Date;
+    readonly seq: number;
+};
 
 // @public
-export type SourceLog = (entry: SourceLogEntry) => void;
+export type State<S, Handlers> = StateRef<S> & Messages<S, Handlers>;
 
 // @public
-export interface SourceLogEntry {
-    readonly cause?: unknown;
-    readonly event: SourceEvent<unknown>;
-    readonly source: string;
+export function state<S, const Handlers extends Readonly<Record<string, Handler<S>>>>(spec: StateSpec<S, Handlers>): State<S, Handlers>;
+
+// @public
+export interface StateRef<S> {
+    readonly __state?: S;
 }
 
 // @public
-export interface SourceOptions {
-    readonly log?: SourceLog;
-    readonly secretStore?: SecretStore;
+export interface StateSpec<S, Handlers> {
+    expires?(state: S): Date | undefined;
+    readonly initial: S;
+    readonly name?: string;
+    readonly on: Handlers;
 }
 
 // @public
-export interface SourcePoller {
-    settled(): Promise<void>;
-    tick(now: number): number | undefined;
-}
-
-// @public
-export interface SourcePollerOptions {
-    readonly report?: (error: unknown) => void;
-}
-
-// @public
-export const STREAM_DECK_MOBILE = 3;
+export function step(value: number, ticks: number, range: {
+    readonly by: number;
+    readonly min: number;
+    readonly max: number;
+    readonly wrap?: boolean;
+}): number;
 
 // @public
 export const STREAM_DECK_PLUS_XL = 13;
 
 // @public
-export interface TapEvent {
-    readonly type: "tap";
+export interface StripLayer {
+    readonly kind: "strip-layer";
 }
 
 // @public
-export interface TextDescription {
+export function stripLayer<It = undefined>(spec: StripLayerSpec<It>): StripLayer;
+
+// @public
+export interface StripLayerSpec<It> {
+    read?(view: View): It;
+    show(it: It): Node | null;
+    readonly tap?: Press<It>;
+}
+
+// @public
+export interface Style {
+    readonly kind: "style";
+}
+
+// @public
+export interface StyleSpec<RoleName extends string, Look> {
+    key(tree: Node, role: RoleName | undefined, look: Look): Node | null;
+    look(view: View): Look;
+    strip?(tree: Node, role: RoleName | undefined, look: Look): Node | null;
+}
+
+// @public
+export function svgDataUrl(svg: string): string;
+
+// @public
+export interface TreeMotion {
+    readonly duration?: number;
+    readonly dwell?: number;
+    readonly period?: number;
+    readonly start?: Date;
+}
+
+// @public
+export interface TreeProjection {
+    readonly color: Color | undefined;
+    readonly glow: number;
+    readonly moves: TreeMotion | undefined;
+    readonly textOpacity: number | undefined;
+    readonly texts: readonly string[];
+}
+
+// @public
+export interface Undo<Data> {
+    readonly source: Source<{
+        readonly pending?: UndoRecord<Data> | undefined;
+    }> & {
+        readonly patch: never;
+    };
+    start(data: Data, at: Date): ActionDo;
+    undo(id: string): ActionDo;
+}
+
+// @public
+export interface UndoRecord<Data> {
+    readonly at: Date;
+    readonly data: Data;
+    readonly id: string;
+}
+
+// @public
+export interface View {
+    data<Data>(source: Source<Data>): Reading<Data>;
+    readonly now: Date;
+    readonly page: string;
+    state<S>(state: StateRef<S>): S;
+}
+
+// @public
+export function within(moment: Date | undefined, span: Span): boolean;
+
+// @public
+export function Words(props: {
     readonly text: string;
-    readonly type: "text";
-}
+    readonly color?: Color | undefined;
+    readonly label?: string | undefined;
+    readonly glow?: number | undefined;
+    readonly size?: "large" | "normal" | "small" | undefined;
+    readonly maxLines?: 1 | 2 | 3 | undefined;
+    readonly scroll?: boolean | undefined;
+}): Node;
 
 // @public
-export type UnlitFrame = Omit<IconDescription, "glow"> | Omit<RingDescription, "glow">;
+export interface World {
+    canRetryLoad?(): boolean;
+    connect(source: Feed<unknown>, connection: Connection): Promise<void>;
+    fetch(source: Source<unknown>, reads: Pick<FetchContext<never>, "read">): Promise<unknown>;
+    keep(source: KeptSource<unknown>, data: unknown): Promise<void>;
+    keepUndo?(source: KeptSource<unknown>, data: unknown, previousId: string | null): Promise<void>;
+    load(source: KeptSource<unknown>): Promise<unknown>;
+    perform(request: RunRequest): Promise<Effects | undefined>;
+    readonly secrets: SecretStore;
+}
 
 ```

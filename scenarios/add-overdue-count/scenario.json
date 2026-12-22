@@ -1,29 +1,21 @@
 {
   "fixture": "counter-only",
-  "description": "Add an overdue key beside the counter, fed from a task counts source: it shows the count it was last given, and marks it stale after a failure.",
+  "description": "Add an overdue key beside the counter, reading a task counts source: it shows the last count, and marks it stale while the source fails.",
   "allowedPaths": ["src/", "test/", "README.md"],
   "keys": [
     {
       "slot": { "row": 0, "column": 0 },
       "events": [{ "type": "tap" }],
-      "descriptions": [
-        { "type": "text", "text": "0" },
-        { "type": "text", "text": "1" }
-      ]
+      "shows": [{ "texts": ["0"] }, { "texts": ["1"] }]
     },
     {
       "slot": { "row": 0, "column": 1 },
       "events": [
-        { "type": "data", "data": { "overdue": 3, "dueToday": 5 } },
-        { "type": "failure", "message": "OmniFocus is not running" },
-        { "type": "data", "data": { "overdue": 2, "dueToday": 5 } }
+        { "type": "serve", "source": "task-counts", "data": { "overdue": 3, "dueToday": 5 } },
+        { "type": "fail", "source": "task-counts", "message": "OmniFocus is not running" },
+        { "type": "serve", "source": "task-counts", "data": { "overdue": 2, "dueToday": 5 } }
       ],
-      "descriptions": [
-        { "type": "text", "text": "…" },
-        { "type": "text", "text": "3" },
-        { "type": "text", "text": "3 (stale)" },
-        { "type": "text", "text": "2" }
-      ]
+      "shows": [{ "texts": ["…"] }, { "texts": ["3"] }, { "texts": ["3 (stale)"] }, { "texts": ["2"] }]
     }
   ]
 }

@@ -1,0 +1,198 @@
+/**
+ * The serializer: a finished tree written as the SVG document a key or a
+ * strip slice shows, and that document as the data URL the Stream Deck app
+ * takes.
+ *
+ * Each element of the subset is written as itself, its camel-cased
+ * attributes in SVG's kebab case (`strokeWidth` as `stroke-width`). Every
+ * `text` is given the deck's font stack. Nothing is written with
+ * `dominant-baseline`, which the Stream Deck app may ignore: parts centre
+ * text by offsetting its baseline instead (./parts.ts). An `animate` node is
+ * evaluated at the moment asked for (./motion.ts) and written as a `g` with
+ * the transform and opacity it has then; without a moment, at its first end.
+ *
+ * The image is black behind the tree. The serializer is pure: the same tree,
+ * size and moment always give the same string.
+ */
+import { progressAt } from "./motion.js";
+import { KEY_SIZE, SLICE_SIZE, STRIP_SIZE } from "./parts.js";
+import type { AnimateNode, Child, Node } from "./tree.js";
+
+/** The image's background. */
+const BACKGROUND = "#000000";
+
+/** Typefaces for text, in order of preference, ending in a generic family the app always has. */
+const FONT_FAMILY = "Helvetica, Arial, sans-serif";
+
+/** A box drawn into, in pixels: what an animation rotates and scales about the centre of. */
+interface Box {
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * Escape text for SVG character data and attribute values.
+ *
+ * @param text - Any text.
+ * @returns The text with every XML-significant character escaped.
+ */
+function escapeXml(text: string): string {
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
+}
+
+/**
+ * A number as an attribute writes it: at most three decimals.
+ *
+ * @param value - Any number.
+ * @returns Its text.
+ */
+function num(value: number): string {
+  return String(Math.round(value * 1000) / 1000);
+}
+
+/** Attribute names in SVG's spelling and their values in serialization order. */
+type SvgAttributes = readonly (readonly [name: string, value: unknown])[];
+
+/**
+ * Write attributes, skipping any not given.
+ *
+ * @param attributes - Attribute names in SVG's spelling, and their values.
+ * @returns The attributes, each preceded by a space.
+ */
+function attributesOf(attributes: SvgAttributes): string {
+  let out = "";
+  for (const [name, value] of attributes) {
+    if (typeof value === "number") out += ` ${name}="${num(value)}"`;
+    else if (typeof value === "string") out += ` ${name}="${escapeXml(value)}"`;
+  }
+  return out;
+}
+
+/**
+ * An animation as the `g` it is at a moment: its translation, rotation and
+ * scale (about the box's centre) as a transform, and its opacity.
+ *
+ * @param node - The `animate` node.
+ * @param box - The box drawn into.
+ * @param now - The moment, or `undefined` for its first end.
+ * @returns The `g`'s attribute values, before SVG formatting.
+ */
+function poseOf(node: AnimateNode, box: Box, now: Date | undefined): SvgAttributes {
+  const t = now === undefined ? 0 : progressAt(node, now).at;
+  const between = (from: number, to: number) => from + (to - from) * t;
+  const cx = box.width / 2;
+  const cy = box.height / 2;
+  const transforms: string[] = [];
+  if (node.translate !== undefined) {
+    const [[x0, y0], [x1, y1]] = node.translate;
+    transforms.push(`translate(${num(between(x0, x1))} ${num(between(y0, y1))})`);
+  }
+  if (node.rotate !== undefined) transforms.push(`rotate(${num(between(node.rotate[0], node.rotate[1]))} ${num(cx)} ${num(cy)})`);
+  if (node.scale !== undefined) {
+    transforms.push(`translate(${num(cx)} ${num(cy)}) scale(${num(between(node.scale[0], node.scale[1]))}) translate(${num(-cx)} ${num(-cy)})`);
+  }
+  const opacity = node.opacity === undefined ? undefined : between(node.opacity[0], node.opacity[1]);
+  return [
+    ["transform", transforms.length === 0 ? undefined : transforms.join(" ")],
+    ["opacity", opacity],
+  ];
+}
+
+/**
+ * An SVG element self-closes when its children write no markup. The tag is
+ * read where it is written, so a closing tag reads it after attribute formatting.
+ */
+function elementMarkup(element: { readonly type: string }, attributes: SvgAttributes, inner: string): string {
+  const opening = `<${element.type}${attributesOf(attributes)}`;
+  return inner === "" ? `${opening}/>` : `${opening}>${inner}</${element.type}>`;
+}
+
+/**
+ * The SVG for a tree's nodes.
+ *
+ * @param child - A node, or text inside `text` or `tspan`.
+ * @param box - The box drawn into.
+ * @param now - The moment animations are evaluated at.
+ * @returns The SVG markup.
+ */
+function markup(child: Child, box: Box, now: Date | undefined): string {
+  if (typeof child === "string") return escapeXml(child);
+  const inner = (child.children ?? []).map((each) => markup(each, box, now)).join("");
+  if (child.type === "animate") {
+    return elementMarkup({ type: "g" }, poseOf(child, box, now), inner);
+  }
+  const attributes: [string, unknown][] = Object.entries(child)
+    .filter(([name]) => name !== "type" && name !== "children")
+    .map(([name, value]) => [name.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`), value]);
+  if (child.type === "text") attributes.push(["font-family", FONT_FAMILY]);
+  return elementMarkup(child, attributes, inner);
+}
+
+/**
+ * A whole SVG document: the background, then the drawn layers.
+ *
+ * @param box - The image's size.
+ * @param body - The drawn markup.
+ * @returns The document.
+ */
+function documentOf(box: Box, body: string): string {
+  const { width, height } = box;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${num(width)}" height="${num(height)}" viewBox="0 0 ${num(width)} ${num(height)}">` +
+    `<rect width="${num(width)}" height="${num(height)}" fill="${BACKGROUND}"/>${body}</svg>`
+  );
+}
+
+/**
+ * A key's tree as the SVG document its 144 × 144 image is.
+ * Use a test key's `shows` to preview its finished, styled picture. The
+ * document is portable SVG that can be saved as an image or displayed in
+ * a browser; no device or live source is needed.
+ *
+ * @example
+ * ```tsx
+ * import { keySvg, Words } from "@liquideck/core";
+ * const image = keySvg(<Words text="Ghostty" color="#5e5ce6" />);
+ * ```
+ *
+ * @param tree - The finished tree, or `null` for a blank key.
+ * @param now - When to evaluate its animations; left out, each is drawn at its first end.
+ * @returns The SVG document.
+ *
+ * @public
+ */
+export function keySvg(tree: Node | null, now?: Date): string {
+  const box = { width: KEY_SIZE, height: KEY_SIZE };
+  return documentOf(box, tree === null ? "" : markup(tree, box, now));
+}
+
+/**
+ * One slice of the strip as the SVG document its 200 × 100 image is: the
+ * dial's own tree, with the strip layer's 1200 × 100 tree over it, cut to
+ * the slice. Where the layer draws nothing, the dial shows through.
+ *
+ * @param slice - What the slice shows: the dial's tree, the layer's tree,
+ * which slice (0 to 5, left to right), and when to evaluate animations.
+ * @returns The SVG document.
+ */
+export function stripSliceSvg(slice: { readonly dial: Node | null; readonly layer: Node | null; readonly slice: number; readonly now?: Date | undefined }): string {
+  const { dial, layer, now } = slice;
+  const below = dial === null ? "" : markup(dial, SLICE_SIZE, now);
+  const above = layer === null ? "" : `<g transform="translate(${num(-slice.slice * SLICE_SIZE.width)} 0)">${markup(layer, STRIP_SIZE, now)}</g>`;
+  return documentOf(SLICE_SIZE, below + above);
+}
+
+/**
+ * An SVG document as the base64 data URL the Stream Deck app takes as an
+ * image; it renders base64 SVG, not inline SVG strings.
+ *
+ * @param svg - The SVG document.
+ * @returns `data:image/svg+xml;base64,...`.
+ *
+ * @public
+ */
+export function svgDataUrl(svg: string): string {
+  let binary = "";
+  for (const byte of new TextEncoder().encode(svg)) binary += String.fromCharCode(byte);
+  return `data:image/svg+xml;base64,${btoa(binary)}`;
+}

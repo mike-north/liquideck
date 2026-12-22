@@ -1,0 +1,7 @@
+---
+"@liquideck/core": minor
+---
+
+Add `whenWorked` to the `Do` an action call makes, which is now an `ActionDo`. `leaveMeeting({ app }).whenWorked(meeting.end(id))` ends the mode once leaving has worked, and never when the run fails, is superseded in an exclusive group or never starts. A press can now wait on an action's run without the action carrying the press's message in its payload. The follow-on holds what a press holds and waits for the run however long it takes. It waits for the run to work, not for what the run resolves to, so it is still performed when that is refused or throws.
+
+Its pages and action names are checked with the press, whether the press is a value or a function: a bad follow-on refuses the whole press before any run starts, and the refusal names it (`A follow-on in the key at p 0,0 shows the page …`). Its action names are claimed only once the run has worked, when the follow-on is admitted after what the run resolves to and apart from it. So what the run resolves to never loses a name to the follow-on, and a refused follow-on is logged as `the follow-on of <action>: <why>` without dropping the run's own results. An action in the follow-on whose change to kept data cannot be made is logged as a press's is, `<action> was not performed: …`, and the rest of the follow-on goes on. A refusal of what a run resolves to is now worded `What the run resolved to …`.

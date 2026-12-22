@@ -22,8 +22,12 @@ const REPORT_PATH = /^packages\/([^/]+)\/etc\/[^/]+\.api\.md$/;
 const EXPORT_DECLARATION =
   /^export\s+(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:interface|type|function|const|let|var|class|enum|namespace)\s+([A-Za-z_$][\w$]*)/;
 
-/** Matches a unified diff hunk header, capturing the new-side start line. */
-const HUNK_HEADER = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+/**
+ * Matches a unified diff hunk header, capturing the new-side start line and
+ * the function context git appends: the last unindented line before the
+ * hunk, which in a report is the enclosing declaration's first line.
+ */
+const HUNK_HEADER = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@(?: (.*))?$/;
 
 /** Matches a unified diff file header, capturing the new-side path. */
 const FILE_HEADER = /^\+\+\+ (?:b\/)?(.+)$/;
@@ -65,7 +69,9 @@ export interface ChangedSymbol {
   readonly change: SymbolChange;
   /**
    * The line of the symbol's declaration in the report at the head commit,
-   * 1-based. Absent for a removed symbol, which has no line at head.
+   * 1-based. Absent for a removed symbol, which has no line at head, and for
+   * a symbol whose declaration line lies outside the diff's hunks (a member
+   * added to an existing interface, say), where the diff does not say.
    */
   readonly line?: number;
 }
@@ -84,7 +90,9 @@ export interface ReportChange {
  * Which declaration a diff line falls inside, tracked per diff side.
  *
  * A report separates declarations with blank lines, so the enclosing
- * declaration is the last `export` line seen since the last blank line.
+ * declaration is the last `export` line seen since the last blank line. A
+ * hunk that starts inside a declaration does not contain its `export` line;
+ * the hunk header's function context names it instead.
  */
 interface SideCursor {
   name: string | undefined;
@@ -106,7 +114,14 @@ interface SideCursor {
  */
 export function parseReportDiff(diff: string): ReportChange[] {
   const changes: ReportChange[] = [];
-  let current: { report: string; touched: Map<string, { old: boolean; new: boolean; line: number | undefined }> } | undefined;
+  let current:
+    | {
+        report: string;
+        touched: Map<string, { old: boolean; new: boolean; line: number | undefined }>;
+        /** Declarations the diff shows unchanged on both sides (context lines or a hunk header). */
+        existing: Set<string>;
+      }
+    | undefined;
   let inReport = false;
   let oldCursor: SideCursor = { name: undefined, line: undefined };
   let newCursor: SideCursor = { name: undefined, line: undefined };
@@ -119,7 +134,7 @@ export function parseReportDiff(diff: string): ReportChange[] {
     }
     const symbols: ChangedSymbol[] = [];
     for (const [name, seen] of current.touched) {
-      const change: SymbolChange = seen.old && seen.new ? "changed" : seen.new ? "added" : "removed";
+      const change: SymbolChange = (seen.old && seen.new) || current.existing.has(name) ? "changed" : seen.new ? "added" : "removed";
       symbols.push(seen.line === undefined ? { name, change } : { name, change, line: seen.line });
     }
     changes.push({ report: current.report, packageName: packageOfReport(current.report), symbols });
@@ -134,7 +149,7 @@ export function parseReportDiff(diff: string): ReportChange[] {
       const path = fileHeader[1];
       inReport = REPORT_PATH.test(path);
       if (inReport) {
-        current = { report: path, touched: new Map() };
+        current = { report: path, touched: new Map(), existing: new Set() };
       }
       continue;
     }
@@ -144,8 +159,12 @@ export function parseReportDiff(diff: string): ReportChange[] {
     const hunk = HUNK_HEADER.exec(rawLine);
     if (hunk?.[1] !== undefined) {
       newLine = Number(hunk[1]) - 1;
-      oldCursor = { name: undefined, line: undefined };
-      newCursor = { name: undefined, line: undefined };
+      // The header's context is the enclosing declaration when the hunk opens
+      // inside one; its line number is not in the diff.
+      const enclosing = EXPORT_DECLARATION.exec(hunk[2] ?? "")?.[1];
+      oldCursor = { name: enclosing, line: undefined };
+      newCursor = { name: enclosing, line: undefined };
+      if (enclosing !== undefined) current.existing.add(enclosing);
       continue;
     }
     if (rawLine.startsWith("diff --git") || rawLine.startsWith("--- ") || rawLine.startsWith("index ")) {
@@ -163,10 +182,18 @@ export function parseReportDiff(diff: string): ReportChange[] {
       if (onNew) newCursor = { name: undefined, line: undefined };
       continue;
     }
+    if (text.startsWith("//")) {
+      // An unindented comment (`// @public`) opens the next declaration, so
+      // whatever the cursor held from the hunk header has ended.
+      if (onOld) oldCursor = { name: undefined, line: undefined };
+      if (onNew) newCursor = { name: undefined, line: undefined };
+      continue;
+    }
     const declaration = EXPORT_DECLARATION.exec(text);
     if (declaration?.[1] !== undefined) {
       if (onOld) oldCursor = { name: declaration[1], line: undefined };
       if (onNew) newCursor = { name: declaration[1], line: newLine };
+      if (marker === " ") current.existing.add(declaration[1]);
     }
     if (marker === "-" && oldCursor.name !== undefined) {
       const seen = current.touched.get(oldCursor.name) ?? { old: false, new: false, line: undefined };
@@ -242,26 +269,112 @@ export function findSymbolSource(source: string, name: string): Omit<SymbolSourc
   return { declaration, tsdoc: lines.slice(start, end + 1).join("\n") };
 }
 
+/** Matches `export { a, type B, c as D } from "./m.js"` (with or without `type`), capturing the specifier list and the module. */
+const NAMED_REEXPORT = /export\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["']([^"']+)["']/g;
+
+/** Matches `export * from "./m.js"`, capturing the module. */
+const STAR_REEXPORT = /export\s+\*\s*from\s*["']([^"']+)["']/g;
+
+/**
+ * Resolve a relative module specifier, as written in a source file, to the
+ * path of the `.ts` file in `sources` it names.
+ *
+ * @returns The path, or `undefined` when the specifier is not relative or no
+ *   such file is in `sources`.
+ */
+function resolveModule(from: string, specifier: string, sources: ReadonlyMap<string, string>): string | undefined {
+  if (!specifier.startsWith(".")) {
+    return undefined;
+  }
+  const segments = from.split("/").slice(0, -1);
+  for (const part of specifier.split("/")) {
+    if (part === "..") segments.pop();
+    else if (part !== ".") segments.push(part);
+  }
+  const base = segments.join("/").replace(/\.[cm]?js$/, "");
+  return [`${base}.ts`, `${base}/index.ts`].find((candidate) => sources.has(candidate));
+}
+
+/**
+ * Find where a file's exported `name` is declared, following re-exports.
+ *
+ * A declaration in the file itself wins; otherwise the named and `export *`
+ * re-exports are followed, so the result is the declaration a consumer
+ * importing `name` from the file gets, not any other declaration that happens
+ * to share the name.
+ */
+function resolveExport(
+  file: string,
+  name: string,
+  sources: ReadonlyMap<string, string>,
+  visited: Set<string>,
+): SymbolSource | undefined {
+  const key = `${file}\0${name}`;
+  const source = sources.get(file);
+  if (source === undefined || visited.has(key)) {
+    return undefined;
+  }
+  visited.add(key);
+  const own = findSymbolSource(source, name);
+  if (own !== undefined) {
+    return { file, ...own };
+  }
+  for (const [, specifiers = "", module = ""] of source.matchAll(NAMED_REEXPORT)) {
+    for (const specifier of specifiers.split(",")) {
+      const [local, exported] = specifier
+        .trim()
+        .replace(/^type\s+/, "")
+        .split(/\s+as\s+/);
+      if ((exported ?? local) !== name || local === undefined || local === "") {
+        continue;
+      }
+      const target = resolveModule(file, module, sources);
+      const found = target === undefined ? undefined : resolveExport(target, local, sources, visited);
+      if (found !== undefined) {
+        return found;
+      }
+    }
+  }
+  for (const [, module = ""] of source.matchAll(STAR_REEXPORT)) {
+    const target = resolveModule(file, module, sources);
+    const found = target === undefined ? undefined : resolveExport(target, name, sources, visited);
+    if (found !== undefined) {
+      return found;
+    }
+  }
+  return undefined;
+}
+
 /**
  * Locate each symbol's declaration across a package's source files.
  *
+ * A name can be declared in more than one file (an internal type and the
+ * public one it shadows), so the declaration shown is the one the package
+ * exports: the one reached by following the entry file's re-exports. Only a
+ * name the entry file does not export at all (another entry point's symbol)
+ * falls back to the first file in `sources` that declares it.
+ *
  * @param sources - Source file contents keyed by path.
  * @param names - The exported symbols to find.
+ * @param entry - The path, in `sources`, of the package's entry file.
  * @returns For each name, its source and TSDoc, or `undefined` when no file
  *   exports it (a re-export of another package's symbol, for instance).
  */
 export function findSymbolSources(
   sources: ReadonlyMap<string, string>,
   names: readonly string[],
+  entry: string,
 ): Map<string, SymbolSource | undefined> {
   const found = new Map<string, SymbolSource | undefined>();
   for (const name of names) {
-    let result: SymbolSource | undefined;
-    for (const [file, source] of sources) {
-      const located = findSymbolSource(source, name);
-      if (located !== undefined) {
-        result = { file, ...located };
-        break;
+    let result = resolveExport(entry, name, sources, new Set());
+    if (result === undefined) {
+      for (const [file, source] of sources) {
+        const located = findSymbolSource(source, name);
+        if (located !== undefined) {
+          result = { file, ...located };
+          break;
+        }
       }
     }
     found.set(name, result);

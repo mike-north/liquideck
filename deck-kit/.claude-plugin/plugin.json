@@ -1,7 +1,7 @@
 {
   "name": "deck-kit",
-  "version": "0.1.0",
-  "description": "The Claude Code plugin a LiquiDeck user's agent works through: the designer and curator roles, and the skills that carry a request for a key from research to a built, tested deck.",
+  "version": "0.2.0",
+  "description": "The Claude Code plugin a LiquiDeck user's agent works through: the designer and curator roles, and the skills that teach the model (data, UI state and the clock) and carry a request for a key from research to a built, tested deck.",
   "author": {
     "name": "Mike North"
   },

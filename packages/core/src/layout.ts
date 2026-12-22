@@ -1,384 +1,303 @@
 /**
- * Layouts: what a user project says about its deck, as plain data.
+ * Layout and the deck: where each control sits, which pages there are,
+ * the dials, the strip and the style.
  *
- * A layout names the device, which button definition sits at which slot,
- * which source feeds which of those buttons and which sinks their actions
- * reach, which flow sits on which dial or which key it calls home and which
- * region it may borrow, which source feeds a flow, and which sinks its
- * actions reach. It is the one thing a user
- * project hands to every surface and tool: the simulator runs it, and a
- * profile generator reads the same object to place the same buttons on the
- * real deck. It holds no state and knows nothing about a browser or a device
- * connection, so a user project can export it from a module that imports
- * only this package.
- *
- * The layout is where sources meet buttons, and the only place. A button
- * declares the shape of data it accepts and a source definition declares the
- * shape it serves; a placement binds the two, and `defineLayout` checks at
- * compile time that the source carries what the button reads. Actions meet
- * their sinks here the same way: a button or a flow declares the actions it
- * fires by name and payload kind, a placement binds a sink to each, and
- * `defineLayout` checks that every declared action has a sink taking its
- * payload. The surface that mounts the layout supplies the live source, and
- * may supply stand-ins for the sinks, so the same layout runs against a real
- * client on the deck, a mock in a test and recorded events in a scenario,
- * and no button ever names a client.
+ * Placement is by row and column from 0. Placements are plain records made
+ * here and checked when the deck starts (overlaps, places off the grid,
+ * unknown pages), so a mistake is reported by the deck that would run it.
+ * The runtime reaches a placement's or deck's contents through
+ * {@link placementsOf} and {@link deckSpec}.
  */
+import type { Reaction } from "./reaction.js";
+import { STREAM_DECK_PLUS_XL, deviceFacts } from "./device.js";
+import { makeDo } from "./actions.js";
+import type { Container, Dial, Key, StripLayer } from "./controls.js";
+import type { Style } from "./draw/style.js";
+import type { Do, KeptSource } from "./types.js";
+import type { Undo } from "./undo.js";
 
-import type { ActionShape, ActionSinks, SinksOf } from "./actions.js";
-import type { ButtonDefinition } from "./button.js";
-import type { DeviceType } from "./device.js";
-import type { Children, FlowDefinition, FlowSinks } from "./flow.js";
-import { regionSlots, slotKey } from "./slot.js";
-import type { KeyRegion, KeySlot } from "./slot.js";
-import type { SourceDefinition } from "./source.js";
+/** The Stream Deck + XL's facts: a 9 × 4 grid of 144-pixel keys, six dials and a strip of six 200 × 100 slices. */
+export const DEVICE = deviceFacts(STREAM_DECK_PLUS_XL);
 
 /**
- * One button definition hosted at one key slot, fed by at most one source,
- * its actions bound to sinks.
- *
- * The definition's state, data and action types are erased here: a layout
- * lists buttons of different kinds side by side, and nothing reading a
- * layout needs to know what any of them keeps inside, reads or fires. The
- * pairing of a button with its source, and of each action with its sink, is
- * checked where the layout is written, by `defineLayout`.
+ * Where something sits on a page, by row and column from 0. Two placements
+ * may not overlap, except a container over keys.
  *
  * @public
  */
-export interface KeyPlacement {
-  /** The key the button sits on. */
-  readonly slot: KeySlot;
-  /** The button definition to mount there. */
-  readonly button: ButtonDefinition<unknown, unknown, ActionShape>;
+export interface Placement {
+  /** Tells a placement from other values. */
+  readonly kind: "placement";
+}
+
+/** One control at one place. */
+export interface Placed {
+  readonly row: number;
+  readonly column: number;
+  readonly control: Key | Container;
+}
+
+const placements = new WeakMap<object, readonly Placed[]>();
+
+/**
+ * The controls a placement puts down, each at its place.
+ *
+ * @param placement - A placement made by `at`, `across` or `columns`.
+ * @returns Each control with its row and column.
+ * @throws TypeError for an object none of them made.
+ */
+export function placementsOf(placement: Placement): readonly Placed[] {
+  const found = placements.get(placement);
+  if (found === undefined) throw new TypeError("A page was given a placement that at, across or columns did not make.");
+  return found;
+}
+
+function placement(placed: readonly Placed[]): Placement {
+  const made: Placement = Object.freeze({ kind: "placement" });
+  placements.set(made, Object.freeze(placed));
+  return made;
+}
+
+/**
+ * One key or container at a row and column. The place, and a container's
+ * whole area from it, must lie on the device's 9 × 4 key grid; `mountDeck`
+ * throws otherwise.
+ *
+ * @param row - The row, from 0 at the top.
+ * @param column - The column, from 0 at the left.
+ * @param control - What sits there; a container covers its area from here.
+ * @returns The placement, for `page`'s list.
+ *
+ * @public
+ */
+export function at(row: number, column: number, control: Key | Container): Placement {
+  return placement([{ row, column, control }]);
+}
+
+/**
+ * Keys left to right from a row and column. Every key, the last included,
+ * must lie on the device's 9 × 4 key grid; `mountDeck` throws otherwise.
+ *
+ * @param row - The row, from 0 at the top.
+ * @param column - The first key's column, from 0 at the left.
+ * @param keys - The keys, left to right.
+ * @returns The placement, for `page`'s list.
+ *
+ * @public
+ */
+export function across(row: number, column: number, keys: readonly Key[]): Placement {
+  return placement(keys.map((control, index) => ({ row, column: column + index, control })));
+}
+
+/**
+ * Columns of keys, each top to bottom, side by side from a row and column.
+ * Every key must lie on the device's 9 × 4 key grid; `mountDeck` throws
+ * otherwise.
+ *
+ * @param row - The top row, from 0 at the top.
+ * @param column - The left column, from 0 at the left.
+ * @param keys - Each column's keys, top to bottom, the columns left to right.
+ * @returns The placement, for `page`'s list.
+ *
+ * @public
+ */
+export function columns(row: number, column: number, keys: readonly (readonly Key[])[]): Placement {
+  return placement(keys.flatMap((each, across) => each.map((control, down) => ({ row: row + down, column: column + across, control }))));
+}
+
+/**
+ * A page: what is placed on it. On the device it is a page of the profile,
+ * so the swipe flips it.
+ *
+ * @public
+ */
+export interface Page {
+  /** The page's name, as `showPage` and `view.page` give it. */
+  readonly name: string;
+}
+
+const pages = new WeakMap<object, readonly Placement[]>();
+
+/**
+ * The placements on a page.
+ *
+ * @param page - A page made by `page`.
+ * @returns Its placements, as given.
+ */
+export function pagePlacements(page: Page): readonly Placement[] {
+  const found = pages.get(page);
+  if (found === undefined) throw new TypeError(`The page ${JSON.stringify(page.name)} was not made by page(...).`);
+  return found;
+}
+
+/**
+ * Make a page.
+ *
+ * @param name - The page's name, unique in the deck: what `showPage` takes
+ * and `view.page` reads. The generated profile tags the page's keys with
+ * it, so the device reports which page it shows.
+ * @param placed - What is placed on it: keys and containers, made with
+ * `at`, `across` and `columns`.
+ * @returns The page, for `DeckSpec.pages`.
+ *
+ * @public
+ */
+export function page(name: string, placed: readonly Placement[]): Page {
+  const made: Page = Object.freeze({ name });
+  pages.set(made, Object.freeze([...placed]));
+  return made;
+}
+
+/**
+ * Show a page, by name. A name no page has is refused when the deck starts
+ * (or, from a press that is a function, when it is pressed).
+ *
+ * @param name - The page's name.
+ * @returns The `Do` that shows it.
+ *
+ * @public
+ */
+export function showPage(name: string): Do {
+  return makeDo({ kind: "page", page: name }, name, true);
+}
+
+/**
+ * The dials by number, 1 to 6, left to right.
+ *
+ * @public
+ */
+export type DialNumber = 1 | 2 | 3 | 4 | 5 | 6;
+
+/**
+ * A deck as its author writes it, for {@link defineDeck}: the pages of keys
+ * the device flips between, the six dials and the strip layer, the same on
+ * every page, and the style every control is drawn through. `mountDeck`
+ * checks it and refuses a deck that breaks a rule given here.
+ *
+ * @public
+ */
+export interface DeckSpec {
+  /** The device the deck is for, by the type the Stream Deck app reports: the + XL, the one device a deck runs on. */
+  readonly device: typeof STREAM_DECK_PLUS_XL;
   /**
-   * The source whose events feed the button, named by its definition. The
-   * surface that mounts the layout supplies the live source: the definition
-   * mounted as the real client, or a stand-in such as a mock. Absent for a
-   * button that shows no data.
+   * Its pages, in the order the device flips through them: at least one,
+   * each with its own name. `mountDeck` throws when there is none or two
+   * share a name.
    */
-  readonly source?: SourceDefinition<unknown>;
+  readonly pages: readonly Page[];
   /**
-   * The sinks the button's actions reach, by name, as a flow placement
-   * binds them. The surface that mounts the layout may supply stand-ins for
-   * them, as it supplies stand-ins for sources. Absent for a button that
-   * fires no action.
+   * What the deck does on entering a state, read in this order whatever
+   * page is showing. Left out, none. `mountDeck` throws when one is listed
+   * twice or its `read` throws as the deck mounts.
    */
-  readonly actions?: ActionSinks;
-}
-
-/**
- * What every flow placement says, wherever the flow sits: which flow, which
- * sinks its actions reach, and which source feeds it if it shows data.
- *
- * As with a key placement, the definition's types are erased here; the
- * pairing of each action with its sink, and of the source with the data the
- * flow accepts, is checked where the layout is written, by `defineLayout`.
- *
- * @public
- */
-export interface FlowPlacementBase {
-  /** The flow definition to mount there. */
-  readonly flow: FlowDefinition<unknown, unknown, ActionShape, Children>;
+  readonly reactions?: readonly Reaction[];
   /**
-   * The sinks the flow's actions reach: the flow's own by name, and a child's
-   * under the child's name. The surface that mounts the layout may supply
-   * stand-ins for a flow's sinks, as it supplies stand-ins for sources.
+   * Every kept source with `due` belonging to this deck. All entries load at
+   * mount, including invisible sources and closed content. `mountDeck` checks
+   * the whole list before loading any entry. A mounted read or change that
+   * encounters an unlisted due source throws an Error before changing data.
+   * An entirely unseen omission cannot be detected;
+   * test registration and restart data when adding an obligation.
+   * Defaults to no sources. Ordinary kept sources need no list and load lazily.
+   * See {@link KeptSourceSpec.due} for a source and its deck registration.
+   *
+   * @throws Error from `mountDeck` for duplicate source objects or names.
+   * @throws TypeError from `mountDeck` for an entry that is not a kept
+   * source with `due`.
    */
-  readonly actions: ActionSinks;
+  readonly dueSources?: readonly KeptSource<unknown>[];
   /**
-   * The source whose events feed the flow, named by its definition, exactly
-   * as a key placement names one. Absent for a flow that shows no data.
+   * Every {@link defineUndo} slot belonging to this deck. The whole list is
+   * checked before any slot loads. Each listed slot loads at mount, including
+   * when no control reads it. Commands and mounted reads require that exact
+   * slot to be listed. Defaults to no undo slots.
+   *
+   * @throws Error from `mountDeck` for repeated slots or saved names.
+   * @throws TypeError from `mountDeck` for an entry not made by `defineUndo`.
    */
-  readonly source?: SourceDefinition<unknown>;
+  readonly undos?: readonly Undo<unknown>[];
+  /**
+   * The name of the page the deck starts on, from the deck clock when it
+   * mounts. Left out, the first page. `mountDeck` throws for a name no page
+   * has.
+   *
+   * @param now - The deck clock when the deck mounts, on the beat.
+   * @returns The name of the page to start on.
+   */
+  start?(now: Date): string;
+  /** The dials by number, 1 to 6, left to right; the same on every page. Left out, or a number left out, a dial does nothing and its slice is blank. */
+  readonly dials?: Partial<Record<DialNumber, Dial>>;
+  /** The layer over the whole strip. Left out, each slice is its dial's, and a tap on it is the dial's `tap`. */
+  readonly strip?: StripLayer;
+  /** How the deck restyles every finished tree. Left out, every tree is drawn as its control drew it. */
+  readonly style?: Style;
 }
 
 /**
- * One flow definition hosted on one dial. The flow owns the dial's turns and
- * presses and the touch-strip slice above the dial.
+ * A deck, made by {@link defineDeck}, to mount on a surface.
  *
  * @public
  */
-export interface DialPlacement extends FlowPlacementBase {
-  /** The dial the flow sits on, counted from the left starting at zero. */
-  readonly dial: number;
+export interface Deck {
+  /** Tells a deck from other values. */
+  readonly kind: "deck";
+}
+
+const decks = new WeakMap<object, DeckSpec>();
+
+/**
+ * What a deck is made of.
+ *
+ * @param deck - A deck made by `defineDeck`.
+ * @returns Its spec.
+ */
+export function deckSpec(deck: Deck): DeckSpec {
+  const found = decks.get(deck);
+  if (found === undefined) throw new TypeError("This deck was not made by defineDeck(...).");
+  return found;
 }
 
 /**
- * One flow definition hosted on keys: a home key that is always the flow's,
- * and a region of keys it may borrow and must give back.
- *
- * The home key lies outside the region and no button may be placed on it;
- * the flow draws it at every step and hears its taps as `"home"`. The region
- * may have buttons under it: while the flow borrows it, they stay mounted
- * and fed but are drawn over and cannot be tapped, and when the flow lists
- * no keys they show themselves again, with the state they kept. The flow
- * places its keys relative to the region's top-left slot and never learns
- * where on the deck that is.
- *
- * @public
- */
-export interface RegionPlacement extends FlowPlacementBase {
-  /** The key the flow always has, outside the region. */
-  readonly home: KeySlot;
-  /** The keys the flow may borrow. */
-  readonly region: KeyRegion;
-}
-
-/**
- * One flow definition hosted somewhere on the deck: on a dial, or on a home
- * key with a region.
- *
- * @public
- */
-export type FlowPlacement = DialPlacement | RegionPlacement;
-
-/**
- * Anything a layout places that may name a source: a button on a key, or a
- * flow.
- *
- * @public
- */
-export type Placement = KeyPlacement | FlowPlacement;
-
-/**
- * A user project's deck: the device it targets, the buttons on its keys and
- * the flows on its dials and keys.
- *
- * Every slot must lie inside the device's key grid (see `deviceFacts`), and
- * no two placements may name the same slot; every dial must be one the
- * device has, and no two flows may sit on the same dial; a flow's home key
- * must lie outside its region and carry no button, and no two flows may
- * claim the same key as home or region. Surfaces check this when they mount
- * the layout.
- *
- * @public
- */
-export interface DeckLayout {
-  /** The device type the layout is for; its geometry comes from `deviceFacts`. */
-  readonly device: DeviceType;
-  /** The buttons on the keys, in no particular order. Empty keys are omitted. */
-  readonly keys: readonly KeyPlacement[];
-  /** The flows on the dials and keys, in no particular order. Absent or empty for a deck with no flow. */
-  readonly flows?: readonly FlowPlacement[];
-}
-
-/**
- * One key placement's source as `defineLayout` checks it: a placement that
- * binds a source must bind one whose data carries every field the button
- * accepts.
- *
- * A placement that passes, or binds no source, is left as it is. One that
- * does not is required to have a `source` serving exactly what the button
- * accepts, so the compiler's message names the missing or mistyped field at
- * the `source` line of the layout. A source bound to a button that accepts
- * no data (one with no `accepts` shape) is reported in words.
- *
- * @typeParam P - The placement, as written in the layout.
- *
- * @public
- */
-export type BoundKeySource<P> = P extends {
-  readonly button: ButtonDefinition<unknown, infer Accepted, ActionShape>;
-  readonly source: SourceDefinition<infer Served>;
-}
-  ? [Accepted] extends [never]
-    ? { readonly source: "this button accepts no data: give it an `accepts` shape before feeding it from a source" }
-    : [Served] extends [Accepted]
-      ? P
-      : { readonly source: SourceDefinition<Accepted> }
-  : P;
-
-/**
- * One key placement's sinks as `defineLayout` checks them, as
- * {@link BoundSinks} checks a flow's: the placement must bind a sink to
- * every action its button declares, each taking the payload the action
- * declared.
- *
- * A placement that passes is left as it is. One that does not is required to
- * have `actions` of exactly the shape the button needs, so the compiler's
- * message names the missing or mistyped sink at the `actions` line of the
- * layout. A placement whose button's types are already erased (one read
- * back from a `DeckLayout`) has nothing left to check and is left as it is.
- *
- * @typeParam P - The placement, as written in the layout.
- *
- * @public
- */
-export type BoundKeyActions<P> = P extends {
-  readonly button: ButtonDefinition<unknown, unknown, infer Actions>;
-}
-  ? [Actions] extends [never]
-    ? P
-    : string extends keyof Actions
-      ? P
-      : P extends { readonly actions: SinksOf<Actions> }
-        ? P
-        : { readonly actions: SinksOf<Actions> }
-  : P;
-
-/**
- * The key placements of a layout as `defineLayout` checks them: each
- * placement's source against what its button accepts
- * ({@link BoundKeySource}), then its sinks against the actions its button
- * declares ({@link BoundKeyActions}).
- *
- * @typeParam Keys - The placements, as written in the layout.
- *
- * @public
- */
-export type BoundKeys<Keys extends readonly KeyPlacement[]> = {
-  readonly [Index in keyof Keys]: BoundKeySource<Keys[Index]> extends Keys[Index] ? BoundKeyActions<Keys[Index]> : BoundKeySource<Keys[Index]>;
-};
-
-/**
- * One flow placement's sinks as `defineLayout` checks them: the placement
- * must bind a sink to every action its flow declares, its own and its
- * children's, each sink taking the payload the action declared.
- *
- * A placement that passes is left as it is. One that does not is required to
- * have `actions` of exactly the shape the flow needs, so the compiler's
- * message names the missing or mistyped sink at the `actions` line of the
- * layout. A placement whose flow's types are already erased (one read back
- * from a `DeckLayout`) has nothing left to check and is left as it is.
- *
- * @typeParam P - The placement, as written in the layout.
- *
- * @public
- */
-export type BoundSinks<P> = P extends {
-  readonly flow: FlowDefinition<unknown, unknown, infer Actions, infer C>;
-}
-  ? [Actions] extends [never]
-    ? [C] extends [never]
-      ? P
-      : string extends keyof C
-        ? P
-        : P extends { readonly actions: FlowSinks<Actions, C> }
-          ? P
-          : { readonly actions: FlowSinks<Actions, C> }
-    : string extends keyof Actions
-      ? P
-      : P extends { readonly actions: FlowSinks<Actions, C> }
-        ? P
-        : { readonly actions: FlowSinks<Actions, C> }
-  : P;
-
-/**
- * One flow placement's source as `defineLayout` checks it, exactly as
- * {@link BoundKeys} checks a key's: a placement that binds a source must
- * bind one whose data carries every field the flow accepts.
- *
- * A placement that passes, or binds no source, is left as it is. One that
- * does not is required to have a `source` serving exactly what the flow
- * accepts, so the compiler's message names the missing or mistyped field at
- * the `source` line. A source bound to a flow that accepts no data is
- * reported in words. A placement whose flow's types are already erased has
- * nothing left to check.
- *
- * @typeParam P - The placement, as written in the layout.
- *
- * @public
- */
-export type BoundFlowSource<P> = P extends {
-  readonly flow: FlowDefinition<unknown, infer Accepted, ActionShape, Children>;
-  readonly source: SourceDefinition<infer Served>;
-}
-  ? unknown extends Accepted
-    ? P
-    : [Accepted] extends [never]
-      ? { readonly source: "this flow accepts no data: give it an `accepts` shape before feeding it from a source" }
-      : [Served] extends [Accepted]
-        ? P
-        : { readonly source: SourceDefinition<Accepted> }
-  : P;
-
-/**
- * The flow placements of a layout as `defineLayout` checks them: each
- * placement's source against what its flow accepts ({@link BoundFlowSource}),
- * then its sinks against the actions its flow declares ({@link BoundSinks}).
- *
- * @typeParam Flows - The flow placements, as written in the layout.
- *
- * @public
- */
-export type BoundFlows<Flows extends readonly FlowPlacement[]> = {
-  readonly [Index in keyof Flows]: BoundFlowSource<Flows[Index]> extends Flows[Index] ? BoundSinks<Flows[Index]> : BoundFlowSource<Flows[Index]>;
-};
-
-/**
- * Author a deck layout.
- *
- * Like `defineButton`, this returns its argument unchanged; it exists so a
- * user project's layout module reads as "this file lays out the deck" and is
- * typed without an annotation, and so that every key placement's source and
- * sinks are checked against the data its button accepts and the actions it
- * declares (see {@link BoundKeys}) and every flow placement's source and
- * sinks against what its flow accepts and the actions it declares (see
- * {@link BoundFlows}).
+ * Define the deck: pages of keys for one Stream Deck + XL, its six dials,
+ * the strip layer and the style. Nothing runs and nothing is checked yet: a
+ * surface mounts the deck with `mountDeck`, which checks it.
  *
  * @example
  * ```ts
- * export default defineLayout({
+ * export default defineDeck({
  *   device: STREAM_DECK_PLUS_XL,
- *   keys: [
- *     { slot: { row: 0, column: 0 }, button: counter },
- *     { slot: { row: 0, column: 1 }, button: overdueCount, source: taskCounts, actions: { open: openTasks } },
- *   ],
- *   flows: [
- *     { flow: avDial, dial: 0, actions: { volume: { set: setVolume }, brightness: { set: setBrightness } } },
- *     {
- *       flow: taskCascade,
- *       home: { row: 1, column: 3 },
- *       region: { from: { row: 1, column: 4 }, to: { row: 1, column: 8 } },
- *       source: taskList,
- *       actions: { complete: completeTask },
- *     },
- *   ],
+ *   pages: [page("home", [at(0, 0, counter())])],
  * });
  * ```
  *
- * @typeParam Keys - The key placements, inferred from `keys`.
- * @typeParam Flows - The flow placements, inferred from `flows`.
- * @param layout - The device and the placements.
- * @returns The same layout, typed for surfaces to mount.
+ * @param spec - The deck's layout, reactions, scheduled sources and undo slots.
+ * @returns The deck, for a surface to mount.
  *
  * @public
  */
-export function defineLayout<
-  const Keys extends readonly KeyPlacement[],
-  const Flows extends readonly FlowPlacement[] = readonly [],
->(layout: {
-  readonly device: DeviceType;
-  readonly keys: Keys & BoundKeys<Keys>;
-  readonly flows?: Flows & BoundFlows<Flows>;
-}): DeckLayout {
-  return layout;
+export function defineDeck(spec: DeckSpec): Deck {
+  const made: Deck = Object.freeze({ kind: "deck" });
+  decks.set(made, spec);
+  return made;
 }
 
 /**
- * Every key slot a layout uses: the keys it places buttons on, and the home
- * key and region of every flow it places on keys, each slot once.
+ * A number moved by dial ticks, `by` a tick. Without `wrap` it is clamped
+ * to [`min`, `max`], so `max` is reached and held. With `wrap` it stays in
+ * [`min`, `max`): a value that reaches `max` lands on `min`, as an hour of
+ * a clock face wraps from 12 to 0. `wrap` is `false` when left out. With
+ * `wrap` and `max` not above `min`, the value is `min`.
  *
- * This is the set of keys a surface must own to host the layout: the
- * profile places the plugin's action on each, and a surface draws on no
- * other. In reading order, row by row from the top.
- *
- * @param layout - The layout.
- * @returns Its slots, each once.
+ * @param value - Where it is now.
+ * @param ticks - How far the dial turned, positive clockwise.
+ * @param range - The step, the bounds, and whether it wraps.
+ * @returns The new value.
  *
  * @public
  */
-export function placedSlots(layout: DeckLayout): readonly KeySlot[] {
-  const slots = new Map<string, KeySlot>();
-  for (const { slot } of layout.keys) {
-    slots.set(slotKey(slot), slot);
-  }
-  for (const placement of layout.flows ?? []) {
-    if ("home" in placement) {
-      for (const slot of [placement.home, ...regionSlots(placement.region)]) {
-        slots.set(slotKey(slot), slot);
-      }
-    }
-  }
-  return [...slots.values()].sort((a, b) => a.row - b.row || a.column - b.column);
+export function step(value: number, ticks: number, range: { readonly by: number; readonly min: number; readonly max: number; readonly wrap?: boolean }): number {
+  const next = value + ticks * range.by;
+  if (range.wrap !== true) return Math.min(range.max, Math.max(range.min, next));
+  const span = range.max - range.min;
+  return span <= 0 ? range.min : range.min + ((((next - range.min) % span) + span) % span);
 }

@@ -10,8 +10,10 @@
  *    registry serves at the stated version or newer (prereleases excluded),
  *    or a command present on the `PATH` on macOS.
  * 2. The tables are the one source. A route named in prose anywhere in the
- *    directory (a scoped package name, the package of an install command,
- *    or `osascript`) appears in a table.
+ *    directory (a scoped package name, an npm package-page link, the package
+ *    of an install command, or `osascript`) appears in a table. The framework's
+ *    own `@liquideck/*` packages are not routes to an app, so the prose may
+ *    name them freely.
  *
  * The check needs no secret and no running server. The registry lookup is
  * injected so tests run offline, and an unreachable registry is reported as
@@ -19,6 +21,8 @@
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+
+import { proseUrls } from "./prose-urls.ts";
 
 /** The header a route table must carry, cell by cell. */
 export const ROUTE_TABLE_HEADER = ["Route", "Kind", "Name", "At least", "Role"] as const;
@@ -92,6 +96,17 @@ const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
 const SCOPED_PACKAGE = /@[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*/g;
 const INSTALL_COMMAND = /^\s*(?:\$\s*)?(?:npm\s+(?:install|i|add)|pnpm\s+(?:add|dlx)|yarn\s+add|npx)\s+(.*)$/;
 const OSASCRIPT = /\bosascript\b/;
+
+/** Raw package identity follows the exact route prefix; its decoded whole name is validated separately. */
+const PACKAGE_PAGE_PATH = /^\/package\/(.+?)\/?$/;
+
+/**
+ * The scope of the framework's own packages (`@liquideck/secrets`, ...).
+ * They are what a deck is built with, not a route to a Mac app, so the guide
+ * names them in prose without a route row. Matched as a whole scope: a
+ * lookalike such as `@liquideck-labs/x` is still an app route.
+ */
+const FRAMEWORK_SCOPE = "@liquideck/";
 
 /**
  * Read every markdown file in the guide directory.
@@ -201,13 +216,19 @@ function parseRow(file: string, line: string): RouteRow | MalformedRow {
 
 /**
  * Find every route the prose names: scoped package names anywhere, the
- * packages of install commands (inline or in a fenced block), and
- * `osascript`. A subpath or a version suffix is stripped to the package.
+ * npm package-page links, packages of install commands (inline or in a
+ * fenced block), and `osascript`. A subpath or version suffix on a scoped
+ * name or install argument is stripped to the package.
+ * The framework's own packages (`@liquideck/*`) are never mentions.
+ * Bare unscoped words remain ambiguous and are not inferred as packages.
  */
 export function findMentions(files: GuideFiles): RouteMention[] {
   const mentions: RouteMention[] = [];
   const seen = new Set<string>();
   const add = (mention: RouteMention): void => {
+    if (mention.kind === "npm" && mention.name.startsWith(FRAMEWORK_SCOPE)) {
+      return;
+    }
     const key = `${mention.file}\u0000${mention.kind}\u0000${mention.name}`;
     if (!seen.has(key)) {
       seen.add(key);
@@ -217,6 +238,12 @@ export function findMentions(files: GuideFiles): RouteMention[] {
   for (const [file, text] of files) {
     for (const match of text.matchAll(SCOPED_PACKAGE)) {
       add({ kind: "npm", name: match[0], file });
+    }
+    for (const candidate of proseUrls(text)) {
+      const name = packagePageName(candidate);
+      if (name !== undefined) {
+        add({ kind: "npm", name, file });
+      }
     }
     for (const candidate of commandLines(text)) {
       const install = INSTALL_COMMAND.exec(candidate);
@@ -231,6 +258,37 @@ export function findMentions(files: GuideFiles): RouteMention[] {
     }
   }
   return mentions;
+}
+
+/**
+ * An explicit npm package page supplies the identity an unscoped word lacks.
+ * Only the npm website's exact hosts and package-page path count here;
+ * search pages, other sites and nested URLs do not name a package this way.
+ * Package identity is decoded exactly once, then validated as a whole name;
+ * malformed escapes or decoded delimiters never repair a prefix into a package.
+ * Reading the URL is local: only listed table rows reach the injected registry.
+ */
+function packagePageName(candidate: string): string | undefined {
+  let page: URL;
+  try {
+    page = new URL(candidate);
+  } catch {
+    return undefined;
+  }
+  if (page.host !== "npmjs.com" && page.host !== "www.npmjs.com") {
+    return undefined;
+  }
+  const encodedName = PACKAGE_PAGE_PATH.exec(page.pathname)?.[1];
+  if (encodedName === undefined) {
+    return undefined;
+  }
+  let name: string;
+  try {
+    name = decodeURIComponent(encodedName);
+  } catch {
+    return undefined;
+  }
+  return NPM_NAME.test(name) ? name : undefined;
 }
 
 /** Every inline code span and every line of a fenced code block, as candidate commands. */

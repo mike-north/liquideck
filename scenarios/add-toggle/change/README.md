@@ -1,33 +1,40 @@
 # counter-only
 
-A LiquiDeck user project: the folder a user's agent would own. It holds the
-example buttons, written against the `@liquideck/core` authoring API and
-proven with `@liquideck/testing`, with no device concept anywhere.
+A LiquiDeck user project: the folder a user's agent owns. It holds two keys,
+the counter and the toggle, written against `@liquideck/core` with
+their pictures in JSX, and proven on the test deck from
+`@liquideck/testing`.
 
-`src/` has one place for each layer of the deck: `src/sources/` for the
-clients that reach outside the project, `src/flows/` for UI state (a flow per
-mode; absent until the deck has one), `src/buttons/` for the buttons, and
-`src/layout.ts`, the one module that wires buttons and sources together. A
-button never imports a source and nothing imports the layout; `pnpm run
-check:layers` (`liquideck-layers`, from `@liquideck/layers`) checks that and
-is part of `pnpm run check`. `test/` may import anything.
+`tsconfig.json` sets `"jsx": "react-jsx"` and `"jsxImportSource":
+"@liquideck/core"`, so a file that draws ends in `.tsx`.
 
-- `src/buttons/counter.ts` defines the counter button: a tap adds one to the
-  number on the key.
-- `src/buttons/toggle.ts` defines the toggle button: a tap flips it between
-  on and off.
-- `src/layout.ts` is the deck as plain data: the device, and which button sits
-  on which key. Its default export is a `DeckLayout`; the counter is on the
-  top-left key and the toggle on the key beside it. Move a button by changing
-  its slot here.
-- `test/counter.test.ts` mounts the counter on the headless surface, delivers
-  two taps and asserts on the emitted render descriptions.
-- `test/toggle.test.ts` does the same for the toggle: off at mount, then on,
-  then off.
-- `test/simulator.test.ts` runs the layout on the in-memory simulator, clicks
-  the counter's key and asserts on what the key shows.
-- `build:deck` (`liquideck-plugin pack src/layout.ts`) packs the layout into
-  the installable Stream Deck plugin and the profile that places it.
+`src/` has one place for each part of a deck:
 
-Run the tests from the workspace root with `pnpm run check`, which builds the
-framework packages first, or with `pnpm test` after a build.
+- `src/sources/`: sources, feeds and the actions that change what
+  they read (none yet: neither key reads anything from the world).
+- `src/state/`: UI state the whole deck owns, read by more than one control
+  (none yet: each key owns its own).
+- `src/keys/`: keys, dials, the strip layer and containers.
+  `src/keys/counter.tsx` is the counter: `counter()` makes a key with a
+  count of its own, and a tap adds one. `src/keys/toggle.tsx` is the
+  toggle: `toggle()` makes a key with a switch of its own, off at first,
+  and a tap flips it.
+- `src/roles.ts` and `src/style.ts`: the roles controls name, and the
+  deck's style by role (none yet).
+- `src/deck.ts`: the pages and what is placed where. Its default export is
+  the deck; the counter is on the top-left key of its one page and the
+  toggle on the key beside it. It is the only module that places controls.
+
+`test/counter.test.tsx` starts the deck on the test deck, taps the counter
+and asserts on what it shows; `test/toggle.test.tsx` does the same for the
+toggle: off, then on, then off.
+
+`pnpm run check` type-checks the project, checks that every module is in
+its place and no import crosses a rule between places (`pnpm run
+check:places`, which runs `liquideck-testing places`), and runs its tests.
+
+`pnpm run dev` opens the deck in the simulator, in the browser, with its
+sources live and reading their secrets from `~/.config/liquideck/secrets/`.
+`pnpm run build:deck` packs the deck, with its pages as a profile, into one
+`.streamDeckPlugin` file in `dist/`, and prints the `open` command that
+installs it. It installs nothing itself.

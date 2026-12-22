@@ -1,0 +1,27 @@
+12:39:39.242 flip: 0 disappear (page ), 42 appear (page work); span 2 ms; appears only
+  cause: no page request (device-side: swipe, install or switch)
+  appear order: 36 keys, then dials; runtime page on appears: work
+12:51:30.115 flip: 42 disappear (page work), 42 appear (page home); span 2 ms; interleaved (6 disappears after the first appear)
+  cause: page request index 1 at 12:51:30.085, 0 ms after key-up at r3c8; first event 30 ms after the request
+  appear order: 36 keys, then dials; runtime page on appears: home
+  710871 ms after the previous flip ended
+12:56:19.333 flip: 42 disappear (page home), 42 appear (page work); span 1 ms; interleaved (6 disappears after the first appear)
+  cause: page request index 0 at 12:56:19.210, 0 ms after key-up at r3c8; first event 123 ms after the request
+  appear order: 36 keys, then dials; runtime page on appears: work
+  289216 ms after the previous flip ended
+12:57:19.987 flip: 42 disappear (page work), 42 appear (page tasks); span 2 ms; interleaved (6 disappears after the first appear)
+  cause: no page request (device-side: swipe, install or switch)
+  appear order: 36 keys, then dials; runtime page on appears: tasks
+  60653 ms after the previous flip ended
+13:03:13.295 flip: 42 disappear (page tasks), 42 appear (page work); span 2 ms; interleaved (6 disappears after the first appear)
+  cause: no page request (device-side: swipe, install or switch)
+  appear order: 36 keys, then dials; runtime page on appears: work
+  353306 ms after the previous flip ended
+13:05:18.223 flip: 42 disappear (page work), 42 appear (page home); span 1 ms; interleaved (6 disappears after the first appear)
+  cause: page request index 1 at 13:05:18.173, 0 ms after key-up at r3c8; first event 50 ms after the request
+  appear order: 36 keys, then dials; runtime page on appears: home
+  124926 ms after the previous flip ended
+13:05:19.040 flip: 42 disappear (page home), 42 appear (page tasks); span 1 ms; interleaved (6 disappears after the first appear)
+  cause: no page request (device-side: swipe, install or switch)
+  appear order: 36 keys, then dials; runtime page on appears: tasks
+  816 ms after the previous flip ended

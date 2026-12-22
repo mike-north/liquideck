@@ -1,0 +1,7 @@
+# Recordings and raw per-frame logs are gigabytes; the per-run tables in evidence/ are committed.
+evidence/video/
+# Live plugin state and the full send log (the filtered evidence/events.jsonl is committed).
+control.json
+logs/
+out/
+node_modules/

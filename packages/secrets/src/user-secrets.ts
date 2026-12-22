@@ -1,12 +1,13 @@
 /**
  * The user's secret store: where a secret a source declares lives.
  *
- * One file per secret, named by the secret, in `.config/liquideck/secrets/`
- * under the user's home folder. The place is chosen so that a secret is
+ * One file per exact secret name in `.config/liquideck/secrets/` under
+ * the user's home folder. Filenames encode the name's case so macOS can
+ * keep differently cased names apart. The place is chosen so that a secret is
  * stored once and every surface reads it the same way:
  *
  * - it is outside every project, so it is never under version control and
- *   `liquideck-plugin pack`, which copies only the bundled layout and the
+ *   `liquideck-plugin pack`, which copies only the bundled deck and the
  *   plugin's own files, never sees it;
  * - the plugin reaches it in the environment the Stream Deck app gives it,
  *   where `HOME` is set and nothing else from a shell is, with no command
@@ -29,42 +30,116 @@
  * transcript.
  */
 
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { constants } from "node:fs";
+import { lstat, mkdir, open, rename, unlink } from "node:fs/promises";
+import { dirname, isAbsolute, join } from "node:path";
 import type { SecretStore } from "@liquideck/core";
 
 /**
- * A secret's name as a file name: core's rule for a secret's name, letters
- * and digits starting with a letter, which also keeps every name inside
- * the store's folder.
+ * Core's rule for a secret's name. Each supported name is 1 to 64 ASCII
+ * letters and digits starting with a letter, so it fits in a filename
+ * even when encoded at two hex digits per character.
  */
 const SECRET_NAME = /^[A-Za-z][A-Za-z0-9]{0,63}$/;
 
-/** The store's folder, under the home folder as the environment names it now. */
-function folder(): string {
-  return join(homedir(), ".config", "liquideck", "secrets");
+/**
+ * The store's folder, under the `HOME` of the environment the code runs in.
+ *
+ * This is the one place the folder is chosen, and it is private to the
+ * module. `HOME` is read from `process.env` rather than `os.homedir()`
+ * because a worker thread started with its own environment has that
+ * environment's `HOME` in `process.env` while `os.homedir()` still names the
+ * process's real home folder; reading the latter would let a run under a
+ * temporary `HOME` reach the user's own secrets. The plugin's kept-data
+ * store and a deck's `PATH` follow the same rule through
+ * `userHome` in the plugin's `live/user-home.ts`. This package cannot import
+ * from the plugin, so the rule is a second copy, held to the first by the
+ * plugin's `test/home-rule.test.ts`: all of them resolve the same home, or
+ * all refuse, with the same messages.
+ *
+ * @throws Error when `HOME` is missing, empty or not an absolute path. The
+ * message says which of the three was seen and what to set. The store has no
+ * folder then, and does not fall back to the real home folder or to one
+ * relative to the working directory.
+ */
+function secretsFolder(): string {
+  const home = process.env["HOME"];
+  if (home !== undefined && isAbsolute(home)) {
+    return join(home, ".config", "liquideck", "secrets");
+  }
+  const seen = home === undefined ? "HOME is not set" : home === "" ? "HOME is empty" : `HOME is the relative path ${JSON.stringify(home)}`;
+  throw new Error(`The user's home folder cannot be found: ${seen}. Set HOME to the absolute path of the home folder the deck should use, in the environment the deck runs in.`);
 }
 
-/** The file a secret is kept in, once its name is known to be one. */
+/**
+ * The file for an exact secret name. Lowercase hex represents each ASCII
+ * byte without losing case. The `v1-` prefix keeps this namespace disjoint
+ * from every legacy name, which contained only letters and digits.
+ */
 function fileOf(name: string): string {
   if (!SECRET_NAME.test(name)) {
     throw new RangeError(`${JSON.stringify(name)} is not a secret's name: a secret's name is letters and digits, starting with a letter.`);
   }
-  return join(folder(), name);
+  return join(secretsFolder(), `v1-${Buffer.from(name, "ascii").toString("hex")}`);
+}
+
+/** Read only the selected entry, without following a final symlink or waiting for a FIFO writer. */
+const SECRET_READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+
+/** A filesystem error reports an absent secret entry only when its code is ENOENT. */
+function isAbsent(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
 /**
- * The user's secret store: one file per secret under
+ * Refuse destination links before publication. Replacing a multiply linked
+ * entry could make its alias the sole link and expose the old credential
+ * under a different name.
+ */
+async function checkDestination(file: string): Promise<void> {
+  try {
+    const entry = await lstat(file);
+    if (entry.isSymbolicLink()) {
+      throw new Error(`Secret file is a symbolic link: ${file}`);
+    }
+    if (entry.isFile() && entry.nlink > 1) {
+      throw new Error(`Secret file has multiple hard links: ${file}`);
+    }
+  } catch (error: unknown) {
+    if (!isAbsent(error)) {
+      throw error;
+    }
+  }
+}
+
+/** Remove an unpublished file, or accept that publication moved it away. */
+async function removeTemporary(file: string): Promise<void> {
+  try {
+    await unlink(file);
+  } catch (error: unknown) {
+    if (!isAbsent(error)) {
+      throw error;
+    }
+  }
+}
+
+/**
+ * The user's secret store: one file per exact, case-sensitive secret name under
  * `~/.config/liquideck/secrets/`, outside every project, the folder and
  * each file readable by the user only.
  *
  * `read` reads the file afresh on every call, so a secret stored while the
- * deck runs is used from the next refresh. It trims surrounding whitespace,
- * resolves `undefined` for a missing or empty file, and rejects with a
- * `RangeError` for a name that is not 1 to 64 letters and digits starting
- * with a letter. `howToStore` gives the command that stores it from the
- * clipboard, `pbpaste | pnpm exec liquideck-secrets set <name>`.
+ * deck runs is used from the next refresh. It trims surrounding whitespace
+ * and resolves `undefined` for an empty file or a name with no stored value.
+ * The store only opens current-format entries. Legacy filenames cannot
+ * establish which spelling was stored, so a name with only a legacy file
+ * is missing. `read` reads bytes only from a regular file with exactly one
+ * link, and rejects an invalid name with a `RangeError`.
+ * If a replacement unlinks the opened file before validation, `read` reopens
+ * the current name once and validates that handle independently.
+ * `howToStore` gives the command that stores the value from the clipboard,
+ * `pbpaste | pnpm exec liquideck-secrets set <name>`.
  *
  * The plugin and the dev run read it for the sources a layout names. A
  * test reads it only by handing it in, as `secretStore: userSecrets`.
@@ -73,17 +148,34 @@ function fileOf(name: string): string {
  */
 export const userSecrets: SecretStore = {
   async read(name) {
-    let value: string;
+    const file = fileOf(name);
+    let canReopen = true;
     try {
-      value = await readFile(fileOf(name), "utf8");
+      for (;;) {
+        const handle = await open(file, SECRET_READ_FLAGS);
+        try {
+          // Validate the inode that will supply the bytes. A replacement can unlink
+          // it before validation, so give the newly published file one chance.
+          const entry = await handle.stat();
+          if (entry.isFile() && entry.nlink === 0 && canReopen) {
+            canReopen = false;
+            continue;
+          }
+          if (!entry.isFile() || entry.nlink !== 1) {
+            throw new Error(`Secret file must be a regular file with exactly one link: ${file}`);
+          }
+          const value = (await handle.readFile("utf8")).trim();
+          return value === "" ? undefined : value;
+        } finally {
+          await handle.close();
+        }
+      }
     } catch (error: unknown) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      if (isAbsent(error)) {
         return undefined;
       }
       throw error;
     }
-    const trimmed = value.trim();
-    return trimmed === "" ? undefined : trimmed;
   },
 
   howToStore(name) {
@@ -92,9 +184,10 @@ export const userSecrets: SecretStore = {
 };
 
 /**
- * Store a secret in the user's store, replacing any value stored under its
- * name, readable by the user only. Surrounding whitespace, such as the
- * newline a pipe adds, is dropped.
+ * Store a secret in the user's store, replacing the current file for its exact
+ * name and leaving any legacy file alone. A symbolic link or a file with
+ * multiple hard links blocks replacement. The file is readable by the user
+ * only. Surrounding whitespace, such as the newline a pipe adds, is dropped.
  *
  * Only the `liquideck-secrets set` command stores, from a pipe, and the
  * package does not export this: deck code never stores, because a value
@@ -115,8 +208,35 @@ export async function storeSecret(name: string, value: string): Promise<void> {
   if (/[\r\n]/.test(trimmed)) {
     throw new RangeError(`The value for ${name} is more than one line; nothing was stored.`);
   }
-  await mkdir(folder(), { recursive: true, mode: 0o700 });
-  await chmod(folder(), 0o700);
-  await writeFile(file, `${trimmed}\n`, { mode: 0o600 });
-  await chmod(file, 0o600);
+  const folder = dirname(file);
+  // Directory links may be part of the user's configuration. A process that
+  // can write the user's config directory itself is out of scope: it could
+  // already read or replace the credentials.
+  await mkdir(folder, { recursive: true, mode: 0o700 });
+  const directory = await open(folder, constants.O_RDONLY | constants.O_DIRECTORY);
+  try {
+    await directory.chmod(0o700);
+  } finally {
+    await directory.close();
+  }
+  await checkDestination(file);
+  const temporary = join(folder, `.${randomUUID()}`);
+  const handle = await open(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+  try {
+    try {
+      await handle.chmod(0o600);
+      await handle.writeFile(`${trimmed}\n`, "utf8");
+    } finally {
+      await handle.close();
+    }
+    await checkDestination(file);
+    await rename(temporary, file);
+  } catch (error: unknown) {
+    try {
+      await removeTemporary(temporary);
+    } catch {
+      // Preserve the error that prevented publication if cleanup also fails.
+    }
+    throw error;
+  }
 }

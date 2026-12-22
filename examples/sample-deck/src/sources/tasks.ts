@@ -1,18 +1,17 @@
 /**
  * The task list: the open tasks, and the action that completes one.
  *
- * This is a source and an action together, the one client in the project
- * for the task app. The source says what its data is (a list of tasks, each
- * an id and a title) and how to get it; the action completes a task by id.
- * Neither knows anything about keys or flows: the layout decides which flow
- * the list feeds and which flow's `complete` reaches `completeTask`. Both
- * are stand-ins over a list kept here, until a client for a real task app
+ * The source says what its data is (a list of tasks, each an id and a
+ * title) and how to get it; the action completes a task by id and says what
+ * it expects the list to become, so every key that reads the list drops the
+ * task at once and brings it back if the completion fails. Both are
+ * stand-ins over a list kept here, until a client for a real task app
  * replaces them; completing a task removes it from the list, so the next
- * fetch agrees with what the deck did.
+ * fetch agrees with what the deck expected.
  */
-import { defineSource } from "@liquideck/core";
+import { action, defineActions, defineSource } from "@liquideck/core";
 
-/** The open tasks, newest last. */
+/** The open tasks, oldest first. */
 const open = [
   { id: "t1", title: "Pay rent" },
   { id: "t2", title: "Call mum" },
@@ -20,24 +19,21 @@ const open = [
   { id: "t4", title: "Water plants" },
 ];
 
-/**
- * The open tasks, as a list of id and title.
- */
-export const taskList = defineSource({
-  name: "task-list",
-  shape: { tasks: [{ id: "string", title: "string" }] },
-  fetch: () => Promise.resolve({ tasks: [...open] }),
+/** The open tasks, as a list of id and title. */
+export const tasks = defineSource({
+  name: "tasks",
+  shape: { open: [{ id: "string", title: "string" }] },
+  fetch: () => Promise.resolve({ open: [...open] }),
 });
 
-/**
- * Complete a task: it leaves the open list.
- *
- * @param id - The task's id, as the list gave it.
- */
-export function completeTask(id: string): void {
-  const index = open.findIndex((task) => task.id === id);
-  if (index >= 0) {
-    open.splice(index, 1);
-  }
-  console.log(`tasks: completed ${id}`);
-}
+export const { completeTask } = defineActions({
+  /** Complete a task: it leaves the open list. */
+  completeTask: action(
+    (id: string) => {
+      const index = open.findIndex((task) => task.id === id);
+      if (index >= 0) open.splice(index, 1);
+      console.log(`tasks: completed ${id}`);
+    },
+    { expect: (id) => tasks.patch((list) => ({ open: list.open.filter((task) => task.id !== id) })) },
+  ),
+});

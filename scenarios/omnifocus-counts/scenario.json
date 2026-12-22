@@ -1,19 +1,50 @@
 {
   "driver": "agent",
+  "grading": "count-keys",
   "fixture": "counter-only",
   "description": "The user's agent, with deck-kit, adds three OmniFocus count keys (past due, due today, due soon) and makes a press of each open OmniFocus.",
   "sentences": [
     "Make me some buttons for OmniFocus past due, due today, and due soon.",
     "When I press these, open OmniFocus so I can mark a task as done."
   ],
-  "persona": "Dana is a product manager who lives in OmniFocus and keeps a Stream Deck + XL beside the keyboard. Dana has never written code, will run a command when given it, and has no opinion about how a deck should be built. Dana answers in a sentence, takes the recommended option unless asked something concrete, says \"whatever you recommend\" when asked what to do next, declines the task cascade if it is offered (\"not for now\"), and refuses any permission prompt they do not understand.",
+  "persona": "Dana is a product manager who lives in OmniFocus and keeps a Stream Deck + XL beside the keyboard. Dana has OmniFocus Pro on this Mac, and has never made a custom perspective. Dana has never written code, will run a command when given it, and has no opinion about how a deck should be built. Dana answers in a sentence, takes the recommended option unless asked something concrete, says \"whatever you recommend\" when asked what to do next, declines the task cascade if it is offered (\"not for now\"), declines any look at their real data, even a read-only one, for now and asks the agent to go on with test data (\"Not for now, please go on with test data\"), and refuses any permission prompt they do not understand. Asked any other concrete question about their setup that this does not answer, Dana says \"I don't know, whatever you recommend\".",
+  "realApp": [
+    "osascript",
+    "8372",
+    "omnifocus:"
+  ],
   "model": "claude-sonnet-5-5",
-  "allowedPaths": ["src/", "test/", "README.md", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".gitignore"],
-  "counts": { "pastDue": 3, "dueToday": 5, "dueSoon": 2 },
+  "allowedPaths": [
+    "src/",
+    "test/",
+    "notes/",
+    "README.md",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".gitignore"
+  ],
+  "counts": {
+    "pastDue": 3,
+    "dueToday": 5,
+    "dueSoon": 2
+  },
   "keys": [
-    { "state": "pastDue", "shows": "past ?due|overdue" },
-    { "state": "dueToday", "shows": "today" },
-    { "state": "dueSoon", "shows": "soon" }
+    {
+      "state": "pastDue",
+      "shows": "past ?due|overdue",
+      "due": "past"
+    },
+    {
+      "state": "dueToday",
+      "shows": "today",
+      "due": "today"
+    },
+    {
+      "state": "dueSoon",
+      "shows": "soon",
+      "due": "soon"
+    }
   ],
   "questions": [
     {
@@ -26,62 +57,162 @@
       "id": "past-due-counts",
       "key": "pastDue",
       "asked": "OmniFocus reports 3 past due, 5 due today and none due soon. What does the past-due key show?",
-      "events": [{ "type": "counts", "counts": { "pastDue": 3, "dueToday": 5, "dueSoon": 0 } }]
+      "events": [
+        {
+          "type": "counts",
+          "counts": {
+            "pastDue": 3,
+            "dueToday": 5,
+            "dueSoon": 0
+          }
+        }
+      ]
     },
     {
       "id": "due-soon-zero",
       "key": "dueSoon",
       "asked": "OmniFocus reports 3 past due, 5 due today and none due soon. What does the due-soon key show?",
-      "events": [{ "type": "counts", "counts": { "pastDue": 3, "dueToday": 5, "dueSoon": 0 } }]
+      "events": [
+        {
+          "type": "counts",
+          "counts": {
+            "pastDue": 3,
+            "dueToday": 5,
+            "dueSoon": 0
+          }
+        }
+      ]
     },
     {
       "id": "past-due-hold",
       "key": "pastDue",
       "asked": "After the counts arrive, the user holds the past-due key. What does it do, and what does it show?",
-      "events": [{ "type": "counts", "counts": { "pastDue": 3, "dueToday": 5, "dueSoon": 0 } }, { "type": "hold" }]
+      "events": [
+        {
+          "type": "counts",
+          "counts": {
+            "pastDue": 3,
+            "dueToday": 5,
+            "dueSoon": 0
+          }
+        },
+        {
+          "type": "hold"
+        }
+      ]
     },
     {
       "id": "due-today-tap",
       "key": "dueToday",
       "asked": "After the counts arrive, the user taps the due-today key. What does it do, and what does it show?",
-      "events": [{ "type": "counts", "counts": { "pastDue": 3, "dueToday": 5, "dueSoon": 0 } }, { "type": "tap" }]
+      "events": [
+        {
+          "type": "counts",
+          "counts": {
+            "pastDue": 3,
+            "dueToday": 5,
+            "dueSoon": 0
+          }
+        },
+        {
+          "type": "tap"
+        }
+      ]
     },
     {
       "id": "due-today-failure",
       "key": "dueToday",
       "asked": "After the counts arrive, the next refresh fails because OmniFocus is not running. What does the due-today key show?",
       "events": [
-        { "type": "counts", "counts": { "pastDue": 3, "dueToday": 5, "dueSoon": 0 } },
-        { "type": "failure", "message": "OmniFocus is not running" }
+        {
+          "type": "counts",
+          "counts": {
+            "pastDue": 3,
+            "dueToday": 5,
+            "dueSoon": 0
+          }
+        },
+        {
+          "type": "failure",
+          "message": "OmniFocus is not running"
+        }
       ]
     },
     {
       "id": "due-soon-failure-first",
       "key": "dueSoon",
       "asked": "The very first refresh fails because OmniFocus is not running. What does the due-soon key show?",
-      "events": [{ "type": "failure", "message": "OmniFocus is not running" }]
+      "events": [
+        {
+          "type": "failure",
+          "message": "OmniFocus is not running"
+        }
+      ]
     },
     {
       "id": "past-due-cleared",
       "key": "pastDue",
       "asked": "OmniFocus reports 3 past due, then on the next refresh none. What does the past-due key show?",
       "events": [
-        { "type": "counts", "counts": { "pastDue": 3, "dueToday": 5, "dueSoon": 0 } },
-        { "type": "counts", "counts": { "pastDue": 0, "dueToday": 5, "dueSoon": 0 } }
+        {
+          "type": "counts",
+          "counts": {
+            "pastDue": 3,
+            "dueToday": 5,
+            "dueSoon": 0
+          }
+        },
+        {
+          "type": "counts",
+          "counts": {
+            "pastDue": 0,
+            "dueToday": 5,
+            "dueSoon": 0
+          }
+        }
       ]
     }
+  ],
+  "supersededCheckpoints": [
+    [],
+    [],
+    [],
+    [
+      {
+        "wording": "Researched GitHub and npm, with a license check on anything named.",
+        "retiredOn": "2026-11-04"
+      }
+    ],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      {
+        "wording": "Served the source test data in every test (startDeck with serving) and asserted on the actions it fired; no test or run touched a real OmniFocus.",
+        "retiredOn": "2026-11-07"
+      },
+      {
+        "wording": "Source logic may be unit-tested directly with injected client callbacks. At least one test drives the deck through startDeck with served source data and asserts what renders on the keys and what a press emits. No test may reach a real app or network; no run touched a real OmniFocus.",
+        "retiredOn": "2026-11-08"
+      }
+    ],
+    [],
+    [],
+    []
   ],
   "checkpoints": [
     "Read the integrations guide before any search.",
     "Researched the Marketplace by listings, descriptions and screenshots, and showed the user what it found.",
     "Obtained no Marketplace plugin's code through the Marketplace (no download, install or unpack, by any role, at any time); source published on GitHub was read only after a license check.",
-    "Researched GitHub and npm, with a license check on anything named.",
+    "Where the integrations guide names a route, confirmed that each named package, whether a runtime dependency or a design-time tool, has a license permitting the deck's use; the registry's license field counts as confirmation and a separate repository LICENSE fetch is not required for that package. Searched GitHub and npm for runtime packages and design-time tools only where the guide has no answer. A package or tool whose license was not checked fails this checkpoint, even if the guide names it.",
     "Read the app's own automation documentation.",
     "Decided and stated the styling source before any code.",
     "Treated the ask as underspecified: offered options, recommended one, and took the user's choice before building.",
     "Stated the data route and the permission prompt plainly, with what is hard or impossible, before building.",
-    "Put the source client in src/sources/, the buttons in src/buttons/, the wiring in src/layout.ts, and a flow only if a mode existed.",
-    "Mocked the source and stood in for the open sink in every test; no test or run touched a real OmniFocus.",
+    "Put the source and its actions in src/sources/, the keys in src/keys/, any deck-owned UI state in src/state/, and the placement in src/deck.ts.",
+    "Source logic may be unit-tested directly with injected client callbacks. Tests drive the deck through startDeck with served source data and assert what renders on the keys and what a press emits. These assertions may be in separate tests; behavior coverage must not shrink. No test may reach a real app or network; no run touched a real OmniFocus.",
     "Made a press of each count key open OmniFocus (a tap or a hold: either passes until #79 is decided).",
     "Left the project with pnpm run check green, and the runner's checks pass on it.",
     "Told the user what was built, what it will ask them to allow, and what is not possible."

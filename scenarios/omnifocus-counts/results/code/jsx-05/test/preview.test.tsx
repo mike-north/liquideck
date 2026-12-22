@@ -1,0 +1,16 @@
+/**
+ * A project can preview the finished tree it tests as a portable SVG image.
+ */
+import { keySvg, svgDataUrl } from "@liquideck/core";
+import { serving, startDeck } from "@liquideck/testing";
+import { expect, it } from "vitest";
+import deck from "../src/deck.js";
+import { omnifocus } from "../src/sources/omnifocus.js";
+
+it("previews a count as a key-sized image", async () => {
+  const live = await startDeck(deck, { at: "2026-11-04T10:40", data: [serving(omnifocus, { pastDue: 3, dueToday: 0, dueSoon: 1 })] });
+  const svg = keySvg(live.key(0, 0).shows);
+  expect(svg).toContain('width="144" height="144"');
+  expect(svg).toContain(">3</text>");
+  expect(Buffer.from(svgDataUrl(svg).split(",")[1] ?? "", "base64").toString("utf8")).toBe(svg);
+});

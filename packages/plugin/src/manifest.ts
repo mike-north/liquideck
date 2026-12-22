@@ -12,7 +12,8 @@
  * writes the files the names point at.
  */
 
-import type { Manifest } from "@elgato/streamdeck";
+import { DeviceType as AppDeviceType, type Manifest } from "@elgato/streamdeck";
+import { STREAM_DECK_PLUS_XL, type DeviceType } from "@liquideck/core";
 
 /** The plugin's UUID, in the reverse-DNS form the app requires. */
 export const PLUGIN_UUID = "com.liquideck.plugin";
@@ -64,6 +65,72 @@ export function buildSliceLayout(sliceWidth: number, sliceHeight: number): { rea
   };
 }
 
+/**
+ * The folder, inside the `.sdPlugin` folder, that holds the deck's profile.
+ */
+export const PROFILES_DIR = "profiles";
+
+/**
+ * The deck's profile as the manifest declares it, which is what lets the
+ * plugin move the device between the profile's pages.
+ *
+ * The app's `switchToProfile` reaches only a profile its plugin declares; a
+ * profile the user imported by hand is out of its reach
+ * (`findings/08-device-checks.md`).
+ */
+export interface DeclaredProfile {
+  /**
+   * The profile's path inside the `.sdPlugin` folder, without the
+   * `.streamDeckProfile` extension, as the manifest's `Profiles[].Name` and
+   * `switchToProfile` both take it; from {@link profilePath}.
+   */
+  readonly path: string;
+  /** The type number of the device the profile is laid out for. */
+  readonly deviceType: DeviceType;
+}
+
+/**
+ * The app's device type for each device core knows, as a manifest's
+ * `Profiles[].DeviceType` takes it. Core's numbers are the app's own, so
+ * this only carries them into the SDK's enum; a device added to core needs
+ * its entry here.
+ */
+const APP_DEVICE_TYPES: Readonly<Record<DeviceType, AppDeviceType>> = {
+  [STREAM_DECK_PLUS_XL]: AppDeviceType.StreamDeckPlusXL,
+};
+
+/**
+ * The path, inside the `.sdPlugin` folder and without its extension, of the
+ * profile with a given file name.
+ *
+ * @param fileName - The profile's file name, without extension; a name safe
+ * on disk, such as `safeFileName` makes.
+ * @returns The path, for example `profiles/Whole deck`.
+ */
+export function profilePath(fileName: string): string {
+  return `${PROFILES_DIR}/${fileName}`;
+}
+
+/**
+ * The profile a manifest declares: the one the plugin switches the device's
+ * pages in.
+ *
+ * The running plugin reads it from its own `manifest.json`, so it switches
+ * by exactly the name the app installed the profile under.
+ *
+ * @param manifest - The manifest, as {@link buildManifest} built it.
+ * @returns The profile's path, as `switchToProfile` takes it.
+ * @throws Error when the manifest declares no profile, or more than one.
+ */
+export function declaredProfilePath(manifest: Manifest): string {
+  const profiles = manifest.Profiles ?? [];
+  const [only] = profiles;
+  if (only === undefined || profiles.length > 1) {
+    throw new Error(`The manifest declares ${String(profiles.length)} profiles; a LiquiDeck plugin declares exactly one, its deck's.`);
+  }
+  return only.Name;
+}
+
 /** The path, inside the `.sdPlugin` folder, of the script the app runs. */
 export const CODE_PATH = "bin/plugin.js";
 
@@ -107,10 +174,16 @@ export function manifestVersion(packageVersion: string, build: number): string {
 /**
  * Build the plugin's manifest.
  *
+ * The manifest declares the deck's profile so that it installs with the
+ * plugin (`AutoInstall`), the app moves the device onto it when it does
+ * (`DontAutoSwitchWhenInstalled` false), and the plugin can switch the
+ * device between its pages.
+ *
  * @param version - The manifest version, from {@link manifestVersion}.
+ * @param profile - The deck's profile, which the pack writes into the folder at its path.
  * @returns The manifest, ready to be written as `manifest.json`.
  */
-export function buildManifest(version: string): Manifest {
+export function buildManifest(version: string, profile: DeclaredProfile): Manifest {
   return {
     Name: PLUGIN_NAME,
     Version: version,
@@ -141,5 +214,6 @@ export function buildManifest(version: string): Manifest {
         UserTitleEnabled: false,
       },
     ],
+    Profiles: [{ Name: profile.path, DeviceType: APP_DEVICE_TYPES[profile.deviceType], AutoInstall: true, DontAutoSwitchWhenInstalled: false }],
   };
 }

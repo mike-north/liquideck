@@ -1,3 +1,11 @@
 {
-  "$schema": "https://unpkg.com/syncpack@15.3.3/dist/schema.json"
+  "$schema": "https://unpkg.com/syncpack@15.3.3/dist/schema.json",
+  "versionGroups": [
+    {
+      "label": "A peer dependency states the range a package works with, not the version the workspace installs",
+      "dependencyTypes": ["peer"],
+      "dependencies": ["**"],
+      "isIgnored": true
+    }
+  ]
 }

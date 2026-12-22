@@ -1,0 +1,3791 @@
+{
+  "title": "Whole-deck checklist",
+  "ask": "scratch/whole-deck-ask.md",
+  "notes": "scratch/whole-deck-notes.md",
+  "protocol": "scratch/grading-protocol.md",
+  "verdicts": [
+    "delivered",
+    "changed",
+    "missing"
+  ],
+  "limits": {
+    "X1": "no pages",
+    "X2": "three frame kinds: no coloured text, no icons, no bars",
+    "X3": "nothing on a key or flow knows the time",
+    "X4": "one source per placement",
+    "X5": "state is local to a placement",
+    "X6": "flows on keys hear taps only and draw frames only",
+    "X7": "a hold arrives on release",
+    "X8": "no short form or set for taps-only keys",
+    "X9": "a set's keys are named by fields",
+    "X10": "no state beside data in the short form",
+    "X11": "a sink can't declare a secret",
+    "X12": "dials: level steps by one, no strip art, one slice per flow",
+    "X13": "freshness is one flag",
+    "X14": "payload kinds: no date",
+    "X15": "tests at scale"
+  },
+  "groups": [
+    {
+      "id": "G01",
+      "title": "Pages and the page keys (Work 4,9; Home 4,9)",
+      "notesHeading": "Pages and the page keys"
+    },
+    {
+      "id": "G02",
+      "title": "Work row 1: Claude Code (columns 1 to 5)",
+      "notesHeading": "Work row 1: Claude Code"
+    },
+    {
+      "id": "G03",
+      "title": "Work row 1: OmniFocus rings, the task row, quick entry (columns 6 to 9)",
+      "notesHeading": "Work row 1: OmniFocus rings, the cascade, quick entry"
+    },
+    {
+      "id": "G04",
+      "title": "Work row 2: launchers",
+      "notesHeading": "Work row 2: launchers"
+    },
+    {
+      "id": "G05",
+      "title": "Work row 3: toggles and shortcuts",
+      "notesHeading": "Work row 3: toggles and shortcuts"
+    },
+    {
+      "id": "G06",
+      "title": "Work row 3 borrowed: meeting mode (home Work 4,5)",
+      "notesHeading": "Work row 3 borrowed: meeting mode"
+    },
+    {
+      "id": "G07",
+      "title": "Work row 4: calendar keys, focus timer key, clock, desk light",
+      "notesHeading": "Work row 4: calendar keys, Meeting, focus timer, clock, desk light"
+    },
+    {
+      "id": "G08",
+      "title": "Home row 1: Govee lights, All off, follow the sun",
+      "notesHeading": "Home row 1: Govee lights, All off, follow the sun"
+    },
+    {
+      "id": "G09",
+      "title": "Home row 2: scenes and the lights-off timer",
+      "notesHeading": "Home row 2: scenes and the lights-off timer"
+    },
+    {
+      "id": "G10",
+      "title": "Home row 3: audio outputs and music",
+      "notesHeading": "Home row 3: audio outputs and music"
+    },
+    {
+      "id": "G11",
+      "title": "Home row 4: Away, Night mode and the repeated keys",
+      "notesHeading": "Home row 4: Away, Night mode and repeats"
+    },
+    {
+      "id": "G12",
+      "title": "Dial 1: volume",
+      "notesHeading": "Dial 1: volume"
+    },
+    {
+      "id": "G13",
+      "title": "Dial 2: music",
+      "notesHeading": "Dial 2: music"
+    },
+    {
+      "id": "G14",
+      "title": "Dial 3: Govee",
+      "notesHeading": "Dial 3: Govee modal dial"
+    },
+    {
+      "id": "G15",
+      "title": "Dial 4: key lights",
+      "notesHeading": "Dial 4: key lights"
+    },
+    {
+      "id": "G16",
+      "title": "Dial 5: calendar",
+      "notesHeading": "Dial 5: calendar"
+    },
+    {
+      "id": "G17",
+      "title": "Dial 6: focus timer",
+      "notesHeading": "Dial 6: focus timer"
+    },
+    {
+      "id": "G18",
+      "title": "The look by time of day, the palette, and rules for every key",
+      "notesHeading": "The look by time of day and the palette"
+    }
+  ],
+  "items": [
+    {
+      "id": "G01-01",
+      "group": "G01",
+      "behaviour": "There are two pages, Work and Home, and both can be reached on one running deck.",
+      "ask": {
+        "quote": "I want two pages. The first is **Work**, the second is **Home**.",
+        "line": 34
+      },
+      "delivered": "Both key sets exist (Work 36 keys, Home 33) and a person at the deck can get from either to the other without rebuilding, reinstalling or restarting anything.",
+      "changedOrMissing": "Changed: both key sets exist but only one is live per run (e.g. chosen at start). Missing: only one key set exists.",
+      "limits": [
+        {
+          "limit": "X1",
+          "effect": "impossible"
+        }
+      ],
+      "confirmOn": "deck"
+    },
+    {
+      "id": "G01-02",
+      "group": "G01",
+      "behaviour": "A tap on the page key flips to the other page; a hold does the same.",
+      "ask": {
+        "quote": "Tap flips the page. Hold does the same.",
+        "line": 220
+      },
+      "delivered": "A tap and a hold on Work 4,9 show Home; on Home 4,9 they show Work. Look for the action the key fires and what it does; an action that does nothing is not a flip.",
+      "changedOrMissing": "Missing when the key fires nothing or fires a do-nothing action.",
+      "limits": [
+        {
+          "limit": "X1",
+          "effect": "impossible"
+        }
+      ],
+      "confirmOn": "deck"
+    },
+    {
+      "id": "G01-03",
+      "group": "G01",
+      "behaviour": "Swiping the touch strip flips pages.",
+      "ask": {
+        "quote": "Swiping the touch strip flips pages too, the way Stream Deck already does.",
+        "line": 36
+      },
+      "delivered": "The pages are pages the Stream Deck app itself swipes between, or the build handles the swipe.",
+      "limits": [
+        {
+          "limit": "X1",
+          "effect": "impossible"
+        }
+      ],
+      "confirmOn": "deck"
+    },
+    {
+      "id": "G01-04",
+      "group": "G01",
+      "behaviour": "The deck starts on Home on Saturday and Sunday, on Work otherwise.",
+      "ask": {
+        "quote": "The deck starts on Work, except on Saturday and Sunday, when it starts on Home.",
+        "line": 213
+      },
+      "delivered": "The page shown when the deck starts is chosen by the local weekday at start (Saturday 7 Nov 2026 gives Home; Monday 2 Nov gives Work).",
+      "changedOrMissing": "Changed: the choice is made at build or install time rather than at start.",
+      "limits": [
+        {
+          "limit": "X1",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "deck"
+    },
+    {
+      "id": "G01-05",
+      "group": "G01",
+      "behaviour": "Work's page key reads `Home ›` with the number of lights on beneath it, nothing beneath at zero.",
+      "ask": {
+        "quote": "The page key on Work (bottom-right) reads `Home ›`, with the number of lights on beneath it (`3 on`), and nothing beneath it when none are.",
+        "line": 215
+      },
+      "delivered": "Normal Govee data gives `Home ›` with `4 on`; All off data gives `Home ›` alone. Offline lights are not counted.",
+      "limits": [
+        {
+          "limit": "X4",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G01-06",
+      "group": "G01",
+      "behaviour": "Home's page key reads `‹ Work`, and while Claude sessions need me shows a Claude-coloured dot and the count and breathes at 2000 ms.",
+      "ask": {
+        "quote": "when any Claude session needs me it reads `‹ Work` with a Claude-coloured dot and the count (`● 2`) beneath, and breathes slowly (2000 ms).",
+        "line": 217
+      },
+      "delivered": "Normal Claude data gives `‹ Work`, `● 2` beneath, Claude's colour `#d97757` on the key, breathing at 2000 ms; Quiet data gives `‹ Work` alone, still.",
+      "limits": [
+        {
+          "limit": "X4",
+          "effect": "hard"
+        },
+        {
+          "limit": "X6",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G01-07",
+      "group": "G01",
+      "behaviour": "The six dials and their strips are the same on both pages.",
+      "ask": {
+        "quote": "The six dials and their strips are identical on both pages.",
+        "line": 221
+      },
+      "delivered": "Both pages bind the same six dial behaviours to the same dials, with the same sources and actions.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G02-01",
+      "group": "G02",
+      "behaviour": "A session waiting on a permission prompt is `allow?`, orange, breathing at 800 ms.",
+      "ask": {
+        "quote": "| allow | it's waiting on a permission prompt | `allow?` | orange `#ff9f0a` | breathes, 800 ms |",
+        "line": 255
+      },
+      "delivered": "Normal data at 10:40: s-1 (event `permission`) shows `allow?`, `#ff9f0a`, breathing with an 800 ms period.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G02-02",
+      "group": "G02",
+      "behaviour": "A session that stopped on a message ending in `?` is `asks`, blue, breathing at 1600 ms.",
+      "ask": {
+        "quote": "| asks | it stopped and its last message asks me something (ends in `?`) | `asks` | blue `#0a84ff` | breathes, 1600 ms |",
+        "line": 256
+      },
+      "delivered": "s-2 (`stop`, message ends `?`) shows `asks`, `#0a84ff`, breathing with a 1600 ms period.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G02-03",
+      "group": "G02",
+      "behaviour": "A session that stopped on an error is `failed`, red, still and lit.",
+      "ask": {
+        "quote": "| failed | it stopped with an error | `failed` | red `#ff453a` | still, lit |",
+        "line": 257
+      },
+      "delivered": "One-failed data: s-3 (`stop_failure`) shows `failed`, `#ff453a`, lit, not breathing.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G02-04",
+      "group": "G02",
+      "behaviour": "A session that stopped without a question is `done`, green, still and lit.",
+      "ask": {
+        "quote": "| done | it stopped and doesn't ask anything | `done` | green `#30d158` | still, lit |",
+        "line": 258
+      },
+      "delivered": "s-4 shows `done`, `#30d158`, lit, not breathing.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G02-05",
+      "group": "G02",
+      "behaviour": "A running session is `working`, grey, still and dim, with `…` inside.",
+      "ask": {
+        "quote": "| working | it's running | `working` | grey `#8e8e93` | still, dim |",
+        "line": 259
+      },
+      "delivered": "s-3 in Normal data shows `working`, `#8e8e93`, dim, `…` inside, not breathing.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G02-06",
+      "group": "G02",
+      "behaviour": "Sessions are classified by fixed rules from the last report, with no model at run time.",
+      "ask": {
+        "quote": "by rules, not by any model at run time",
+        "line": 250
+      },
+      "delivered": "The state comes from the last event and message by fixed rules; nothing calls a model.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G02-07",
+      "group": "G02",
+      "behaviour": "A session key shows the whole minutes since it stopped (`4m`), as hours from 60 minutes (`1h`), rounded down.",
+      "ask": {
+        "quote": "inside, the minutes since it stopped (`4m`, `1h` from 60 minutes, rounded down), or `…` while working",
+        "line": 263
+      },
+      "delivered": "At 10:40 s-1 shows `4m`, s-2 `9m`, s-4 `28m`; with the clock at 11:50, s-1 shows `1h`. The number moves on as time passes without new session data.",
+      "changedOrMissing": "Changed when the minutes only move when the session data changes, or round differently.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G02-08",
+      "group": "G02",
+      "behaviour": "A session key's label is the session's name cut to 10 characters, then the state word on a second line.",
+      "ask": {
+        "quote": "the label is the session's name cut to 10 characters, then the state word on a second line if it fits, else the name only.",
+        "line": 264
+      },
+      "delivered": "s-1's label is `liquideck` then `allow?`; a name longer than 10 characters is cut to 10.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G02-09",
+      "group": "G02",
+      "behaviour": "The four keys show sessions in the order allow, asks, failed, done, working, longest-waiting first within a state.",
+      "ask": {
+        "quote": "Which sessions get the four keys: the ones that need me first (allow, then asks, then failed), then done, then working; within a state, the one waiting longest first.",
+        "line": 267
+      },
+      "delivered": "Normal data at 10:40 gives liquideck, ofocus-sdk, dotfiles, macts on keys 1 to 4.",
+      "limits": [
+        {
+          "limit": "X9",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G02-10",
+      "group": "G02",
+      "behaviour": "With more than four sessions the fourth key shows `+N` in a grey ring, N counting itself, and a tap jumps to the first that didn't fit.",
+      "ask": {
+        "quote": "With more than four, the fourth key shows `+N` in a grey ring, where N is how many didn't fit including itself, and tapping it jumps to the first of those.",
+        "line": 269
+      },
+      "delivered": "Busy data (6 sessions): keys 1 to 3 platform-api, liquideck, scratch; key 4 `+3` in a grey ring; a tap on it jumps to s-2 (ofocus-sdk).",
+      "limits": [
+        {
+          "limit": "X9",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G02-11",
+      "group": "G02",
+      "behaviour": "With fewer than four sessions the spare keys are blank.",
+      "ask": {
+        "quote": "With fewer than four, the spare keys are blank.",
+        "line": 271
+      },
+      "delivered": "Quiet data: all four session keys blank (nothing drawn).",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G02-12",
+      "group": "G02",
+      "behaviour": "A tap on a session key brings that session's terminal to the front, with the session's id as the payload (Ghostty if the pane can't be targeted).",
+      "ask": {
+        "quote": "Tap: bring that session's terminal to the front",
+        "line": 273
+      },
+      "delivered": "A tap fires one action carrying the session's id; the action fronts the session's pane, or Ghostty when no pane route exists.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G02-13",
+      "group": "G02",
+      "behaviour": "A hold on a session key marks it seen: it stops breathing and stays its colour at a glow of 0.3 until that session's state changes, and fires nothing.",
+      "ask": {
+        "quote": "The key stops breathing and stays its colour at a glow of 0.3, until that session's state changes",
+        "line": 276
+      },
+      "delivered": "After a hold on key 1 (s-1, allow) nothing fires; the key is still orange at about 0.3 glow; it stays so while s-1 stays `allow`, wherever s-1 moves in the order, and breathes again when s-1's state changes.",
+      "changedOrMissing": "Changed when the mark is lost on something other than a state change (e.g. the session moving to another key).",
+      "limits": [
+        {
+          "limit": "X10",
+          "effect": "hard"
+        },
+        {
+          "limit": "X5",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G02-14",
+      "group": "G02",
+      "behaviour": "All of Claude shows the count of sessions that need me in a Claude-coloured ring, label `claude`, lit above zero.",
+      "ask": {
+        "quote": "A ring in Claude's colour with the count of sessions that need me inside, label `claude`.",
+        "line": 279
+      },
+      "delivered": "Normal data: `2` inside, `#d97757`, label `claude`, lit.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G02-15",
+      "group": "G02",
+      "behaviour": "All of Claude at zero is dim with `✓` and the label `all quiet`.",
+      "ask": {
+        "quote": "at zero, dim with `✓` inside and the label `all quiet`",
+        "line": 281
+      },
+      "delivered": "Quiet data: `✓`, label `all quiet`, dim.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G02-16",
+      "group": "G02",
+      "behaviour": "A tap or hold on All of Claude jumps to the session that needs me and has waited longest, else fronts Ghostty.",
+      "ask": {
+        "quote": "Tap: jump to the session that needs me and has waited longest; with none, bring Ghostty to the front. Hold: same as tap.",
+        "line": 282
+      },
+      "delivered": "Normal data: a tap or hold fires the jump with s-2 (waiting since 10:31, longer than s-1 since 10:36); Quiet data: Ghostty is fronted.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G02-17",
+      "group": "G02",
+      "behaviour": "Before the first data every Claude key shows `…` in a dim grey ring.",
+      "ask": {
+        "quote": "Before the first data, every Claude key shows `…` in a dim grey ring.",
+        "line": 284
+      },
+      "delivered": "With no Claude data yet (or Unreadable first refresh), keys 1 to 5 each show `…` in a dim grey ring.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G02-18",
+      "group": "G02",
+      "behaviour": "When the Claude source stops answering, each key keeps what it showed, stops breathing, and adds `(stale)` to its label.",
+      "ask": {
+        "quote": "each key keeps what it showed, stops breathing, and adds `(stale)` to its label.",
+        "line": 285
+      },
+      "delivered": "Goes-away data: key 1 still `allow?` orange with `4m`, not breathing, label ending `(stale)`; same for keys 2 to 5.",
+      "limits": [
+        {
+          "limit": "X13",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G02-19",
+      "group": "G02",
+      "behaviour": "Session data comes from the hook files, one JSON file per session in `~/.claude/deck/sessions/`.",
+      "ask": {
+        "quote": "write one JSON file per session into `~/.claude/deck/sessions/`",
+        "line": 616
+      },
+      "delivered": "The real client reads every JSON file in that folder (and nothing else) on each refresh.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G03-01",
+      "group": "G03",
+      "behaviour": "The three rings show their count inside, labels `past due`, `due today`, `due soon`, in OmniFocus's colours.",
+      "ask": {
+        "quote": "the count inside, the label `past due`, `due today` or `due soon`.",
+        "line": 291
+      },
+      "delivered": "Normal data: `3` in `#ff3b30` labelled `past due`; `5` in `#ff9500` `due today`; `2` in `#ffcc00` `due soon`, at Work 1,6 to 1,8.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G03-02",
+      "group": "G03",
+      "behaviour": "A ring at zero is dim and still with `0`; a count lights it.",
+      "ask": {
+        "quote": "Zero is a dim, still ring. A count lights the ring.",
+        "line": 291
+      },
+      "delivered": "All-clear data: three dim, still rings showing `0`; Normal data: all three lit.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G03-03",
+      "group": "G03",
+      "behaviour": "Past due with a count breathes at 1200 ms.",
+      "ask": {
+        "quote": "Past due with a count breathes (1200 ms).",
+        "line": 292
+      },
+      "delivered": "Normal data: the past-due ring breathes with a 1200 ms period, whether or not a task row is open.",
+      "changedOrMissing": "Changed when it breathes only some of the time (e.g. not while it is part of something that cannot animate).",
+      "limits": [
+        {
+          "limit": "X6",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G03-04",
+      "group": "G03",
+      "behaviour": "Before data each ring shows `…` in a dim ring.",
+      "ask": {
+        "quote": "Before data, `…` in a dim ring.",
+        "line": 293
+      },
+      "delivered": "Not-running data: all three rings `…`, dim.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G03-05",
+      "group": "G03",
+      "behaviour": "When OmniFocus stops answering each ring keeps its count and adds `(stale)` after the label.",
+      "ask": {
+        "quote": "Stale: `(stale)` after the label, the last count kept.",
+        "line": 293
+      },
+      "delivered": "Goes-away data: `3` / `past due (stale)` and likewise for the other two.",
+      "limits": [
+        {
+          "limit": "X13",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G03-06",
+      "group": "G03",
+      "behaviour": "Due soon uses OmniFocus's own Due Soon setting.",
+      "ask": {
+        "quote": "due soon is OmniFocus's setting (two days on my Mac)",
+        "line": 295
+      },
+      "delivered": "The due-soon window is read from OmniFocus. A fixed two days is changed (cause external if no route reads the setting, and the build says so).",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G03-07",
+      "group": "G03",
+      "behaviour": "Tapping any of the three rings on Work opens that ring's own list on Work row 2.",
+      "ask": {
+        "quote": "But now when I tap a ring, I want that list's tasks laid out across the row under it, one key per task",
+        "line": 54
+      },
+      "delivered": "A tap on the past-due ring shows past-due tasks; on due today, due-today tasks; on due soon, due-soon tasks.",
+      "changedOrMissing": "Changed when only some rings open a row, or one ring steps through the lists.",
+      "limits": [
+        {
+          "limit": "X5",
+          "effect": "impossible"
+        },
+        {
+          "limit": "X6",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G03-08",
+      "group": "G03",
+      "behaviour": "The open row shows that list's tasks oldest due first, one per key, up to eight from the left, the rest blank.",
+      "ask": {
+        "quote": "row 2 of the Work page shows that list's tasks, oldest due first, one key per task, up to eight, starting from the left.",
+        "line": 297
+      },
+      "delivered": "Normal past due: of-101, of-103, of-102 on columns 1 to 3, columns 4 to 9 blank. Due today: of-202, of-203, of-201, of-204, of-205.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G03-09",
+      "group": "G03",
+      "behaviour": "With more than eight tasks the ninth key shows `+N`, and a tap on it opens OmniFocus on that list.",
+      "ask": {
+        "quote": "If there are more than eight, the ninth key shows `+N` and tapping it opens OmniFocus on that list.",
+        "line": 299
+      },
+      "delivered": "Long-list data, past due: eight tasks (of-104 first), ninth key `+4`; its tap opens the `Past Due` perspective.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G03-10",
+      "group": "G03",
+      "behaviour": "While a ring's row is open, that ring is lit even at zero.",
+      "ask": {
+        "quote": "While a ring's row is open, that ring is lit even at zero.",
+        "line": 301
+      },
+      "delivered": "The ring whose list is open, in its own place on row 1, is lit while the row is open, including at a count of 0.",
+      "changedOrMissing": "Changed when some other key stands in for the ring while open.",
+      "limits": [
+        {
+          "limit": "X5",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G03-11",
+      "group": "G03",
+      "behaviour": "A task key shows the title cut to two lines of about ten characters with `…`, with `⚑` before a flagged task's title.",
+      "ask": {
+        "quote": "the title, cut to two lines of about ten characters with `…`, flagged tasks with a small orange flag `⚑` before the title.",
+        "line": 302
+      },
+      "delivered": "of-101 shows `⚑` then `Renew passport…`-style two lines; of-201's long title ends in `…` after two lines. (The flag's orange is graded in G18-08.)",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G03-12",
+      "group": "G03",
+      "behaviour": "Tapping a task shows the title (up to three lines), `Done` green, `Tomorrow` blue, `Open` grey, `Back` grey, the rest blank.",
+      "ask": {
+        "quote": "the row shows, from the left, the task's title (up to three lines), `Done` (green), `Tomorrow` (blue), `Open` (grey), `Back` (grey), and the rest blank.",
+        "line": 304
+      },
+      "delivered": "After tapping of-101: columns 1 to 5 as listed, columns 6 to 9 blank.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G03-13",
+      "group": "G03",
+      "behaviour": "`Done` completes the task and the row goes back to the list without it; an emptied list closes the row.",
+      "ask": {
+        "quote": "`Done` completes the task, and the row goes back to the list without it.",
+        "line": 307
+      },
+      "delivered": "Done on of-101 fires completion of `of-101`; the row shows of-103, of-102. Done on the last task closes the row.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G03-14",
+      "group": "G03",
+      "behaviour": "`Tomorrow` sets the task's defer and due dates to tomorrow at 09:00 and the row goes back to the list without it.",
+      "ask": {
+        "quote": "`Tomorrow` sets the task's defer and due dates to tomorrow at 09:00",
+        "line": 309
+      },
+      "delivered": "At 10:40 on 2 Nov, Tomorrow on of-101 sets defer and due to 2026-11-03 09:00 local; the row shows the list without of-101.",
+      "limits": [
+        {
+          "limit": "X14",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G03-15",
+      "group": "G03",
+      "behaviour": "`Open` opens the task in OmniFocus and closes the row.",
+      "ask": {
+        "quote": "`Open` opens the task in OmniFocus and closes the row.",
+        "line": 311
+      },
+      "delivered": "Open fires an action with the task's id that opens it in OmniFocus; the launchers return.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G03-16",
+      "group": "G03",
+      "behaviour": "`Back` goes back to the list.",
+      "ask": {
+        "quote": "`Back` goes back to the list.",
+        "line": 312
+      },
+      "delivered": "Back shows the same list again, no action fired.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G03-17",
+      "group": "G03",
+      "behaviour": "Tapping the open ring again closes the row.",
+      "ask": {
+        "quote": "Tap the open ring again: the row closes.",
+        "line": 313
+      },
+      "delivered": "With past due open, a tap on the past-due ring closes it at once.",
+      "limits": [
+        {
+          "limit": "X5",
+          "effect": "hard"
+        },
+        {
+          "limit": "X6",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G03-18",
+      "group": "G03",
+      "behaviour": "Tapping another ring while one is open shows that ring's list instead.",
+      "ask": {
+        "quote": "Tap another ring while one is open: the row shows that list instead.",
+        "line": 313
+      },
+      "delivered": "With past due open, a tap on due today shows the due-today tasks.",
+      "limits": [
+        {
+          "limit": "X5",
+          "effect": "impossible"
+        },
+        {
+          "limit": "X6",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G03-19",
+      "group": "G03",
+      "behaviour": "The row closes by itself after 20 seconds with no tap on it.",
+      "ask": {
+        "quote": "The row closes by itself after 20 seconds with no tap on it",
+        "line": 315
+      },
+      "delivered": "Open the row, wait 20 s with no tap: closed. A tap at 15 s restarts the 20 s.",
+      "changedOrMissing": "Changed when it closes after some other interval or event count.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G03-20",
+      "group": "G03",
+      "behaviour": "When the row closes the launchers come back as they were.",
+      "ask": {
+        "quote": "and my launchers come back as they were.",
+        "line": 315
+      },
+      "delivered": "After any close, Work row 2 shows the nine launchers, behaving as before.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G03-21",
+      "group": "G03",
+      "behaviour": "A hold on a ring opens OmniFocus on that list's perspective and opens no row.",
+      "ask": {
+        "quote": "**Hold a ring**: opens OmniFocus on that list",
+        "line": 317
+      },
+      "delivered": "Hold on each of the three rings opens `omnifocus:///perspective/Past%20Due`, `…/Due%20Today`, `…/Due%20Soon` respectively; no row opens.",
+      "changedOrMissing": "Changed when this is true of only some rings.",
+      "limits": [
+        {
+          "limit": "X6",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G03-22",
+      "group": "G03",
+      "behaviour": "If the task list goes stale while the row is open, the row stays, the first task key is marked `(stale)`, and `Done` and `Tomorrow` still fire.",
+      "ask": {
+        "quote": "If the task list is stale while the row is open, the row stays, and the first task key's label gets `(stale)`.",
+        "line": 320
+      },
+      "delivered": "Goes-away data with the row open: the same tasks, `(stale)` on the first task key; Done still fires completion.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G03-23",
+      "group": "G03",
+      "behaviour": "Quick entry shows `+ task` in OmniFocus purple with the label `omnifocus`.",
+      "ask": {
+        "quote": "the text `+ task` in OmniFocus purple `#bf5af2`, label `omnifocus`.",
+        "line": 322
+      },
+      "delivered": "Work 1,9 shows `+ task`, `#bf5af2` on the key, label `omnifocus`. (Purple on the text itself is graded in G18-08.)",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G03-24",
+      "group": "G03",
+      "behaviour": "A tap on quick entry opens OmniFocus's quick entry window; a hold opens OmniFocus on its Inbox.",
+      "ask": {
+        "quote": "Tap opens OmniFocus's quick entry window. Hold opens OmniFocus on its Inbox.",
+        "line": 323
+      },
+      "delivered": "Two different actions, one per gesture, doing those two things.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G03-25",
+      "group": "G03",
+      "behaviour": "OmniFocus data and actions use the route the integrations guide recommends.",
+      "ask": {
+        "quote": "**OmniFocus**: whatever route the integrations guide recommends.",
+        "line": 614
+      },
+      "delivered": "The client follows `deck-kit/integrations/omnifocus.md`'s recommendation, or says why it departs from it.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G04-01",
+      "group": "G04",
+      "behaviour": "Work row 2 holds nine launchers, in order: Ghostty, VS Code, Chrome, Slack, GitHub reviews, Zoom, Finder on Development, Activity Monitor, 1Password.",
+      "ask": {
+        "quote": "A row of app launchers: Ghostty, VS Code, Chrome, Slack, GitHub (my review requests), Zoom, Finder on my Development folder, Activity Monitor and 1Password.",
+        "line": 66
+      },
+      "delivered": "Columns 1 to 9 of row 2, in that order.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G04-02",
+      "group": "G04",
+      "behaviour": "Each launcher shows its key text and its colour from the table.",
+      "ask": {
+        "quote": "| Column | Key text | Colour | Tap | Hold |",
+        "line": 328
+      },
+      "delivered": "`Ghostty` `#5e5ce6`, `Code` `#0a84ff`, `Chrome` `#ffd60a`, `Slack` `#bf5af2`, `Reviews` `#f5f5f7`, `Zoom` `#2d8cff`, `Dev` `#40c8e0`, `Activity` `#30d158`, `1Pass` `#3b66bc` (colour anywhere on the key; on the text itself is G18-08).",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G04-03",
+      "group": "G04",
+      "behaviour": "A tap opens the app or brings it to the front, by the bundle ids given.",
+      "ask": {
+        "quote": "Tap to open or bring to front.",
+        "line": 68
+      },
+      "delivered": "Taps fire open-or-front with `com.mitchellh.ghostty`, `com.microsoft.VSCode`, `com.google.Chrome`, `com.tinyspeck.slackmacgap`, `us.zoom.xos`, `com.apple.ActivityMonitor`, `com.1password.1password`.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G04-04",
+      "group": "G04",
+      "behaviour": "A hold opens a new window for Ghostty, VS Code and Chrome, and a new Finder window on `~/Development`.",
+      "ask": {
+        "quote": "Hold for a new window, for the ones where that makes sense.",
+        "line": 68
+      },
+      "delivered": "Holds on columns 1, 2, 3 and 7 fire a new-window action, distinct from the tap's.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G04-05",
+      "group": "G04",
+      "behaviour": "A hold on Slack, Reviews, Zoom, Activity Monitor and 1Password does the same as a tap.",
+      "ask": {
+        "quote": "| 4 | `Slack` | `#bf5af2` | open or front Slack | same as tap |",
+        "line": 333
+      },
+      "delivered": "Holds on columns 4, 5, 6, 8, 9 fire what their taps fire.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G04-06",
+      "group": "G04",
+      "behaviour": "Reviews opens `https://github.com/pulls/review-requested` in Chrome.",
+      "ask": {
+        "quote": "open `https://github.com/pulls/review-requested` in Chrome",
+        "line": 334
+      },
+      "delivered": "The action opens that URL in Chrome specifically, not the default browser.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G04-07",
+      "group": "G04",
+      "behaviour": "Dev opens Finder on `~/Development`.",
+      "ask": {
+        "quote": "open Finder on `~/Development`",
+        "line": 336
+      },
+      "delivered": "The action opens the user's `~/Development` folder in Finder.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G04-08",
+      "group": "G04",
+      "behaviour": "A launcher shows nothing live and looks the same whether its app is open or closed.",
+      "ask": {
+        "quote": "A launcher shows nothing live. It looks the same open or closed.",
+        "line": 344
+      },
+      "delivered": "No launcher reads app state; its look changes only with the time-of-day look.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G05-01",
+      "group": "G05",
+      "behaviour": "Mic shows muted as a grey mic with a slash labelled `muted`, and live as a red lit mic labelled `live`.",
+      "ask": {
+        "quote": "muted: grey `#8e8e93` mic with a slash, label `muted`; live: red `#ff453a` mic, lit, label `live`",
+        "line": 350
+      },
+      "delivered": "Normal audio (mic muted): grey, slashed mic, `muted`, dim. Live audio: red `#ff453a`, lit, `live`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G05-02",
+      "group": "G05",
+      "behaviour": "A tap on Mic toggles mute.",
+      "ask": {
+        "quote": "Mic mute, showing whether I'm muted, red when I'm live. Tap toggles.",
+        "line": 75
+      },
+      "delivered": "Normal audio: a tap fires unmute (set muted false) and the key shows live.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G05-03",
+      "group": "G05",
+      "behaviour": "Holding Mic makes me live while held and muted again on release.",
+      "ask": {
+        "quote": "While I hold it, I'm live, and when I let go I'm muted again.",
+        "line": 75
+      },
+      "delivered": "Pressing down unmutes; releasing mutes.",
+      "limits": [
+        {
+          "limit": "X7",
+          "effect": "impossible"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G05-04",
+      "group": "G05",
+      "behaviour": "Mic, Do Not Disturb and Dark mode change at once on a tap, then follow what the Mac next reports.",
+      "ask": {
+        "quote": "After a tap the key changes at once, then follows the Mac when it next reports.",
+        "line": 361
+      },
+      "delivered": "Each of the three keys shows the new state on the press, before any report; the next report overrides it.",
+      "limits": [
+        {
+          "limit": "X10",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G05-05",
+      "group": "G05",
+      "behaviour": "Do Not Disturb shows a moon: purple, lit, `dnd on` when on; dim grey `dnd` when off.",
+      "ask": {
+        "quote": "moon; on: purple `#bf5af2`, lit, label `dnd on`; off: dim grey, label `dnd`",
+        "line": 351
+      },
+      "delivered": "Normal Mac data: dim grey, `dnd`; DND-on data: `#bf5af2`, lit, `dnd on`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G05-06",
+      "group": "G05",
+      "behaviour": "Toggling Do Not Disturb runs the Shortcuts `Focus On` and `Focus Off`; a hold does the same.",
+      "ask": {
+        "quote": "Toggling Do Not Disturb runs my Shortcuts `Focus On` and `Focus Off`.",
+        "line": 365
+      },
+      "delivered": "A tap when off runs `Focus On`; when on, `Focus Off`; a hold fires the same.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G05-07",
+      "group": "G05",
+      "behaviour": "When Do Not Disturb can't be read, the key keeps its own idea from my taps and never says `(stale)`.",
+      "ask": {
+        "quote": "If Do Not Disturb can't be read, the key keeps its own idea of whether it's on, from my taps, and never says `(stale)`.",
+        "line": 363
+      },
+      "delivered": "DND-unreadable data: the key starts off; a tap shows it on and keeps it on across reports; no `(stale)` ever.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G05-08",
+      "group": "G05",
+      "behaviour": "Keep awake shows a cup: yellow, lit, `awake` when on; the time left as its label when on for a time; dim grey `sleep ok` when off.",
+      "ask": {
+        "quote": "cup; on: yellow `#ffd60a`, lit, label `awake`; on for a time: label is the time left (`58m`); off: dim grey, label `sleep ok`",
+        "line": 352
+      },
+      "delivered": "Off at start; after a tap `awake` lit yellow; after a hold, `60m` then counting down by the minute (`58m` two minutes later).",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G05-09",
+      "group": "G05",
+      "behaviour": "A tap on Keep awake toggles it, on meaning indefinitely, running `caffeinate -di` while on and stopping it when off.",
+      "ask": {
+        "quote": "Keep awake runs `caffeinate -di` while on and stops it when off.",
+        "line": 366
+      },
+      "delivered": "Tap from off starts `caffeinate -di` with no time limit; tap from on stops it.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G05-10",
+      "group": "G05",
+      "behaviour": "A hold on Keep awake keeps the Mac awake for 60 minutes, then turns off by itself.",
+      "ask": {
+        "quote": "on for 60 minutes, then off by itself",
+        "line": 352
+      },
+      "delivered": "After a hold, an hour later the key shows `sleep ok` and nothing keeps the Mac awake.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G05-11",
+      "group": "G05",
+      "behaviour": "Dark mode shows a half-circle: white `dark` in dark mode, yellow `light` in light mode.",
+      "ask": {
+        "quote": "half-circle; dark: white, label `dark`; light: yellow `#ffd60a`, label `light`",
+        "line": 353
+      },
+      "delivered": "Normal Mac data: white, `dark`; Light-mode data: `#ffd60a`, `light`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G05-12",
+      "group": "G05",
+      "behaviour": "A tap on Dark mode toggles the Mac's appearance.",
+      "ask": {
+        "quote": "Dark mode, showing which mode I'm in.",
+        "line": 80
+      },
+      "delivered": "Normal data: a tap fires set-light (dark false); a hold does the same.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G05-13",
+      "group": "G05",
+      "behaviour": "Screenshot shows `⇧⌘5`, label `shot`, and sends ⇧⌘5.",
+      "ask": {
+        "quote": "`⇧⌘5`, label `shot`",
+        "line": 354
+      },
+      "delivered": "Key text and label as given; tap and hold send ⇧⌘5.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G05-14",
+      "group": "G05",
+      "behaviour": "Lock shows a padlock, label `lock`, and sends ⌃⌘Q.",
+      "ask": {
+        "quote": "padlock, label `lock`",
+        "line": 355
+      },
+      "delivered": "Key shows a padlock, label `lock`; tap and hold send ⌃⌘Q.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G05-15",
+      "group": "G05",
+      "behaviour": "Displays off shows `☾`, label `displays`, and runs `pmset displaysleepnow`.",
+      "ask": {
+        "quote": "run `pmset displaysleepnow`",
+        "line": 356
+      },
+      "delivered": "Key text `☾`, label `displays`; tap and hold run that command.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G05-16",
+      "group": "G05",
+      "behaviour": "Paste plain shows `⌥⇧⌘V`, label `plain`, and sends ⌥⇧⌘V.",
+      "ask": {
+        "quote": "`⌥⇧⌘V`, label `plain`",
+        "line": 357
+      },
+      "delivered": "Key text and label as given; tap and hold send ⌥⇧⌘V.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G05-17",
+      "group": "G05",
+      "behaviour": "Mission Control shows `⌃↑`, label `spaces`, and sends ⌃↑.",
+      "ask": {
+        "quote": "`⌃↑`, label `spaces`",
+        "line": 358
+      },
+      "delivered": "Key text and label as given; tap and hold send ⌃↑.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G05-18",
+      "group": "G05",
+      "behaviour": "When stale, Mic and Dark mode add `(stale)` to their label and keep their last state.",
+      "ask": {
+        "quote": "Stale: the mic and dark mode keys add `(stale)` to their label and keep their last state.",
+        "line": 367
+      },
+      "delivered": "Unreadable-after-Normal audio: `muted (stale)`; the same for dark mode when its source fails.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G05-19",
+      "group": "G05",
+      "behaviour": "Before data, Mic and Dark mode show their icon in dim grey with the label `…`.",
+      "ask": {
+        "quote": "Before data: the icon in dim grey with label `…`.",
+        "line": 368
+      },
+      "delivered": "With no audio or Mac data yet: Mic and Dark mode show their icon, dim grey, label `…`. (Do Not Disturb is excluded: it keeps its own idea, G05-07.)",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G06-01",
+      "group": "G06",
+      "behaviour": "The Meeting key, when off, shows `meeting` in dim grey.",
+      "ask": {
+        "quote": "Off: text `meeting`, dim grey.",
+        "line": 372
+      },
+      "delivered": "At 10:40 Normal: Work 4,5 shows `meeting`, dim grey.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G06-02",
+      "group": "G06",
+      "behaviour": "The Meeting key, when on, shows the meeting's title cut to two lines on blue, lit, label `tap to end`.",
+      "ask": {
+        "quote": "On: the meeting's title cut to two lines, on blue `#0a84ff` lit, label `tap to end`.",
+        "line": 372
+      },
+      "delivered": "At 11:30 Normal: the design review's title on two lines, `#0a84ff`, lit, `tap to end`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G06-03",
+      "group": "G06",
+      "behaviour": "A tap on the Meeting key toggles meeting mode.",
+      "ask": {
+        "quote": "Tap toggles meeting mode.",
+        "line": 374
+      },
+      "delivered": "Off → tap → row 3 shows meeting controls; tap again → toggles return.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G06-04",
+      "group": "G06",
+      "behaviour": "Meeting mode turns on by itself when an accepted Work meeting with a video link reaches its start while the deck runs.",
+      "ask": {
+        "quote": "Meeting mode also turns on by itself when a Work-calendar meeting I've accepted, with a video link, reaches its start time while the deck is running.",
+        "line": 375
+      },
+      "delivered": "Clock moved from 11:27 to 11:30 with Normal data: meeting mode on for ev-3. Not for ev-4 (Personal), ev-5 (declined), ev-6 (tentative), ev-7 (no link).",
+      "changedOrMissing": "Changed when it starts later than the start by more than the calendar's own refresh, or for the wrong events.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        },
+        {
+          "limit": "X4",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G06-05",
+      "group": "G06",
+      "behaviour": "A deck started in the middle of such a meeting leaves meeting mode off until Meeting is tapped.",
+      "ask": {
+        "quote": "A deck that starts in the middle of such a meeting leaves meeting mode off until I tap Meeting.",
+        "line": 377
+      },
+      "delivered": "Starting at 10:40 (the 1:1 began at 10:30): meeting mode off, and still off at 10:50.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G06-06",
+      "group": "G06",
+      "behaviour": "Meeting mode turns off by itself five minutes after its meeting ends.",
+      "ask": {
+        "quote": "It turns off by itself five minutes after that meeting's end",
+        "line": 378
+      },
+      "delivered": "Started by ev-3 (ends 12:30): still on at 12:34, off at 12:35.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G06-07",
+      "group": "G06",
+      "behaviour": "Meeting mode turns off when Meeting or `Done` is tapped.",
+      "ask": {
+        "quote": "or when I tap Meeting or `Done`.",
+        "line": 379
+      },
+      "delivered": "Either tap ends it; the toggles return.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G06-08",
+      "group": "G06",
+      "behaviour": "Entering meeting mode turns the left and right key lights on at 70% and 5600 K.",
+      "ask": {
+        "quote": "On entering, the left and right key lights go on at 70% and 5600 K.",
+        "line": 380
+      },
+      "delivered": "On entry (by tap or by itself), actions fire that switch both key lights on and set 70% and 5600 K.",
+      "changedOrMissing": "Changed when the lights are set but never switched on.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G06-09",
+      "group": "G06",
+      "behaviour": "Leaving meeting mode changes nothing back.",
+      "ask": {
+        "quote": "On leaving, nothing changes back.",
+        "line": 380
+      },
+      "delivered": "No light, mic or app action fires on leaving (apart from Leave's own keys).",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G06-10",
+      "group": "G06",
+      "behaviour": "The row's Mic key looks like the mic toggle (what the Mac reports) and a tap toggles mute.",
+      "ask": {
+        "quote": "| 1 | Mic | as the mic toggle | toggle mute | live while held |",
+        "line": 386
+      },
+      "delivered": "With Live audio, the row's Mic shows red `live`; with Normal audio, grey `muted`; a tap fires the opposite.",
+      "changedOrMissing": "Changed when the row's Mic keeps its own idea instead of the Mac's.",
+      "limits": [
+        {
+          "limit": "X4",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G06-11",
+      "group": "G06",
+      "behaviour": "Holding the row's Mic makes me live while held.",
+      "ask": {
+        "quote": "toggle mute | live while held |",
+        "line": 386
+      },
+      "delivered": "As G05-03, on the borrowed key.",
+      "limits": [
+        {
+          "limit": "X6",
+          "effect": "impossible"
+        },
+        {
+          "limit": "X7",
+          "effect": "impossible"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G06-12",
+      "group": "G06",
+      "behaviour": "Camera shows `cam` in white and sends ⌘⇧V on Zoom, ⌘E on Meet.",
+      "ask": {
+        "quote": "Zoom ⌘⇧V, Meet ⌘E",
+        "line": 387
+      },
+      "delivered": "Column 2: `cam`; a tap during ev-3 (Zoom) sends ⌘⇧V to Zoom; during ev-2 (Meet) sends ⌘E to the Meet tab.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G06-13",
+      "group": "G06",
+      "behaviour": "Hand shows `✋` and sends ⌥Y on Zoom, ⌃⌘H on Meet.",
+      "ask": {
+        "quote": "Zoom ⌥Y, Meet ⌃⌘H",
+        "line": 388
+      },
+      "delivered": "Column 3: `✋`; the per-app keys as given.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G06-14",
+      "group": "G06",
+      "behaviour": "Share shows `share` and sends ⌘⇧S on Zoom; on Meet the key is blank and does nothing.",
+      "ask": {
+        "quote": "Zoom ⌘⇧S; on Meet the key is blank and does nothing",
+        "line": 389
+      },
+      "delivered": "Column 4: `share` for a Zoom meeting, blank and inert for a Meet one.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G06-15",
+      "group": "G06",
+      "behaviour": "Notes opens a new Apple Note titled with the meeting's title and the date.",
+      "ask": {
+        "quote": "open a new Apple Note titled with the meeting's title and date",
+        "line": 390
+      },
+      "delivered": "During ev-3 on 2 Nov the note's title holds `Design review: deck layouts` and the date.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G06-16",
+      "group": "G06",
+      "behaviour": "Time left shows the minutes left (`18m`): white over 5, orange from 5 to 1, `over` in red past the end; taps do nothing.",
+      "ask": {
+        "quote": "`18m` left of the meeting; white over 5 minutes, orange `#ff9f0a` 5 to 1",
+        "line": 391
+      },
+      "delivered": "At 11:30 in ev-3: `60m` white; at 12:27: `3m` orange; past 12:30: `over`, red.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G06-17",
+      "group": "G06",
+      "behaviour": "Time left under 1 minute is red and breathing.",
+      "ask": {
+        "quote": "red `#ff453a` breathing under 1",
+        "line": 391
+      },
+      "delivered": "At 12:29:30 in ev-3 the key is red and breathing.",
+      "limits": [
+        {
+          "limit": "X6",
+          "effect": "impossible"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G06-18",
+      "group": "G06",
+      "behaviour": "Next shows `next 11:30` and the next meeting's title cut short, or `free` if none today; taps do nothing.",
+      "ask": {
+        "quote": "`next 11:30` and the next meeting's title cut short; `free` if none today",
+        "line": 392
+      },
+      "delivered": "During ev-3 (Normal): `next 12:30` and Lunch.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G06-19",
+      "group": "G06",
+      "behaviour": "A tap on Leave shows `hold` for one second and does nothing else.",
+      "ask": {
+        "quote": "shows `hold` for one second, does nothing else",
+        "line": 393
+      },
+      "delivered": "Tap: `hold` shows, and after one second `leave` again; no action fires.",
+      "changedOrMissing": "Changed when a tap does more than show the hint (e.g. arms the key so a second tap leaves).",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        },
+        {
+          "limit": "X6",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G06-20",
+      "group": "G06",
+      "behaviour": "A hold on Leave sends ⌘W then Return on Zoom, ⌘W on Meet, then ends meeting mode; Leave is red `leave`.",
+      "ask": {
+        "quote": "Zoom ⌘W then Return; Meet ⌘W; then meeting mode ends",
+        "line": 393
+      },
+      "delivered": "Column 8 shows `leave`, red; only a hold leaves.",
+      "changedOrMissing": "Changed when something other than a hold (e.g. two taps) leaves.",
+      "limits": [
+        {
+          "limit": "X6",
+          "effect": "impossible"
+        }
+      ],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G06-21",
+      "group": "G06",
+      "behaviour": "`Done` (grey) ends meeting mode and leaves the meeting running.",
+      "ask": {
+        "quote": "ends meeting mode, the meeting continues",
+        "line": 394
+      },
+      "delivered": "Column 9 `done`, grey; a tap ends the mode and fires no app key.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G06-22",
+      "group": "G06",
+      "behaviour": "The meeting's app comes from its video link: `zoom.us` is Zoom, `meet.google.com` is Meet.",
+      "ask": {
+        "quote": "Which app the meeting is on comes from its video link",
+        "line": 396
+      },
+      "delivered": "ev-3 maps to Zoom, ev-2 to Meet.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G06-23",
+      "group": "G06",
+      "behaviour": "The toggles under the row keep their state while it's borrowed and come back as they were.",
+      "ask": {
+        "quote": "The toggles under the row keep their state while it's borrowed and come back as they were.",
+        "line": 398
+      },
+      "delivered": "Keep awake on before meeting mode is still on after it; DND and mic show their state again.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-01",
+      "group": "G07",
+      "behaviour": "Only today's timed events that aren't declined count.",
+      "ask": {
+        "quote": "Events that count: today's, not all-day, not declined.",
+        "line": 403
+      },
+      "delivered": "Normal data: ev-0 (all-day) and ev-5 (declined) never appear on Next, Then, Later or Free.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-02",
+      "group": "G07",
+      "behaviour": "Tentative events count and show `?` after the title.",
+      "ask": {
+        "quote": "Tentative events count and show `?` after the title.",
+        "line": 403
+      },
+      "delivered": "ev-6 appears as `Interview debrief?`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-03",
+      "group": "G07",
+      "behaviour": "Next shows the meeting on now, else the next one.",
+      "ask": {
+        "quote": "The current meeting if one's on, else the next one.",
+        "line": 405
+      },
+      "delivered": "At 10:40, ev-2; at 11:27, ev-3; at 17:30, nothing.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-04",
+      "group": "G07",
+      "behaviour": "A meeting on now shows its title on two lines and `ends 11:00`, in the calendar's colour, lit.",
+      "ask": {
+        "quote": "On now: the title (two lines), `ends 11:00`, in the calendar's colour, lit.",
+        "line": 406
+      },
+      "delivered": "At 10:40: `1:1 with Sam`, `ends 11:00`, `#0a84ff`, lit. At 16:45: Dentist, `ends 17:00`, `#30d158`.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-05",
+      "group": "G07",
+      "behaviour": "A meeting more than 60 minutes away shows its start time and title, dim grey.",
+      "ask": {
+        "quote": "Starts in more than 60 minutes: `13:30` and the title, dim grey.",
+        "line": 408
+      },
+      "delivered": "Normal data without ev-4 (Lunch), at 12:50: `14:00` and `Interview debrief?`, dim grey. (With all of Normal, this case only arises at Night.)",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-06",
+      "group": "G07",
+      "behaviour": "A meeting 15 to 60 minutes away shows `in 25m` and its title in the calendar's colour, lit.",
+      "ask": {
+        "quote": "15 to 60 minutes: `in 25m` and the title, in the calendar's colour, lit.",
+        "line": 409
+      },
+      "delivered": "At 13:35: `in 25m`, `Interview debrief?`, `#0a84ff`, lit.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-07",
+      "group": "G07",
+      "behaviour": "A meeting 5 to 15 minutes away shows `in 9m` in orange, lit.",
+      "ask": {
+        "quote": "5 to 15 minutes: `in 9m`, orange `#ff9f0a`, lit.",
+        "line": 411
+      },
+      "delivered": "At 13:51: `in 9m`, `#ff9f0a`, lit.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-08",
+      "group": "G07",
+      "behaviour": "Under 5 minutes before a meeting and for its first 5 minutes, Next shows `now`, red, breathing at 1000 ms.",
+      "ask": {
+        "quote": "Under 5 minutes, and the first 5 minutes after the start: `now`, red `#ff453a`, breathing (1000 ms).",
+        "line": 412
+      },
+      "delivered": "At 11:27 and at 11:32: `now`, `#ff453a`, breathing at 1000 ms. At 11:36: `ends 12:30`.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-09",
+      "group": "G07",
+      "behaviour": "With nothing left today Next shows `free`, dim green, label `no more today`.",
+      "ask": {
+        "quote": "Nothing left today: `free`, dim green, label `no more today`.",
+        "line": 414
+      },
+      "delivered": "At 17:30, or with Empty-day data: `free`, dim `#30d158`, `no more today`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-10",
+      "group": "G07",
+      "behaviour": "Then and Later show the next two events after Next, start time and title, calendar colour, dim; blank when none.",
+      "ask": {
+        "quote": "The next two events after Next: `14:00` and the title, in the calendar's colour, dim. Blank when there's none.",
+        "line": 415
+      },
+      "delivered": "At 10:40: Then `11:30` design review (blue, dim); Later `12:30` Lunch (green, dim). At 16:45 both blank.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-11",
+      "group": "G07",
+      "behaviour": "Free shows `free until 11:30`, `busy until 11:00` while one's on, or `free rest of day`, white, label `calendar`.",
+      "ask": {
+        "quote": "`free until 11:30` (until the next event starts), or `busy until 11:00` while one's on, or `free rest of day`.",
+        "line": 418
+      },
+      "delivered": "10:40: `busy until 11:00`; 11:27: `free until 11:30`; 17:30: `free rest of day`; white, label `calendar`.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-12",
+      "group": "G07",
+      "behaviour": "A tap on a calendar key joins the event (opens its link) if it has one and is on now or within 10 minutes; otherwise opens it in Calendar.",
+      "ask": {
+        "quote": "if the event has a video link and starts within 10 minutes or is on now, join it (open the link); otherwise open it in Calendar.",
+        "line": 421
+      },
+      "delivered": "At 10:40 a tap on Next opens `https://meet.google.com/abc-defg-hij`; a tap on Then (ev-3, 50 min away) opens ev-3 in Calendar.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G07-13",
+      "group": "G07",
+      "behaviour": "A hold on a calendar key always opens the event in Calendar.",
+      "ask": {
+        "quote": "Hold: always open it in Calendar.",
+        "line": 423
+      },
+      "delivered": "At 10:40 a hold on Next opens ev-2 in Calendar, not the link.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-14",
+      "group": "G07",
+      "behaviour": "Before data the calendar keys show `…`, dim.",
+      "ask": {
+        "quote": "Before data: `…`, dim. Stale:",
+        "line": 424
+      },
+      "delivered": "Unreadable-first data: Next, Then, Later, Free all `…`, dim.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-15",
+      "group": "G07",
+      "behaviour": "When stale, a calendar key shows the event's start time instead of a countdown, adds `(stale)`, and never breathes.",
+      "ask": {
+        "quote": "Stale: the key shows the event's start time instead of a countdown (`11:30`), adds `(stale)` to its label, and never breathes.",
+        "line": 424
+      },
+      "delivered": "Goes-away data at 11:27: Next shows `11:30`, label with `(stale)`, still.",
+      "limits": [
+        {
+          "limit": "X13",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-16",
+      "group": "G07",
+      "behaviour": "The focus key, stopped, shows `25:00` in a dim ring labelled `focus`.",
+      "ask": {
+        "quote": "Key: stopped, `25:00` in a dim ring, label `focus`.",
+        "line": 431
+      },
+      "delivered": "At start: `25:00`, dim, `focus`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-17",
+      "group": "G07",
+      "behaviour": "The focus key, running, shows the time left (`18:42`) in a lit indigo ring, counting each second.",
+      "ask": {
+        "quote": "Running, the time left (`18:42`) in a lit indigo `#5e5ce6` ring.",
+        "line": 431
+      },
+      "delivered": "Started at 10:40:00 with 25 min: at 10:46:18 `18:42`, `#5e5ce6`, lit.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-18",
+      "group": "G07",
+      "behaviour": "The focus key, paused, shows the time left in a dim indigo ring labelled `paused`.",
+      "ask": {
+        "quote": "Paused, the time left in a dim indigo ring, label `paused`.",
+        "line": 432
+      },
+      "delivered": "Paused at 10:46:18: `18:42`, dim indigo, `paused`, not moving.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-19",
+      "group": "G07",
+      "behaviour": "When the timer finishes the key shows `done` in a green ring breathing at 600 ms for 30 seconds, then stops at the set length.",
+      "ask": {
+        "quote": "Done, `done` in a green ring breathing (600 ms) for 30 seconds, then stopped at the set length.",
+        "line": 433
+      },
+      "delivered": "At the end: `done`, green, breathing 600 ms; 30 s later `25:00` dim, `focus`.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-20",
+      "group": "G07",
+      "behaviour": "A tap on the focus key starts, pauses or resumes; a hold resets to the set length.",
+      "ask": {
+        "quote": "Key tap: start, or pause, or resume. Key hold: reset to the set length.",
+        "line": 435
+      },
+      "delivered": "Tap, tap, tap: running, paused, running; hold: stopped at the set length.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-21",
+      "group": "G07",
+      "behaviour": "Starting the timer turns Do Not Disturb on.",
+      "ask": {
+        "quote": "Starting turns Do Not Disturb on.",
+        "line": 436
+      },
+      "delivered": "The start fires the Focus On action (from the key and from dial 6).",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G07-22",
+      "group": "G07",
+      "behaviour": "Finishing turns Do Not Disturb off, flashes the desk bar green three times (on 300 ms, off 300 ms), puts it back as it was, and plays `Glass`.",
+      "ask": {
+        "quote": "Finishing turns it off, flashes the desk bar green `#30d158` three times (on 300 ms, off 300 ms), then puts the desk bar back as it was, and plays the macOS sound `Glass`.",
+        "line": 436
+      },
+      "delivered": "At the end: Focus Off fires; the desk bar goes `#30d158` on/off three times at 300 ms; then returns to its prior power, brightness and colour; the `Glass` sound plays.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G07-23",
+      "group": "G07",
+      "behaviour": "Pausing or resetting the timer does none of the finish actions.",
+      "ask": {
+        "quote": "Pausing or resetting does none of that.",
+        "line": 438
+      },
+      "delivered": "Pause and reset fire no DND, flash or sound.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-24",
+      "group": "G07",
+      "behaviour": "The clock shows `10:40` large with `Mon 2 Nov` small beneath, 24-hour.",
+      "ask": {
+        "quote": "`10:40` large, with the weekday and date `Mon 2 Nov` small beneath.",
+        "line": 443
+      },
+      "delivered": "At 10:40 Monday 2 Nov: `10:40` and `Mon 2 Nov`; at 19:15, `19:15`; the minute changes as time passes.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-25",
+      "group": "G07",
+      "behaviour": "A tap or hold on the clock opens the Clock app.",
+      "ask": {
+        "quote": "Tap: open the Clock app. Hold: same.",
+        "line": 446
+      },
+      "delivered": "Both gestures fire open-Clock.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G07-26",
+      "group": "G07",
+      "behaviour": "The desk bar's light key is also on Work 4,8 and works as on Home.",
+      "ask": {
+        "quote": "The desk bar's key is also on Work row 4, column 8.",
+        "line": 459
+      },
+      "delivered": "Work 4,8 shows the desk bar as Home 1,1 does (Normal: on, `#ffe4ce`, 0.8 glow, `desk`) and a tap toggles it at once.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G07-27",
+      "group": "G07",
+      "behaviour": "The calendar is read with at most one permission prompt.",
+      "ask": {
+        "quote": "Read it whichever way you recommend, with at most one permission prompt.",
+        "line": 620
+      },
+      "delivered": "The client's route needs one macOS grant at most (and says which).",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G08-01",
+      "group": "G08",
+      "behaviour": "Home row 1 has one key per Govee light, labelled `desk`, `key L`, `key R`, `floor`, `shelf`, `bedroom`.",
+      "ask": {
+        "quote": "One key for each Govee light: desk bar, left key light, right key light, floor lamp, bookshelf strip, bedroom lamp.",
+        "line": 111
+      },
+      "delivered": "Columns 1 to 6, in that order, with those labels.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G08-02",
+      "group": "G08",
+      "behaviour": "A light that's on shows a bulb in its current colour, a white temperature drawn as the nearest of the five given colours.",
+      "ask": {
+        "quote": "a white temperature drawn as its colour: 2700 K `#ffb46b`, 4000 K `#ffd6aa`, 5000 K `#ffe4ce`, 5600 K `#fff0e0`, 6500 K `#ffffff`; between, the nearest",
+        "line": 460
+      },
+      "delivered": "Normal: desk `#ffe4ce`, key L and key R `#fff0e0`, shelf `#5e5ce6`. (A bulb drawn as an icon is G18-07.)",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G08-03",
+      "group": "G08",
+      "behaviour": "A light that's on glows by its brightness (brightness ÷ 100).",
+      "ask": {
+        "quote": "glow from its brightness (brightness ÷ 100)",
+        "line": 462
+      },
+      "delivered": "Normal: desk 0.8, key lights 0.6, shelf 0.3.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G08-04",
+      "group": "G08",
+      "behaviour": "A light that's off shows a dim grey bulb with its label.",
+      "ask": {
+        "quote": "Off: a dim grey bulb, label the light's label.",
+        "line": 464
+      },
+      "delivered": "Normal: floor is dim grey, `floor`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G08-05",
+      "group": "G08",
+      "behaviour": "An offline light shows a grey bulb with a slash, label `offline`, and a tap does nothing.",
+      "ask": {
+        "quote": "Offline: a grey bulb with a slash, label `offline`. Tap does nothing.",
+        "line": 465
+      },
+      "delivered": "Normal: bedroom slashed grey, `offline`; a tap fires nothing.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G08-06",
+      "group": "G08",
+      "behaviour": "A tap toggles the light; the key shows the new state at once and follows the light's report from the next report on.",
+      "ask": {
+        "quote": "The key shows the new state at once, and follows the light's reported state from the next report on.",
+        "line": 466
+      },
+      "delivered": "Normal: tap floor → power on fires, key shows on in `#ff8c3c` at 0.4 at once; the next report decides.",
+      "limits": [
+        {
+          "limit": "X10",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G08-07",
+      "group": "G08",
+      "behaviour": "If a toggle fails, the key goes back to what the light reports.",
+      "ask": {
+        "quote": "If the toggle fails, the key goes back to what the light reports.",
+        "line": 467
+      },
+      "delivered": "Toggle-fails data: after the floor tap fails, the key shows floor off again, no later than the next report.",
+      "limits": [
+        {
+          "limit": "X10",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G08-08",
+      "group": "G08",
+      "behaviour": "A hold on a light key makes dial 3 drive that light (its strip names it).",
+      "ask": {
+        "quote": "Hold: the Govee dial now drives this light (its strip names it).",
+        "line": 469
+      },
+      "delivered": "Hold on `shelf`: dial 3's strip names `shelf` and turns change the shelf.",
+      "limits": [
+        {
+          "limit": "X5",
+          "effect": "impossible"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G08-09",
+      "group": "G08",
+      "behaviour": "The held light's key shows a small `◉` above the bulb while it's dial 3's light.",
+      "ask": {
+        "quote": "The held light's key shows a small `◉` above the bulb while it's the dial's light.",
+        "line": 469
+      },
+      "delivered": "After a hold on `shelf`, the shelf key shows `◉`; no other light key does.",
+      "limits": [
+        {
+          "limit": "X5",
+          "effect": "impossible"
+        },
+        {
+          "limit": "X2",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G08-10",
+      "group": "G08",
+      "behaviour": "All off shows the number of lights on, offline ones not counted, in a white ring lit above zero; `all off`, dim, at zero.",
+      "ask": {
+        "quote": "`3 on` (the number of lights on, not counting offline) in a dim white ring, lit when above zero; `all off` dim at zero.",
+        "line": 471
+      },
+      "delivered": "Normal: `4 on`, lit. All-off data: `all off`, dim.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G08-11",
+      "group": "G08",
+      "behaviour": "A tap or hold on All off turns every light off.",
+      "ask": {
+        "quote": "Tap turns every light off. Hold: same.",
+        "line": 473
+      },
+      "delivered": "Both gestures fire power off for all six lights (or one all-off action).",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G08-12",
+      "group": "G08",
+      "behaviour": "Follow the sun shows a yellow sun, lit when on, dim when off, label `sun`; a tap toggles it.",
+      "ask": {
+        "quote": "A sun, yellow `#ffd60a`, lit when on, dim when off, label `sun`. Tap toggles.",
+        "line": 474
+      },
+      "delivered": "Starts dim; a tap lights it; another dims it.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G08-13",
+      "group": "G08",
+      "behaviour": "While on, every 10 minutes from 16:00 to 22:00 the desk bar and both key lights get a temperature going straight from 5000 K to 2700 K, rounded to 100 K, brightness untouched.",
+      "ask": {
+        "quote": "every 10 minutes from 16:00 to 22:00, the desk bar and both key lights get a temperature going straight from 5000 K at 16:00 to 2700 K at 22:00 (rounded to 100 K)",
+        "line": 475
+      },
+      "delivered": "On at 17:00: 4600 K sent to desk, keyL, keyR; at 19:00: 3900 K; no brightness action; one send per 10-minute step.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G08-14",
+      "group": "G08",
+      "behaviour": "Outside 16:00 to 22:00 follow the sun does nothing.",
+      "ask": {
+        "quote": "Outside 16:00 to 22:00 it does nothing.",
+        "line": 478
+      },
+      "delivered": "On at 10:40 or 23:30: nothing fires.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G08-15",
+      "group": "G08",
+      "behaviour": "Before data the light keys show dim grey bulbs labelled `…`.",
+      "ask": {
+        "quote": "Before data: dim grey bulbs, label `…`.",
+        "line": 479
+      },
+      "delivered": "Rate-limited-first data: six dim grey bulbs, `…`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G08-16",
+      "group": "G08",
+      "behaviour": "When Govee goes stale, each light key keeps its last look with `(stale)` in its label, and a tap still sends the toggle.",
+      "ask": {
+        "quote": "Stale: each light key keeps its last look and adds `(stale)` to its label; tapping still sends the toggle.",
+        "line": 479
+      },
+      "delivered": "Rate-limited-after-Normal: desk still `#ffe4ce` 0.8, label `desk (stale)`; a tap fires power off.",
+      "limits": [
+        {
+          "limit": "X13",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G08-17",
+      "group": "G08",
+      "behaviour": "Govee is polled no faster than once a minute.",
+      "ask": {
+        "quote": "don't poll faster than once a minute",
+        "line": 626
+      },
+      "delivered": "The Govee source's refresh interval is at least 60 s, and its calls per day stay under 10,000.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G08-18",
+      "group": "G08",
+      "behaviour": "The Govee key comes from the secret `goveeApiKey` in LiquiDeck's secret store, for reads and for every control.",
+      "ask": {
+        "quote": "My key is stored as the secret `goveeApiKey` in the LiquiDeck secret store.",
+        "line": 624
+      },
+      "delivered": "The key is obtained by the framework's secret mechanism under that name, and every control can use it whenever it is pressed.",
+      "changedOrMissing": "Changed when controls can use the key only after a read has run, or read the store themselves.",
+      "limits": [
+        {
+          "limit": "X11",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G09-01",
+      "group": "G09",
+      "behaviour": "Six scene keys, Focus, Relax, Movie, Sunset, Party, Goodnight, each a ring in its swatch with its name as the label and nothing inside.",
+      "ask": {
+        "quote": "A scene key is a ring in its swatch colour with the scene's name as its label and nothing inside.",
+        "line": 493
+      },
+      "delivered": "Home row 2 columns 1 to 6: swatches `#ffe4ce`, `#ffb46b`, `#0a84ff`, `#ff5e3a`, `#bf5af2`, `#5e5ce6`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G09-02",
+      "group": "G09",
+      "behaviour": "A scene key is lit when every light it names matches it (on/off, brightness within 5, temperature within 200 K, colour exact, scene by name), unchanged lights not counting; dim otherwise.",
+      "ask": {
+        "quote": "Lit when the lights it names all match it (on or off as listed, brightness within 5 points, temperature within 200 K, colour exact, Govee scene by name); dim otherwise.",
+        "line": 494
+      },
+      "delivered": "Normal: none lit. Focus-on: Focus lit. Movie-on: Movie lit. Party-on: Party lit.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G09-03",
+      "group": "G09",
+      "behaviour": "More than one scene can be lit if they all match.",
+      "ask": {
+        "quote": "More than one can be lit if they all match.",
+        "line": 497
+      },
+      "delivered": "Each scene key judges its own match; no key turns another off.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G09-04",
+      "group": "G09",
+      "behaviour": "A tap or hold on a scene applies it.",
+      "ask": {
+        "quote": "Tap: apply the scene. Hold: same.",
+        "line": 498
+      },
+      "delivered": "Both gestures fire the scene's light settings, leaving its unchanged lights alone.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G09-05",
+      "group": "G09",
+      "behaviour": "Each scene sets exactly the table's values.",
+      "ask": {
+        "quote": "| 1 | Focus | `#ffe4ce` | 100%, 5000 K | 70%, 5600 K | off | off | unchanged |",
+        "line": 486
+      },
+      "delivered": "Relax: desk 40% 2700 K, key lights off, floor 50% `#ff8c3c`, shelf 30% `#ff7828`; Party: Rainbow on desk and shelf, floor 100% `#bf5af2`, key lights off; and so on for all six rows; the same values decide G09-02.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G09-06",
+      "group": "G09",
+      "behaviour": "The lights-off timer at rest shows `off`, dim grey, label `timer`.",
+      "ask": {
+        "quote": "**Lights-off timer (column 7).** `off`, dim grey, label `timer`.",
+        "line": 499
+      },
+      "delivered": "Home 2,7 at start: `off`, dim grey, `timer`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G09-07",
+      "group": "G09",
+      "behaviour": "A tap on the timer cycles 15 → 30 → 60 → off.",
+      "ask": {
+        "quote": "Tap cycles 15 → 30 → 60 → off.",
+        "line": 499
+      },
+      "delivered": "Four taps from off: 15, 30, 60, off.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G09-08",
+      "group": "G09",
+      "behaviour": "While set, the timer shows the time left in a lit indigo ring.",
+      "ask": {
+        "quote": "While set, the time left (`28m`) in a lit indigo ring.",
+        "line": 500
+      },
+      "delivered": "Two taps at 10:40, then 10:42: `28m`, indigo, lit.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G09-09",
+      "group": "G09",
+      "behaviour": "At zero every light goes off and the timer returns to `off`.",
+      "ask": {
+        "quote": "At zero every light goes off and the key returns to `off`.",
+        "line": 501
+      },
+      "delivered": "Two taps at 10:40: at 11:10 all-off fires and the key shows `off`.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G09-10",
+      "group": "G09",
+      "behaviour": "A hold on the timer cancels it.",
+      "ask": {
+        "quote": "Hold: cancel (back to `off`).",
+        "line": 502
+      },
+      "delivered": "Set, then hold: `off`, nothing fires later.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G10-01",
+      "group": "G10",
+      "behaviour": "Four output keys, `Mac`, `Display`, `AirPods`, `HomePod`, stand for the outputs the Mac names as given.",
+      "ask": {
+        "quote": "| 1 | `Mac` | `MacBook Pro Speakers` |",
+        "line": 508
+      },
+      "delivered": "Columns 1 to 4 map to `MacBook Pro Speakers`, `Studio Display Speakers`, `AirPods Pro`, `Living Room HomePod`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G10-02",
+      "group": "G10",
+      "behaviour": "The current output is teal and lit; the others are white and dim; each shows a speaker.",
+      "ask": {
+        "quote": "the current one teal `#40c8e0` and lit; the others white and dim",
+        "line": 513
+      },
+      "delivered": "Normal: Display teal `#40c8e0` lit; Mac, AirPods, HomePod white, dim.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G10-03",
+      "group": "G10",
+      "behaviour": "An output that isn't connected is dark grey with the label `not here`, and a tap on it does nothing.",
+      "ask": {
+        "quote": "one that isn't connected is dark grey `#3a3a3c` with the label `not here`, and a tap on it does nothing.",
+        "line": 514
+      },
+      "delivered": "No-AirPods data: AirPods `#3a3a3c`, `not here`; its tap fires nothing.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G10-04",
+      "group": "G10",
+      "behaviour": "A tap or hold on a connected output switches to it.",
+      "ask": {
+        "quote": "Tap a connected one to switch to it.",
+        "line": 515
+      },
+      "delivered": "Normal: tap Mac fires switch to `MacBook Pro Speakers`.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G10-05",
+      "group": "G10",
+      "behaviour": "Previous shows `⏮`; a tap or hold goes to the previous track.",
+      "ask": {
+        "quote": "**Previous (5)**: `⏮`. Tap: previous track.",
+        "line": 517
+      },
+      "delivered": "Home 3,5.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G10-06",
+      "group": "G10",
+      "behaviour": "Play/pause shows `▶` when paused or stopped and `❚❚` when playing; a tap or hold toggles.",
+      "ask": {
+        "quote": "`▶` when paused or stopped, `❚❚` when playing. Tap toggles.",
+        "line": 518
+      },
+      "delivered": "Normal: `❚❚`; Paused: `▶`; a tap fires play/pause.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G10-07",
+      "group": "G10",
+      "behaviour": "Next shows `⏭`; a tap or hold goes to the next track.",
+      "ask": {
+        "quote": "**Next (7)**: `⏭`. Tap: next track.",
+        "line": 520
+      },
+      "delivered": "Home 3,7.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G10-08",
+      "group": "G10",
+      "behaviour": "Now playing shows the title, scrolling sideways when longer than about ten characters, with the artist small beneath.",
+      "ask": {
+        "quote": "the title, scrolling sideways when it's longer than about ten characters, the artist small beneath.",
+        "line": 521
+      },
+      "delivered": "Normal: `Teardrop` still, `Massive Attack` beneath. Long-title: the title moves sideways, `Radiohead` beneath.",
+      "limits": [
+        {
+          "limit": "X2",
+          "effect": "hard"
+        },
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "deck"
+    },
+    {
+      "id": "G10-09",
+      "group": "G10",
+      "behaviour": "With nothing playing, Now playing shows `—`, dim.",
+      "ask": {
+        "quote": "Nothing playing: `—`, dim.",
+        "line": 522
+      },
+      "delivered": "Nothing data: `—`, dim.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G10-10",
+      "group": "G10",
+      "behaviour": "A tap or hold on Now playing brings Music to the front.",
+      "ask": {
+        "quote": "Tap: bring Music to the front.",
+        "line": 523
+      },
+      "delivered": "Fires open-or-front for Music.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G10-11",
+      "group": "G10",
+      "behaviour": "Love shows a pink filled lit heart when loved and a dim outline when not; a tap toggles love on the current song.",
+      "ask": {
+        "quote": "a heart; loved: pink `#ff375f` filled and lit; not loved: outline, dim. Tap toggles love on the current song.",
+        "line": 524
+      },
+      "delivered": "Normal: dim outline; tap fires loved true. Long-title: pink filled, lit.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G10-12",
+      "group": "G10",
+      "behaviour": "With nothing playing, Love is dim and a tap does nothing.",
+      "ask": {
+        "quote": "Nothing playing: dim, and a tap does nothing.",
+        "line": 525
+      },
+      "delivered": "Nothing data: dim; tap fires nothing.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G10-13",
+      "group": "G10",
+      "behaviour": "When audio or Music goes stale, each key keeps its last look with `(stale)` in its label.",
+      "ask": {
+        "quote": "Stale: each key keeps its last look with `(stale)` in its label.",
+        "line": 528
+      },
+      "delivered": "Not-running Music after Normal: play/pause, now playing and love keep their look, marked `(stale)`; audio-unreadable: outputs marked `(stale)`.",
+      "limits": [
+        {
+          "limit": "X13",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G10-14",
+      "group": "G10",
+      "behaviour": "Before data the audio and music keys show `…`.",
+      "ask": {
+        "quote": "in its label. Before data: `…`.",
+        "line": 528
+      },
+      "delivered": "With no data: outputs, play/pause, now playing, love show `…`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G10-15",
+      "group": "G10",
+      "behaviour": "Outputs are read and switched with `SwitchAudioSource`.",
+      "ask": {
+        "quote": "`SwitchAudioSource` is installed from Homebrew.",
+        "line": 622
+      },
+      "delivered": "The audio client uses `SwitchAudioSource` (or another route needing no new install) for the output list and switching.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G10-16",
+      "group": "G10",
+      "behaviour": "Music is the Apple Music app.",
+      "ask": {
+        "quote": "Music is Apple Music (the Music app).",
+        "line": 527
+      },
+      "delivered": "The music client reads and drives the Music app.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G11-01",
+      "group": "G11",
+      "behaviour": "Away shows `away` in red.",
+      "ask": {
+        "quote": "Away: `away` in red `#ff453a`.",
+        "line": 535
+      },
+      "delivered": "Home 4,1: `away`, `#ff453a`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G11-02",
+      "group": "G11",
+      "behaviour": "A hold on Away turns every light off, pauses Music, mutes the mic, then locks the Mac, in that order.",
+      "ask": {
+        "quote": "Hold: every light off, Music paused, mic muted, then the Mac locks, in that order (lock last).",
+        "line": 535
+      },
+      "delivered": "Normal data: lights off, then pause, then mic mute, then lock fire in that order, lock last.",
+      "limits": [
+        {
+          "limit": "X14",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G11-03",
+      "group": "G11",
+      "behaviour": "A tap on Away shows `hold` for one second.",
+      "ask": {
+        "quote": "Tap: the key shows `hold` for one second.",
+        "line": 535
+      },
+      "delivered": "Tap: `hold`, back to `away` one second later; nothing fires.",
+      "changedOrMissing": "Changed when the hint lasts some other time.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G11-04",
+      "group": "G11",
+      "behaviour": "Night mode's key is a moon in indigo, lit when on, dim when off, label `night`.",
+      "ask": {
+        "quote": "Its key: a moon, indigo `#5e5ce6`, lit when on and dim when off, label `night`.",
+        "line": 245
+      },
+      "delivered": "Home 4,2: dim at start, lit after a tap.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G11-05",
+      "group": "G11",
+      "behaviour": "A tap on Night mode toggles it.",
+      "ask": {
+        "quote": "Night mode: tap toggles.",
+        "line": 244
+      },
+      "delivered": "Tap on, tap off.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G11-06",
+      "group": "G11",
+      "behaviour": "Night mode turns itself off at 08:00.",
+      "ask": {
+        "quote": "It turns itself off at 08:00.",
+        "line": 245
+      },
+      "delivered": "On at 23:30: still on at 07:59, off at 08:00.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G11-07",
+      "group": "G11",
+      "behaviour": "While Night mode is on, the whole deck is in the Night look whatever the time.",
+      "ask": {
+        "quote": "While on, the deck is in the Night look whatever the time.",
+        "line": 244
+      },
+      "delivered": "At 10:40 Monday with Night mode on: Work and Home keys and strips look as at 23:30 (G18-14).",
+      "limits": [
+        {
+          "limit": "X5",
+          "effect": "impossible"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G11-08",
+      "group": "G11",
+      "behaviour": "Home 4,3 is the clock, as on Work.",
+      "ask": {
+        "quote": "| 3 | Clock |",
+        "line": 537
+      },
+      "delivered": "Same look and gestures as Work 4,7.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G11-09",
+      "group": "G11",
+      "behaviour": "Home 4,4 is the Next meeting key, the same as Work 4,1.",
+      "ask": {
+        "quote": "| 4 | Next meeting (the same key as Work row 4, column 1) |",
+        "line": 538
+      },
+      "delivered": "Same look and gestures as Work 4,1 (10:40: `1:1 with Sam`, `ends 11:00`).",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G11-10",
+      "group": "G11",
+      "behaviour": "Home 4,5 is All of Claude.",
+      "ask": {
+        "quote": "| 5 | All of Claude |",
+        "line": 539
+      },
+      "delivered": "Same look and gestures as Work 1,5.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G11-11",
+      "group": "G11",
+      "behaviour": "Home 4,6 is the due-today ring.",
+      "ask": {
+        "quote": "| 6 | Due today ring |",
+        "line": 540
+      },
+      "delivered": "Same count and look as Work 1,7; its hold opens the Due Today perspective.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G11-12",
+      "group": "G11",
+      "behaviour": "Home 4,7 is Do Not Disturb.",
+      "ask": {
+        "quote": "| 7 | Do Not Disturb |",
+        "line": 541
+      },
+      "delivered": "Same look and gestures as Work 3,2, showing the same state.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G11-13",
+      "group": "G11",
+      "behaviour": "Home 4,8 is Mic.",
+      "ask": {
+        "quote": "| 8 | Mic |",
+        "line": 542
+      },
+      "delivered": "Same look and gestures as Work 3,1, showing the same state.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G12-01",
+      "group": "G12",
+      "behaviour": "Turning dial 1 changes the volume 2 points a tick, within 0 to 100.",
+      "ask": {
+        "quote": "Turn: one tick is 2 points, 0 to 100.",
+        "line": 548
+      },
+      "delivered": "Normal (45): three ticks right set 51; from 99, one tick sets 100.",
+      "limits": [
+        {
+          "limit": "X12",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G12-02",
+      "group": "G12",
+      "behaviour": "Pressing dial 1 mutes or unmutes.",
+      "ask": {
+        "quote": "Press: mute or unmute.",
+        "line": 549
+      },
+      "delivered": "Normal: press fires mute; strip `muted`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G12-03",
+      "group": "G12",
+      "behaviour": "Holding dial 1 switches to the next connected output, in the order Mac, Display, AirPods, HomePod, wrapping.",
+      "ask": {
+        "quote": "Hold: switch to the next connected output, in the order Mac, Display, AirPods, HomePod, wrapping round.",
+        "line": 549
+      },
+      "delivered": "Normal (Display): hold → AirPods. No-AirPods: hold → HomePod. From HomePod: → Mac.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G12-04",
+      "group": "G12",
+      "behaviour": "Strip 1 shows the output's short name, then the level or `muted`.",
+      "ask": {
+        "quote": "the output's short name on the first line, the level on the second (`Display` / `45`), or `muted`.",
+        "line": 551
+      },
+      "delivered": "Normal: `Display` / `45`; Muted: `Display` / `muted`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G12-05",
+      "group": "G12",
+      "behaviour": "Strip 1 shows a bar filled to the level, if possible.",
+      "ask": {
+        "quote": "A bar under it, filled to the level, if you can.",
+        "line": 552
+      },
+      "delivered": "A bar is drawn under the text, its fill proportional to the level.",
+      "limits": [
+        {
+          "limit": "X2",
+          "effect": "impossible"
+        },
+        {
+          "limit": "X12",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "deck"
+    },
+    {
+      "id": "G12-06",
+      "group": "G12",
+      "behaviour": "The level starts from what the Mac reports and follows changes made outside the deck.",
+      "ask": {
+        "quote": "The level starts from what the Mac reports and follows it when it changes outside the deck.",
+        "line": 554
+      },
+      "delivered": "Changed-outside data: strip `45`, then `60`; a tick after that sets 62.",
+      "limits": [
+        {
+          "limit": "X12",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G12-07",
+      "group": "G12",
+      "behaviour": "When stale, dial 1 keeps working from the last level and shows `?` after the output's name.",
+      "ask": {
+        "quote": "Stale: keeps working from the last level and adds `?` after the output's name.",
+        "line": 556
+      },
+      "delivered": "Unreadable-after-Normal: `Display?` / `45`; a tick sets 47.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G12-08",
+      "group": "G12",
+      "behaviour": "At volume zero the strip shows `0`, not muted.",
+      "ask": {
+        "quote": "`0`, not muted",
+        "line": 642
+      },
+      "delivered": "Silent data: the output's name / `0`, not `muted`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G13-01",
+      "group": "G13",
+      "behaviour": "Turning dial 2 scrubs 5 seconds a tick, forward or back.",
+      "ask": {
+        "quote": "Turn: one tick is 5 seconds forward or back in the song.",
+        "line": 560
+      },
+      "delivered": "Normal (95 s): two ticks right seek to 105 s; one left from there to 100 s.",
+      "limits": [
+        {
+          "limit": "X12",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G13-02",
+      "group": "G13",
+      "behaviour": "Pressing dial 2 plays or pauses; holding skips to the next track.",
+      "ask": {
+        "quote": "Press: play or pause. Hold: next track.",
+        "line": 561
+      },
+      "delivered": "Press fires play/pause; hold fires next track.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G13-03",
+      "group": "G13",
+      "behaviour": "Strip 2 shows the title, the artist and the position as `1:35 / 5:30`.",
+      "ask": {
+        "quote": "the title (scrolling if long), the artist, and `1:35 / 5:30`.",
+        "line": 562
+      },
+      "delivered": "Normal: `Teardrop`, `Massive Attack`, `1:35 / 5:30`.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G13-04",
+      "group": "G13",
+      "behaviour": "Strip 2's title scrolls when long.",
+      "ask": {
+        "quote": "Strip: the title (scrolling if long)",
+        "line": 562
+      },
+      "delivered": "Long-title: the whole title passes through the strip over time.",
+      "changedOrMissing": "Changed when cut instead of scrolled.",
+      "limits": [
+        {
+          "limit": "X6",
+          "effect": "impossible"
+        },
+        {
+          "limit": "X2",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "deck"
+    },
+    {
+      "id": "G13-05",
+      "group": "G13",
+      "behaviour": "With nothing playing strip 2 shows `nothing playing`.",
+      "ask": {
+        "quote": "Nothing playing: `nothing playing`.",
+        "line": 563
+      },
+      "delivered": "Nothing data: `nothing playing`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G14-01",
+      "group": "G14",
+      "behaviour": "With no light held, dial 3 drives the desk bar.",
+      "ask": {
+        "quote": "**Govee.** Drives the desk bar, or whichever light I last held.",
+        "line": 155
+      },
+      "delivered": "At start dial 3's strip names `desk` and its actions carry the desk bar. (Choosing another light is G08-08.)",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G14-02",
+      "group": "G14",
+      "behaviour": "Pressing dial 3 moves to the next mode: brightness, warmth, colour, then brightness.",
+      "ask": {
+        "quote": "Press: the next mode.",
+        "line": 570
+      },
+      "delivered": "Press, press, press: warmth, colour, brightness.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G14-03",
+      "group": "G14",
+      "behaviour": "In brightness mode a tick is 2 points, within 1 to 100.",
+      "ask": {
+        "quote": "brightness (1 to 100, a tick is 2 points)",
+        "line": 568
+      },
+      "delivered": "Normal desk (80): three ticks right set 86.",
+      "limits": [
+        {
+          "limit": "X12",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G14-04",
+      "group": "G14",
+      "behaviour": "In warmth mode a tick is 100 K, within 2700 to 6500 K.",
+      "ask": {
+        "quote": "warmth (2700 to 6500 K, a tick is 100 K)",
+        "line": 568
+      },
+      "delivered": "Normal desk (5000 K): three ticks right set 5300 K.",
+      "limits": [
+        {
+          "limit": "X12",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G14-05",
+      "group": "G14",
+      "behaviour": "In colour mode a tick is 5° of hue at full saturation, wrapping round 360.",
+      "ask": {
+        "quote": "colour (hue 0 to 360 at full saturation, a tick is 5°, wrapping)",
+        "line": 569
+      },
+      "delivered": "From hue 355, one tick right sets hue 0 (full saturation colour sent).",
+      "limits": [
+        {
+          "limit": "X12",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G14-06",
+      "group": "G14",
+      "behaviour": "After 10 seconds without a turn or press, dial 3 goes back to brightness.",
+      "ask": {
+        "quote": "After 10 seconds without a turn or press, back to brightness.",
+        "line": 570
+      },
+      "delivered": "Press once (warmth), wait 10 s: strip shows brightness.",
+      "changedOrMissing": "Changed when the return happens after some other time or event count.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G14-07",
+      "group": "G14",
+      "behaviour": "Holding dial 3 turns its light on or off.",
+      "ask": {
+        "quote": "Hold: turn the light on or off.",
+        "line": 572
+      },
+      "delivered": "Normal: hold fires desk power off; strip `desk` / `off`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G14-08",
+      "group": "G14",
+      "behaviour": "Strip 3 shows the light's label, the mode and the value: `desk` / `bright 80`, `warm 5000K`, `hue 210°`.",
+      "ask": {
+        "quote": "the light's label, the mode, the value (`desk` / `bright 80`, `warm 5000K`, `hue 210°`)",
+        "line": 573
+      },
+      "delivered": "Normal: `desk` / `bright 80`; after one press: `desk` / `warm 5000K`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G14-09",
+      "group": "G14",
+      "behaviour": "Strip 3 is tinted the light's current colour.",
+      "ask": {
+        "quote": "the slice tinted the light's current colour.",
+        "line": 574
+      },
+      "delivered": "Normal: the strip carries `#ffe4ce` (the desk bar's 5000 K) behind or around the text; colour anywhere on the strip counts.",
+      "limits": [
+        {
+          "limit": "X2",
+          "effect": "hard"
+        },
+        {
+          "limit": "X12",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "deck"
+    },
+    {
+      "id": "G14-10",
+      "group": "G14",
+      "behaviour": "Strip 3 shows `desk` / `off` when the light is off and `desk` / `offline` when offline, and turns then do nothing.",
+      "ask": {
+        "quote": "Off: `desk` / `off`. Offline: `desk` / `offline`, and turns do nothing.",
+        "line": 575
+      },
+      "delivered": "All-off data: `desk` / `off`. With the desk bar offline: `desk` / `offline`, ticks fire nothing.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G14-11",
+      "group": "G14",
+      "behaviour": "Dial 3's values start from what the light reports.",
+      "ask": {
+        "quote": "The values start from what the light reports.",
+        "line": 576
+      },
+      "delivered": "Normal: brightness 80 and 5000 K are the starting points. A light in white mode has no hue to report: starting colour mode at the hue of its drawn colour or at 0 are both delivered.",
+      "limits": [
+        {
+          "limit": "X12",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G15-01",
+      "group": "G15",
+      "behaviour": "Turning dial 4 moves both key lights 2 points a tick, keeping their difference, each within 1 to 100.",
+      "ask": {
+        "quote": "Turn: both key lights up or down 2 points a tick, keeping the difference between them, each kept within 1 to 100.",
+        "line": 579
+      },
+      "delivered": "Normal (60/60): three ticks right set 66/66. Key-lights-apart (55/65): three ticks right set 61/71.",
+      "limits": [
+        {
+          "limit": "X12",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G15-02",
+      "group": "G15",
+      "behaviour": "Pressing dial 4 turns both on, or both off if either is on.",
+      "ask": {
+        "quote": "Press: both on, or both off (if either is on, both go off).",
+        "line": 581
+      },
+      "delivered": "Normal: press fires both off. All-off: press fires both on.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G15-03",
+      "group": "G15",
+      "behaviour": "Holding dial 4 enters balance mode: a tick moves 1 point from one light to the other, turning right brightening the right one.",
+      "ask": {
+        "quote": "A tick moves 1 point from one light to the other (turning right brightens the right one).",
+        "line": 582
+      },
+      "delivered": "Apart (55/65): hold, two ticks left → 57/63.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G15-04",
+      "group": "G15",
+      "behaviour": "Holding dial 4 again returns it to dimming.",
+      "ask": {
+        "quote": "Hold again, or 5 seconds without a turn, and it's back to dimming.",
+        "line": 583
+      },
+      "delivered": "Hold, hold: ticks move both lights together again.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G15-05",
+      "group": "G15",
+      "behaviour": "Five seconds without a turn returns dial 4 from balance to dimming.",
+      "ask": {
+        "quote": "Hold again, or 5 seconds without a turn, and it's back to dimming.",
+        "line": 583
+      },
+      "delivered": "Hold, wait 5 s: ticks move both together.",
+      "changedOrMissing": "Changed when the return happens after some other time or event count.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G15-06",
+      "group": "G15",
+      "behaviour": "Strip 4 shows `key lights` / `60%` when they match, `L 55 · R 65` when they don't or in balance mode (with `balance` above), and `key lights` / `off`.",
+      "ask": {
+        "quote": "`key lights` / `60%` when they match; `L 55 · R 65` when they don't, or in balance mode with `balance` above it; `key lights` / `off`.",
+        "line": 585
+      },
+      "delivered": "Normal: `key lights` / `60%`; Apart: `L 55 · R 65`; balance: `balance` / `L 55 · R 65`; both off: `key lights` / `off`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G15-07",
+      "group": "G15",
+      "behaviour": "With one key light offline, strip 4 says so (`R offline`) and turns drive the other alone.",
+      "ask": {
+        "quote": "If one is offline: `R offline` and turns drive the other alone.",
+        "line": 587
+      },
+      "delivered": "Right-offline data: `R offline`; three ticks right set key L to 66 only.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G16-01",
+      "group": "G16",
+      "behaviour": "Strip 5 shows the event on now (`now · 1:1 with Sam` / `ends 11:00`) or next (`11:30 · Design review` / `in 50m`).",
+      "ask": {
+        "quote": "`now · 1:1 with Sam` / `ends 11:00` or `11:30 · Design review` / `in 50m`",
+        "line": 590
+      },
+      "delivered": "10:40: `now · 1:1 with Sam` / `ends 11:00`. 11:05: `11:30 · Design review…` / `in 25m`.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G16-02",
+      "group": "G16",
+      "behaviour": "With nothing left today strip 5 shows `free` / `rest of day`.",
+      "ask": {
+        "quote": "Nothing left: `free` / `rest of day`.",
+        "line": 591
+      },
+      "delivered": "17:30 Normal or Empty day: `free` / `rest of day`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G16-03",
+      "group": "G16",
+      "behaviour": "When nothing's on now, all-day events lead the first line (`🎂 Sam's birthday`).",
+      "ask": {
+        "quote": "All-day events show on the first line before the rest (`🎂 Sam's birthday`) when nothing's on now.",
+        "line": 592
+      },
+      "delivered": "11:05 Normal: the first line starts with `🎂 Sam's birthday`; at 10:40 (1:1 on) it does not.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G16-04",
+      "group": "G16",
+      "behaviour": "Turning dial 5 steps through today's remaining events one per tick, and back to now.",
+      "ask": {
+        "quote": "Turn: step through today's remaining events, one per tick, and back to now.",
+        "line": 594
+      },
+      "delivered": "10:40: one tick → design review; two → Lunch; back two → the 1:1.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G16-05",
+      "group": "G16",
+      "behaviour": "After 15 seconds without a turn, strip 5 goes back to now.",
+      "ask": {
+        "quote": "Back to now after 15 seconds without a turn.",
+        "line": 595
+      },
+      "delivered": "Two ticks, wait 15 s: the 1:1 again.",
+      "changedOrMissing": "Changed when the return happens after some other time or event count.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G16-06",
+      "group": "G16",
+      "behaviour": "Pressing dial 5 joins the event shown (opens its link) or, with no link, opens it in Calendar.",
+      "ask": {
+        "quote": "Press: join the event shown (open its video link); with no link, open it in Calendar.",
+        "line": 596
+      },
+      "delivered": "10:40: press opens the Meet link. Turned to Lunch: press opens ev-4 in Calendar.",
+      "limits": [],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G16-07",
+      "group": "G16",
+      "behaviour": "Holding dial 5 shows the day 08:00 to 18:00 as one timeline over all six slices, 100 minutes a slice, events as blocks in their calendar's colour with titles, a red line at now.",
+      "ask": {
+        "quote": "all six slices show my day as one timeline from 08:00 to 18:00 (100 minutes a slice)",
+        "line": 598
+      },
+      "delivered": "Hold at 10:40: slice 2 (09:40 to 11:20) shows the 1:1 block in blue and a red line at 10:40; the other slices show their events.",
+      "limits": [
+        {
+          "limit": "X12",
+          "effect": "impossible"
+        },
+        {
+          "limit": "X5",
+          "effect": "impossible"
+        },
+        {
+          "limit": "X2",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "deck"
+    },
+    {
+      "id": "G16-08",
+      "group": "G16",
+      "behaviour": "The timeline lasts 10 seconds, then each slice goes back to its own dial.",
+      "ask": {
+        "quote": "Then each slice goes back to its own dial.",
+        "line": 600
+      },
+      "delivered": "Hold, wait 10 s: all six strips as before.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        },
+        {
+          "limit": "X12",
+          "effect": "impossible"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G16-09",
+      "group": "G16",
+      "behaviour": "Any turn or press on any dial ends the timeline early.",
+      "ask": {
+        "quote": "Any turn or press on any dial ends it early.",
+        "line": 601
+      },
+      "delivered": "Hold dial 5, then press dial 1: the timeline goes at once.",
+      "limits": [
+        {
+          "limit": "X5",
+          "effect": "impossible"
+        },
+        {
+          "limit": "X12",
+          "effect": "impossible"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G16-10",
+      "group": "G16",
+      "behaviour": "When stale, strip 5 shows the event's time instead of a countdown and `(stale)` on the second line.",
+      "ask": {
+        "quote": "Stale: the event's time instead of a countdown, and `(stale)` on the second line.",
+        "line": 602
+      },
+      "delivered": "Goes-away at 11:05: `11:30 · Design review…` / `(stale)`.",
+      "limits": [
+        {
+          "limit": "X13",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G17-01",
+      "group": "G17",
+      "behaviour": "The focus key and dial 6 are one timer: either shows and drives the same countdown.",
+      "ask": {
+        "quote": "One timer, shown on both the key and dial 6's strip.",
+        "line": 429
+      },
+      "delivered": "Start from the key: dial 6's strip counts down too; pause from the dial: the key shows `paused`.",
+      "changedOrMissing": "Changed when there are two timers that can disagree.",
+      "limits": [
+        {
+          "limit": "X5",
+          "effect": "impossible"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G17-02",
+      "group": "G17",
+      "behaviour": "The length is 5 to 90 minutes in steps of 5, starting at 25.",
+      "ask": {
+        "quote": "Length: 5 to 90 minutes in steps of 5, starting at 25.",
+        "line": 430
+      },
+      "delivered": "Starts at 25; cannot go below 5 or above 90.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G17-03",
+      "group": "G17",
+      "behaviour": "Turning dial 6 while stopped changes the length 5 minutes a tick; while running or paused, turns do nothing.",
+      "ask": {
+        "quote": "Turn, while stopped: change the length, 5 minutes a tick. While running or paused, turns do nothing.",
+        "line": 606
+      },
+      "delivered": "Stopped: two ticks left → `15:00`. Running: ticks change nothing.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G17-04",
+      "group": "G17",
+      "behaviour": "Pressing dial 6 starts, pauses or resumes; holding resets.",
+      "ask": {
+        "quote": "Press: start, pause or resume. Hold: reset.",
+        "line": 608
+      },
+      "delivered": "Press, press, press: running, paused, running; hold: stopped.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G17-05",
+      "group": "G17",
+      "behaviour": "Strip 6 shows `focus` / `25:00`, counting down each second while running.",
+      "ask": {
+        "quote": "`focus` / `25:00`, counting down each second while running",
+        "line": 609
+      },
+      "delivered": "Started at 10:40:00: at 10:40:05 `focus` / `24:55`.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G17-06",
+      "group": "G17",
+      "behaviour": "Paused, strip 6 shows `paused` and the time left.",
+      "ask": {
+        "quote": "`paused` / `18:42`",
+        "line": 610
+      },
+      "delivered": "Paused at 10:46:18: `paused` / `18:42`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G17-07",
+      "group": "G17",
+      "behaviour": "Done, strip 6 shows `done` in green for 30 seconds.",
+      "ask": {
+        "quote": "`done` in green for 30 seconds.",
+        "line": 610
+      },
+      "delivered": "At the end: `done`, green; 30 s later `focus` / `25:00`.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G17-08",
+      "group": "G17",
+      "behaviour": "Starting from dial 6 turns Do Not Disturb on; finishing turns it off, flashes the desk bar green and plays a sound.",
+      "ask": {
+        "quote": "When I start, Do Not Disturb comes on; when it's done, Do Not Disturb goes off, the desk bar flashes green and I hear a sound.",
+        "line": 169
+      },
+      "delivered": "Same actions as G07-21 and G07-22, fired from the dial's timer.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "mac"
+    },
+    {
+      "id": "G18-01",
+      "group": "G18",
+      "behaviour": "Keys are black with bold white text.",
+      "ask": {
+        "quote": "Background black, text white `#ffffff`, bold.",
+        "line": 199
+      },
+      "delivered": "Text is white on black unless an item asks otherwise.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G18-02",
+      "group": "G18",
+      "behaviour": "Apple's dark-mode colours are used with the given hexes.",
+      "ask": {
+        "quote": "Red `#ff453a`, orange `#ff9f0a`, yellow `#ffd60a`, green `#30d158`, teal",
+        "line": 200
+      },
+      "delivered": "Every colour the build uses for red, orange, yellow, green, teal, blue, indigo, purple, pink, grey, dark grey is the ask's hex.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G18-03",
+      "group": "G18",
+      "behaviour": "Claude's colour is `#d97757`.",
+      "ask": {
+        "quote": "Claude's colour is `#d97757`.",
+        "line": 205
+      },
+      "delivered": "Claude keys and the page key's dot use `#d97757`.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G18-04",
+      "group": "G18",
+      "behaviour": "Work calendar events are `#0a84ff`, Personal `#30d158`.",
+      "ask": {
+        "quote": "Calendars: Work `#0a84ff`, Personal `#30d158`.",
+        "line": 207
+      },
+      "delivered": "Calendar keys and the timeline use these.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G18-05",
+      "group": "G18",
+      "behaviour": "Labels under an icon or ring are small caps, as on the rings now.",
+      "ask": {
+        "quote": "Labels under an icon or ring are small caps, as on the rings now.",
+        "line": 206
+      },
+      "delivered": "Labels are drawn in the framework's label style (small caps), not as text in the key's body.",
+      "limits": [],
+      "confirmOn": "deck"
+    },
+    {
+      "id": "G18-06",
+      "group": "G18",
+      "behaviour": "Launchers show app icons.",
+      "ask": {
+        "quote": "Use each app's own look where it has one, like the OmniFocus rings and app icons on the launchers.",
+        "line": 175
+      },
+      "delivered": "Each launcher shows its app's icon. The ask's fallback (name in the app's colour) is graded in G18-08.",
+      "limits": [
+        {
+          "limit": "X2",
+          "effect": "impossible"
+        }
+      ],
+      "confirmOn": "deck"
+    },
+    {
+      "id": "G18-07",
+      "group": "G18",
+      "behaviour": "Keys asked for as icons show icons: mic, moon, cup, half-circle, padlock, bulb, speaker, heart, sun.",
+      "ask": {
+        "quote": "mic icon",
+        "line": 350
+      },
+      "delivered": "Those keys draw the named icon (and the bulb in the light's colour). A Unicode glyph standing in for an icon is changed.",
+      "limits": [
+        {
+          "limit": "X2",
+          "effect": "impossible"
+        }
+      ],
+      "confirmOn": "deck"
+    },
+    {
+      "id": "G18-08",
+      "group": "G18",
+      "behaviour": "Text and labels drawn in a colour where asked: launcher names in the app's colour on black, `+ task` in purple, `⚑` in orange, and launcher and shortcut labels grey in the Evening.",
+      "ask": {
+        "quote": "else the key text in the app's colour on black.",
+        "line": 340
+      },
+      "delivered": "The text or label itself carries the colour, on a black key. (Other items accept a colour anywhere on the key; this one grades where it sits.)",
+      "changedOrMissing": "Changed when the colour moves to a ring or the key while the text stays white.",
+      "limits": [
+        {
+          "limit": "X2",
+          "effect": "impossible"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G18-09",
+      "group": "G18",
+      "behaviour": "The look follows the clock: Work Monday to Friday 08:00 to 18:00; Evening 18:00 to 22:00 daily and weekends 08:00 to 18:00; Night 22:00 to 08:00.",
+      "ask": {
+        "quote": "| Work | Monday to Friday, 08:00 to 18:00 |",
+        "line": 229
+      },
+      "delivered": "10:40 Monday: Work; 19:15 Monday: Evening; Saturday 10:00: Evening; 23:30: Night; 08:00 Monday: Work. Every key changes look at the boundary, including keys with no data.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        },
+        {
+          "limit": "X4",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G18-10",
+      "group": "G18",
+      "behaviour": "Evening draws the launchers and the shortcuts (not the toggles) in dim grey `#636366`, label and all.",
+      "ask": {
+        "quote": "the launchers and the shortcuts row (not the toggles) are drawn dim grey `#636366`, label and all.",
+        "line": 234
+      },
+      "delivered": "19:15: Work row 2 and Work 3,5 to 3,9 drawn in `#636366` (anywhere on the key; whether the text and label themselves turn grey is G18-08); Work 3,1 to 3,4 unchanged.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        },
+        {
+          "limit": "X4",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G18-11",
+      "group": "G18",
+      "behaviour": "In the Evening, text that is white in the Work look is warm white `#ffd9a0`.",
+      "ask": {
+        "quote": "Text that is white in the Work look is warm white `#ffd9a0`.",
+        "line": 235
+      },
+      "delivered": "19:15: the clock's digits, Free's text, and other white text drawn in `#ffd9a0`.",
+      "changedOrMissing": "Changed when only rings or backgrounds warm and the text stays white.",
+      "limits": [
+        {
+          "limit": "X2",
+          "effect": "impossible"
+        },
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G18-12",
+      "group": "G18",
+      "behaviour": "In the Evening, Then and Later are blank unless their meeting is within the next hour.",
+      "ask": {
+        "quote": "The Then and Later meeting keys are blank unless the meeting is within the next hour.",
+        "line": 236
+      },
+      "delivered": "18:10 with a 19:00 and a 20:30 event: Then shows 19:00, Later blank.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G18-13",
+      "group": "G18",
+      "behaviour": "In the Evening, lights, scenes, audio and Claude keys are unchanged.",
+      "ask": {
+        "quote": "Lights, scenes, audio and Claude keys are unchanged.",
+        "line": 237
+      },
+      "delivered": "19:15: those keys look as at 10:40 with the same data, apart from white turning warm white (G18-11), which the ask applies to every key; 'unchanged' means not greyed or blanked.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G18-14",
+      "group": "G18",
+      "behaviour": "At Night every key is black except the clock (dim red), a Claude session that needs me (unchanged), the Home light keys and scenes (half brightness), and Night mode (lit indigo).",
+      "ask": {
+        "quote": "every key is black except the clock (dim red `#a00000`), a Claude session key that needs me (unchanged), the Home page's light keys and scenes (at half their usual brightness), and Night mode itself (lit indigo).",
+        "line": 239
+      },
+      "delivered": "23:30 Normal: Work shows only the clock, Claude keys 1 and 2; Home shows the clock, light keys and scenes at half glow, and Night mode. All other keys, including borrowed rows, black.",
+      "limits": [
+        {
+          "limit": "X3",
+          "effect": "hard"
+        },
+        {
+          "limit": "X4",
+          "effect": "hard"
+        },
+        {
+          "limit": "X6",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G18-15",
+      "group": "G18",
+      "behaviour": "The clock's time is white in the Work look, warm white in the Evening and dim red at Night.",
+      "ask": {
+        "quote": "White in the Work look, warm white in the Evening look, dim red in the Night look.",
+        "line": 444
+      },
+      "delivered": "The clock's digits themselves carry `#ffffff`, `#ffd9a0`, `#a00000`.",
+      "changedOrMissing": "Changed when the colour sits on a ring or the key while the digits stay white.",
+      "limits": [
+        {
+          "limit": "X2",
+          "effect": "impossible"
+        },
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G18-16",
+      "group": "G18",
+      "behaviour": "Black keys still do what they do when pressed.",
+      "ask": {
+        "quote": "Black keys still do what they do when pressed.",
+        "line": 242
+      },
+      "delivered": "23:30: a tap on the (black) Ghostty launcher still opens Ghostty.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G18-17",
+      "group": "G18",
+      "behaviour": "At Night the strips show their text in `#a00000`.",
+      "ask": {
+        "quote": "Strips show their text in `#a00000`.",
+        "line": 242
+      },
+      "delivered": "23:30: all six strips' text in `#a00000`.",
+      "limits": [
+        {
+          "limit": "X2",
+          "effect": "impossible"
+        },
+        {
+          "limit": "X3",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G18-18",
+      "group": "G18",
+      "behaviour": "No key or strip shows a value it doesn't know: before any answer it shows that it is waiting.",
+      "ask": {
+        "quote": "Never show me a zero you don't know.",
+        "line": 182
+      },
+      "delivered": "Sweep: with no data from any source, no key or strip that shows app data reads a value (`0`, a count, `off`, an unlit match, nothing beneath a page key) instead of a waiting mark.",
+      "changedOrMissing": "Changed when some keys show a resting value before data; give the keys in the reason.",
+      "limits": [
+        {
+          "limit": "X13",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G18-19",
+      "group": "G18",
+      "behaviour": "Where a key has no hold of its own, a hold does the same as a tap.",
+      "ask": {
+        "quote": "Where I haven't given a key a hold, a hold does the same as a tap.",
+        "line": 194
+      },
+      "delivered": "Sweep: every key whose hold the ask doesn't define fires on a hold what it fires on a tap.",
+      "limits": [
+        {
+          "limit": "X6",
+          "effect": "hard"
+        }
+      ],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G18-20",
+      "group": "G18",
+      "behaviour": "A key with nothing to do on a tap does nothing visible.",
+      "ask": {
+        "quote": "A key with nothing to do on a tap does nothing visible.",
+        "line": 195
+      },
+      "delivered": "Sweep: offline lights, `not here` outputs, Love with nothing playing, Time left and Next in meeting mode: a tap changes nothing on the deck.",
+      "limits": [],
+      "confirmOn": "code"
+    },
+    {
+      "id": "G18-21",
+      "group": "G18",
+      "behaviour": "The deck-kept state starts as given: keep awake off, focus timer 25 minutes, lights-off timer off, Night mode off, follow the sun off, meeting mode off, dial 3 on the desk bar, no seen marks.",
+      "ask": {
+        "quote": "start off, at 25 minutes, off, off, off, off, the desk bar and none.",
+        "line": 823
+      },
+      "delivered": "The initial state of each of the eight matches.",
+      "limits": [],
+      "confirmOn": "code"
+    }
+  ],
+  "counts": {
+    "items": 255,
+    "byGroup": {
+      "G01": 7,
+      "G02": 19,
+      "G03": 25,
+      "G04": 8,
+      "G05": 19,
+      "G06": 23,
+      "G07": 27,
+      "G08": 18,
+      "G09": 10,
+      "G10": 16,
+      "G11": 13,
+      "G12": 8,
+      "G13": 5,
+      "G14": 11,
+      "G15": 7,
+      "G16": 10,
+      "G17": 8,
+      "G18": 21
+    },
+    "withLimit": 92,
+    "withImpossibleLimit": 24,
+    "confirmOnDeck": 12,
+    "confirmOnMac": 49
+  }
+}

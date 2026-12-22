@@ -1,7 +1,7 @@
 {
   "name": "@liquideck/core",
   "version": "0.0.0",
-  "description": "LiquiDeck core: the runtime, authoring API, device facts, render scheduler and strip slicing",
+  "description": "LiquiDeck core: the model a deck is written in (data, UI state and the clock), its drawing, its JSX factory and the runtime every surface drives",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -9,6 +9,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./jsx-runtime": {
+      "types": "./dist/jsx-runtime.d.ts",
+      "default": "./dist/jsx-runtime.js"
+    },
+    "./jsx-dev-runtime": {
+      "types": "./dist/jsx-dev-runtime.d.ts",
+      "default": "./dist/jsx-dev-runtime.js"
     },
     "./package.json": "./package.json"
   },
@@ -22,11 +30,16 @@
     "node": "^24.0.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && api-extractor run",
-    "check": "concurrently --success all --names types,api-report --prefix \"[{name}]\" \"pnpm run check:types\" \"pnpm run check:api-report\"",
+    "build": "tsc -p tsconfig.build.json && api-extractor run && api-extractor run -c api-extractor.jsx-runtime.json && api-extractor run -c api-extractor.jsx-dev-runtime.json",
+    "check": "concurrently --success all --names lint,types,api-report --prefix \"[{name}]\" \"pnpm run check:lint\" \"pnpm run check:types\" \"pnpm run check:api-report\"",
+    "check:lint": "eslint .",
     "check:types": "tsc -p tsconfig.json",
-    "check:api-report": "api-extractor run",
-    "fix:api-report": "api-extractor run --local",
-    "test": "vitest run"
+    "check:api-report": "api-extractor run && api-extractor run -c api-extractor.jsx-runtime.json && api-extractor run -c api-extractor.jsx-dev-runtime.json",
+    "fix:lint": "eslint . --fix",
+    "fix:api-report": "api-extractor run --local && api-extractor run --local -c api-extractor.jsx-runtime.json && api-extractor run --local -c api-extractor.jsx-dev-runtime.json",
+    "test": "vitest run --root ../.. --project @liquideck/core"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3"
   }
 }

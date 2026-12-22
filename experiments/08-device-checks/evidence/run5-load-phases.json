@@ -1,0 +1,37 @@
+{
+  "run": "run5-load",
+  "set": "load",
+  "startedAt": 1793728849837,
+  "phases": [
+    {
+      "name": "load-heavy-k1",
+      "n": 1,
+      "slices": 0,
+      "heavy": true,
+      "onMs": 10000,
+      "offMs": 5000,
+      "on": 1793728852338,
+      "off": 1793728862340
+    },
+    {
+      "name": "load-heavy-stock-k27s6",
+      "n": 27,
+      "slices": 6,
+      "heavy": true,
+      "onMs": 10000,
+      "offMs": 8000,
+      "on": 1793728867342,
+      "off": 1793728877343
+    },
+    {
+      "name": "load-heavy-stock-k33",
+      "n": 33,
+      "slices": 0,
+      "heavy": true,
+      "onMs": 20000,
+      "offMs": 10000,
+      "on": 1793728885345,
+      "off": 1793728905346
+    }
+  ]
+}

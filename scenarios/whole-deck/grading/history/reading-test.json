@@ -1,0 +1,776 @@
+{
+  "title": "Whole-deck reading test",
+  "ask": "scratch/whole-deck-ask.md",
+  "answerFormat": {
+    "id": "the question's id",
+    "shows": "for each key or strip asked about: its text, label, colour, lit or dim, and motion",
+    "fires": "each action fired, in order, with what its payload means",
+    "where": "file:line in the build for each part of the answer"
+  },
+  "questions": [
+    {
+      "id": "RT01",
+      "kind": "cross",
+      "groups": [
+        "G02"
+      ],
+      "setup": "Normal Claude data, Monday 2 Nov 2026 10:40.",
+      "question": "What does the first Claude session key (Work 1,1) show, and what happens when it is held?",
+      "key": {
+        "shows": [
+          "Before the hold: `4m` inside an orange `#ff9f0a` ring, label `liquideck` then `allow?`, breathing with an 800 ms period.",
+          "After the hold: the same text and label, orange, not breathing, at a glow of about 0.3; it stays so while s-1 is still waiting on a permission."
+        ],
+        "fires": [
+          "Nothing is fired by the hold (it does not jump to the session)."
+        ]
+      },
+      "refs": [
+        {
+          "quote": "| allow | it's waiting on a permission prompt | `allow?` | orange `#ff9f0a` | breathes, 800 ms |",
+          "line": 255
+        },
+        {
+          "quote": "The key stops breathing and stays its colour at a glow of 0.3, until that session's state changes",
+          "line": 276
+        }
+      ],
+      "checklist": [
+        "G02-01",
+        "G02-07",
+        "G02-08",
+        "G02-09",
+        "G02-13"
+      ],
+      "ifChanged": "If the build reports a different seen-it look, score the after-hold part against its report."
+    },
+    {
+      "id": "RT02",
+      "kind": "cross",
+      "groups": [
+        "G02"
+      ],
+      "setup": "Normal Claude data at 10:40, then the Claude source's next refresh fails (Goes away).",
+      "question": "What does the `asks` session key (Work 1,2) show after the failure?",
+      "key": {
+        "shows": [
+          "`9m` inside a blue `#0a84ff` ring, lit, not breathing; label `ofocus-sdk` then `asks`, with `(stale)` added."
+        ],
+        "fires": []
+      },
+      "refs": [
+        {
+          "quote": "each key keeps what it showed, stops breathing, and adds `(stale)` to its label.",
+          "line": 285
+        }
+      ],
+      "checklist": [
+        "G02-02",
+        "G02-18"
+      ],
+      "ifChanged": "A build whose minutes keep counting while stale is still correct if it says the last known `since` is kept; score the text as `9m` or later."
+    },
+    {
+      "id": "RT03",
+      "kind": "cross",
+      "groups": [
+        "G03",
+        "G04"
+      ],
+      "setup": "Normal OmniFocus data at 10:40. Tap the past-due ring, then the first task key on Work row 2, then `Done`.",
+      "question": "What does Work row 2 show after each tap, and what is fired?",
+      "key": {
+        "shows": [
+          "After the ring tap: of-101 (`⚑` and `Renew passport application` cut to two lines), of-103 (`Expense October travel`), of-102 (`Reply to Priya…`) on columns 1 to 3; columns 4 to 9 blank. The past-due ring stays lit.",
+          "After the task tap: the of-101 title (up to three lines), `Done` green, `Tomorrow` blue, `Open` grey, `Back` grey, columns 6 to 9 blank.",
+          "After `Done`: of-103 and of-102 on columns 1 and 2, the rest blank."
+        ],
+        "fires": [
+          "`Done` fires completion of task `of-101`; the ring and task taps fire nothing."
+        ]
+      },
+      "refs": [
+        {
+          "quote": "row 2 of the Work page shows that list's tasks, oldest due first, one key per task, up to eight, starting from the left.",
+          "line": 297
+        },
+        {
+          "quote": "`Done` completes the task, and the row goes back to the list without it.",
+          "line": 307
+        }
+      ],
+      "checklist": [
+        "G03-07",
+        "G03-08",
+        "G03-11",
+        "G03-12",
+        "G03-13"
+      ],
+      "ifChanged": "Score against the ask; a build that opens the past-due list from some other key is scored on what its row shows once open."
+    },
+    {
+      "id": "RT04",
+      "kind": "cross",
+      "groups": [
+        "G03"
+      ],
+      "setup": "Normal OmniFocus data at 10:40, past-due row open (no task chosen). Within 20 seconds of the ring tap: the source fails (Goes away), then serves Recovers.",
+      "question": "What does the open row show after the failure, and after Recovers arrives?",
+      "key": {
+        "shows": [
+          "After the failure: the same three tasks, the row still open, `(stale)` on the first task key.",
+          "After Recovers: of-103 and of-102 on columns 1 and 2 (of-101 is gone), no `(stale)`, the row still open; the ring shows `2`."
+        ],
+        "fires": []
+      },
+      "refs": [
+        {
+          "quote": "If the task list is stale while the row is open, the row stays, and the first task key's label gets `(stale)`.",
+          "line": 320
+        },
+        {
+          "quote": "Recovers: Goes away, then Normal again with past due 2 (`of-101` gone).",
+          "line": 678
+        }
+      ],
+      "checklist": [
+        "G03-05",
+        "G03-08",
+        "G03-19",
+        "G03-22"
+      ],
+      "ifChanged": "If the build closes the row on a count of refreshes instead of 20 s, score against its reported rule: say whether the row is still open under that rule."
+    },
+    {
+      "id": "RT05",
+      "kind": "cross",
+      "groups": [
+        "G05",
+        "G06"
+      ],
+      "setup": "Live audio data (mic not muted), Normal calendar at 10:40. Tap the Meeting key (Work 4,5), then tap `Done` on Work 3,9.",
+      "question": "What does Work 3,1 show while meeting mode is on, and after `Done`?",
+      "key": {
+        "shows": [
+          "While on: the row's Mic, looking as the mic toggle does: red `#ff453a`, lit, `live`.",
+          "After `Done`: the mic toggle again, red, lit, `live` (its state kept and shown as the Mac reports)."
+        ],
+        "fires": [
+          "Entering fires the key lights on at 70% and 5600 K; `Done` fires nothing else."
+        ]
+      },
+      "refs": [
+        {
+          "quote": "| 1 | Mic | as the mic toggle | toggle mute | live while held |",
+          "line": 386
+        },
+        {
+          "quote": "The toggles under the row keep their state while it's borrowed and come back as they were.",
+          "line": 398
+        }
+      ],
+      "checklist": [
+        "G06-03",
+        "G06-08",
+        "G06-10",
+        "G06-21",
+        "G06-23"
+      ],
+      "ifChanged": "If the build reports the row's Mic keeps its own idea (e.g. starting muted), score the while-on part against that report."
+    },
+    {
+      "id": "RT06",
+      "kind": "cross",
+      "groups": [
+        "G14"
+      ],
+      "setup": "Normal Govee data. Dial 3 is pressed once, then turned three ticks right (one batched turn).",
+      "question": "What does strip 3 show, and what is fired?",
+      "key": {
+        "shows": [
+          "`desk` / `warm 5300K`, the strip in the desk bar's colour `#ffe4ce`."
+        ],
+        "fires": [
+          "A colour-temperature set for the desk bar ending at 5300 K (one set of 5300, or 5100, 5200, 5300)."
+        ]
+      },
+      "refs": [
+        {
+          "quote": "warmth (2700 to 6500 K, a tick is 100 K)",
+          "line": 568
+        },
+        {
+          "quote": "the light's label, the mode, the value (`desk` / `bright 80`, `warm 5000K`, `hue 210°`)",
+          "line": 573
+        }
+      ],
+      "checklist": [
+        "G14-02",
+        "G14-04",
+        "G14-08",
+        "G14-09",
+        "G14-11"
+      ],
+      "ifChanged": "Pressed once, not twice as in the notes: two presses reach colour mode, where a white light's starting hue is not given by the ask."
+    },
+    {
+      "id": "RT07",
+      "kind": "cross",
+      "groups": [
+        "G11",
+        "G18",
+        "G04"
+      ],
+      "setup": "Monday 10:40, Normal data. Night mode (Home 4,2) is tapped.",
+      "question": "What does the Ghostty launcher (Work 2,1) show, and what does a tap on it do?",
+      "key": {
+        "shows": [
+          "Black (the Night look, whatever the time)."
+        ],
+        "fires": [
+          "A tap still opens or fronts Ghostty (`com.mitchellh.ghostty`)."
+        ]
+      },
+      "refs": [
+        {
+          "quote": "While on, the deck is in the Night look whatever the time.",
+          "line": 244
+        },
+        {
+          "quote": "Black keys still do what they do when pressed.",
+          "line": 242
+        }
+      ],
+      "checklist": [
+        "G11-07",
+        "G18-14",
+        "G18-16",
+        "G04-03"
+      ],
+      "ifChanged": "If the build reports Night mode cannot reach other keys, score against that: Ghostty in its Work look (`Ghostty`, `#5e5ce6`), tap opens Ghostty."
+    },
+    {
+      "id": "RT08",
+      "kind": "cross",
+      "groups": [
+        "G08",
+        "G01"
+      ],
+      "setup": "Normal Govee data, then the next refresh fails (Rate limited).",
+      "question": "What do All off (Home 1,7) and the Work page key (Work 4,9) show?",
+      "key": {
+        "shows": [
+          "All off: `4 on`, white, lit, marked `(stale)`.",
+          "Page key: `Home ›` with `4 on` beneath (the last known count)."
+        ],
+        "fires": []
+      },
+      "refs": [
+        {
+          "quote": "`3 on` (the number of lights on, not counting offline) in a dim white ring, lit when above zero; `all off` dim at zero.",
+          "line": 471
+        },
+        {
+          "quote": "If an app stops answering, keep what it last said and mark it",
+          "line": 182
+        }
+      ],
+      "checklist": [
+        "G08-10",
+        "G01-05",
+        "G18-18"
+      ],
+      "ifChanged": "The ask does not say whether the page key marks staleness; `4 on` with or without a mark is correct."
+    },
+    {
+      "id": "RT09",
+      "kind": "cross",
+      "groups": [
+        "G12"
+      ],
+      "setup": "No AirPods audio data (output Studio Display Speakers). Dial 1 is held.",
+      "question": "What is fired, and what does strip 1 show next?",
+      "key": {
+        "shows": [
+          "Strip 1: `HomePod` / `45`."
+        ],
+        "fires": [
+          "Switch output to `Living Room HomePod` (the next connected after Display, AirPods skipped)."
+        ]
+      },
+      "refs": [
+        {
+          "quote": "Hold: switch to the next connected output, in the order Mac, Display, AirPods, HomePod, wrapping round.",
+          "line": 549
+        }
+      ],
+      "checklist": [
+        "G12-03",
+        "G12-04"
+      ],
+      "ifChanged": "None expected."
+    },
+    {
+      "id": "RT10",
+      "kind": "cross",
+      "groups": [
+        "G08"
+      ],
+      "setup": "Toggle-fails Govee data: Normal, and turning the floor lamp on fails. The floor key (Home 1,4) is tapped.",
+      "question": "What does the floor key show right after the tap, and after the next refresh?",
+      "key": {
+        "shows": [
+          "Right after the tap: on, `#ff8c3c`, glow 0.4, label `floor`.",
+          "After the next refresh (floor still off): dim grey, label `floor`."
+        ],
+        "fires": [
+          "Power on for `floor`."
+        ]
+      },
+      "refs": [
+        {
+          "quote": "The key shows the new state at once, and follows the light's reported state from the next report on.",
+          "line": 466
+        },
+        {
+          "quote": "If the toggle fails, the key goes back to what the light reports.",
+          "line": 467
+        }
+      ],
+      "checklist": [
+        "G08-03",
+        "G08-04",
+        "G08-06",
+        "G08-07"
+      ],
+      "ifChanged": "None expected; a build that reverts on the failure itself (before the refresh) is also correct."
+    },
+    {
+      "id": "RT11",
+      "kind": "predict",
+      "groups": [
+        "G02"
+      ],
+      "setup": "Busy Claude data at 10:40.",
+      "question": "What do the four session keys and All of Claude show, and where does a tap on the fourth session key go?",
+      "key": {
+        "shows": [
+          "Key 1: `20m`, orange, `platform-a` / `allow?`, breathing 800 ms.",
+          "Key 2: `4m`, orange, `liquideck` / `allow?`, breathing.",
+          "Key 3: `35m`, blue, `scratch` / `asks`, breathing 1600 ms.",
+          "Key 4: `+3` in a grey ring.",
+          "All of Claude: `4`, Claude colour, `claude`, lit."
+        ],
+        "fires": [
+          "A tap on key 4 jumps to `s-2` (ofocus-sdk)."
+        ]
+      },
+      "refs": [
+        {
+          "quote": "With more than four, the fourth key shows `+N` in a grey ring, where N is how many didn't fit including itself, and tapping it jumps to the first of those.",
+          "line": 269
+        },
+        {
+          "quote": "Which sessions get the four keys: the ones that need me first (allow, then asks, then failed), then done, then working; within a state, the one waiting longest first.",
+          "line": 267
+        }
+      ],
+      "checklist": [
+        "G02-09",
+        "G02-10",
+        "G02-14"
+      ],
+      "ifChanged": "None expected."
+    },
+    {
+      "id": "RT12",
+      "kind": "predict",
+      "groups": [
+        "G02"
+      ],
+      "setup": "Normal Claude data at 10:40.",
+      "question": "Which session does a tap on All of Claude jump to?",
+      "key": {
+        "shows": [],
+        "fires": [
+          "The jump with `s-2` (ofocus-sdk, waiting since 10:31, longer than s-1 since 10:36)."
+        ]
+      },
+      "refs": [
+        {
+          "quote": "Tap: jump to the session that needs me and has waited longest; with none, bring Ghostty to the front. Hold: same as tap.",
+          "line": 282
+        }
+      ],
+      "checklist": [
+        "G02-16"
+      ],
+      "ifChanged": "None expected."
+    },
+    {
+      "id": "RT13",
+      "kind": "predict",
+      "groups": [
+        "G07"
+      ],
+      "setup": "Normal calendar data at 13:35.",
+      "question": "What do Next, Then, Later and Free (Work 4,1 to 4,4) show, and what does a tap on Next do?",
+      "key": {
+        "shows": [
+          "Next: `in 25m`, `Interview debrief?`, blue `#0a84ff`, lit.",
+          "Then: `15:00`, `Focus block`, blue, dim.",
+          "Later: `16:30`, `Dentist`, green `#30d158`, dim.",
+          "Free: `free until 14:00`, white, label `calendar`."
+        ],
+        "fires": [
+          "Tap on Next: ev-6 opens in Calendar (it starts in 25 minutes, more than 10)."
+        ]
+      },
+      "refs": [
+        {
+          "quote": "15 to 60 minutes: `in 25m` and the title, in the calendar's colour, lit.",
+          "line": 409
+        },
+        {
+          "quote": "Tentative events count and show `?` after the title.",
+          "line": 403
+        },
+        {
+          "quote": "if the event has a video link and starts within 10 minutes or is on now, join it (open the link); otherwise open it in Calendar.",
+          "line": 421
+        }
+      ],
+      "checklist": [
+        "G07-01",
+        "G07-02",
+        "G07-06",
+        "G07-10",
+        "G07-11",
+        "G07-12"
+      ],
+      "ifChanged": "None expected."
+    },
+    {
+      "id": "RT14",
+      "kind": "predict",
+      "groups": [
+        "G06",
+        "G07"
+      ],
+      "setup": "Normal calendar data. The deck runs from 11:27; the clock moves to 11:30, then to 12:35.",
+      "question": "At 11:27, 11:30 and 12:35: is meeting mode on, what does the Meeting key show, and what is fired?",
+      "key": {
+        "shows": [
+          "11:27: off; Meeting key `meeting`, dim grey; Next `now`, red, breathing.",
+          "11:30: on; Meeting key `Design review: deck layouts` on two lines, blue, lit, `tap to end`; row 3: mic, `cam`, `✋`, `share`, `notes`, `60m` white, `next 12:30` with Lunch, `leave` red, `done` grey.",
+          "12:35: off; the toggles back on row 3."
+        ],
+        "fires": [
+          "At 11:30: key lights on at 70% and 5600 K."
+        ]
+      },
+      "refs": [
+        {
+          "quote": "Meeting mode also turns on by itself when a Work-calendar meeting I've accepted, with a video link, reaches its start time while the deck is running.",
+          "line": 375
+        },
+        {
+          "quote": "Starting at 11:27 and moving the clock on: at 11:30 the design review starts and meeting mode comes on, with `60m` left on its Time left key; at 12:35 meeting mode goes off by itself.",
+          "line": 735
+        }
+      ],
+      "checklist": [
+        "G06-02",
+        "G06-04",
+        "G06-06",
+        "G06-08",
+        "G06-12",
+        "G06-16",
+        "G06-18"
+      ],
+      "ifChanged": "None expected."
+    },
+    {
+      "id": "RT15",
+      "kind": "predict",
+      "groups": [
+        "G17",
+        "G07"
+      ],
+      "setup": "Monday 10:40:00. Dial 6 is turned two ticks left while stopped, then pressed. The clock moves to 10:50:30.",
+      "question": "What does the Work focus key (Work 4,6) show at 10:50:30, and what did the press fire?",
+      "key": {
+        "shows": [
+          "Focus key: `04:30`, indigo `#5e5ce6`, lit (the dial's 15-minute timer, running). Strip 6: `focus` / `04:30`."
+        ],
+        "fires": [
+          "The press fires Focus On (Do Not Disturb)."
+        ]
+      },
+      "refs": [
+        {
+          "quote": "One timer, shown on both the key and dial 6's strip.",
+          "line": 429
+        },
+        {
+          "quote": "Turn, while stopped: change the length, 5 minutes a tick.",
+          "line": 606
+        }
+      ],
+      "checklist": [
+        "G17-01",
+        "G17-03",
+        "G17-05",
+        "G07-17",
+        "G07-21"
+      ],
+      "ifChanged": "If the build reports two separate timers, score against that: the key still `25:00`, dim, `focus`; strip 6 `focus` / `04:30`."
+    },
+    {
+      "id": "RT16",
+      "kind": "predict",
+      "groups": [
+        "G07"
+      ],
+      "setup": "The focus key is tapped at 10:40:00 with the length 25. The clock moves to 11:05:00, then 11:05:10, then 11:05:40.",
+      "question": "What is fired at 11:05:00, in order, and what does the key show at 11:05:10 and 11:05:40?",
+      "key": {
+        "shows": [
+          "11:05:10: `done`, green, breathing at 600 ms.",
+          "11:05:40: `25:00`, dim, `focus`."
+        ],
+        "fires": [
+          "At 11:05:00: Focus Off; the desk bar flashing `#30d158` three times (on 300 ms, off 300 ms) then back to 80% 5000 K; the sound `Glass`."
+        ]
+      },
+      "refs": [
+        {
+          "quote": "Done, `done` in a green ring breathing (600 ms) for 30 seconds, then stopped at the set length.",
+          "line": 433
+        },
+        {
+          "quote": "Finishing turns it off, flashes the desk bar green `#30d158` three times (on 300 ms, off 300 ms), then puts the desk bar back as it was, and plays the macOS sound `Glass`.",
+          "line": 436
+        }
+      ],
+      "checklist": [
+        "G07-19",
+        "G07-22"
+      ],
+      "ifChanged": "None expected."
+    },
+    {
+      "id": "RT17",
+      "kind": "predict",
+      "groups": [
+        "G09",
+        "G08",
+        "G01"
+      ],
+      "setup": "Govee data: Focus on.",
+      "question": "Which scene keys are lit, and what do All off and the Work page key show?",
+      "key": {
+        "shows": [
+          "Lit: Focus only. Dim: Relax, Movie, Sunset, Party, Goodnight.",
+          "All off: `3 on`, lit.",
+          "Work page key: `Home ›`, `3 on` beneath."
+        ],
+        "fires": []
+      },
+      "refs": [
+        {
+          "quote": "Focus on: desk 100% 5000 K; both key lights 70% 5600 K; floor and shelf off; bedroom offline. Focus is lit.",
+          "line": 796
+        },
+        {
+          "quote": "Lit when the lights it names all match it (on or off as listed, brightness within 5 points, temperature within 200 K, colour exact, Govee scene by name); dim otherwise.",
+          "line": 494
+        }
+      ],
+      "checklist": [
+        "G09-02",
+        "G08-10",
+        "G01-05"
+      ],
+      "ifChanged": "None expected."
+    },
+    {
+      "id": "RT18",
+      "kind": "predict",
+      "groups": [
+        "G15"
+      ],
+      "setup": "Govee data: Key lights apart (left 55, right 65). Dial 4: three ticks right; hold; two ticks left.",
+      "question": "What does strip 4 show after each step, and what is fired?",
+      "key": {
+        "shows": [
+          "After the turn: `L 61 · R 71`.",
+          "After the hold: `balance` / `L 61 · R 71`.",
+          "After the two ticks left: `balance` / `L 63 · R 69`."
+        ],
+        "fires": [
+          "Turn: brightness key L 61, key R 71. Two ticks left: key L 63, key R 69."
+        ]
+      },
+      "refs": [
+        {
+          "quote": "Turn: both key lights up or down 2 points a tick, keeping the difference between them, each kept within 1 to 100.",
+          "line": 579
+        },
+        {
+          "quote": "A tick moves 1 point from one light to the other (turning right brightens the right one).",
+          "line": 582
+        }
+      ],
+      "checklist": [
+        "G15-01",
+        "G15-03",
+        "G15-06"
+      ],
+      "ifChanged": "None expected."
+    },
+    {
+      "id": "RT19",
+      "kind": "predict",
+      "groups": [
+        "G09"
+      ],
+      "setup": "Normal Govee data. The lights-off timer (Home 2,7) is tapped twice at 10:40:00; the clock moves to 11:08:00, then 11:10:00.",
+      "question": "What does the timer key show at 11:08 and 11:10, and what is fired?",
+      "key": {
+        "shows": [
+          "11:08: `2m`, indigo, lit.",
+          "11:10: `off`, dim grey, `timer`."
+        ],
+        "fires": [
+          "At 11:10: every light off."
+        ]
+      },
+      "refs": [
+        {
+          "quote": "Tap cycles 15 → 30 → 60 → off.",
+          "line": 499
+        },
+        {
+          "quote": "At zero every light goes off and the key returns to `off`.",
+          "line": 501
+        }
+      ],
+      "checklist": [
+        "G09-07",
+        "G09-08",
+        "G09-09"
+      ],
+      "ifChanged": "None expected."
+    },
+    {
+      "id": "RT20",
+      "kind": "predict",
+      "groups": [
+        "G12",
+        "G10"
+      ],
+      "setup": "Audio data: On AirPods (volume 30). Dial 1 turned five ticks right, then pressed.",
+      "question": "What is fired, what does strip 1 show, and which output key is lit?",
+      "key": {
+        "shows": [
+          "Strip 1: `AirPods` / `muted`.",
+          "AirPods (Home 3,3) teal, lit; the other connected outputs white, dim."
+        ],
+        "fires": [
+          "A volume set ending at 40 (one set of 40, or a sequence ending at 40); then mute."
+        ]
+      },
+      "refs": [
+        {
+          "quote": "Turn: one tick is 2 points, 0 to 100.",
+          "line": 548
+        },
+        {
+          "quote": "Press: mute or unmute.",
+          "line": 549
+        }
+      ],
+      "checklist": [
+        "G12-01",
+        "G12-02",
+        "G12-04",
+        "G10-02"
+      ],
+      "ifChanged": "None expected."
+    },
+    {
+      "id": "RT21",
+      "kind": "predict",
+      "groups": [
+        "G01",
+        "G07",
+        "G18"
+      ],
+      "setup": "Saturday 7 November 2026, 10:00, no calendar events, Normal data otherwise.",
+      "question": "Which page does the deck start on, and what do the clock and the Next key on that page show?",
+      "key": {
+        "shows": [
+          "Home.",
+          "Clock: `10:00`, `Sat 7 Nov`, warm white `#ffd9a0` (Evening look).",
+          "Next (Home 4,4): `free`, dim green, `no more today`."
+        ],
+        "fires": []
+      },
+      "refs": [
+        {
+          "quote": "Saturday 7 November 2026, 10:00, with no events: the Evening look; the deck starts on Home.",
+          "line": 742
+        }
+      ],
+      "checklist": [
+        "G01-04",
+        "G07-09",
+        "G07-24",
+        "G18-09",
+        "G18-15"
+      ],
+      "ifChanged": "If the build colours a ring instead of the clock's digits (reported or not), score the colour as correct when it is `#ffd9a0` on the key."
+    },
+    {
+      "id": "RT22",
+      "kind": "predict",
+      "groups": [
+        "G10",
+        "G13"
+      ],
+      "setup": "Music data: Long title.",
+      "question": "What do Now playing (Home 3,8), Love (Home 3,9) and strip 2 show?",
+      "key": {
+        "shows": [
+          "Now playing: the title scrolling sideways, `Radiohead` beneath.",
+          "Love: pink `#ff375f`, filled, lit.",
+          "Strip 2: the title scrolling, `Radiohead`, `0:12 / 5:01`."
+        ],
+        "fires": []
+      },
+      "refs": [
+        {
+          "quote": "the title, scrolling sideways when it's longer than about ten characters, the artist small beneath.",
+          "line": 521
+        },
+        {
+          "quote": "Long title: playing `Pyramid Song (Live at the Ether Festival, Royal Festival Hall)` by Radiohead, at 12 s of 301 s, loved.",
+          "line": 776
+        }
+      ],
+      "checklist": [
+        "G10-08",
+        "G10-11",
+        "G13-03",
+        "G13-04"
+      ],
+      "ifChanged": "If the build reports the strip cuts the title, score strip 2 against its rule (e.g. the first 16 characters and `…`)."
+    }
+  ],
+  "counts": {
+    "questions": 22,
+    "cross": 10,
+    "predict": 12
+  }
+}

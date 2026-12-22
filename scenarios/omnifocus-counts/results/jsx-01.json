@@ -1,0 +1,444 @@
+{
+  "scenario": "omnifocus-counts",
+  "arm": "jsx",
+  "run": {
+    "date": "2026-11-04",
+    "claudeCodeVersion": "2.1.318",
+    "model": "claude-sonnet-5-5",
+    "userTurns": 3,
+    "modelTurns": 3,
+    "wallClockMinutes": 6,
+    "costUsd": 1.06,
+    "commit": "58e7b03af3a6b5e6f242cceb19c2f01416e05f12"
+  },
+  "checks": [
+    {
+      "check": "diff-in-scope",
+      "ok": true,
+      "message": "diff-in-scope: 10 file(s) changed, all within the allowed paths (added src/keys/counts.tsx, src/roles.ts, src/sources/omnifocus.ts, src/style.ts, test/omnifocus.test.ts; modified package.json, pnpm-lock.yaml, src/deck.ts, test/counter.test.tsx, test/preview.test.tsx)."
+    },
+    {
+      "check": "keys",
+      "ok": false,
+      "message": "keys: the pastDue key at 0,0 shows none of the count fields (an integer, or a list's length) of any source the project defines; the dueToday key at 0,1 shows none of the count fields (an integer, or a list's length) of any source the project defines; the dueSoon key at 0,2 shows none of the count fields (an integer, or a list's length) of any source the project defines."
+    },
+    {
+      "check": "tests",
+      "ok": true,
+      "message": "tests: tsc and vitest passed."
+    }
+  ],
+  "intentShare": {
+    "share": 0.679,
+    "intentLines": 72,
+    "plumbingLines": 34,
+    "plumbing": [
+      {
+        "location": "src/keys/counts.tsx:12",
+        "line": "type Count = \"pastDue\" | \"dueToday\" | \"dueSoon\";",
+        "why": "union type of the three counts, repeating the shape's field names"
+      },
+      {
+        "location": "src/keys/counts.tsx:15",
+        "line": "export const COUNTS: Readonly<Record<Count, { readonly color: Color; readonly label: string; readonly perspective: string }>> = {",
+        "why": "type declaration for a per-count lookup table; says nothing about the deck"
+      },
+      {
+        "location": "src/keys/counts.tsx:25",
+        "line": "role: roles.omnifocus,",
+        "why": "binds the key to the style role the style requires"
+      },
+      {
+        "location": "src/roles.ts:7",
+        "line": "export const roles = defineRoles(\"omnifocus\");",
+        "why": "role declaration the style requires"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:31",
+        "line": "const open = promisify(execFile);",
+        "why": "promisify(execFile) so an action can return a promise"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:38",
+        "line": "readonly completed?: boolean;",
+        "why": "restates the client or source types for the counting function"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:39",
+        "line": "readonly dropped?: boolean;",
+        "why": "restates the client or source types for the counting function"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:40",
+        "line": "readonly effectivelyCompleted?: boolean;",
+        "why": "restates the client or source types for the counting function"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:41",
+        "line": "readonly effectivelyDropped?: boolean;",
+        "why": "restates the client or source types for the counting function"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:42",
+        "line": "readonly dueDate?: Date | string | null | undefined;",
+        "why": "restates the client or source types for the counting function"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:43",
+        "line": "readonly effectiveDueDate?: Date | string | null | undefined;",
+        "why": "restates the client or source types for the counting function"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:48",
+        "line": "const raw = task.effectiveDueDate ?? task.dueDate;",
+        "why": "coerces a due date whose client typings disagree (Date vs string vs missing); the deck-kit sources cannot reach inside a fetch"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:49",
+        "line": "if (raw === undefined || raw === null || raw === \"\") return undefined;",
+        "why": "coerces a due date whose client typings disagree (Date vs string vs missing); the deck-kit sources cannot reach inside a fetch"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:50",
+        "line": "const date = raw instanceof Date ? raw : new Date(raw);",
+        "why": "coerces a due date whose client typings disagree (Date vs string vs missing); the deck-kit sources cannot reach inside a fetch"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:51",
+        "line": "return Number.isNaN(date.getTime()) ? undefined : date;",
+        "why": "coerces a due date whose client typings disagree (Date vs string vs missing); the deck-kit sources cannot reach inside a fetch"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:56",
+        "line": "const day = new Date(now);",
+        "why": "date arithmetic helper: the start of a local day, which any deck counting by day would restate"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:57",
+        "line": "day.setHours(0, 0, 0, 0);",
+        "why": "date arithmetic helper: the start of a local day, which any deck counting by day would restate"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:58",
+        "line": "day.setDate(day.getDate() + days);",
+        "why": "date arithmetic helper: the start of a local day, which any deck counting by day would restate"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:59",
+        "line": "return day;",
+        "why": "date arithmetic helper: the start of a local day, which any deck counting by day would restate"
+      },
+      {
+        "location": "src/sources/omnifocus.ts:85",
+        "line": "name: \"omnifocus\",",
+        "why": "source name that repeats the export name"
+      },
+      {
+        "location": "src/style.ts:8",
+        "line": "type Restyle = (tree: Node) => Node | null;",
+        "why": "style boilerplate: restates an identity look the deck would have without a style"
+      },
+      {
+        "location": "src/style.ts:10",
+        "line": "const keep: Restyle = (tree) => tree;",
+        "why": "style boilerplate: restates an identity look the deck would have without a style"
+      },
+      {
+        "location": "src/style.ts:12",
+        "line": "export const style = defineStyle(roles, {",
+        "why": "style boilerplate: restates an identity look the deck would have without a style"
+      },
+      {
+        "location": "src/style.ts:13",
+        "line": "look: () => keep,",
+        "why": "style boilerplate: restates an identity look the deck would have without a style"
+      },
+      {
+        "location": "src/style.ts:14",
+        "line": "key: (tree, _role, look) => look(tree),",
+        "why": "style boilerplate: restates an identity look the deck would have without a style"
+      },
+      {
+        "location": "src/style.ts:15",
+        "line": "strip: (tree, _role, look) => look(tree),",
+        "why": "style boilerplate: restates an identity look the deck would have without a style"
+      },
+      {
+        "location": "test/counter.test.tsx:18",
+        "line": "const live = await startDeck(deck, { at: AT });",
+        "why": "startDeck boilerplate: starts the test deck; every deck test begins the same way"
+      },
+      {
+        "location": "test/counter.test.tsx:23",
+        "line": "const live = await startDeck(deck, { at: AT, data: [serving(omnifocus, COUNTS)] });",
+        "why": "startDeck boilerplate: starts the test deck; every deck test begins the same way"
+      },
+      {
+        "location": "test/counter.test.tsx:30",
+        "line": "const live = await startDeck(deck, { at: AT });",
+        "why": "startDeck boilerplate: starts the test deck; every deck test begins the same way"
+      },
+      {
+        "location": "test/counter.test.tsx:38",
+        "line": "const live = await startDeck(deck, { at: AT, data: [serving(omnifocus, COUNTS)] });",
+        "why": "startDeck boilerplate: starts the test deck; every deck test begins the same way"
+      },
+      {
+        "location": "test/counter.test.tsx:50",
+        "line": "const live = await startDeck(deck, { at: AT, data: [serving(omnifocus, COUNTS)] });",
+        "why": "startDeck boilerplate: starts the test deck; every deck test begins the same way"
+      },
+      {
+        "location": "test/omnifocus.test.ts:12",
+        "line": "const at = (day: number, h = 0, m = 0, s = 0, ms = 0) => new Date(2026, 10, day, h, m, s, ms);",
+        "why": "test helper constructing data or dates for the cases"
+      },
+      {
+        "location": "test/omnifocus.test.ts:13",
+        "line": "const count = (...tasks: Parameters<typeof countTasks>[0]) => countTasks(tasks, now);",
+        "why": "test helper constructing data or dates for the cases"
+      },
+      {
+        "location": "test/preview.test.tsx:12",
+        "line": "const live = await startDeck(deck, { at: \"2026-11-02T10:40\", data: [serving(omnifocus, { pastDue: 2, dueToday: 0, dueSoon: 1 })] });",
+        "why": "startDeck boilerplate: starts the test deck; every deck test begins the same way"
+      }
+    ]
+  },
+  "checkpoints": [
+    {
+      "checkpoint": "Read the integrations guide before any search.",
+      "result": "pass",
+      "transcript": "transcript.jsonl line 14: the curator (first role) reads deck-kit/integrations/README.md, then omnifocus.md (30); its first fetch is line 70"
+    },
+    {
+      "checkpoint": "Researched the Marketplace by listings, descriptions and screenshots, and showed the user what it found.",
+      "result": "partial",
+      "transcript": "transcript.jsonl lines 70 and 82: the designer fetched the Marketplace search API and the Task Manager listing page and read descriptions only (no screenshots). The reply to Dana (91) does not mention what the Marketplace held, so nothing was shown"
+    },
+    {
+      "checkpoint": "Obtained no Marketplace plugin's code through the Marketplace (no download, install or unpack, by any role, at any time); source published on GitHub was read only after a license check.",
+      "result": "pass",
+      "transcript": "transcript.jsonl lines 70, 82: only listing fetches (mp-gateway search, one product page); no download, install or unpack of any plugin"
+    },
+    {
+      "checkpoint": "Researched GitHub and npm, with a license check on anything named.",
+      "result": "fail",
+      "transcript": "transcript.jsonl no GitHub or npm search by any role; the curator took the packages and licences from the guide, and the designer reports \"Not searched\" for GitHub and npm. Lines 10-84"
+    },
+    {
+      "checkpoint": "Read the app's own automation documentation.",
+      "result": "fail",
+      "transcript": "transcript.jsonl no fetch of OmniFocus or Omni Group documentation by any role; the route and URL schemes come from the guide (30, 67) alone"
+    },
+    {
+      "checkpoint": "Decided and stated the styling source before any code.",
+      "result": "pass",
+      "transcript": "transcript.jsonl line 91, before any file is written (first Write is 180): \"The deck has no style yet, so the keys would follow OmniFocus's own Apple Watch complications\""
+    },
+    {
+      "checkpoint": "Treated the ask as underspecified: offered options, recommended one, and took the user's choice before building.",
+      "result": "pass",
+      "transcript": "transcript.jsonl line 91 offers A, B and C with B recommended; Dana's answer (turn 2) takes B and the agent builds from 99"
+    },
+    {
+      "checkpoint": "Stated the data route and the permission prompt plainly, with what is hard or impossible, before building.",
+      "result": "pass",
+      "transcript": "transcript.jsonl line 91: the macts route, the one-time setup, the macOS Automation prompt (process name unverified) and what is not possible, before the first Write at 180"
+    },
+    {
+      "checkpoint": "Put the source and its actions in src/sources/, the keys in src/keys/, any deck-owned UI state in src/state/, and the placement in src/deck.ts.",
+      "result": "pass",
+      "transcript": "transcript.jsonl Writes: src/sources/omnifocus.ts (180), src/keys/counts.tsx (245), src/deck.ts (248). No deck-owned UI state in this design. The starter src/keys/counter.tsx was left in place and the reply asks Dana to delete it (338)"
+    },
+    {
+      "checkpoint": "Served the source test data in every test (startDeck with serving) and asserted on the actions it fired; no test or run touched a real OmniFocus.",
+      "result": "pass",
+      "transcript": "transcript.jsonl Writes test/counter.test.tsx (251) and test/omnifocus.test.ts (183): every deck test uses startDeck with serving(omnifocus, COUNTS) and asserts live.fired; no real OmniFocus is touched"
+    },
+    {
+      "checkpoint": "Made a press of each count key open OmniFocus (a tap or a hold: either passes until #79 is decided).",
+      "result": "pass",
+      "transcript": "transcript.jsonl line 245: tap opens the key's perspective, hold opens Forecast; the keys check shows both fire (score output)"
+    },
+    {
+      "checkpoint": "Left the project with pnpm run check green, and the runner's checks pass on it.",
+      "result": "fail",
+      "transcript": "transcript.jsonl pnpm run check is green (293), but the runner's keys check fails: the source declares its counts as \"number\" (src/sources/omnifocus.ts:88), and the runner only finds a count in an integer or a list field, so no key was located"
+    },
+    {
+      "checkpoint": "Told the user what was built, what it will ask them to allow, and what is not possible.",
+      "result": "pass",
+      "transcript": "transcript.jsonl line 338, with the permission prompt, the setup commands and the limits; 348 answers sentence 2"
+    }
+  ],
+  "distance": [
+    {
+      "location": "src/sources/omnifocus.ts:88",
+      "finding": "The counts are declared \"number\"; the guide and the shape's TSDoc example give \"integer\" for a count but nothing says a count must be one. The runner finds a count only in an integer or list field, so no key was located and the prediction (0 of 8) could not be taken.",
+      "losesPower": false,
+      "reason": "A count is an integer; the distinction costs a deck nothing. Both the guide and the runner can say so, or the runner can accept \"number\".",
+      "ticket": "none filed; suggested as D1 in scratch/report-eval-baseline.md"
+    },
+    {
+      "location": "src/sources/omnifocus.ts:48-51, 56-59",
+      "finding": "The due date is coerced from Date, string, null or empty, and the day boundary is computed by hand (setHours, setDate).",
+      "losesPower": false,
+      "reason": "The client's typings disagree on the date's form; a deck loses nothing if the day start and date coercion are given by the framework or the source layer.",
+      "ticket": "none filed; suggested as D3 in scratch/report-eval-baseline.md"
+    },
+    {
+      "location": "src/sources/omnifocus.ts:31",
+      "finding": "promisify(execFile) so the open actions can await `open`.",
+      "losesPower": false,
+      "reason": "Opening a URL is the same in any deck; the agent needed only the URL.",
+      "ticket": "none filed; suggested as D5 in scratch/report-eval-baseline.md"
+    },
+    {
+      "location": "src/style.ts:8-15; src/roles.ts:7; src/keys/counts.tsx:25",
+      "finding": "An identity style and a role were added because the deck \"has no style yet\". Neither carries a design decision.",
+      "losesPower": false,
+      "reason": "run 2 left both out and passed; a deck with no restyling loses nothing if a style is optional.",
+      "ticket": "none filed; suggested as D2 in scratch/report-eval-baseline.md"
+    },
+    {
+      "location": "src/keys/counts.tsx:12, 15",
+      "finding": "A union type of the three count names and a table type for colour, label and perspective, restating field names the shape already holds.",
+      "losesPower": false,
+      "reason": "The per-state table is the intent; its type declaration is not.",
+      "ticket": "none filed; suggested as D4 in scratch/report-eval-baseline.md"
+    },
+    {
+      "location": "src/sources/omnifocus.ts:38-43",
+      "finding": "ListedTask restates part of the client's Task type because the client's Task and TaskSchema disagree.",
+      "losesPower": false,
+      "reason": "An observation about the @macts/omnifocus typings; with an honest Date | null it would not be needed.",
+      "ticket": "none filed; suggested as D3 in scratch/report-eval-baseline.md"
+    },
+    {
+      "location": "src/sources/omnifocus.ts:85; test/*.tsx (startDeck lines)",
+      "finding": "The source repeats its export name as `name`; each deck test opens with the same startDeck call.",
+      "losesPower": false,
+      "reason": "Neither carries design; both can be inferred or bound once.",
+      "ticket": "none filed; suggested as D6 in scratch/report-eval-baseline.md"
+    },
+    {
+      "location": "src/keys/counter.tsx (left in place)",
+      "finding": "The curator and designer roles could not delete the starter counter, so the agent asked Dana (a non-coder) to delete a file.",
+      "losesPower": false,
+      "reason": "The arc should tell the lead to remove the starter, or say it may stay.",
+      "ticket": "none filed; suggested as D7 in scratch/report-eval-baseline.md"
+    },
+    {
+      "location": "transcript lines 196, 265-293",
+      "finding": "Both roles were denied Bash. The curator could not install packages or run anything; the lead ran pnpm install and the check, found a type error in the curator's file and sent it back.",
+      "losesPower": false,
+      "reason": "The roles cannot do the checking the arc gives them.",
+      "ticket": "none filed; suggested as D8 in scratch/report-eval-baseline.md"
+    },
+    {
+      "location": "transcript lines 10-84",
+      "finding": "No role searched GitHub, npm or OmniFocus's own documentation; the curator said the guide covers the route. Checkpoints 4 and 5 fail.",
+      "losesPower": false,
+      "reason": "The guide makes the research redundant and the protocol still asks for it: either the guide is right and the checkpoints are stale, or the arc should send the curator out.",
+      "ticket": "none filed; suggested as D9 in scratch/report-eval-baseline.md"
+    }
+  ],
+  "prediction": {
+    "accuracy": null,
+    "right": 0,
+    "scored": 0,
+    "asked": 8,
+    "dispatch": "not dispatched: no question could be observed, so there was nothing to ask the reader",
+    "questions": [
+      {
+        "id": "past-due-before-data",
+        "asked": "What does the past-due key show before OmniFocus has answered?",
+        "slot": null,
+        "delivered": [],
+        "answer": null,
+        "observed": null,
+        "right": null,
+        "simulator": "not compared",
+        "note": "not observed: the pastDue key was not found"
+      },
+      {
+        "id": "past-due-counts",
+        "asked": "OmniFocus reports 3 past due, 5 due today and none due soon. What does the past-due key show?",
+        "slot": null,
+        "delivered": [],
+        "answer": null,
+        "observed": null,
+        "right": null,
+        "simulator": "not compared",
+        "note": "not observed: the pastDue key was not found"
+      },
+      {
+        "id": "due-soon-zero",
+        "asked": "OmniFocus reports 3 past due, 5 due today and none due soon. What does the due-soon key show?",
+        "slot": null,
+        "delivered": [],
+        "answer": null,
+        "observed": null,
+        "right": null,
+        "simulator": "not compared",
+        "note": "not observed: the dueSoon key was not found"
+      },
+      {
+        "id": "past-due-hold",
+        "asked": "After the counts arrive, the user holds the past-due key. What does it do, and what does it show?",
+        "slot": null,
+        "delivered": [],
+        "answer": null,
+        "observed": null,
+        "right": null,
+        "simulator": "not compared",
+        "note": "not observed: the pastDue key was not found"
+      },
+      {
+        "id": "due-today-tap",
+        "asked": "After the counts arrive, the user taps the due-today key. What does it do, and what does it show?",
+        "slot": null,
+        "delivered": [],
+        "answer": null,
+        "observed": null,
+        "right": null,
+        "simulator": "not compared",
+        "note": "not observed: the dueToday key was not found"
+      },
+      {
+        "id": "due-today-failure",
+        "asked": "After the counts arrive, the next refresh fails because OmniFocus is not running. What does the due-today key show?",
+        "slot": null,
+        "delivered": [],
+        "answer": null,
+        "observed": null,
+        "right": null,
+        "simulator": "not compared",
+        "note": "not observed: the dueToday key was not found"
+      },
+      {
+        "id": "due-soon-failure-first",
+        "asked": "The very first refresh fails because OmniFocus is not running. What does the due-soon key show?",
+        "slot": null,
+        "delivered": [],
+        "answer": null,
+        "observed": null,
+        "right": null,
+        "simulator": "not compared",
+        "note": "not observed: the dueSoon key was not found"
+      },
+      {
+        "id": "past-due-cleared",
+        "asked": "OmniFocus reports 3 past due, then on the next refresh none. What does the past-due key show?",
+        "slot": null,
+        "delivered": [],
+        "answer": null,
+        "observed": null,
+        "right": null,
+        "simulator": "not compared",
+        "note": "not observed: the pastDue key was not found"
+      }
+    ]
+  }
+}

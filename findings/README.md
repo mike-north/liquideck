@@ -13,6 +13,7 @@ follows `TEMPLATE.md`; evidence lives on each experiment's branch.
 | 5 | [Generated profile](05-generated-profile.md) | confirmed | `claude/youthful-booth-bf0a24` |
 | 6 | [UI state spike](06-ui-state-spike.md) | partly | `claude/ticket-12-ui-state-spike-05a83c` |
 | 7 | [Deck-kit dry run](07-deck-kit-dry-run.md) | pending the supervisor's run | `claude/ticket-18-deck-kit-e24a02` |
+| 8 | [Device checks](08-device-checks.md) | partly | `worktree-device-checks` |
 
 Row 6 is from the legibility phase (2026-10-31), on the simulator rather than
 the hardware: the mode-switching dial and the task cascade built against the
@@ -73,7 +74,7 @@ Desk research that fed the briefs: [docs/research/elgato-hardware-and-prior-art.
 5. **Automating the Elgato app's GUI is fragile** (pop-up menus and a wedging
    accessibility tree). Design so that agents never need the GUI after install.
 
-## Open items that need Mike
+## Open items that need the tester
 
 - A 120 fps recording from a stable mount with a millisecond clock in frame, to
   measure absolute send-to-display latency and anything above 30 fps

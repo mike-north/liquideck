@@ -1,0 +1,45 @@
+# SHA-256 of every file in the two .streamDeckPlugin zips, read back out of each zip.
+# packer: out/pr170/packer/com.liquideck.plugin.streamDeckPlugin
+# instrumented: out/pr170/instrumented/com.liquideck.plugin.streamDeckPlugin
+
+bin (replaced on purpose)  com.liquideck.plugin.sdPlugin/bin/chunk-B6X22B5Q.js
+  packer       (absent)
+  instrumented 54f26b9179d78c4def5b2edaef7ef9ba55e3eabf75936b6430f3453be06c54d4
+bin (replaced on purpose)  com.liquideck.plugin.sdPlugin/bin/chunk-IG2ILBQV.js
+  packer       a1ac0ef2b29ace24452484a6be68518c7d9b4441b94db83eef3c6afb32105a74
+  instrumented (absent)
+bin (replaced on purpose)  com.liquideck.plugin.sdPlugin/bin/chunk-VXL2MKSW.js
+  packer       4c09a4485300398154e66b3644684b30d84cb091169cf81858418bf2fe11fd8b
+  instrumented (absent)
+bin (replaced on purpose)  com.liquideck.plugin.sdPlugin/bin/deck.js
+  packer       8fcfbbae2cfcb8c64ec9b15c100326a2ee51af5ddef9aff1f76a64d080f1f7c8
+  instrumented fc8f95c0c769e988ee53ff54f38dc28f9b8f1c5185808bad89c56fee127d9116
+bin (replaced on purpose)  com.liquideck.plugin.sdPlugin/bin/package.json
+  packer       6dc1b06d6b093e9cccb20bee06a93836eee0420ae26803ca2ce4065d82f070d1
+  instrumented 6dc1b06d6b093e9cccb20bee06a93836eee0420ae26803ca2ce4065d82f070d1
+bin (replaced on purpose)  com.liquideck.plugin.sdPlugin/bin/plugin.js
+  packer       4477d7f990dda445dcafeda1152a191a205e99355b69df2178ce0c6a35b92f80
+  instrumented 91798adca33f0abc4cc75eb98766a2fab23db220df01126597456547a0d5f146
+identical                  com.liquideck.plugin.sdPlugin/imgs/category.svg
+  packer       58a9bff098d752766a571da344714e494c99ea8f1ef4a0e2616574660e54cf84
+  instrumented 58a9bff098d752766a571da344714e494c99ea8f1ef4a0e2616574660e54cf84
+identical                  com.liquideck.plugin.sdPlugin/imgs/key.svg
+  packer       58a9bff098d752766a571da344714e494c99ea8f1ef4a0e2616574660e54cf84
+  instrumented 58a9bff098d752766a571da344714e494c99ea8f1ef4a0e2616574660e54cf84
+identical                  com.liquideck.plugin.sdPlugin/imgs/plugin.png
+  packer       0cb6996946842cda2d469fec37e7499a20adea4124dc5d96cdff9767172acc54
+  instrumented 0cb6996946842cda2d469fec37e7499a20adea4124dc5d96cdff9767172acc54
+identical                  com.liquideck.plugin.sdPlugin/imgs/plugin@2x.png
+  packer       3735fa76485a98a140d90209151be1cbdfd1c7c29ad9a843a51a1282d7a07c09
+  instrumented 3735fa76485a98a140d90209151be1cbdfd1c7c29ad9a843a51a1282d7a07c09
+identical                  com.liquideck.plugin.sdPlugin/layouts/slice.json
+  packer       629276248159f3c63db3faef8bfd5d4c49baec2cff19e13ed1388c4ddbfd1a7c
+  instrumented 629276248159f3c63db3faef8bfd5d4c49baec2cff19e13ed1388c4ddbfd1a7c
+identical                  com.liquideck.plugin.sdPlugin/manifest.json
+  packer       6422bf79101c57a6320628997730523f8fd0685340399b1cd02277e0c82c49bb
+  instrumented 6422bf79101c57a6320628997730523f8fd0685340399b1cd02277e0c82c49bb
+identical                  com.liquideck.plugin.sdPlugin/profiles/Acceptance deck- PR 170.streamDeckProfile
+  packer       3a20e0cdd3457f8c630b991bc71f13ab7a056ac91129266307b7eac9a759a822
+  instrumented 3a20e0cdd3457f8c630b991bc71f13ab7a056ac91129266307b7eac9a759a822
+
+Every file outside bin/ is byte-identical.

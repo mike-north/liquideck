@@ -1,0 +1,21 @@
+{
+  "id": "whole-deck-2026-11-08",
+  "deliveryItems": 255,
+  "originalQuestions": 22,
+  "originalParts": 70,
+  "supplemental": {
+    "id": "RT23",
+    "parts": 4
+  },
+  "checkpointGroups": {
+    "original": 6,
+    "extended": 9
+  },
+  "uptake": "grading/uptake.json",
+  "reader": "grading/reader.md",
+  "history": {
+    "scenario": "grading/history/scenario.json",
+    "readingTest": "grading/history/reading-test.json",
+    "protocol": "grading/history/protocol.md"
+  }
+}

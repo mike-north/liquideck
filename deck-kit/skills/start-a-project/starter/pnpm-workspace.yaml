@@ -1,0 +1,4 @@
+# esbuild ships its binary as an optional platform package; its install script
+# only double-checks that, so it is not needed.
+allowBuilds:
+  esbuild: false

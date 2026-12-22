@@ -1,216 +1,110 @@
 # sample-deck
 
-A sample LiquiDeck user project: the folder a user's agent would own. It holds
-the example buttons, written against the `@liquideck/core` authoring API and
-proven with `@liquideck/testing`, with no device concept anywhere.
+A sample LiquiDeck user project: the folder a user's agent would own. It
+holds a page of keys, a dial and a container, written against
+`@liquideck/core` with their pictures in JSX, and proven on the test
+deck from `@liquideck/testing`.
+
+`tsconfig.json` sets `"jsx": "react-jsx"` and `"jsxImportSource":
+"@liquideck/core"`, so a file that draws ends in `.tsx`.
 
 ## The shape of the project
 
-`src/` has one place for each layer of the deck, and a module goes in the
-layer it belongs to:
+A deck reads three things: data from sources, UI state, and the clock.
+`src/` has one place for each part of a deck:
 
-- `src/sources/`: sources and actions, the clients that reach outside the
-  project (a task app's counts). A source knows nothing about keys or pixels
-  and imports no button, flow or layout.
-- `src/flows/`: UI state, a flow for each mode that changes what an input
-  does (a dial that adjusts volume until pressed, then brightness). A flow
-  never imports a source or an action: it declares the actions it fires by
-  name, and the layout binds them.
-- `src/buttons/`: presentation, one button per file, state in and a render
-  description out. A button never imports a source: it declares the data it
-  accepts, and the layout names which source feeds it.
-- `src/layout.ts`: layout and wiring, the one module that imports buttons
-  and sources together and says which sits where and what feeds what.
-  Nothing imports the layout.
+- `src/sources/`: sources and the actions that change what they read, the
+  only code that reaches outside the project. A source knows nothing about
+  keys or pictures.
+- `src/state/`: UI state the whole deck owns, read by more than one
+  control. State one control owns is made in that control's factory
+  instead.
+- `src/keys/`: keys, dials and containers, each reading what it needs and
+  drawing it.
+- `src/deck.ts`: the page and what is placed where. It is the only module
+  that places controls.
 
-`test/` may import anything. `pnpm run check:layers` (the `liquideck-layers`
-command from `@liquideck/layers`) checks the project against these rules and
-names the file and the import of anything that crosses them; it is part of
-`pnpm run check`. The rules live in the framework, so this project carries
-no configuration for them.
+`test/` may import anything.
 
 ## What is here
 
-- `src/buttons/counter.ts` defines the counter button: a tap adds one to the
-  number on the key.
-- `src/buttons/toggle.ts` defines the toggle button: a tap flips it between
-  on and off.
-- `src/buttons/attention.ts` defines the attention key: a bell that pulses
-  red (core's `pulse` effect over the bell, with the colour and period set
-  in this file) until a tap acknowledges it; the next tap makes it pulse
-  again.
-- `src/sources/task-counts.ts` defines the task counts source on core's source
-  base: its name, the shape of its data (`overdue` and `dueToday` counts) and
-  a fetch, which for now answers with fixed counts.
-- `src/sources/audio.ts` and `src/sources/display.ts` define the two
-  actions the AV dial drives, `setVolume` and `setBrightness`: sinks that
-  for now log the value they are given, until clients for the real audio
-  device and display replace them.
-- `src/flows/av-dial.ts` defines the AV dial flow: two `level`s from core
-  (volume from 50, brightness from 80) as children, a mode that says which
-  one a turn goes to, a press that switches the mode, and a strip surface
-  that shows the mode and its value. The levels tell their `set` sinks when
-  they change; the flow names no control.
-- `src/sources/tasks.ts` defines the task list source (a list of tasks,
-  each an id and a title, served from a list kept in the file) and the
-  `completeTask` action, which removes a task from that list and logs it,
-  until a client for a real task app replaces both.
-- `src/flows/task-cascade.ts` defines the task cascade flow: a home key
-  that reads how many tasks are open (`4 tasks`, `4 tasks (stale)` when
-  the list has stopped answering) and, when tapped, lays one key per task
-  over the region the layout lends it; a tap on a task shows that task
-  alone with a `done` key beside it, `done` fires `complete` with the
-  task's id and the row goes away, and a tap on the home key or on the
-  task again closes the row. The flow places its keys relative to the
-  region and hears taps by the names it gave them, so it names no slot,
-  no source and no sink.
-- `src/buttons/overdue-count.ts` defines the overdue key: it declares that it accepts
-  an `overdue` count and shows the last count it was fed, `…` before the
-  first, and `3 (stale)` while the deck marks that count stale because the
-  source has stopped delivering. It names no source and knows nothing about
-  failures; the layout names the source and the runtime owns freshness.
-- `src/sources/omnifocus.ts` is the OmniFocus client: the counts source, its
-  name, the shape of its data (`pastDue`, `dueToday` and `dueSoon` counts)
-  and a fetch, which for now answers with fixed counts (3, 0 and 7); and
-  `openOmniFocus`, the action that opens OmniFocus on a state (`past due`,
-  `due today`, `due soon`), which for now logs the state it was asked for.
-- `src/buttons/omnifocus-counts.ts` defines the three OmniFocus keys, past
-  due, due today and due soon, in the style of OmniFocus's Apple Watch
-  complications: a ring in red, orange or yellow with the count inside and
-  a small-caps label beneath (core's `ring` frame). The keys differ only in
-  data, so they are written once with `defineDataButtonSet`: one look, and
-  each key's count, colour and label. Each accepts the one count it shows.
-  A count of zero sits dim and still; a count lights the ring up; past due
-  with a count breathes (core's `pulse` over the ring). Before the first
-  count a key shows `…`, dim, and while the source has stopped delivering
-  the label reads `past due (stale)` with the last count kept inside the
-  ring. The keys share one action, `open`, and each fires it with its own
-  state on a hold (a press held for core's `LONG_PRESS_MS`, half a second);
-  a tap does nothing. The keys name no sink: the layout binds each one's
-  `open` to the OmniFocus client.
-- `src/layout.ts` is the deck as plain data: the device, which button sits
-  on which key, which source feeds which button, which flow sits on which
-  dial or home key, which region a flow may borrow, and which sink each of
-  its actions reaches. Its default export is a `DeckLayout`; the counter is
-  on the top-left key, the toggle on the key beside it, the attention key
-  beside that, and the overdue key beside that, fed from the task counts;
-  the three OmniFocus rings on the third row, fed from the OmniFocus counts
-  with each ring's `open` bound to `openOmniFocus`;
-  on the second row a counter and a toggle sit under the task cascade's
-  region (columns 4 to 8), with the cascade's home key at column 3, fed
-  from the task list and its `complete` bound to `completeTask`; the AV
-  dial is on the first dial, its volume level bound to `setVolume` and its
-  brightness level to `setBrightness`. Move a button by changing its slot
-  here; move the dial by changing its index; move the cascade by changing
-  its home and region.
-- `test/counter.test.ts` mounts the counter on the headless surface, delivers
-  two taps and asserts on the emitted render descriptions.
-- `test/toggle.test.ts` does the same for the toggle: off at mount, then on,
-  then off.
-- `test/attention.test.ts` checks the attention key's descriptions: the pulse
-  effect at mount, a still bell after a tap, the pulse again after another.
-  How the pulse looks over time is proven once, in core, for the effect.
-- `test/overdue-count.test.ts` mounts the whole layout on the headless deck
-  with its sources quiet mocks and its sinks recorders, as every test's
-  mount is, a `mockSource` of the task counts supplied where the test
-  needs to see what it served, and moves the deck's clock: past one cadence the overdue key shows
-  the generated count with nobody calling `refresh`, and once the mock fails
-  and another cadence passes it shows the same count marked stale.
-- `test/omnifocus-counts.test.ts` mounts the whole layout on the headless
-  deck with a mock of the OmniFocus counts serving 3, 0 and 7 and asserts,
-  by hand from the three buttons as written, what each key renders: dim
-  rings reading `…` before the first counts; then the pulse over a red
-  `3` ring labelled `past due`, a dim orange `0` ring labelled `due today`
-  and a lit yellow `7` ring labelled `due soon`, the past-due ring's frames
-  at rest when the count lands and brightest half a breath later; new
-  counts served by the mock change the keys (past due stops breathing at
-  zero, due today lights up at two); and once the mock fails each key keeps
-  its count with its label marked stale.
-- `test/omnifocus-open.test.ts` mounts the whole layout on the headless
-  deck with the mock and a recorder supplied in place of the OmniFocus
-  client on every ring, and presses the keys against the deck's clock: a
-  press on the past-due ring released one ms under the threshold opens
-  nothing and leaves the ring as it was; one held to the threshold fires
-  `open` with `past due` and nothing else; the other rings open `due
-  today` and `due soon`; with nobody standing in, the open is recorded
-  and nothing real runs; and the attention key still acknowledges a tap and the AV dial still
-  switches mode on a short press.
-- `test/av-dial.test.ts` mounts the whole layout on the headless deck with
-  recorders supplied in place of the audio and display controls, turns and
-  presses the dial, and asserts on the strip surfaces and the values the
-  recorders heard: volume from 50 by the turn's ticks, brightness from 80
-  after a press, volume again where it was left after another, and nothing
-  said to a control whose level did not change.
-- `test/task-cascade.test.ts` mounts the whole layout on the headless deck
-  with a mock of the task list serving four known tasks and a recorder in
-  place of `completeTask`, and asserts by hand from the flow as written:
-  the home key reads `4 tasks` and the counter and toggle under the region
-  show themselves; a home tap lays the four titles over the region with
-  the fifth slot blank; a task tap shows that task and `done`, and `done`
-  fires `complete` with its id; and once the row closes every covered key
-  shows what it showed before, the counter with the count it kept.
-- `test/simulator.test.ts` runs the layout on the in-memory simulator, clicks
-  the counter's key and asserts on what the key shows; it also supplies the
-  mock to the simulator and sees the overdue count the simulator's own
-  polling fetched appear.
-- `build:deck` (`liquideck-plugin pack src/layout.ts`) packs the layout into
-  the installable Stream Deck plugin and the profile that places it; see
-  below.
+The sources and actions:
 
-Run the tests from the workspace root with `pnpm run check`, which builds the
-framework packages first, or with `pnpm test` after a build.
+- `src/sources/task-counts.ts`: the task counts, `overdue` and `dueToday`,
+  fetched every 30 s. The fetch is a stand-in that answers with fixed
+  counts.
+- `src/sources/omnifocus.ts`: how many OmniFocus tasks are past due, due
+  today and due soon, and `openOmniFocus`, which opens OmniFocus on one of
+  those states. Both are stand-ins: the fetch answers 3, 0 and 7, and the
+  open logs the state it was asked for with `console.log`, which reaches
+  the plugin's log on the device.
+- `src/sources/tasks.ts`: the open tasks, each an id and a title, and
+  `completeTask`, which expects the task gone from the list, so every key
+  that reads the list drops it at once and brings it back if the completion
+  fails. Both are stand-ins over a list kept in the file.
+- `src/sources/audio.ts` and `src/sources/display.ts`: the volume (from 50)
+  and the display's brightness (from 80), and `setVolume` and
+  `setBrightness`, which expect the level they set. The levels are the
+  world's, so they are data, not UI state. Both are stand-ins over a level
+  kept in the file, and log what they set.
 
-## Seeing the deck in a browser
+The deck's UI state:
 
-```bash
-pnpm run dev
-```
+- `src/state/cascade.ts`: whether the task cascade is open. It is the
+  deck's because the cascade's home key opens and closes it and the
+  cascade's own keys close it.
 
-from the workspace root (after a build) runs this project's `dev` script,
-`liquideck-simulator src/layout.ts`: the `@liquideck/simulator` package serves
-its own page, loads the layout module named on the command line, draws the
-device and opens the browser. The project carries no page or bootstrap of its
-own; the layout is all it contributes. The first dial is the AV dial: the
-strip slice above it reads `volume 50`; the wheel over the knob, or the
-arrows beside it, turn it, and a click on the knob presses it and switches
-the slice to `brightness 80`. A key or the knob is pressed with the pointer,
-down and up, and the simulator measures the pair on its clock: released
-under half a second it is a tap (a press, on the knob), held longer it is a
-hold. On the second row, the key reading `4 tasks`
-is the cascade's home: a click lays the four tasks over the keys to its
-right, a click on a task shows it with `done` beside it, and `done` or a
-second click on the home key gives the row back, the counter and the toggle
-under it as they were. The third row shows the three OmniFocus rings: a red
-`3` labelled `past due`, breathing; a dim orange `0` labelled `due today`;
-a lit yellow `7` labelled `due soon`. Holding a ring down for half a second
-fires its `open`, and the terminal running `dev` logs `omnifocus: open past
-due`; a click on a ring does nothing.
+The controls:
 
-## Putting the deck on the real Stream Deck
+- `src/keys/counter.tsx`: the counter. `counter()` makes a key with a count
+  of its own, and a tap adds one.
+- `src/keys/toggle.tsx`: the toggle. `toggle()` makes a key with a switch of
+  its own, off at first, and a tap flips it.
+- `src/keys/attention.tsx`: a red bell that breathes until a tap
+  acknowledges it, then a grey bell at rest; the next tap makes it breathe
+  again. `attention()` makes a key with a bell of its own.
+- `src/keys/overdue-count.tsx`: the overdue count, read from the task
+  counts: `…` before the first count, then the count, and `3 (stale)` while
+  the source has stopped answering.
+- `src/keys/rings.tsx`: the three OmniFocus rings, in the style of
+  OmniFocus's Apple Watch complications: a ring in red, orange or yellow
+  with the count inside and a label beneath. The look by state is a table
+  and the key is written once. Zero sits dim and still; a count lights the
+  ring; past due with a count breathes. When OmniFocus stops answering, the
+  last count stays and the label reads `past due (stale)`. A hold opens
+  OmniFocus on the ring's state; a tap does nothing.
+- `src/keys/cascade.tsx`: the task cascade. Its home key reads `4 tasks`
+  (`4 tasks (stale)` when the list stops answering), and a tap on it lays
+  one key per task over the five keys to its right, covering what is
+  placed there. A tap on a task shows that task alone with `done` beside
+  it, and another tap goes back to the list. `done` completes the task and
+  closes the row. Which task is chosen is the container's own state, so it
+  is dropped when the row closes.
+- `src/keys/av-dial.tsx`: the AV dial. A turn sets the volume one step a
+  tick from the level it reads, which already holds the last turn's
+  expected change, so quick turns add up. A press switches the turn to the
+  display's brightness, and back. Its strip slice names what a turn sets
+  and shows the level as words and a bar. `avDial()` makes a dial with a
+  mode of its own, starting on volume.
 
-```bash
-pnpm run build:deck
-```
+The placement, `src/deck.ts`: on row 0 the counter, the toggle, the
+attention key and the overdue key; on row 1 the cascade's home key at
+column 3, with its row over columns 4 to 8 and a counter and a toggle of
+their own beneath it; on row 2 the three OmniFocus rings. The AV dial is
+dial 1.
 
-from the workspace root builds the framework and runs this project's
-`build:deck` script. It writes two files into `dist/`:
-`com.liquideck.plugin.streamDeckPlugin`, the plugin with this layout bundled
-in, and `sample-deck.streamDeckProfile`, a Stream Deck + XL profile with the
-plugin's action on each placed key and dial. `open` the plugin file and click Install,
-then `open` the profile file and click Install: the deck switches to the
-profile, the counter appears top-left, the toggle beside it, the pulsing
-bell beside that and the overdue key beside that, which shows `…` until the
-plugin's first poll of the task counts answers, then `3`: the deck polls
-each source at the cadence it declares (30 s unless the source says
-otherwise), and a key whose source stops answering keeps its last count
-marked stale. The strip slice above the first dial reads `volume 50`;
-turning the dial changes the number and logs the value the audio control
-was given, pressing it switches the slice to `brightness 80`. The profile
-also places the action on the cascade's home key and every key of its
-region, so the second row works as it does in the simulator, and on the
-three OmniFocus ring keys of the third row, which show their counts once
-the plugin's first poll of the OmniFocus counts answers; holding one of
-them for half a second logs `omnifocus: open past due` (or the ring's own
-state) in the plugin's log, and the log also records every press the
-plugin measured, such as `key 2,0: hold (612 ms)`. After a change, run `build:deck` and `open` the plugin file
-again; the app offers Update.
+The tests, one file per control, start the whole deck on the test deck at
+a fixed time, serve each source the data the test names, press the
+controls, and assert on what they show and the actions they fire. Every
+expected picture is written from the design. The test deck runs no action
+and fetches nothing, so no test touches anything real.
+
+Run the tests from the workspace root with `pnpm run check`, which builds
+the framework packages first, or with `pnpm test` here after a build.
+`pnpm run check` here type-checks the project and checks that every module
+is in its place and no import crosses a rule between places (`pnpm run
+check:places`, which runs `liquideck-testing places`).
+
+After installing the packed plugin once, run `pnpm run push:deck` to put a
+changed deck on it without reinstalling; a profile change prints the
+installable to open instead.

@@ -1,0 +1,37 @@
+{
+  "name": "@liquideck/stream-deck-app",
+  "version": "0.0.0",
+  "description": "LiquiDeck's model of the Stream Deck app: a deck hosted on the slots the app reports, and an emulation of the app as hardware runs observed it",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": "^24.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && api-extractor run",
+    "check": "concurrently --success all --names lint,types,api-report --prefix \"[{name}]\" \"pnpm run check:lint\" \"pnpm run check:types\" \"pnpm run check:api-report\"",
+    "check:lint": "eslint .",
+    "check:types": "tsc -p tsconfig.json",
+    "check:api-report": "api-extractor run",
+    "fix:lint": "eslint . --fix",
+    "fix:api-report": "api-extractor run --local",
+    "test": "vitest run --root ../.. --project @liquideck/stream-deck-app"
+  },
+  "dependencies": {
+    "@liquideck/core": "workspace:^"
+  }
+}
