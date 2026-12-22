@@ -45,6 +45,10 @@ const PRESSING: readonly Status[] = ["permission", "question", "failed"];
 export const needingYou = (sessions: readonly Session[]): readonly Session[] =>
   sessions.filter(({ status }) => PRESSING.includes(status)).sort((a, b) => PRESSING.indexOf(a.status) - PRESSING.indexOf(b.status) || a.since.getTime() - b.since.getTime());
 
+/** The sessions once an answer has worked: the request it was for is gone, and any other stands. */
+export const answered = (sessions: readonly Session[], { session, ask }: Answer): readonly Session[] =>
+  sessions.map((each) => (each.name === session && each.ask === ask ? { ...each, status: "working", options: [] } : each));
+
 export const { answer, openSession } = defineActions({
   /** Answer what a session asked. It is expected to carry on at once. */
   answer: action(
@@ -53,8 +57,7 @@ export const { answer, openSession } = defineActions({
       console.log(`agents: ${given.session} was told ${given.choice}`);
     },
     {
-      expect: ({ session, ask }) =>
-        agents.patch(({ sessions }) => ({ sessions: sessions.map((each) => (each.name === session && each.ask === ask ? { ...each, status: "working", options: [] } : each)) })),
+      expect: (given) => agents.patch(({ sessions }) => ({ sessions: answered(sessions, given) })),
     },
   ),
   /** Bring a session's window to the front. */

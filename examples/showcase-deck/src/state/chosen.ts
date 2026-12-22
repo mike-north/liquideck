@@ -1,6 +1,6 @@
 /**
- * What the user is looking at: a session, a meeting, and how far the
- * timeline is scrolled. Each goes back by itself, so the deck returns to
+ * What the user has chosen: a request, a meeting, how far the timeline is
+ * scrolled, and the start they joined for. Each goes back by itself, so the deck returns to
  * now when it is left alone. Losing any of them costs one tap.
  */
 import { state, type Message } from "@liquideck/core";
@@ -38,4 +38,11 @@ export const scrolled = state({
     back: () => ({ hours: 0, until: undefined }),
   },
   expires: ({ until }) => until,
+});
+
+/** The start the user has joined for, until it comes. A meeting that moves counts down again. */
+export const joinedFor = state({
+  initial: undefined as Date | undefined,
+  on: { start: (_, { payload }: Message<Date>) => payload },
+  expires: (start) => start,
 });

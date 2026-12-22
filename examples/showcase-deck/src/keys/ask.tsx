@@ -52,8 +52,8 @@ export const Ask = ({ session, stale }: { readonly session: Session; readonly st
 const answerKey = (session: Session, text: string, choice: string, color: Color): Key =>
   key({ show: () => <Words text={text} color={color} glow={0.35} />, tap: [answer({ session: session.name, ask: session.ask, choice }), chosenAsk.close()] });
 
-/** Whether text draws as itself: no control character or invisible mark that could hide or reorder it. */
-const drawsAsItself = (text: string): boolean => !/\p{C}/u.test(text);
+/** Whether text draws as itself: no character that is invisible, or that hides or reorders the rest. */
+const drawsAsItself = (text: string): boolean => !/[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/u.test(text);
 
 /** The answers a session takes from the deck. */
 const answersTo = (session: Session): readonly Key[] => {
@@ -73,6 +73,7 @@ export const answers = container({
     const it = chosen(view);
     if (it === undefined) return [];
     const { session, stale } = it;
-    return [...(stale ? [] : answersTo(session)), key({ show: () => <Words text="Open" />, tap: [openSession(session.name), chosenAsk.close()] })];
+    // Open comes first, so it stays where it is when the answers come and go.
+    return [key({ show: () => <Words text="Open" />, tap: [openSession(session.name), chosenAsk.close()] }), ...(stale ? [] : answersTo(session))];
   },
 });

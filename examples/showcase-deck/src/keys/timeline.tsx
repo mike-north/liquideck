@@ -12,6 +12,8 @@ import { linesOf } from "./lines.js";
 
 const HOUR = 3_600_000;
 const SLICE = 200;
+/** A block narrower than this has no room for a title. */
+const NARROWEST = 40;
 const BLOCK = { top: 26, height: 68, gap: 3 };
 
 /** Now is in the second slice, so an hour of the past stays in sight. */
@@ -83,12 +85,13 @@ export const hourDial = (slice: DialNumber) =>
         {meetings.map(({ title, from, to, row, rows, over, chosen }) => {
           const height = BLOCK.height / rows;
           const top = BLOCK.top + row * height;
-          const fontSize = rows > 2 ? 14 : 18;
-          const { lines } = linesOf(title, { width: Math.max(to - from - 16, 0), fontSize, maxLines: rows === 1 ? 2 : 1 });
+          const fontSize = Math.min(18, Math.floor(height * 0.6));
+          const width = Math.max(to - from - 2, 1);
+          const { lines } = width < NARROWEST ? { lines: [] } : linesOf(title, { width: width - 14, fontSize, maxLines: rows === 1 ? 2 : 1 });
           const middle = top + (height - BLOCK.gap) / 2 + fontSize * 0.35;
           return (
             <g opacity={over ? 0.4 : 1}>
-              <rect x={from + 1} y={top} width={to - from - 2} height={height - BLOCK.gap} rx={6} fill={chosen ? "#7d7aff" : "#403e9c"} />
+              <rect x={from + 1} y={top} width={width} height={height - BLOCK.gap} rx={6} fill={chosen ? "#7d7aff" : "#403e9c"} />
               {lines.map((line, index) => (
                 <text x={from + 9} y={middle + (index - (lines.length - 1) / 2) * 22} fontSize={fontSize} fontWeight="bold" fill="#ffffff">
                   {line}

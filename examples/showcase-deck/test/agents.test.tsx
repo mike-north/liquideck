@@ -5,9 +5,11 @@
  * only what the strip shows whole can be answered.
  */
 import { projectTree } from "@liquideck/core";
+import { startDeck } from "@liquideck/testing";
 import { describe, expect, it } from "vitest";
-import { agents, answer } from "../src/sources/agents.js";
-import { at, meeting, MEETINGS, session, SESSIONS, start } from "./world.js";
+import deck from "../src/deck.js";
+import { agents, answer, answered } from "../src/sources/agents.js";
+import { at, meeting, MEETINGS, NOW, session, SESSIONS, start } from "./world.js";
 
 const ATTENTION = [[0, 0], [0, 1], [1, 0], [1, 1]] as const;
 
@@ -16,6 +18,17 @@ describe("the attention keys", () => {
     const live = await start();
     for (const [row, column] of ATTENTION) expect(projectTree(live.key(row, column).shows)).toMatchObject({ color: "#ff9f0a", moves: { period: 1_800 } });
     expect(live.key(0, 0).texts).toEqual(["3"]);
+  });
+
+  it("are one ring: each corner draws the circle about the same point between the four", async () => {
+    const live = await start();
+    const moved = ATTENTION.map(([row, column]) => /translate\((-?\d+) (-?\d+)\)/.exec(JSON.stringify(live.key(row, column).shows))?.slice(1).map(Number));
+    expect(moved).toEqual([[0, 0], [-160, 0], [0, -160], [-160, -160]]);
+  });
+
+  it("show … before the sessions have reported", async () => {
+    const live = await startDeck(deck, { at: NOW });
+    expect(live.key(0, 0).texts).toEqual(["…"]);
   });
 
   it("rest when nobody needs the user: a finished session can wait", async () => {
@@ -64,7 +77,11 @@ describe("the session keys", () => {
     expect(projectTree(live.key(0, 4).shows).moves).toEqual({ period: 2_400 });
   });
 
-  it("hold still in a meeting", async () => {
+  it("hold still in a meeting, or when the sessions stop reporting", async () => {
+    const quiet = await start();
+    await quiet.fail(agents, "no answer");
+    await quiet.advanceToNextFetch(agents);
+    expect(projectTree(quiet.key(0, 4).shows).moves).toBeUndefined();
     const live = await start({ meetings: [meeting("standup", "10:30", "11:00")] });
     expect(projectTree(live.key(0, 4).shows).moves).toBeUndefined();
   });
@@ -82,7 +99,7 @@ describe("answering a session", () => {
     await live.serve(agents, { sessions: [session("infra", "permission", "rm -r data", { ask: "infra-2" })] });
     await live.advanceToNextFetch(agents);
     expect(live.strip.shows).toBeNull();
-    await live.key(1, 3).tap();
+    await live.key(1, 4).tap();
     expect(live.fired).toEqual([]);
   });
 
@@ -99,28 +116,54 @@ describe("answering a session", () => {
   it("denies, and opens the session", async () => {
     const live = await start();
     await live.key(0, 7).tap();
-    await live.key(1, 4).tap();
-    await live.key(0, 6).tap();
     await live.key(1, 5).tap();
+    await live.key(0, 6).tap();
+    await live.key(1, 3).tap();
+    expect(live.strip.shows).toBeNull();
     expect(live.fired).toEqual([
       { action: "answer", payload: { session: "infra", ask: "infra-1", choice: "deny" } },
       { action: "openSession", payload: "mobile" },
     ]);
   });
 
-  it("does not hide a newer request behind an answer to the last one", async () => {
-    const live = await start({ sessions: [session("infra", "permission", "git status")] });
-    await live.key(0, 3).tap();
-    await live.key(1, 3).tap();
-    expect(live.key(0, 0).texts).toEqual(["0"]);
-    await live.serve(agents, { sessions: [session("infra", "permission", "rm -r data", { ask: "infra-2" })] });
+  it("changes only the request it was for", () => {
+    const next = session("infra", "permission", "rm -r data", { ask: "infra-2" });
+    const given = { session: "infra", ask: "infra-1", choice: "allow" };
+    expect(answered([next], given)).toEqual([next]);
+    expect(answered([session("infra", "permission", "git status")], given)[0]?.status).toBe("working");
+  });
+
+  it("keeps Open where it is when the sessions report again", async () => {
+    const live = await start();
+    await live.key(0, 7).tap();
+    await live.fail(agents, "no answer");
     await live.advanceToNextFetch(agents);
-    expect(live.key(0, 0).texts).toEqual(["1"]);
+    await live.serve(agents, { sessions: SESSIONS });
+    await live.advanceToNextFetch(agents);
+    expect([3, 4, 5].map((column) => live.key(1, column).texts)).toEqual([["Open"], ["Allow"], ["Deny"]]);
+  });
+
+  it("puts the words away on a tap on them, or on the session again", async () => {
+    const live = await start();
+    await live.key(0, 7).tap();
+    await live.strip.tap();
+    expect(live.strip.shows).toBeNull();
+    await live.key(0, 7).tap();
+    await live.key(0, 7).tap();
+    expect(live.strip.shows).toBeNull();
+    expect(live.fired).toEqual([]);
+  });
+
+  it("offers only Open for a question that holds an invisible character", async () => {
+    const live = await start({ sessions: [session("mobile", "question", "Which\u200B?", { options: [{ label: "SQLite" }] })] });
+    await live.key(0, 3).tap();
+    expect([3, 4].map((column) => live.key(1, column).texts)).toEqual([["Open"], []]);
   });
 
   it.each([
     ["would be cut", "Delete the production database backups older than thirty days and tell nobody about it"],
-    ["has a character that does not draw", "Files\u202E"],
+    ["has a character that reorders it", "Files\u202E"],
+    ["has a blank that looks like nothing", "SQLite\u3164"],
   ])("offers only Open for a question with a choice that %s", async (_, label) => {
     const live = await start({ sessions: [session("mobile", "question", "Which?", { options: [{ label: "SQLite" }, { label }] })] });
     await live.key(0, 3).tap();
@@ -131,9 +174,9 @@ describe("answering a session", () => {
     const live = await start();
     await live.key(0, 7).tap();
     expect(live.strip.texts).toEqual(["infra · allow?", "pnpm db:migrate --env staging"]);
-    expect([3, 4, 5, 6].map((column) => live.key(1, column).texts)).toEqual([["Allow"], ["Deny"], ["Open"], []]);
+    expect([3, 4, 5, 6].map((column) => live.key(1, column).texts)).toEqual([["Open"], ["Allow"], ["Deny"], []]);
 
-    await live.key(1, 3).tap();
+    await live.key(1, 4).tap();
     expect(live.fired).toEqual([{ action: "answer", payload: { session: "infra", ask: "infra-1", choice: "allow" } }]);
     expect(live.key(0, 0).texts).toEqual(["2"]);
     expect(live.strip.shows).toBeNull();
@@ -145,7 +188,7 @@ describe("answering a session", () => {
   it("offers a question's own choices", async () => {
     const live = await start();
     await live.key(0, 6).tap();
-    await live.key(1, 4).tap();
+    await live.key(1, 5).tap();
     expect(live.fired).toEqual([{ action: "answer", payload: { session: "mobile", ask: "mobile-1", choice: "Files" } }]);
   });
 
@@ -153,6 +196,8 @@ describe("answering a session", () => {
     ["is too long to show", `rm -r ${"build/output ".repeat(20)}now`],
     ["has a second line", "echo safe\nrm -r build"],
     ["has a character that does not draw", "rm -r build\u202E"],
+    ["has a letter that looks like another", "rm -r b\u0443ild"],
+    ["has spaces the strip would run together", "rm -r build   data"],
   ])("offers only Open for a command that %s", async (_, command) => {
     const live = await start({ sessions: [session("infra", "permission", command)] });
     await live.key(0, 3).tap();

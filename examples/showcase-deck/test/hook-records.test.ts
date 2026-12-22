@@ -21,6 +21,8 @@ describe("why a session stopped", () => {
     ["an error came with no message", { hook_event_name: "StopFailure", error: "unknown" }, "failed", "unknown"],
     ["the turn ended with no list of background work", { hook_event_name: "Stop", last_assistant_message: "Fixed." }, "done", "Fixed."],
     ["it asked while background work runs", stop("Delete the old table?", "running"), "question", "Delete the old table?"],
+    ["the question ends in Markdown", stop("Moved.\n\n**Delete the old code?**"), "question", "**Delete the old code?**"],
+    ["it set itself a wake-up", { hook_event_name: "Stop", last_assistant_message: "I'll look again in an hour.", session_crons: [{}] }, "working", "Waiting for background work"],
     ["an API error ended the turn", { hook_event_name: "StopFailure", error: "rate_limit", last_assistant_message: "API Error: Rate limit reached" }, "failed", "API Error: Rate limit reached"],
     ["the turn ended on a question", stop("All moved.\n\nDelete the old code too?"), "question", "Delete the old code too?"],
     ["the turn ended on a statement", stop("Why did it fail? A typo.\n\nIt is fixed."), "done", "It is fixed."],
@@ -36,6 +38,17 @@ describe("why a session stopped", () => {
     expect(classify(ask({ question: "Ship it?" })).options).toEqual([{ label: "Yes" }, { label: "No" }]);
     expect(classify(ask({ ...one, multiSelect: true })).options).toEqual([]);
     expect(classify(ask(one, one)).options).toEqual([]);
+  });
+});
+
+describe("a question's choices", () => {
+  it("bring their explanations with them, so the words shown are all of it", () => {
+    const options = [{ label: "Yes", description: "Also drops the staging database" }, { label: "No" }];
+    expect(classify({ hook_event_name: "PermissionRequest", tool_name: "AskUserQuestion", tool_input: { questions: [{ question: "Migrate?", options }] } })).toEqual({
+      status: "question",
+      says: "Migrate? Yes: Also drops the staging database",
+      options: [{ label: "Yes" }, { label: "No" }],
+    });
   });
 });
 

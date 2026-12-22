@@ -24,10 +24,10 @@ export interface Answer {
 const working = (prompt: string): HookRecord => ({ hook_event_name: "UserPromptSubmit", prompt });
 const runs = (command: string): HookRecord => ({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command } });
 const stopped = (message: string): HookRecord => ({ hook_event_name: "Stop", last_assistant_message: message, background_tasks: [] });
-const asks = (question: string, ...options: readonly string[]): HookRecord => ({
+const asks = (question: string, options: Readonly<Record<string, string>>): HookRecord => ({
   hook_event_name: "PermissionRequest",
   tool_name: "AskUserQuestion",
-  tool_input: { questions: [{ question, multiSelect: false, options: options.map((label) => ({ label })) }] },
+  tool_input: { questions: [{ question, multiSelect: false, options: Object.entries(options).map(([label, description]) => ({ label, description })) }] },
 });
 
 /** The story: seconds after the deck starts, the session, and its record. A negative time is before the start. */
@@ -38,7 +38,7 @@ const STORY: readonly (readonly [seconds: number, session: string, record: HookR
   [-300, "mobile", working("Add offline drafts")],
   [-120, "infra", working("Upgrade the staging database")],
   [6, "infra", runs("pnpm db:migrate --env staging")],
-  [20, "mobile", asks("Where should drafts live while the phone is offline?", "SQLite", "Files", "Memory")],
+  [20, "mobile", asks("Where should drafts live while the phone is offline?", { SQLite: "survives a restart, one more dependency.", Files: "survives a restart, slower to search.", Memory: "lost when the app closes." })],
   [45, "billing", { hook_event_name: "StopFailure", error: "rate_limit", last_assistant_message: "API Error: Rate limit reached" }],
   [70, "docs-site", runs("find content -name '*.md' -newer .last-publish -print0 | xargs -0 node scripts/publish.js --bucket docs-production --region us-west-2 --invalidate-cache --delete-missing --concurrency 8 && touch .last-publish")],
   [90, "web-app", stopped("The settings page uses the new components.\n\nShould I delete the old form code too?")],

@@ -16,9 +16,9 @@ const hours = (live: TestDeck) => SLICES.map((slice) => live.dial(slice).texts[0
 const title = (live: TestDeck) => live.key(2, 3).texts.join(" ");
 
 /** The blocks a slice draws, by where they are. */
-function blocks(tree: Node | null): { readonly y: number; readonly height: number }[] {
+function blocks(tree: Node | null): { readonly x: number; readonly y: number; readonly width: number; readonly height: number }[] {
   if (tree === null) return [];
-  const own = tree.type === "rect" ? [{ y: tree.y ?? 0, height: tree.height }] : [];
+  const own = tree.type === "rect" ? [{ x: tree.x ?? 0, y: tree.y ?? 0, width: tree.width, height: tree.height }] : [];
   return [...own, ...(tree.children ?? []).flatMap((child) => (typeof child === "string" ? [] : blocks(child)))];
 }
 
@@ -50,6 +50,23 @@ describe("the timeline", () => {
     expect(a?.y).toBeLessThan(b?.y ?? 0);
     expect((a?.y ?? 0) + (a?.height ?? 0)).toBeLessThanOrEqual(b?.y ?? 0);
     expect([b2?.y, c?.y]).toEqual([b?.y, a?.y]);
+  });
+
+  it("puts a meeting at its time, and gives it the whole height unless another touches it", async () => {
+    const live = await start({ meetings: [meeting("a", "11:00", "11:30"), meeting("b", "11:30", "12:00"), meeting("none", "11:45", "11:45")] });
+    expect(blocks(live.dial(3).shows)).toMatchObject([{ x: 1, width: 98, height: 65 }, { x: 101, width: 98, height: 65 }]);
+  });
+
+  it("uses no more rows than the busiest moment, all day or in a clash", async () => {
+    const live = await start({ meetings: [meeting("alone", "09:00", "09:30"), meeting("a", "11:00", "12:00"), meeting("b", "11:10", "11:20"), meeting("c", "11:30", "11:40"), meeting("after", "12:00", "12:30")] });
+    expect(blocks(live.dial(1).shows).map(({ height }) => height)).toEqual([65]);
+    expect(blocks(live.dial(3).shows).map(({ height }) => height)).toEqual([31, 31, 31]);
+    expect(blocks(live.dial(4).shows).map(({ height }) => height)).toEqual([65]);
+  });
+
+  it("leaves the title off a meeting too short to hold it", async () => {
+    const live = await start({ meetings: [meeting("quick", "11:00", "11:05")] });
+    expect(live.dial(3).texts).toEqual(["11 AM"]);
   });
 
   it("draws now across its hour alone", async () => {
@@ -128,6 +145,21 @@ describe("the meeting keys", () => {
   it("count down what is left once the meeting starts", async () => {
     const live = await start({ now: "2026-11-02T11:45" });
     expect([live.key(2, 0).texts, live.key(3, 0).texts]).toEqual([["30"], ["left"]]);
+    // 30 of its 45 minutes are left, so the ring ends two thirds of the way round.
+    expect(JSON.stringify(live.key(2, 0).shows)).toContain("46.3 213.0");
+  });
+
+  it("offer nothing for a meeting that is over, and empty its ring", async () => {
+    const live = await start({ meetings: [meeting("past", "10:05", "10:20")] });
+    await live.dial(2).tap();
+    expect(live.key(2, 1).texts).toEqual(["over"]);
+    expect([live.key(2, 4).shows, live.key(2, 5).shows]).toEqual([null, null]);
+    expect(JSON.stringify(live.key(2, 0).shows).match(/"type":"path"/g)).toHaveLength(1);
+  });
+
+  it("count a meeting far off in hours", async () => {
+    const live = await start({ meetings: [meeting("demo", "13:10", "14:00")] });
+    expect([live.key(2, 0).texts, live.key(2, 1).texts]).toEqual([["2.5"], ["hours"]]);
   });
 
   it("say once that the user is late, and offer it again if that fails", async () => {
@@ -147,8 +179,15 @@ describe("the last minute before a meeting", () => {
     expect(live.strip.shows).toBeNull();
     await live.advance(75_000);
     expect(live.strip.texts).toEqual(["Design review in 45 s", "Tap to join"]);
+    expect(blocks(live.strip.shows).map(({ width }) => width)).toEqual([1200, 300]);
     await live.strip.tap();
     expect(live.fired).toEqual([{ action: "openUrl", payload: "https://meet.example.com/review" }]);
+    expect(live.strip.shows).toBeNull();
+  });
+
+  it("ends too when the user joins with the Join key", async () => {
+    const live = await start({ now: "2026-11-02T11:29:30" });
+    await live.key(2, 4).tap();
     expect(live.strip.shows).toBeNull();
   });
 

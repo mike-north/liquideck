@@ -13,7 +13,7 @@
 export interface AskedQuestion {
   readonly question: string;
   readonly multiSelect?: boolean;
-  readonly options: readonly { readonly label: string }[];
+  readonly options: readonly { readonly label: string; readonly description?: string }[];
 }
 
 /** What a tool was given: any fields, among them the ones two tools are read by. */
@@ -28,7 +28,7 @@ export type HookRecord =
   | { readonly hook_event_name: "UserPromptSubmit"; readonly prompt: string }
   | { readonly hook_event_name: "PreToolUse" | "PostToolUse" | "PostToolUseFailure"; readonly tool_name: string }
   | { readonly hook_event_name: "PermissionRequest"; readonly tool_name: string; readonly tool_input: ToolInput }
-  | { readonly hook_event_name: "Stop"; readonly last_assistant_message?: string; readonly background_tasks?: readonly { readonly status: string }[] }
+  | { readonly hook_event_name: "Stop"; readonly last_assistant_message?: string; readonly background_tasks?: readonly { readonly status: string }[]; readonly session_crons?: readonly unknown[] }
   | { readonly hook_event_name: "StopFailure"; readonly error: string; readonly last_assistant_message?: string }
   | { readonly hook_event_name: "Interrupt" };
 
@@ -47,10 +47,16 @@ export interface Classified {
 /** The last paragraph of a message: where an agent that ends on a question asks it. */
 const lastParagraph = (message: string): string => message.trim().split(/\n\s*\n/).at(-1) ?? "";
 
+/** Whether a paragraph ends on a question, whatever Markdown closes it. */
+const isQuestion = (paragraph: string): boolean => /\?["'`)\]*_]*$/.test(paragraph);
+
+/** A question in full: what it asks, then what each choice that explains itself says. */
+const inFull = ({ question, options }: AskedQuestion): string => [question, ...options.flatMap(({ label, description }) => (description === undefined || description === "" ? [] : [`${label}: ${description}`]))].join(" ");
+
 /**
- * What a tool wants to do, with nothing left out: a shell command as it is
- * written, or, for any other tool or a command given settings besides, all of
- * what the tool was given.
+ * What a tool wants to do: a shell command as it is written, without the
+ * agent's own description of it, or, for any other tool or a command given
+ * settings besides, all of what the tool was given.
  */
 function wants(tool: string, input: ToolInput): string {
   const settings = Object.keys(input).filter((field) => field !== "command" && field !== "description");
@@ -72,7 +78,7 @@ export function classify(record: HookRecord): Classified {
       const [first] = questions;
       // One tap can answer one question with one choice. Anything else is answered in the session.
       const answerable = questions.length === 1 && first?.multiSelect !== true;
-      return { status: "question", says: questions.map((each) => each.question).join(" "), options: answerable && first !== undefined ? first.options.map(({ label }) => ({ label })) : [] };
+      return { status: "question", says: questions.map(inFull).join(" "), options: answerable && first !== undefined ? first.options.map(({ label }) => ({ label })) : [] };
     }
     case "StopFailure":
       return { status: "failed", says: record.last_assistant_message ?? record.error, options: [] };
@@ -80,10 +86,10 @@ export function classify(record: HookRecord): Classified {
       return { status: "done", says: "Interrupted", options: [] };
     case "Stop": {
       const says = lastParagraph(record.last_assistant_message ?? "");
-      if (says.endsWith("?")) return { status: "question", says, options: [] };
-      // A turn that ends with work still running wakes itself up; nobody is needed yet.
-      const running = record.background_tasks?.some((task) => task.status === "running") === true;
-      return running ? { status: "working", says: "Waiting for background work", options: [] } : { status: "done", says, options: [] };
+      if (isQuestion(says)) return { status: "question", says, options: [] };
+      // A turn that ends with work still running, or a wake-up set, starts again by itself; nobody is needed yet.
+      const resumes = record.background_tasks?.some((task) => task.status === "running") === true || (record.session_crons ?? []).length > 0;
+      return resumes ? { status: "working", says: "Waiting for background work", options: [] } : { status: "done", says, options: [] };
     }
   }
 }

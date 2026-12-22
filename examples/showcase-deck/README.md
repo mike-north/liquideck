@@ -26,12 +26,13 @@ they are.
   session's words on the strip, and the next tap moves to the next session.
 - **Sessions.** One key each: the name, why it stopped, and for how long. A
   tap picks it. There are six keys. When there are more sessions, finished
-  ones lose theirs first, and any still left over are reached through the
-  attention keys.
+  ones lose theirs first. One that needs the user is always reached through
+  the attention keys.
 - **Answers.** Allow and Deny for a command, or a question's own choices, and
   Open. Only what the deck shows whole and up to date can be answered: a
   command or a choice that would be cut, or that holds a character that does
-  not draw, offers Open alone. An answer is for one request. When the session
+  not draw, offers Open alone. A choice's own explanation is part of the
+  question on the strip. An answer is for one request. When the session
   asks something else, the words and their answers close.
 - **The day.** The strip is six hours, one a slice, with now in the second.
   Any dial scrolls, a press comes back to now, and tapping an hour steps
@@ -51,7 +52,7 @@ they are.
 - `src/keys/wide.tsx`: one picture over four keys.
 - `src/keys/`: one file per control, and `looks.tsx`, the table of how each
   reason looks.
-- `src/state/chosen.ts`: what the user is looking at. Each choice lets go by
+- `src/state/chosen.ts`: what the user has chosen. Each choice lets go by
   itself.
 
 ## Making it real

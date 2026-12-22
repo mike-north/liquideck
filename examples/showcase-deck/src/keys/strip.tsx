@@ -3,19 +3,12 @@
  * minute before a meeting, filling the strip as it runs out. A tap on the
  * countdown joins the meeting; a tap on the words puts them away.
  */
-import { cutLine, state, stripLayer, type Message } from "@liquideck/core";
+import { cutLine, stripLayer } from "@liquideck/core";
 import { calendar, join, upNext } from "../sources/calendar.js";
-import { chosenAsk } from "../state/chosen.js";
+import { chosenAsk, joinedFor } from "../state/chosen.js";
 import { Ask, chosen } from "./ask.js";
 
 const COUNTDOWN_MS = 60_000;
-
-/** The start the user has joined for, until it comes. A meeting that moves counts down again. */
-const joinedFor = state({
-  initial: undefined as Date | undefined,
-  on: { start: (_, { payload }: Message<Date>) => payload },
-  expires: (start) => start,
-});
 
 export const overTimeline = stripLayer({
   read: (view) => {

@@ -6,7 +6,7 @@
  */
 import { key, Words, type View } from "@liquideck/core";
 import { calendar, join, sayLate, underWay, upNext, type Meeting } from "../sources/calendar.js";
-import { chosenMeeting } from "../state/chosen.js";
+import { chosenMeeting, joinedFor } from "../state/chosen.js";
 import { arc, CornerWords, fourKeys } from "./wide.js";
 
 const MINUTE = 60_000;
@@ -88,7 +88,7 @@ export const joinKey = key({
     const open = it.phase === "on" || it.toStart <= JOIN_MS;
     return <Words text="Join" color={open ? "#30d158" : "#8e8e93"} glow={open ? 0.5 : 0} />;
   },
-  tap: (it) => (it.meeting === undefined || it.phase === "over" ? undefined : join(it.meeting)),
+  tap: (it) => (it.meeting === undefined || it.phase === "over" ? undefined : it.phase === "ahead" ? [join(it.meeting), joinedFor.start(it.meeting.start)] : join(it.meeting)),
 });
 
 export const lateKey = key({

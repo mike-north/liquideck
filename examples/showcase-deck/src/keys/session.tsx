@@ -2,7 +2,8 @@
  * One key per session: its name, why it stopped, and for how long. A tap
  * puts what it said on the strip and its answers on the keys beneath.
  *
- * A session keeps its key while no more than six are there.
+ * The keys follow the order the source lists the sessions in, never how
+ * pressing they are, so a session does not change keys when it stops.
  */
 import { Animate, cutLine, key } from "@liquideck/core";
 import { agents, type Session } from "../sources/agents.js";
