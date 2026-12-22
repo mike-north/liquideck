@@ -822,8 +822,8 @@ model-independent, worth about 20 lines in presentation and 14 in layer 1:
 > the new until ticket 9. The project then decided on a hard pivot with no
 > compatibility path (`../paradigm-assessment.md`, "Decided"), and
 > [PR 164](https://github.com/mike-north/liquideck/pull/164) made it on
-> 2026-11-03: one change deleted the old model, moved the new one to the root
-> imports and moved their callers. The plan is kept as the study wrote it.
+> 2026-11-03: one pull request deleted the old model, moved the new one to
+> the root imports and moved their callers. The plan is kept as the study wrote it.
 
 Each ticket lands green on its own, with the old forms living beside the new
 until ticket 9.

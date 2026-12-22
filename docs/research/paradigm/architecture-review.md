@@ -1,3 +1,5 @@
+> A record, not a work list. This reviewed the spike that became today's model, before [PR 164](https://github.com/mike-north/liquideck/pull/164) moved it to the packages' root imports. The `next/` paths no longer exist, and "Change" items describe the spike, not the shipped code. The code in `packages/` is the authority now.
+
 # Architecture review: model A, "stores and views", v2
 
 Reviewed on branch `claude/model-a-spike` at `ab6b5c821687dfc794dc987cf333c93336cf6857`. HEAD moved from
@@ -73,8 +75,8 @@ the import path and three names before any agent writes a deck against it.
   review first said it crossed.) The flip's redraws arrive as a burst, though, and the app queues rather
   than drops (`findings/01-animation-stress.md`, "The pipe never drops"); whether that burst is visible
   is unmeasured. Motion on every key is what does back up: in that experiment 36 keys kept up at
-  15 fps and queued at 20 fps (720 images/s). The design's 8 fps
-  fallback has nowhere to live.
+  15 fps (540 images/s asked for), while at 20 fps they queued and delivered 16.4 updates/s per key,
+  about 590 images/s. The design's 8 fps fallback has nowhere to live.
 - **Change.** Give `MountedDeck` a frame contract: `frame(now): { changed: Cell[]; moving: Cell[] }`
   (or a per-control `version`), computed from the tracked deps plus `isMoving`. Cache the _styled_
   tree per control keyed on (drawing, `lookVersion`), and bump `lookVersion` only when the look value

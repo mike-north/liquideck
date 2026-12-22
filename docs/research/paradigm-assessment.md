@@ -1,8 +1,8 @@
 # The programming model: an assessment
 
-> **A record, not a plan.** This is the assessment that led to today's model. The decisions it asked
-> for are under "Decided", and [PR 164](https://github.com/mike-north/liquideck/pull/164) carried them
-> out on 2026-11-03. "Today" below means the model that change deleted; the code in `packages/` is the
+> **A record, not a plan.** This is the assessment that led to today's model. The decisions about
+> the model are under "Decided", and [PR 164](https://github.com/mike-north/liquideck/pull/164) replaced
+> the old model with it on 2026-11-03. "Today" below means the model that change deleted; the code in `packages/` is the
 > authority now. Corrections made on 2026-12-22, before this was merged, are marked where they apply.
 
 Written 2026-11-02, on `main` at `aa2b7ae`. Read-only: no framework code changed.
@@ -208,7 +208,7 @@ The whole sketch is in [`paradigm/model-a-sketch.md`](paradigm/model-a-sketch.md
 > **Superseded; do not follow this sequence.** It keeps the old forms beside the new. "Decided" below
 > chose a hard pivot instead, with no compatibility path, and
 > [PR 164](https://github.com/mike-north/liquideck/pull/164) deleted the old model, moved the new one
-> to the root imports and moved their callers in one change. The plan is kept as it was written.
+> to the root imports and moved their callers in one pull request, with no release between. The plan is kept as it was written.
 
 Nine tickets, each landing green on its own, with the old forms beside the new until the last
 ([`alternatives.md`, §5](paradigm/alternatives.md)):
@@ -259,6 +259,10 @@ Tickets 1–3 don't depend on the model and help whichever we choose.
    noise. Today's 61% against A's 83% is not.
 
 ## Decisions for you
+
+> **As asked on 2026-11-02; nothing here is a live request.** "Decided" and "Validated" below answer
+> decisions 1 and 2. The rest, and the pull requests and tickets named here, are kept as they stood
+> that day; look at the issues and pull requests themselves for where they are now.
 
 1. **Adopt "stores and views" (model A) as the direction**, with the two helpers from C. If so, I
    draft it into `docs/legibility-phase.md`: the architecture section, the layer rule, and the

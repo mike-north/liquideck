@@ -1,3 +1,5 @@
+> A record of the validation runs of November 2026. "Today's model" is the one [PR 164](https://github.com/mike-north/liquideck/pull/164) deleted, and "v2" is the one it put in its place. Paths under `scratch/` and worktree names refer to where the runs were done; they are not in the repository.
+
 # Validating model A: whole-deck builds on today's model and on v2
 
 This compares today's model with v2 ("stores and views", the model this assessment recommends), on the evidence of real builds. The question: when an agent builds Mike's whole deck from one written ask, does v2 deliver more of the ask, in code that states more intent?

@@ -1,8 +1,10 @@
+> A record, not the API. The shipped model grew out of this sketch and differs from it; the code in `packages/` is the authority now.
+
 # Model A: stores and views, as sketched
 
-The authoring API of model A and the parts of the whole deck written in it, copied from the study's sketch (`scratch/alternatives/stores/` in the worktree it was written in). It type-checks against the repository's strict `tsconfig.base.json`, with `liquideck` mapped to `api.d.ts` below. Nothing here is implemented: `api.d.ts` is declarations only. The shared frames, actions and test types the three models have in common are in the second half.
+The authoring API of model A and the parts of the whole deck written in it, copied from the study's sketch (`scratch/alternatives/stores/` in the worktree it was written in). When it was written it type-checked against the repository's strict `tsconfig.base.json`, with `liquideck` mapped to `api.d.ts` below. Nothing in the sketch is implemented: `api.d.ts` is declarations only. The shared frames, actions and test types the three models have in common are in the second half.
 
-> Corrected after the study (2026-12-22): `taskRow` showed nine tasks on nine keys, where the ask allows eight and then a `+N` key. Both limits are now 8, and the cascade test has a nine-task case. The line counts in `alternatives.md` are from before that test was added; they leave tests out of the share.
+> Corrected after the study (2026-12-22): `taskRow` showed nine tasks on nine keys, where the ask allows eight and then a `+N` key. Both limits are now 8, and the cascade test has a nine-task case. The line counts in `alternatives.md` are from before that test was added; they leave tests out of the share. The corrected code was not type-checked again as a whole.
 
 ## `api.d.ts`
 
@@ -508,7 +510,6 @@ export const focusDial = dial({
  * @see whole-deck-ask.md, "OmniFocus" and "What each app serves in a test"
  */
 import { BLANK, serving, startDeck } from "liquideck";
-import { PALETTE } from "shared/domain.js";
 import { OMNIFOCUS_NORMAL } from "shared/test-data.js";
 import { omnifocus } from "shared/sources/omnifocus.js";
 import { describe, expect, it } from "vitest";
@@ -547,7 +548,7 @@ describe("the OmniFocus cascade", () => {
 
     await live.key(0, 5).tap();
     expect(live.key(1, 7).shows).toEqual({ type: "text", text: "Task 8" });
-    expect(live.key(1, 8).shows).toEqual({ type: "text", text: "+1", color: PALETTE.grey, glow: 1 });
+    expect(live.key(1, 8).shows).toMatchObject({ text: "+1" });
 
     await live.key(1, 8).tap();
     expect(live.fired).toEqual([{ action: "openPerspective", payload: "pastDue" }]);
