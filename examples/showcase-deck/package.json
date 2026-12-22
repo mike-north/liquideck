@@ -1,0 +1,28 @@
+{
+  "name": "showcase-deck",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A showcase LiquiDeck user project: coding agents that need an answer, and the day's meetings across the touch strip",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "check": "pnpm run check:types && pnpm run check:places",
+    "check:types": "tsc -p tsconfig.json",
+    "check:places": "liquideck-testing places",
+    "test": "vitest run",
+    "dev": "liquideck-simulator src/deck.ts",
+    "build:deck": "liquideck-plugin pack src/deck.ts",
+    "push:deck": "liquideck-plugin push src/deck.ts"
+  },
+  "dependencies": {
+    "@liquideck/core": "workspace:^"
+  },
+  "devDependencies": {
+    "@liquideck/plugin": "workspace:^",
+    "@liquideck/simulator": "workspace:^",
+    "@liquideck/testing": "workspace:^",
+    "@types/node": "^24.19.2",
+    "typescript": "6.0.3",
+    "vitest": "5.0.5"
+  }
+}

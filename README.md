@@ -10,7 +10,7 @@ read by agents only.
 - `docs/kept-sources.md`: where the deck keeps a kept source's data, in what form, how other tools may read it, and what survives a restart, a push and a reinstall.
 - `docs/research/`: how the programming model was assessed and chosen, kept as history.
 - `docs/process.md`: the commands behind a ticket, from branch to `main`.
-- `packages/`: the framework. A deck depends on `@liquideck/core`, and its tests on `@liquideck/testing`. `examples/sample-deck` is a user project, written in JSX.
+- `packages/`: the framework. A deck depends on `@liquideck/core`, and its tests on `@liquideck/testing`. `examples/sample-deck` is a user project, written in JSX, and `examples/showcase-deck` a fuller one: coding agents and the day's meetings on one page.
 - `deck-kit/`: the Claude Code plugin the user's agent works through: the
   designer and curator roles, the reader for the prediction check, the
   skills that order the work, and the
