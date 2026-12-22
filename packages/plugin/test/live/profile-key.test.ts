@@ -12,11 +12,6 @@ it.each([
   expect(profileDifference(installed, { ...installed, ...change })).toMatch(reason);
 });
 it("same-count names, order and dial use are code-only dependencies", () => { expect(profileDifference(installed, { ...installed })).toBeUndefined(); });
-it("never accepts a name-based profile key under the index contract", () => {
-  const old = { deviceType: 13, pages: ["Home", "Work"], dials: false, name: "Deck" };
-  // Metadata is untrusted JSON; a forged new protocol must not turn old settings into index settings.
-  expect(profileDifference(old as unknown as ProfileKey, installed)).toMatch(/reinstall/);
-});
 
 it.each([
   { deviceType: 13, pageCount: 0, name: "Sentinel" },

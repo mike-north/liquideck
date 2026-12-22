@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { buildDeck, type DeckBuildOptions } from "./build-deck.js";
 import { hasCode } from "./error-code.js";
-import { PROTOCOL, PROFILE_RECOVERY, STRUCTURED_REFUSAL_PROTOCOL, ignoreMalformedJson, parsePushOutcome, readInstalledDifference, readJson, writeCurrent, writeJson } from "./live-folder.js";
+import { PROTOCOL, PROFILE_RECOVERY, ignoreMalformedJson, parsePushOutcome, readInstalledDifference, readJson, writeCurrent, writeJson } from "./live-folder.js";
 
 /** Push has only the timeout in addition to the shared pack inputs.
  *
@@ -134,12 +134,11 @@ export async function pushDeck(options: PushOptions): Promise<PushResult> {
         const answer = await readOutcome("response.json");
         const exact = answer?.id === built.id && answer.requestId === requestId;
         if (exact && answer.state === "refused") {
-          return refused(answer.reason, answer.protocol >= STRUCTURED_REFUSAL_PROTOCOL && answer.installAdvice === "required");
+          return refused(answer.reason, answer.installAdvice === "required");
         }
         for (const name of ["status.json", "refusal.json"] as const) {
           const fallback = await readOutcome(name);
-          if (fallback?.id === built.id && fallback.requestId === requestId && fallback.state === "refused"
-            && fallback.protocol >= STRUCTURED_REFUSAL_PROTOCOL) {
+          if (fallback?.id === built.id && fallback.requestId === requestId && fallback.state === "refused") {
             refusal ??= fallback;
           }
         }

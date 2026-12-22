@@ -19,8 +19,6 @@ import { useTemporaryHome } from "../temporary-home.js";
 // Workers, plugin processes and children started here never see the home folder of whoever runs the tests.
 useTemporaryHome();
 
-/** Suppress notifications for one live folder to exercise explicit rescans. */
-const watchGate = vi.hoisted<{ folder?: string; suppressed: number }>(() => ({ suppressed: 0 }));
 /** Supply decoded records with behavior that plain JSON itself cannot express. */
 const decoded = vi.hoisted<{ replace?: (path: string, value: unknown) => unknown }>(() => ({}));
 vi.mock("../../src/live/live-folder.js", async importOriginal => {
@@ -30,26 +28,10 @@ vi.mock("../../src/live/live-folder.js", async importOriginal => {
     return decoded.replace === undefined ? value : decoded.replace(path, value);
   } };
 });
-vi.mock("node:fs", async importOriginal => {
-  const actual = await importOriginal<typeof import("node:fs")>();
-  const { EventEmitter } = await import("node:events");
-  return {
-    ...actual,
-    watch(...args: Parameters<typeof actual.watch>) {
-      if (args[0] === watchGate.folder) {
-        watchGate.suppressed += 1;
-        // The shell only subscribes to errors and closes this watcher.
-        return Object.assign(new EventEmitter(), { close: () => undefined }) as ReturnType<typeof actual.watch>;
-      }
-      return actual.watch(...args);
-    },
-  };
-});
-
 const sample = fileURLToPath(new URL("../../../../examples/sample-deck", import.meta.url));
 const cli = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
 const cleanup: (() => Promise<unknown>)[] = [];
-afterEach(async () => { delete decoded.replace; delete watchGate.folder; watchGate.suppressed = 0; for (const stop of cleanup.splice(0).reverse()) await stop(); });
+afterEach(async () => { delete decoded.replace; for (const stop of cleanup.splice(0).reverse()) await stop(); });
 
 /** Poll for an observable outcome, bounded without assuming worker startup speed. */
 async function until(assertion: () => void | Promise<void>): Promise<void> {
@@ -649,76 +631,6 @@ it.each([
   await until(() => { expect(image(p.app, p.app.slotAt({ kind: "key", row: 0, column: 0 }))).toContain("Home:1"); });
 }, 30_000);
 
-it("keeps current untouched when a legacy-shape shell only reports its refusal through status", async () => {
-  const p = await project();
-  await p.shell.stop();
-  const before = [...p.app.imageCommands];
-  // This stand-in speaks only the old shell's documented refusal/status protocol;
-  // it observes the published request even when no watch notification arrives.
-  async function answer(): Promise<void> {
-    const { id } = await vi.waitFor(async () => {
-      const request = await readJson<{ id: string }>(join(p.options.folder, "request.json"));
-      if (request === undefined) throw new Error("The push request has not been published.");
-      return request;
-    }, { timeout: 15_000 });
-    await writeJson(join(p.options.folder, "status.json"), { id, state: "refused", reason: "This build uses another protocol; the deck needs a reinstall.", protocol: 1, profileKey: { deviceType: 13, pages: ["Home"], dials: true, name: "sample-deck" }, at: new Date().toISOString() });
-  }
-  await writeFile(p.deckModule, (await readFile(p.deckModule, "utf8")).replace("pages: [home]", 'pages: [home, page("tasks", [])]'));
-  await writeJson(join(p.options.folder, "status.json"), { id: p.oldId, state: "running", protocol: 1, profileKey: { deviceType: 13, pages: ["Home"], dials: true, name: "sample-deck" }, at: new Date(0).toISOString() });
-  const [result] = await Promise.all([command([cli, "push", p.deckModule, "--out", p.outDir, "--timeout", "1"], p.root), answer()]);
-  expect(result.code, result.stderr).toBe(2);
-  expect(result.stderr).toContain("No shell answered");
-  expect(await readCurrent(p.options.folder)).toBe(p.oldId);
-  expect(p.app.imageCommands).toEqual(before);
-}, 30_000);
-
-it("publishes a protocol refusal for an older producer's request", async () => {
-  const p = await project();
-  await p.shell.stop();
-  if (p.oldId === undefined) throw new Error("The installed deck must have a build.");
-  const oldBuild = "e".repeat(64);
-  await cp(join(p.options.folder, p.oldId), join(p.options.folder, oldBuild), { recursive: true });
-  await writeJson(join(p.options.folder, oldBuild, "build.json"), { protocol: 11, profileKey: p.options.profileKey });
-  const requestedAt = new Date().toISOString();
-  await writeJson(join(p.options.folder, "request.json"), { id: oldBuild, at: requestedAt });
-  const app = emulateStreamDeckApp({ profile: profileLayout(p.packed.deck), collapseInstallWait: true });
-  const shell = await startShell(app, { ...p.options, env: { HOME: p.home, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" }, log: () => undefined });
-  cleanup.push(() => shell.stop());
-  await until(async () => {
-    const status = await readStatus(p.options.folder);
-    expect(status).toMatchObject({ id: oldBuild, protocol: PROTOCOL, state: "refused" });
-    expect(status?.reason).toMatch(/protocol.*reinstall/i);
-    expect(status?.reason).not.toContain("No shell answered");
-    expect((status?.at ?? "") >= requestedAt).toBe(true);
-  });
-  await writeFile(join(p.options.folder, "wake"), "");
-  await new Promise(resolve => setTimeout(resolve, 150));
-  expect(await readStatus(p.options.folder)).toMatchObject({ id: oldBuild, protocol: PROTOCOL, state: "refused" });
-  app.install();
-  await until(async () => { expect(await readStatus(p.options.folder)).toMatchObject({ id: p.oldId, protocol: PROTOCOL, state: "running" }); });
-  await writeJson(join(p.options.folder, "request.json"), { id: p.oldId, requestId: "new-request", select: true, at: new Date().toISOString() });
-  await until(async () => { expect(await readStatus(p.options.folder)).toMatchObject({ id: p.oldId, protocol: PROTOCOL, state: "running" }); });
-}, 30_000);
-
-it("mounts the selected deck after a legacy refusal without watcher notifications", async () => {
-  const p = await project();
-  await p.shell.stop();
-  if (p.oldId === undefined) throw new Error("The installed deck must have a build.");
-  const oldBuild = "e".repeat(64);
-  await cp(join(p.options.folder, p.oldId), join(p.options.folder, oldBuild), { recursive: true });
-  await writeJson(join(p.options.folder, oldBuild, "build.json"), { protocol: 11, profileKey: p.options.profileKey });
-  await writeJson(join(p.options.folder, "request.json"), { id: oldBuild, at: new Date().toISOString() });
-  const app = emulateStreamDeckApp({ profile: profileLayout(p.packed.deck), collapseInstallWait: true });
-  watchGate.folder = p.options.folder;
-  const shell = await startShell(app, { ...p.options, env: { HOME: p.home, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" }, log: () => undefined });
-  cleanup.push(() => shell.stop());
-  expect(watchGate.suppressed).toBe(1);
-  expect(await readStatus(p.options.folder)).toMatchObject({ id: oldBuild, state: "refused", protocol: PROTOCOL });
-  app.install();
-  await until(async () => { expect(await readStatus(p.options.folder)).toMatchObject({ id: p.oldId, state: "running", protocol: PROTOCOL }); });
-  expect(app.imageCommands.length).toBeGreaterThan(0);
-}, 30_000);
-
 it.each(["device", "protocol"] as const)("the CLI reports a shell-side %s mismatch and retains the old deck", async mismatch => {
   const p = await project(undefined, { prepare: root => writeFile(join(root, "src/deck.ts"), routeDeck(["Home"])) });
   const before = [...p.app.imageCommands];
@@ -951,15 +863,10 @@ it("a deck's source reads its secret from the HOME the shell starts the worker w
   await until(() => { expect(image(p.app, slot)).toContain(SECRET_SENTINEL); });
 }, 30_000);
 
-it("shows the store prompt on the key when only a legacy secret file exists", async () => {
+it("shows the store prompt on the key when the secret is not stored", async () => {
   const p = await project(undefined, {
     liveData: true,
-    prepare: async root => {
-      const folder = join(root, "home", ".config", "liquideck", "secrets");
-      await mkdir(folder, { recursive: true });
-      await writeFile(join(folder, SECRET_PROBE), SECRET_SENTINEL, { mode: 0o600 });
-      await writeFile(join(root, "src/deck.ts"), secretDeck([SECRET_PROBE]));
-    },
+    prepare: root => writeFile(join(root, "src/deck.ts"), secretDeck([SECRET_PROBE])),
   });
   const slot = p.app.slotAt({ kind: "key", row: 0, column: 0 });
   await until(() => { expect(image(p.app, slot)).toContain(`store ${SECRET_PROBE}`); });
