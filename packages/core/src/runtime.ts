@@ -391,9 +391,10 @@ export interface MountOptions {
  *   `expires` throws.
  *
  * A test rethrows these to its author; a surface on the device logs them and
- * goes on. An `end` run with `cancelled` is the exception: what it refuses or
- * throws is reported to the console's error stream, not to the caller or
- * {@link MountOptions.log} (see {@link PressEnd}). What a run resolves to, and the follow-on its `Do` was given,
+ * goes on. `end` is the exception in two cases: when it runs with
+ * `cancelled`, and when it runs with `released` after a release handler
+ * threw. What it refuses or throws then goes to the console's error stream,
+ * not to the caller or {@link MountOptions.log} (see {@link PressEnd}). What a run resolves to, and the follow-on its `Do` was given,
  * cannot throw to a caller: both kinds are logged, as
  * `the run of <action>: <why>` and `the follow-on of <action>: <why>`, the
  * first kind dropping that set only (see {@link MountOptions.log}).
@@ -649,8 +650,10 @@ export interface MountedDeck {
    *
    * Once stopped, the deck refuses `read`, every `perform` (an empty one
    * too) and every input that reaches a press, even one that gives
-   * no effects: each throws. `cancelPress` does nothing, and a press still
-   * held gets no `end`. `pageShown`, `advanceTo` and `frame` go on working.
+   * no effects: each throws. It ends no held press, and `cancelPress` then
+   * does nothing. A later release still calls the press's handlers, `end`
+   * included, but their effects are refused: `keyUp` or `dialUp` throws.
+   * `pageShown`, `advanceTo` and `frame` go on working.
    *
    * Reached unstarted due work is cancelled. A waiting due continuation and
    * each known declared follow-on of an open due body are dropped once with

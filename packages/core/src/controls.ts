@@ -31,8 +31,8 @@ export type Press<It> = Effects | ((it: It, view: View) => Effects);
  *
  * - `released`: the key or dial came up, and its release handlers have run.
  * - `cancelled`: the press ended early. The page changed, the control's
- *   slot disappeared from the device, its container closed, showed another item or
- *   replaced the key, another down superseded the press, or the release came
+ *   slot disappeared from the device, its container closed, showed another item, or
+ *   replaced or removed the key, another down superseded the press, or the release came
  *   but updating the clock or finding the key failed.
  *
  * A press ends at most once, and may never end. Stopping the deck does not
@@ -48,14 +48,15 @@ export type Press<It> = Effects | ((it: It, view: View) => Effects);
  * error is thrown and this one is reported.
  *
  * @example
- * Push to talk, where `goLive` and `mute` are the project's own actions:
+ * Push to talk, where `goLive` and `mute` are the project's own actions.
+ * Actions start in turn without waiting for each other, so when `end` undoes
+ * what `down` did, their source must run those writes one at a time, or a
+ * slow `down` can land after the undo.
  * ```tsx
  * key({
  *   show: () => <Words text="talk" />,
  *   down: goLive(),
- *   tap: mute(),
- *   hold: mute(),
- *   end: (reason) => (reason === "cancelled" ? mute() : []),
+ *   end: mute(),
  * })
  * ```
  *
@@ -77,8 +78,8 @@ export type PressEnd<It> = Effects | ((reason: "released" | "cancelled", it: It,
  * data can still tell at release what it showed: a push-to-talk mic goes
  * live on `down`, and its `tap` mutes only a mic that was already live.
  *
- * A page change, its slot disappearing from the device, or its container closing or showing a
- * different item ends the press. While its container shows the same item, a
+ * A press ends early when the page changes, when the key's slot disappears
+ * from the device, or when its container closes or shows a different item. While its container shows the same item, a
  * press with `end` ends when its key object leaves the cell. A press without
  * `end` can finish on its original key and reading through those redraws. A release with no matching down does
  * nothing, including when finding or reading the control refused its down.
@@ -127,21 +128,26 @@ export interface KeySpec<It> {
    * reading as this, from before anything this does changes the data. When
    * this hides the pressed control, its `end` runs with `cancelled`. A `down`
    * that throws or is refused does not cancel the press: the key was
-   * pressed, so it can still perform its release.
+   * pressed, so unless the press is cancelled its release still performs its
+   * `tap` or `hold`, then `up` and `end`.
    */
   readonly down?: Press<It>;
   /**
    * The key came up, after its `tap` or `hold`, given what they are given:
-   * what `read` returned at the down. Runs on a matching physical release.
+   * what `read` returned at the down. Runs only when the release finishes
+   * the press. A cancelled press, a release with no matching down, or a `tap`
+   * or `hold` that throws runs no `up`: put cleanup in `end`.
    */
   readonly up?: Press<It>;
   /**
    * What to do once when the press ends: after `tap` or `hold` and then `up`
    * on a release, or alone when the press is cancelled. Given the reason and
    * what `read` returned at the down. Left out, a cancelled press does
-   * nothing. With `end`, a redraw that puts a different key object in a
+   * nothing. With `end`, a redraw that replaces or removes the key in a
    * container's cell cancels the press, so define the key once and put
-   * changing data in `read`. See {@link PressEnd} for when it may not run.
+   * changing data in `read`. It counts as one of the key's presses for the
+   * placed-once rule (see {@link KeySpec}): a key whose `end` is a function,
+   * or sends a message, can be placed only once, or `mountDeck` throws. See {@link PressEnd} for when it may not run.
    */
   readonly end?: PressEnd<It>;
 }
@@ -165,8 +171,8 @@ export interface Key {
  * (a fetch that landed, a message, the clock). `turn` and `tap` are given
  * what it reads as they happen.
  *
- * A page change or its slot disappearing from the device ends a dial's press, even though the
- * dial is shared across pages. A release without a matching down does nothing,
+ * A dial's press ends early when the page changes, though the dial is shared
+ * across pages, or when the dial's slot disappears from the device. A release without a matching down does nothing,
  * including when finding or reading the dial refused its down.
  *
  * @typeParam It - What `read` returns: `show`, `turn` and the presses are

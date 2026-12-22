@@ -642,6 +642,13 @@ describe("presses", () => {
     events.keyDown(first);
     events.slotDisappeared(first);
     expect(fired).toEqual(['fire "live"', 'fire "mic cancelled"']);
+    // A press outlasts another device's slot leaving, even the slot drawn for the control.
+    events.slotAppeared({ slot: "third", kind: "key", deviceId: "third device", pageIndex: 0, coordinates: { row: 0, column: 0 } });
+    events.keyDown("second");
+    events.slotDisappeared("third");
+    expect(fired.slice(2)).toEqual(['fire "live"']);
+    events.keyUp("second");
+    expect(fired.slice(2)).toEqual(['fire "live"', 'fire "mic released"']);
   });
 
   it("performs nothing when a turn-only dial comes up beside a dial with a press", () => {

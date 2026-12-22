@@ -74,8 +74,14 @@ is not running`. Write it, usually the export's own word. The deck cannot
 - **The actions.** The source's actions sit beside it, in `defineActions`.
   Each is `action(run, { expect })`, and `expect` says what the data becomes
   when it works. When a key's `end` undoes its `down`, run those two writes
-  one at a time in the source, with a time limit on each, so that a slow
-  start cannot land after the stop.
+  one at a time in the source, so that a slow start cannot land after the
+  stop. Put a time limit on each, or a write that hangs blocks the stop. The
+  limit must end the write itself, as killing its process does; giving up
+  waiting lets it land late. Where a write may still land after its limit, as
+  a network request may, the order is not certain: tell the user. An
+  `exclusive` group does not replace this, since it only signals the earlier
+  run to stop. Test the order through a function that takes the write as a
+  parameter.
 - **Opening.** Opening a URL is an action `@liquideck/core` ships,
   `openUrl(url)`, macOS only; an app is opened through its URL scheme.
   Nobody writes a process for it, and no action of the deck's own is named
@@ -279,7 +285,7 @@ hold, down, up, end })`:
 - `end` runs at most once, for the control that went down. It receives the
   reason, the reading at down and the current view. On a matching release
   it receives `released` after the release handlers. A page change,
-  a swipe to another page on the device, or a container closing or showing
+  the device no longer showing the key or dial (a swipe to another page), or a container closing or showing
   another item ends the press with `cancelled`; step 4 covers a key replaced
   inside a container. An up without a matching down does
   nothing.
@@ -287,7 +293,7 @@ hold, down, up, end })`:
   by the model's rule for changes to the world
   ([`the-model`](../the-model/SKILL.md#the-rule-what-must-be-undone-lives-in-the-world)).
   `end` may never run when the deck stops, a push replaces the build, the device
-  disconnects, the app reports slots oddly or a drawing throws while the
+  disconnects, the app misreports which keys are showing or a drawing throws while the
   press is held.
 - **Which gesture opens an app.** A key that shows something opens its app
   on a `hold`, and keeps its `tap` for the deck: a ring's tap opens its list
@@ -319,16 +325,17 @@ export const micKey = key({
 When its press is cancelled, the mic mutes. The actions of a press start in
 turn without waiting for each other, so a slow unmute could land after that
 mute. The mic's source prevents this by sending its volume writes one at a time
+and killing one that hangs
 ([`src/sources/mic.ts`](../../examples/src/sources/mic.ts)). A key whose `end`
-undoes its `down` needs the same from its source; ask the orchestrating agent
-for the curator to order those writes. If the mute command
+undoes its `down` needs the same from its source: ask the orchestrating agent
+for the curator to follow "The actions" in step 1. If the mute command
 fails, the mic stays live and the failure is logged without a retry.
 
 Its test presses each case, a tap and a hold from muted and from live, and
 asserts what fired and what the key shows after. The test deck's `tap()` and
 `hold()` go down and up in one call, so a test cancels a press by having
 something the `down` causes hide the key. Here a reaction in the test's own
-deck changes the page. A slot disappearing from the device cannot be tested
+deck changes the page. The device no longer showing the key cannot be tested
 there.
 
 From [`test/mic.test.tsx`](../../examples/test/mic.test.tsx):
