@@ -26,7 +26,8 @@ export type Press<It> = Effects | ((it: It, view: View) => Effects);
  * What to do when a press ends, by release or early. Only a press the deck
  * accepted has an end: its down found a control with a handler and read it.
  * A function is given why the press ended, what the control read at the
- * down, and the view at the end. Effects given as a plain value run for both
+ * down, and the view at the end; when a page change ended the press, its
+ * `page` is already the new one. Effects given as a plain value run for both
  * reasons.
  *
  * - `released`: the key or dial came up. Its release handlers were attempted
@@ -81,13 +82,14 @@ export type PressEnd<It> = Effects | ((reason: "released" | "cancelled", it: It,
  * data can still tell at release what it showed: a push-to-talk mic goes
  * live on `down`, and its `tap` mutes only a mic that was already live.
  *
- * A press ends early when the page changes, when the key's slot disappears from
- * the device, when its container closes or shows a different item, or when a
- * container opens over it. While its container shows the same item, a press
- * with `end` ends when its key object leaves the cell. A press without `end`
- * can finish on its original key and reading through those redraws. A release
- * with no matching down does nothing, including when finding or reading the
- * control refused its down.
+ * A press ends early when the page changes or the key's slot disappears from
+ * the device. A press with `end` also ends as soon as its container closes or
+ * shows a different item, a container opens over it, or its key object leaves
+ * the cell. A press without `end` is checked against its place only at the
+ * release: it does nothing if another showing or key placement is there by
+ * then, and otherwise finishes on its original key and reading, even if a
+ * container covered it in between. A release with no matching down does
+ * nothing, including when finding or reading the control refused its down.
  *
  * A key whose presses send a message to UI state, or give a follow-on that
  * does, or are functions (which may), can be placed only once: placed

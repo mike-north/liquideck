@@ -758,8 +758,8 @@ study evidence remain unchanged.
 
 `build-a-key` now teaches `end` on keys and dials, with its reasons `released`
 and `cancelled`. A page change, a lost slot, a container closing or showing
-another item, or a container opening over the key cancels a held press, and a release with no matching down does
-nothing. Inside one showing, replacing a key that has `end` cancels its press,
+another item, or a container opening over the key cancels a held press that has
+`end`, and a release with no matching down does nothing. Inside one showing, replacing a key that has `end` cancels its press,
 so the key is created once in `content`. The mic mutes on `cancelled`, and its
 source sends volume writes in order. The guide names the cases where `end` may
 never run, asks the curator to order writes that undo each other and end one that hangs, and shows a
