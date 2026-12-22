@@ -14,7 +14,9 @@ pnpm --filter showcase-deck test
 
 The sample story starts when the page loads: an agent asks for permission
 after six seconds, more stop over the next minute and a half, and a meeting
-starts two to seven minutes in.
+starts two to seven minutes in. Open and Join only write to the log or do
+nothing in the simulator, so the sessions that can only be opened stay as
+they are.
 
 ## What it does
 
@@ -22,17 +24,19 @@ starts two to seven minutes in.
   in the colour of the most pressing reason: permission, then a question,
   then a failure. A finished session does not count. A tap puts that
   session's words on the strip, and the next tap moves to the next session.
-- **Sessions.** One key each, up to six: the name, why it stopped, and for
-  how long. A tap picks it.
+- **Sessions.** One key each: the name, why it stopped, and for how long. A
+  tap picks it. There are six keys. When there are more sessions, finished
+  ones lose theirs first, and any still left over are reached through the
+  attention keys.
 - **Answers.** Allow and Deny for a command, or a question's own choices, and
-  Open. Only what the strip shows whole can be answered: a command that is
-  cut, has a second line or holds a character that does not draw offers Open
-  alone. The answer names the request it is for, and is refused if the
-  session has since asked something else.
+  Open. Only what the deck shows whole and up to date can be answered: a
+  command or a choice that would be cut, or that holds a character that does
+  not draw, offers Open alone. An answer is for one request. When the session
+  asks something else, the words and their answers close.
 - **The day.** The strip is six hours, one a slice, with now in the second.
-  Any dial scrolls, a press comes back to now, and a tap on an hour picks its
-  meeting. In the last minute before a meeting a countdown fills the strip,
-  and a tap on it joins.
+  Any dial scrolls, a press comes back to now, and tapping an hour steps
+  through its meetings. In the last minute before a meeting a countdown fills
+  the strip, and a tap on it joins.
 - **The meeting keys.** A ring that empties toward the next meeting, then
   through it, with its title, Join and Running late.
 - **Quiet.** During a meeting nothing on the agent keys moves.
@@ -54,6 +58,12 @@ starts two to seven minutes in.
 
 The sources are the only files to replace. For the agents, a hook would
 write each session's latest record where the source reads it, and a
-`PermissionRequest` hook would wait for the deck's answer and return it. A
-session that ended its turn with a question in words has no such hook
-waiting, so it can only be opened.
+`PermissionRequest` hook would wait for the deck's answer and return it.
+What that would still have to settle:
+
+- A turn that ended on a question in words has no hook waiting for an
+  answer, so that session can only be opened. The same goes for a failure.
+- One record per session is not enough when tools run side by side: one
+  finishing would hide another that still needs permission.
+- A request the user refuses in the terminal looks pending until the
+  session's next record.

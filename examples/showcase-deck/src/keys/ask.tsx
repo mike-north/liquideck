@@ -2,37 +2,46 @@
  * What the chosen session said, across the whole strip, and its answers on
  * the row beneath the sessions.
  *
- * The rule that joins them: only what the strip shows whole can be answered
- * from the deck. A command too long for two lines ends in "…", and its keys
- * offer Open alone, so nobody allows the part they could not read.
+ * The rule that joins them: only what the deck shows whole and up to date can
+ * be answered from it. When a command or a choice would be cut, or the
+ * sessions have stopped reporting, the keys offer Open alone, so nobody
+ * allows what they could not read.
  */
 import { container, key, Words, type Color, type Key, type View } from "@liquideck/core";
 import { agents, answer, openSession, type Session } from "../sources/agents.js";
-import { chosenSession } from "../state/chosen.js";
+import { chosenAsk } from "../state/chosen.js";
 import { linesOf } from "./lines.js";
 import { LOOKS } from "./looks.js";
 
 const MARGIN = 24;
-const BOX = { width: 1200 - 2 * MARGIN, fontSize: 27, maxLines: 2 };
+const STRIP = { width: 1200 - 2 * MARGIN, fontSize: 27, maxLines: 2 };
 
-/** The session chosen on the deck, while it lasts. */
-export const chosen = (view: View): Session | undefined => {
-  const { value: name } = view.state(chosenSession);
-  return view.data(agents).value?.sessions.find((each) => each.name === name);
+/** What `Words` fits on a key at its smallest: more than this, it cuts. */
+const KEY = { width: 120, fontSize: 12, maxLines: 3 };
+
+/** The keys the answers take, Open among them. */
+const KEYS = 6;
+
+/** The chosen session, while its request lasts, and whether the sessions stopped reporting. */
+export const chosen = (view: View): { readonly session: Session; readonly stale: boolean } | undefined => {
+  const { value: ask } = view.state(chosenAsk);
+  const { value, stale } = view.data(agents);
+  const session = value?.sessions.find((each) => each.ask === ask);
+  return session && { session, stale };
 };
 
 /** The chosen session's words, across the strip. */
-export const Ask = ({ session }: { readonly session: Session }) => {
+export const Ask = ({ session, stale }: { readonly session: Session; readonly stale: boolean }) => {
   const { color, word } = LOOKS[session.status];
   return (
     <g>
       <rect width={1200} height={100} fill="#000000" />
       <rect width={8} height={100} fill={color} />
       <text x={MARGIN} y={24} fontSize={17} fontWeight="bold" fill={color}>
-        {`${session.name} · ${word}`}
+        {`${session.name} · ${stale ? "stale" : word}`}
       </text>
-      {linesOf(session.says, BOX).lines.map((line, index) => (
-        <text x={MARGIN} y={54 + index * 32} fontSize={BOX.fontSize} fontWeight="bold" fill="#ffffff">
+      {linesOf(session.says, STRIP).lines.map((line, index) => (
+        <text x={MARGIN} y={54 + index * 32} fontSize={STRIP.fontSize} fontWeight="bold" fill="#ffffff">
           {line}
         </text>
       ))}
@@ -41,23 +50,29 @@ export const Ask = ({ session }: { readonly session: Session }) => {
 };
 
 const answerKey = (session: Session, text: string, choice: string, color: Color): Key =>
-  key({ show: () => <Words text={text} color={color} glow={0.35} />, tap: [answer({ session: session.name, ask: session.ask, choice }), chosenSession.close()] });
+  key({ show: () => <Words text={text} color={color} glow={0.35} />, tap: [answer({ session: session.name, ask: session.ask, choice }), chosenAsk.close()] });
+
+/** Whether text draws as itself: no control character or invisible mark that could hide or reorder it. */
+const drawsAsItself = (text: string): boolean => !/\p{C}/u.test(text);
 
 /** The answers a session takes from the deck. */
 const answersTo = (session: Session): readonly Key[] => {
-  if (!linesOf(session.says, BOX).whole) return [];
-  // A character that does not draw as itself could hide what a command does.
-  if (session.status === "permission") return !/^[ -~]+$/.test(session.says) ? [] : [answerKey(session, "Allow", "allow", "#30d158"), answerKey(session, "Deny", "deny", "#ff453a")];
-  return session.options.map(({ label }) => answerKey(session, label, label, LOOKS.question.color));
+  if (!linesOf(session.says, STRIP).whole) return [];
+  if (session.status === "permission") {
+    // Beyond plain ASCII, two characters can look alike, and in a command that matters.
+    return /^[ -~]+$/.test(session.says) ? [answerKey(session, "Allow", "allow", "#30d158"), answerKey(session, "Deny", "deny", "#ff453a")] : [];
+  }
+  const readable = [session.says, ...session.options.map(({ label }) => label)].every(drawsAsItself) && session.options.every(({ label }) => linesOf(label, KEY).whole);
+  return readable && session.options.length < KEYS ? session.options.map(({ label }) => answerKey(session, label, label, LOOKS.question.color)) : [];
 };
 
 export const answers = container({
-  area: { rows: 1, columns: 6 },
-  // Keyed by the request, so a new one never appears under a press meant for the last.
-  shows: (view) => chosen(view)?.ask,
+  area: { rows: 1, columns: KEYS },
+  shows: (view) => chosen(view)?.session.ask,
   content: () => (view) => {
-    const session = chosen(view);
-    if (session === undefined) return [];
-    return [...answersTo(session), key({ show: () => <Words text="Open" />, tap: [openSession(session.name), chosenSession.close()] })];
+    const it = chosen(view);
+    if (it === undefined) return [];
+    const { session, stale } = it;
+    return [...(stale ? [] : answersTo(session)), key({ show: () => <Words text="Open" />, tap: [openSession(session.name), chosenAsk.close()] })];
   },
 });

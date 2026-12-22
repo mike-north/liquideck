@@ -5,7 +5,7 @@ import { latest, reply, type Sent } from "../src/sources/sample-sessions.js";
 import { at } from "./world.js";
 
 const stop = (last_assistant_message: string, ...statuses: readonly string[]): HookRecord => ({ hook_event_name: "Stop", last_assistant_message, background_tasks: statuses.map((status) => ({ status })) });
-const ask = (...questions: readonly { readonly question: string; readonly multiSelect: boolean }[]): HookRecord => ({
+const ask = (...questions: readonly { readonly question: string; readonly multiSelect?: boolean }[]): HookRecord => ({
   hook_event_name: "PermissionRequest",
   tool_name: "AskUserQuestion",
   tool_input: { questions: questions.map((each) => ({ ...each, options: [{ label: "Yes" }, { label: "No" }] })) },
@@ -14,6 +14,13 @@ const ask = (...questions: readonly { readonly question: string; readonly multiS
 describe("why a session stopped", () => {
   it.each<readonly [string, HookRecord, string, string]>([
     ["a command needs permission", { hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "rm -r build" } }, "permission", "rm -r build"],
+    ["a command has settings besides", { hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "ls", description: "List", dangerouslyDisableSandbox: true } }, "permission", 'Bash {"command":"ls","description":"List","dangerouslyDisableSandbox":true}'],
+    ["another tool needs permission", { hook_event_name: "PermissionRequest", tool_name: "Write", tool_input: { file_path: "a.txt", content: "hi" } }, "permission", 'Write {"file_path":"a.txt","content":"hi"}'],
+    ["a permission was given in the terminal", { hook_event_name: "PostToolUse", tool_name: "Bash" }, "working", "Using Bash"],
+    ["the user interrupted it", { hook_event_name: "Interrupt" }, "done", "Interrupted"],
+    ["an error came with no message", { hook_event_name: "StopFailure", error: "unknown" }, "failed", "unknown"],
+    ["the turn ended with no list of background work", { hook_event_name: "Stop", last_assistant_message: "Fixed." }, "done", "Fixed."],
+    ["it asked while background work runs", stop("Delete the old table?", "running"), "question", "Delete the old table?"],
     ["an API error ended the turn", { hook_event_name: "StopFailure", error: "rate_limit", last_assistant_message: "API Error: Rate limit reached" }, "failed", "API Error: Rate limit reached"],
     ["the turn ended on a question", stop("All moved.\n\nDelete the old code too?"), "question", "Delete the old code too?"],
     ["the turn ended on a statement", stop("Why did it fail? A typo.\n\nIt is fixed."), "done", "It is fixed."],
@@ -26,6 +33,7 @@ describe("why a session stopped", () => {
   it("offers a question's choices only when one tap answers all of it", () => {
     const one = { question: "Ship it?", multiSelect: false };
     expect(classify(ask(one)).options).toEqual([{ label: "Yes" }, { label: "No" }]);
+    expect(classify(ask({ question: "Ship it?" })).options).toEqual([{ label: "Yes" }, { label: "No" }]);
     expect(classify(ask({ ...one, multiSelect: true })).options).toEqual([]);
     expect(classify(ask(one, one)).options).toEqual([]);
   });

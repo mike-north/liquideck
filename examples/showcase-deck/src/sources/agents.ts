@@ -4,8 +4,7 @@
  *
  * Both ends are stand-ins over made-up sessions kept here. A real source
  * would read the latest record a hook wrote for each session, and `answer`
- * would hand the choice to the `PermissionRequest` hook waiting for it. The
- * classifier between them (./hook-records.ts) is the real thing.
+ * would hand the choice to the `PermissionRequest` hook waiting for it.
  */
 import { action, defineActions, defineSource, oneOf, type SourceData } from "@liquideck/core";
 import { classify, type Status } from "./hook-records.js";

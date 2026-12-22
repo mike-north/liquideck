@@ -3,7 +3,7 @@
  * blocks and the white line is now.
  *
  * Turning any dial scrolls by hours, pressing one goes back to now, and
- * tapping an hour picks its meeting.
+ * tapping an hour picks its meeting, then the next one in it.
  */
 import { dial, type DialNumber, type View } from "@liquideck/core";
 import { calendar, type Meeting } from "../sources/calendar.js";
@@ -26,28 +26,48 @@ const hourOf = (slice: DialNumber, now: Date, scrolledBy: number): Date => {
   return new Date(hour.getTime() + (slice - 1 - HOURS_BEFORE + scrolledBy) * HOUR);
 };
 
-const overlap = (a: Meeting, b: Meeting): boolean => a.start < b.end && b.start < a.end;
+/** A meeting and where it is drawn: its row, and how many rows it shares the height with. */
+interface Placed {
+  readonly meeting: Meeting;
+  readonly row: number;
+  readonly rows: number;
+}
 
-/** Which of a clash's rows a meeting is drawn in, and of how many: two at once each take half the height. */
-const rowOf = (meeting: Meeting, all: readonly Meeting[]): { readonly row: number; readonly rows: number } => {
-  const clash = all.filter((each) => overlap(each, meeting));
-  return { row: clash.findIndex(({ id }) => id === meeting.id), rows: clash.length };
-};
+/**
+ * Meetings that touch, one after another, share the height: each takes the
+ * first row that is free when it starts, and all of them use as many rows as
+ * the busiest moment needs.
+ */
+function placed(all: readonly Meeting[]): readonly Placed[] {
+  const groups: { readonly meeting: Meeting; readonly row: number }[][] = [];
+  /** When each row of the last group is free again. */
+  let free: Date[] = [];
+  for (const meeting of all.filter(({ start, end }) => start < end).sort((a, b) => a.start.getTime() - b.start.getTime())) {
+    if (free.every((end) => end <= meeting.start)) {
+      groups.push([]);
+      free = [];
+    }
+    const open = free.findIndex((end) => end <= meeting.start);
+    const row = open === -1 ? free.length : open;
+    free[row] = meeting.end;
+    groups.at(-1)?.push({ meeting, row });
+  }
+  return groups.flatMap((group) => group.map((each) => ({ ...each, rows: Math.max(...group.map(({ row }) => row)) + 1 })));
+}
 
 const readHour = (slice: DialNumber) => (view: View) => {
   const { value, stale } = view.data(calendar);
   const start = hourOf(slice, view.now, view.state(scrolled).hours);
   const end = new Date(start.getTime() + HOUR);
-  const all = value?.meetings ?? [];
   /** Where a moment falls on this slice, in whole pixels, so the slice is redrawn only when something moves. */
   const x = (moment: Date): number => Math.round(((moment.getTime() - start.getTime()) / HOUR) * SLICE);
   return {
     label: HOUR_LABEL.format(start),
     stale,
     now: x(view.now),
-    meetings: all
-      .filter((each) => each.start < end && start < each.end)
-      .map((meeting) => ({ ...rowOf(meeting, all), id: meeting.id, title: meeting.title, from: x(meeting.start), to: x(meeting.end), over: meeting.end <= view.now, chosen: view.state(chosenMeeting).value === meeting.id })),
+    meetings: placed(value?.meetings ?? [])
+      .filter(({ meeting }) => meeting.start < end && start < meeting.end)
+      .map(({ meeting, row, rows }) => ({ row, rows, id: meeting.id, title: meeting.title, from: x(meeting.start), to: x(meeting.end), over: meeting.end <= view.now, chosen: view.state(chosenMeeting).value === meeting.id })),
   };
 };
 
@@ -82,8 +102,10 @@ export const hourDial = (slice: DialNumber) =>
     ),
     turn: (ticks) => scrolled.by(ticks),
     press: scrolled.back(),
+    // The hour's first meeting that is not over, then the others in turn.
     tap: ({ meetings }) => {
-      const [first] = meetings;
-      return first && chosenMeeting.choose(first.id);
+      const inTurn = [...meetings.filter(({ over }) => !over), ...meetings.filter(({ over }) => over)];
+      const next = inTurn[(inTurn.findIndex(({ chosen }) => chosen) + 1) % inTurn.length];
+      return next && chosenMeeting.choose(next.id);
     },
   });

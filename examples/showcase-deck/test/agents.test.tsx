@@ -7,7 +7,7 @@
 import { projectTree } from "@liquideck/core";
 import { describe, expect, it } from "vitest";
 import { agents, answer } from "../src/sources/agents.js";
-import { meeting, session, SESSIONS, start } from "./world.js";
+import { at, meeting, MEETINGS, session, SESSIONS, start } from "./world.js";
 
 const ATTENTION = [[0, 0], [0, 1], [1, 0], [1, 1]] as const;
 
@@ -41,6 +41,12 @@ describe("the attention keys", () => {
     expect(seen).toEqual(["infra · allow?", "mobile · asks", "billing · failed", undefined]);
   });
 
+  it("put the longest waiting first among equals", async () => {
+    const live = await start({ meetings: MEETINGS, sessions: [session("later", "failed", "", { since: at("10:30") }), session("sooner", "failed", "", { since: at("10:10") })] });
+    await live.key(0, 0).tap();
+    expect(live.strip.texts[0]).toBe("sooner · failed");
+  });
+
   it("say so when the sessions stop reporting", async () => {
     const live = await start();
     await live.fail(agents, "no answer");
@@ -49,7 +55,78 @@ describe("the attention keys", () => {
   });
 });
 
+describe("the session keys", () => {
+  const texts = (live: Awaited<ReturnType<typeof start>>) => [3, 4, 5, 6, 7, 8].map((column) => live.key(0, column).texts);
+
+  it("say each session's name, reason and wait, and sweep while one works", async () => {
+    const live = await start();
+    expect(texts(live)).toEqual([["docs", "done 5 min"], ["web", "5 min"], ["billing", "failed 5 min"], ["?", "mobile", "asks 5 min"], ["infra", "allow? 5 min"], []]);
+    expect(projectTree(live.key(0, 4).shows).moves).toEqual({ period: 2_400 });
+  });
+
+  it("hold still in a meeting", async () => {
+    const live = await start({ meetings: [meeting("standup", "10:30", "11:00")] });
+    expect(projectTree(live.key(0, 4).shows).moves).toBeUndefined();
+  });
+
+  it("leave out a finished session before one that is not, when there are more than six", async () => {
+    const live = await start({ sessions: [session("one", "working", ""), session("two", "done", ""), ...["three", "four", "five", "six", "seven"].map((name) => session(name, "failed", ""))] });
+    expect(texts(live).map(([name]) => name)).toEqual(["one", "three", "four", "five", "six", "seven"]);
+  });
+});
+
 describe("answering a session", () => {
+  it("closes when the session asks something else, so its Allow never lands under a finger", async () => {
+    const live = await start({ sessions: [session("infra", "permission", "git status")] });
+    await live.key(0, 3).tap();
+    await live.serve(agents, { sessions: [session("infra", "permission", "rm -r data", { ask: "infra-2" })] });
+    await live.advanceToNextFetch(agents);
+    expect(live.strip.shows).toBeNull();
+    await live.key(1, 3).tap();
+    expect(live.fired).toEqual([]);
+  });
+
+  it("offers only Open, and says stale, once the sessions stop reporting", async () => {
+    const live = await start();
+    await live.key(0, 7).tap();
+    await live.fail(agents, "no answer");
+    await live.advanceToNextFetch(agents);
+    expect(live.strip.texts[0]).toBe("infra · stale");
+    expect(live.key(0, 7).texts).toEqual(["infra", "stale"]);
+    expect([3, 4].map((column) => live.key(1, column).texts)).toEqual([["Open"], []]);
+  });
+
+  it("denies, and opens the session", async () => {
+    const live = await start();
+    await live.key(0, 7).tap();
+    await live.key(1, 4).tap();
+    await live.key(0, 6).tap();
+    await live.key(1, 5).tap();
+    expect(live.fired).toEqual([
+      { action: "answer", payload: { session: "infra", ask: "infra-1", choice: "deny" } },
+      { action: "openSession", payload: "mobile" },
+    ]);
+  });
+
+  it("does not hide a newer request behind an answer to the last one", async () => {
+    const live = await start({ sessions: [session("infra", "permission", "git status")] });
+    await live.key(0, 3).tap();
+    await live.key(1, 3).tap();
+    expect(live.key(0, 0).texts).toEqual(["0"]);
+    await live.serve(agents, { sessions: [session("infra", "permission", "rm -r data", { ask: "infra-2" })] });
+    await live.advanceToNextFetch(agents);
+    expect(live.key(0, 0).texts).toEqual(["1"]);
+  });
+
+  it.each([
+    ["would be cut", "Delete the production database backups older than thirty days and tell nobody about it"],
+    ["has a character that does not draw", "Files\u202E"],
+  ])("offers only Open for a question with a choice that %s", async (_, label) => {
+    const live = await start({ sessions: [session("mobile", "question", "Which?", { options: [{ label: "SQLite" }, { label }] })] });
+    await live.key(0, 3).tap();
+    expect([3, 4].map((column) => live.key(1, column).texts)).toEqual([["Open"], []]);
+  });
+
   it("allows a command it shows whole, and brings the request back if the answer fails", async () => {
     const live = await start();
     await live.key(0, 7).tap();

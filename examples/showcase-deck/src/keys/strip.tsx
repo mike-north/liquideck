@@ -3,25 +3,32 @@
  * minute before a meeting, filling the strip as it runs out. A tap on the
  * countdown joins the meeting; a tap on the words puts them away.
  */
-import { cutLine, stripLayer } from "@liquideck/core";
+import { cutLine, state, stripLayer, type Message } from "@liquideck/core";
 import { calendar, join, upNext } from "../sources/calendar.js";
-import { answeredCountdown, chosenSession } from "../state/chosen.js";
+import { chosenAsk } from "../state/chosen.js";
 import { Ask, chosen } from "./ask.js";
 
 const COUNTDOWN_MS = 60_000;
 
+/** The start the user has joined for, until it comes. A meeting that moves counts down again. */
+const joinedFor = state({
+  initial: undefined as Date | undefined,
+  on: { start: (_, { payload }: Message<Date>) => payload },
+  expires: (start) => start,
+});
+
 export const overTimeline = stripLayer({
   read: (view) => {
-    const session = chosen(view);
-    if (session !== undefined) return { session, soon: undefined };
+    const words = chosen(view);
+    if (words !== undefined) return { words, soon: undefined };
     const meeting = upNext(view.data(calendar).value?.meetings ?? [], view.now);
-    if (meeting === undefined || meeting.id === view.state(answeredCountdown)) return undefined;
+    if (meeting === undefined || meeting.start.getTime() === view.state(joinedFor)?.getTime()) return undefined;
     const left = meeting.start.getTime() - view.now.getTime();
-    return left > COUNTDOWN_MS ? undefined : { session, soon: { meeting, left } };
+    return left > COUNTDOWN_MS ? undefined : { words, soon: { meeting, left } };
   },
   show: (it) => {
     if (it === undefined) return null;
-    if (it.session !== undefined) return <Ask session={it.session} />;
+    if (it.words !== undefined) return <Ask {...it.words} />;
     const { meeting, left } = it.soon;
     return (
       <g>
@@ -38,6 +45,6 @@ export const overTimeline = stripLayer({
   },
   tap: (it) => {
     if (it === undefined) return undefined;
-    return it.session !== undefined ? chosenSession.close() : [join(it.soon.meeting), answeredCountdown.answer(it.soon.meeting.id)];
+    return it.words !== undefined ? chosenAsk.close() : [join(it.soon.meeting), joinedFor.start(it.soon.meeting.start)];
   },
 });

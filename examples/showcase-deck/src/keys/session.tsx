@@ -2,14 +2,22 @@
  * One key per session: its name, why it stopped, and for how long. A tap
  * puts what it said on the strip and its answers on the keys beneath.
  *
- * A session keeps its key while it lasts, so a key never moves under a
- * finger.
+ * A session keeps its key while no more than six are there.
  */
 import { Animate, cutLine, key } from "@liquideck/core";
-import { agents } from "../sources/agents.js";
-import { chosenSession } from "../state/chosen.js";
+import { agents, type Session } from "../sources/agents.js";
+import { chosenAsk } from "../state/chosen.js";
 import { inMeeting } from "./attention.js";
 import { ago, LOOKS } from "./looks.js";
+
+/** How many sessions have a key. */
+const KEYS = 6;
+
+/** The sessions on the keys: all of them, or, when there are too many, without the finished ones that came first. */
+function onKeys(sessions: readonly Session[]): readonly Session[] {
+  const spare = sessions.filter(({ status }) => status === "done").slice(0, Math.max(0, sessions.length - KEYS));
+  return sessions.filter((each) => !spare.includes(each)).slice(0, KEYS);
+}
 
 /** The bar that sweeps from side to side while a session works. */
 const Sweep = ({ moves }: { readonly moves: boolean }) => {
@@ -32,8 +40,8 @@ export const sessionKey = (index: number) =>
   key({
     read: (view) => {
       const { value, stale } = view.data(agents);
-      const session = value?.sessions[index];
-      return session === undefined ? undefined : { session, stale, waited: ago(session.since, view.now), chosen: view.state(chosenSession).value === session.name, still: inMeeting(view) };
+      const session = onKeys(value?.sessions ?? [])[index];
+      return session === undefined ? undefined : { session, stale, waited: ago(session.since, view.now), chosen: view.state(chosenAsk).value === session.ask, still: inMeeting(view) };
     },
     show: (it) => {
       if (it === undefined) return null;
@@ -53,5 +61,5 @@ export const sessionKey = (index: number) =>
         </g>
       );
     },
-    tap: (it) => (it === undefined ? undefined : it.chosen ? chosenSession.close() : chosenSession.choose(it.session.name)),
+    tap: (it) => (it === undefined ? undefined : it.chosen ? chosenAsk.close() : chosenAsk.choose(it.session.ask)),
   });

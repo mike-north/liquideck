@@ -9,8 +9,12 @@ const after = (now: Date, seconds: number) => new Date(now.getTime() + seconds *
 
 const nothing = { value: undefined as string | undefined, until: undefined as Date | undefined };
 
-/** The session whose question is on the strip, by name, for 30 s. */
-export const chosenSession = state({
+/**
+ * The request on the strip, by its `ask`, for 30 s. It is the request and not
+ * the session, so when the session asks something else the words and their
+ * answers close, and nothing new appears under a finger.
+ */
+export const chosenAsk = state({
   initial: nothing,
   on: {
     choose: (_, { payload, now }: Message<string>) => ({ value: payload, until: after(now, 30) }),
@@ -35,6 +39,3 @@ export const scrolled = state({
   },
   expires: ({ until }) => until,
 });
-
-/** The meeting whose countdown the user has answered, by id. */
-export const answeredCountdown = state({ initial: "", on: { answer: (_, { payload }: Message<string>) => payload } });

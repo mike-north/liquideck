@@ -8,7 +8,7 @@
 import { Breathe, type View } from "@liquideck/core";
 import { agents, needingYou } from "../sources/agents.js";
 import { calendar, underWay } from "../sources/calendar.js";
-import { chosenSession } from "../state/chosen.js";
+import { chosenAsk } from "../state/chosen.js";
 import { LOOKS } from "./looks.js";
 import { arc, CENTRE, CornerWords, fourKeys, MIDDLE } from "./wide.js";
 
@@ -22,7 +22,7 @@ export const attention = fourKeys({
   read: (view) => {
     const { value, stale } = view.data(agents);
     const waiting = needingYou(value?.sessions ?? []);
-    return { known: value !== undefined, stale, waiting, chosen: view.state(chosenSession).value, still: inMeeting(view) };
+    return { known: value !== undefined, stale, waiting, chosen: view.state(chosenAsk).value, still: inMeeting(view) };
   },
   picture: ({ waiting: [first], still }) => {
     const color = first === undefined ? LOOKS.done.color : LOOKS[first.status].color;
@@ -50,7 +50,7 @@ export const attention = fourKeys({
     return first === undefined ? null : <g transform={`translate(${String(x)} ${String(y)})`}>{LOOKS[first.status].mark(LOOKS[first.status].color)}</g>;
   },
   tap: ({ waiting, chosen }) => {
-    const next = waiting[waiting.findIndex(({ name }) => name === chosen) + 1];
-    return next === undefined ? chosenSession.close() : chosenSession.choose(next.name);
+    const next = waiting[waiting.findIndex(({ ask }) => ask === chosen) + 1];
+    return next === undefined ? chosenAsk.close() : chosenAsk.choose(next.ask);
   },
 });
