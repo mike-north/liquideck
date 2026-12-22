@@ -17,6 +17,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import ts from "typescript";
 
+import { isOneOf } from "../../packages/core/src/one-of-shape.ts";
 import type { LoadedDeck, RuntimeSource, Shape } from "../fixtures/deck.ts";
 import { isRecord } from "../fixtures/scenario.ts";
 import { parseSourceInspection } from "../fixtures/source-inspection.ts";
@@ -116,8 +117,8 @@ function reportValue(shape: unknown, data: unknown, where: string): void {
     return;
   }
   if (!isRecord(shape)) throw new Error(`${where}: invalid source shape.`);
-  if (Object.keys(shape).join(",") === "oneOf") {
-    if (!Array.isArray(shape["oneOf"]) || !shape["oneOf"].includes(data)) throw new Error(`${where}: report is outside the declared choice.`);
+  if (isOneOf(shape)) {
+    if (typeof data !== "string" || !shape.oneOf.includes(data)) throw new Error(`${where}: report is outside the declared choice.`);
     return;
   }
   if (!isRecord(data)) throw new Error(`${where}: expected a source record.`);
@@ -126,7 +127,8 @@ function reportValue(shape: unknown, data: unknown, where: string): void {
   for (const [key, kind] of Object.entries(shape)) {
     const optional = key.endsWith("?");
     const field = optional ? key.slice(0, -1) : key;
-    if (optional && data[field] === undefined) continue;
+    // An omitted optional field may be named like an inherited object property.
+    if (optional && (!Object.hasOwn(data, field) || data[field] === undefined)) continue;
     reportValue(kind, data[field], `${where}.${field}`);
   }
 }

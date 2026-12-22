@@ -187,7 +187,7 @@ subject continuation when returned cumulative reported cost reaches US$15,
 reserving US$10 for the reader. If the first turn overshoots, record it and
 do no further subject work; read only if the code is gradable. The subject
 has no enforced hard cap; the reader's existing native budget is US$10.
-A planned/actual US$200 or a new public API/package goes to Mike.
+A planned/actual US$200 or a new public API/package goes to the project owner.
 
 The prerequisite order is protocol/instrument merge, observer/integrity
 merges with negative tests, then sealed no-model rehearsal and frozen-input
@@ -196,4 +196,4 @@ the accepted inputs/coverage/budget change. Prospective scoring requires checked
 complete supported observations before its one frozen-context reader call.
 Interrupted publication/finalization completes from validated retained intent
 without another project execution, observation replay or paid reader.
-Historical scoring is always refused. Results publication remains a separate Mike decision.
+Historical scoring is always refused. Results publication remains a separate project owner decision.

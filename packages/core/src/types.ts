@@ -211,9 +211,9 @@ export interface ExpectedChange {
  * and a control reads it with `view.data(source)`. An action names the
  * change it expects to a source's data with `source.patch`.
  *
- * Reported data is shared with reads and expected-change functions. Do not
- * mutate it, including nested objects, lists and dates. Return new values for
- * changes, and leave previously reported values unchanged.
+ * Reads and expected-change functions share the data the deck holds. Treat
+ * that data, including nested objects, lists and dates, as read-only. An
+ * expected-change function returns a new value when it changes the data.
  *
  * @typeParam Data - The data the source delivers.
  *
@@ -298,22 +298,23 @@ declare const keptBrand: unique symbol;
  * transfer between mounts.
  *
  * The plugin keeps each in
- * `~/.local/state/liquideck/<profile name>/<file name>.json`, where
+ * `~/.local/state/liquideck-kept/<profile name>/<file name>.json`, where
  * `<file name>` is the name with each capital letter written as `_` and the
  * letter in lower case, so names that differ only by case keep separate
  * files on a volume that ignores case: `focus` is kept in `focus.json`,
  * `Focus` in `_focus.json` and `micLevel` in `mic_level.json`. The file
  * holds the data as JSON
  * with dates as ISO strings and an undefined optional field left out,
- * replaced whole on each save. `<profile name>` is the profile name with
- * each run of other characters than letters, digits, `.`, `_`, `(`, `)`,
- * space and `-` replaced by `-`: a deck packed as `@me/deck` keeps `focus`
- * in `~/.local/state/liquideck/-me-deck/focus.json`. The folder is keyed by
- * the deck's profile name, so a renamed profile starts again from
- * `initial`, and the old folder is left on disk. Other tools may read the
- * file. The deck reads it at mount when listed in `dueSources`, otherwise
- * when the kept source is first read after the plugin starts or a push is
- * accepted, and again only while it could not be read. It never watches the file, so once the data has loaded, the deck's
+ * replaced whole on each save. The plugin escapes profile names to keep
+ * exact names distinct on a disk that ignores case. A deck packed as
+ * `@me/deck` keeps `focus` in
+ * `~/.local/state/liquideck-kept/~_0040me_002fdeck/focus.json`. The folder is
+ * keyed by the deck's profile name, so a renamed profile starts again from
+ * `initial`. Saves under the previous profile name remain on disk. Other
+ * tools may read the file. The deck reads it at mount when listed in
+ * `dueSources`, otherwise when the kept source is first read after the
+ * plugin starts or a push is accepted, and again only while it could not be
+ * read. It never watches the file, so once the data has loaded, the deck's
  * next save overwrites an outside edit. At a push the new build reads the
  * file once the old build has let go of it, so a push shows loading
  * briefly: keys that read the kept source show no value yet, and a press

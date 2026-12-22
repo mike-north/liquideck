@@ -6,11 +6,16 @@
  * resolving `@liquideck/core` through Node, the simulator serving its compiled
  * page, an eval installing packed tarballs. They can only run against a build.
  * This setup makes that build part of `pnpm test`, so a fresh checkout needs
- * no separate step and a test never runs against output older than its source.
+ * no separate step and startup can detect output older than its source.
  *
  * It builds with the workspace's own `build` script when the recorded input
- * inventory or required outputs no longer match. Startup checks and builds
- * share a lock with focused builds.
+ * inventory or required outputs no longer match. Both full-workspace build
+ * paths validate the inputs again before recording completion. Startup checks
+ * and builds share a lock with focused builds.
+ *
+ * The workspace check holds that lock across its build and parallel readers.
+ * Its Vitest child shares that acquisition and uses the completed build,
+ * since rebuilding here would invalidate the sibling checks' inputs.
  *
  * A focused run (`pnpm run test:focused:<name>`, see `prebuilt.ts`) has
  * already built its packages through Nx and sets `LIQUIDECK_TEST_PREBUILT`.
@@ -25,7 +30,7 @@ import { fileURLToPath } from "node:url";
 
 import type { TestProject } from "vitest/node";
 
-import { acquireLock, releaseAfterError, withLock, type BuildLock } from "./build-lock.ts";
+import { acquireLock, assertSharedLock, releaseAfterError, withLock, type BuildLock } from "./build-lock.ts";
 import { buildInventory, needsBuild, writeBuildRecord } from "./needs-build.ts";
 import { packageDirectories } from "./package-directories.ts";
 import { assertPrebuilt, PREBUILT_ENV } from "./prebuilt.ts";
@@ -49,6 +54,9 @@ export const PREBUILT_STAMPS = join(TEMP, "prebuilt");
 export const BUILD_LOCK = join(TEMP, "test-build.lock");
 export const BUILD_RECORD = join(TEMP, "test-build.complete.json");
 
+/** The checkout lock acquisition protecting an already built workspace check. */
+export const CHECK_BUILD_ENV = "LIQUIDECK_CHECK_BUILD_LOCK";
+
 /** Invalidate the workspace record while a focused build owns the same output. */
 export async function focusedBuild<T>(lock: string, record: string, build: (holder: BuildLock) => T | Promise<T>): Promise<T> {
   mkdirSync(dirname(lock), { recursive: true });
@@ -70,18 +78,36 @@ export async function prepareTestRun(lock: string, prepare: (holder: BuildLock) 
   }
 }
 
-/** Build and publish a completion record while the caller owns the lock. */
-async function buildIfNeeded(
-  packagesDir: string, sharedInputs: readonly string[], record: string, holder: BuildLock, build: (holder: BuildLock) => void | Promise<void>,
+/** Replace output under the lock and record it only after validating the build's inputs and outputs. */
+async function rebuild(
+  packagesDir: string, sharedInputs: readonly string[], record: string, build: () => void | Promise<void>,
 ): Promise<void> {
-  if (!needsBuild(packagesDir, sharedInputs, record)) return;
   rmSync(record, { force: true });
   const before = buildInventory(packagesDir, sharedInputs);
   for (const dir of packageDirectories(packagesDir)) {
     rmSync(join(dir, "dist"), { recursive: true, force: true });
   }
-  await build(holder);
+  await build();
   writeBuildRecord(packagesDir, sharedInputs, record, before);
+}
+
+/** Run the ordinary workspace build under checkout ownership. */
+async function runBuild(holder: BuildLock): Promise<void> {
+  await holder.run("pnpm", ["run", "build"], { cwd: ROOT });
+}
+
+/** Rebuild and record the workspace while the gate holds the checkout lock. */
+export async function buildWorkspace(build: () => Promise<void>): Promise<void> {
+  await rebuild(PACKAGES, SHARED_INPUTS, BUILD_RECORD, build);
+}
+
+/** Preserve a successful build while its inputs and required outputs still match. */
+async function buildIfNeeded(
+  packagesDir: string, sharedInputs: readonly string[], record: string, holder: BuildLock, build: (holder: BuildLock) => void | Promise<void>,
+): Promise<void> {
+  if (needsBuild(packagesDir, sharedInputs, record)) {
+    await rebuild(packagesDir, sharedInputs, record, () => build(holder));
+  }
 }
 
 /**
@@ -102,7 +128,12 @@ export async function ensureBuilt(
  * @param project - The root project; its Vitest instance lists the projects this run selected.
  * @throws Error when the build fails, so no test runs against a partial build, or when a focused run's packages are not ready.
  */
-export default async function setup(project: TestProject): Promise<() => void> {
+export default async function setup(project: TestProject): Promise<(() => void) | undefined> {
+  const checkBuild = process.env[CHECK_BUILD_ENV];
+  if (checkBuild !== undefined) {
+    assertSharedLock(BUILD_LOCK, checkBuild);
+    return;
+  }
   const prebuilt = process.env[PREBUILT_ENV];
   return await prepareTestRun(BUILD_LOCK, async (holder) => {
     if (prebuilt !== undefined) {
@@ -117,8 +148,6 @@ export default async function setup(project: TestProject): Promise<() => void> {
       }
       return;
     }
-    await buildIfNeeded(PACKAGES, SHARED_INPUTS, BUILD_RECORD, holder, async (lock) => {
-      await lock.run("pnpm", ["run", "build"], { cwd: ROOT });
-    });
+    await buildIfNeeded(PACKAGES, SHARED_INPUTS, BUILD_RECORD, holder, runBuild);
   });
 }

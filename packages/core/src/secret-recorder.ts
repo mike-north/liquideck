@@ -4,6 +4,19 @@ import type { SecretStore } from "./secret-store.js";
 /** A recorder receives each value read from a store, including missing values. */
 export type SecretRecorder = (name: string, value: string | undefined) => void;
 
+/**
+ * Keep earlier values available for redaction when a name is reused. The
+ * first value keeps the name and each collision adds a trailing underscore.
+ * @internal
+ */
+export function availableSecretLabel(values: Readonly<Record<string, string>>, name: string): string {
+  let label = name;
+  while (Object.hasOwn(values, label)) {
+    label += "_";
+  }
+  return label;
+}
+
 /** A mount records reads and supplies its retained values for whole diagnostics. */
 interface SecretObserver {
   readonly record: SecretRecorder;
@@ -34,9 +47,7 @@ export function secretStoreValues(store: SecretStore): () => Readonly<Record<str
     const values: Record<string, string> = Object.create(null) as Record<string, string>;
     for (const listener of listeners) {
       for (const [name, value] of Object.entries(listener.values())) {
-        let label = name;
-        while (Object.hasOwn(values, label)) label += "_";
-        values[label] = value;
+        values[availableSecretLabel(values, name)] = value;
       }
     }
     return values;

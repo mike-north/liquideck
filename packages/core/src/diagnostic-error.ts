@@ -2,7 +2,7 @@
 import { renderDiagnostic, type Diagnostic } from "./diagnostic.js";
 
 /** Only errors created here carry a diagnostic for the mount to render. */
-const diagnostics = new WeakMap<Error, Diagnostic>();
+const diagnostics = new WeakMap<object, Diagnostic>();
 
 /** Keep the error's message complete if a world forwards only its text. */
 export function diagnosticError(value: Diagnostic, protect: (text: string) => string = text => text): Error {
@@ -11,7 +11,7 @@ export function diagnosticError(value: Diagnostic, protect: (text: string) => st
   return error;
 }
 
-/** Recover the diagnostic without relying on a world's request context. */
+/** Recover the diagnostic by identity, even when a world has changed the error's properties. */
 export function diagnosticOf(error: unknown): Diagnostic | undefined {
-  return error instanceof Error ? diagnostics.get(error) : undefined;
+  return typeof error === "object" && error !== null ? diagnostics.get(error) : undefined;
 }

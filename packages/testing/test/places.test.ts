@@ -15,16 +15,11 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { PLACES, checkPlaces, formatPlaceViolation, type PlaceViolation } from "../src/index.js";
-import { IN_PLACE, writeProject } from "./project.js";
+import { IN_PLACE, withProject } from "./project.js";
 
 /** The violations of a project made of the in-place deck with `files` written over it. */
-async function violationsWith(files: Readonly<Record<string, string>>): Promise<readonly PlaceViolation[]> {
-  const project = await writeProject({ ...IN_PLACE, ...files });
-  try {
-    return await checkPlaces(project.dir);
-  } finally {
-    await project.remove();
-  }
+function violationsWith(files: Readonly<Record<string, string>>): Promise<readonly PlaceViolation[]> {
+  return withProject({ ...IN_PLACE, ...files }, checkPlaces);
 }
 
 /** Each violation as `file:line rule found`, the parts a test asserts on. */
@@ -67,14 +62,11 @@ describe("checkPlaces", () => {
     });
 
     it("skips a symbolic link under src/, so a module in no place reached through one is not reported", async () => {
-      const project = await writeProject({ ...IN_PLACE, "outside/helpers.ts": "export {};\n", "outside/lib/more.ts": "export {};\n" });
-      try {
-        await symlink(join(project.dir, "outside", "helpers.ts"), join(project.dir, "src", "helpers.ts"));
-        await symlink(join(project.dir, "outside", "lib"), join(project.dir, "src", "lib"), "dir");
-        expect(await checkPlaces(project.dir)).toEqual([]);
-      } finally {
-        await project.remove();
-      }
+      await withProject({ ...IN_PLACE, "outside/helpers.ts": "export {};\n", "outside/lib/more.ts": "export {};\n" }, async (dir) => {
+        await symlink(join(dir, "outside", "helpers.ts"), join(dir, "src", "helpers.ts"));
+        await symlink(join(dir, "outside", "lib"), join(dir, "src", "lib"), "dir");
+        expect(await checkPlaces(dir)).toEqual([]);
+      });
     });
 
     it("leaves a declaration file alone, since it holds no code", async () => {
@@ -349,9 +341,25 @@ describe("checkPlaces", () => {
       ).toEqual([]);
     });
 
-    it("still reports a re-export that takes a value beside a type", async () => {
-      const violations = await violationsWith({ "src/keys/mixed.ts": 'export { type Agent, request } from "node:http";\n' });
-      expect(brief(violations)).toEqual(["src/keys/mixed.ts:1 only-sources-and-actions-reach-the-world imports node:http"]);
+    it("reports imports and re-exports with values, empty braces or only a module specifier", async () => {
+      const violations = await violationsWith({
+        "src/keys/mixed.ts": [
+          'import { type Agent, request } from "node:http";',
+          'export { type IncomingMessage, get } from "node:http";',
+          'import http, { type ClientRequest } from "node:http";',
+          'import {} from "node:http";',
+          'export {} from "node:http";',
+          'import "node:http";',
+        ].join("\n"),
+      });
+      expect(brief(violations)).toEqual([
+        "src/keys/mixed.ts:1 only-sources-and-actions-reach-the-world imports node:http",
+        "src/keys/mixed.ts:2 only-sources-and-actions-reach-the-world imports node:http",
+        "src/keys/mixed.ts:3 only-sources-and-actions-reach-the-world imports node:http",
+        "src/keys/mixed.ts:4 only-sources-and-actions-reach-the-world imports node:http",
+        "src/keys/mixed.ts:5 only-sources-and-actions-reach-the-world imports node:http",
+        "src/keys/mixed.ts:6 only-sources-and-actions-reach-the-world imports node:http",
+      ]);
     });
   });
 
@@ -365,22 +373,16 @@ describe("checkPlaces", () => {
   });
 
   it("takes a project directory relative to the current working directory, and reports files relative to the project", async () => {
-    const project = await writeProject({ ...IN_PLACE, "src/helpers.ts": "export {};\n" });
-    try {
-      const violations = await checkPlaces(relative(process.cwd(), project.dir));
+    await withProject({ ...IN_PLACE, "src/helpers.ts": "export {};\n" }, async (dir) => {
+      const violations = await checkPlaces(relative(process.cwd(), dir));
       expect(brief(violations)).toEqual(["src/helpers.ts:undefined every-module-has-a-place is in no place"]);
-    } finally {
-      await project.remove();
-    }
+    });
   });
 
   it("refuses a directory with no src/", async () => {
-    const project = await writeProject({ "test/a.test.ts": "export {};\n" });
-    try {
-      await expect(checkPlaces(project.dir)).rejects.toThrow(`${project.dir} has no src/ directory; a user project keeps its deck under src/.`);
-    } finally {
-      await project.remove();
-    }
+    await withProject({ "test/a.test.ts": "export {};\n" }, async (dir) => {
+      await expect(checkPlaces(dir)).rejects.toThrow(`${dir} has no src/ directory; a user project keeps its deck under src/.`);
+    });
   });
 });
 

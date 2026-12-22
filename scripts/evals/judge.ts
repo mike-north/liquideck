@@ -13,7 +13,8 @@
  * scores each answer against the observation (see `prediction.ts`). A
  * whole-deck scenario is graded by its instruments instead of probed keys
  * (`whole-deck.ts`), so it has no `keys` check or prediction; its reader
- * takes the reading test.
+ * takes the reading test. Retained dispatch evidence closes that reader's
+ * only attempt, even if it never produced a usable reply.
  *
  * Every check that runs the project's code (`keys`, `tests`, the
  * observations) runs it through a {@link ProjectRunner}: `score.ts` gives
@@ -30,7 +31,7 @@ import { checkDiffInScope, checkProjectPlaces, checkTests } from "../fixtures/ch
 import type { LoadedDeck } from "../fixtures/deck.ts";
 import type { ProjectRunner } from "../fixtures/project-runner.ts";
 import { isRecord } from "../fixtures/scenario.ts";
-import { changedPaths } from "../fixtures/workdir.ts";
+import { changedScopePaths } from "../fixtures/workdir.ts";
 import { assertClaudeExecutable, readerArgs, readerReply, runClaude, sessionEnv } from "./claude.ts";
 import type { ClaudeExecutable } from "./claude.ts";
 import { accuracy, scoreQuestion } from "./prediction.ts";
@@ -77,7 +78,7 @@ function why(error: unknown): string {
  */
 export async function judgeProject(paths: RunPaths, scenario: AgentScenario, runner: ProjectRunner): Promise<{ deck: JudgedDeck | undefined; checks: CheckVerdict[]; loadError: string | undefined }> {
   const checks: CheckVerdict[] = [];
-  checks.push(checkDiffInScope(await changedPaths(paths.baseline, paths.project), scenario.allowedPaths));
+  checks.push(checkDiffInScope(await changedScopePaths(paths.baseline, paths.project), scenario.allowedPaths));
   checks.push(await checkProjectPlaces(paths.project));
   let deck: JudgedDeck | undefined;
   // Diagnostic cause is independent of the verdict's later trust decision.
@@ -150,6 +151,14 @@ export function scoreQuestions(scenario: CountKeysScenario, located: Located, ob
 }
 
 /**
+ * Reader destinations whose presence means the run has used its one
+ * whole-deck reader attempt. An interrupted or older attempt can leave
+ * output without its marker.
+ * @internal
+ */
+export const WHOLE_DECK_READER_ARTIFACTS = ["dispatch-attempt.json", "prompt.md", "native-output.json", "result.json", "stderr.txt", "launch-error.json"] as const;
+
+/**
  * Dispatch the reader on the finished project, once, under the run's
  * reader configuration, on the scenario's model, and keep the prompt and
  * the reply in `reader/`.
@@ -179,7 +188,7 @@ export async function dispatchReader(paths: RunPaths, model: string, prompt: str
   if (scope !== undefined) {
     // Refuse every conflicting destination before cost, including a native
     // output left by an interrupted/older attempt without its marker.
-    for (const name of ["dispatch-attempt.json", "prompt.md", "native-output.json", "result.json", "stderr.txt", "launch-error.json"]) {
+    for (const name of WHOLE_DECK_READER_ARTIFACTS) {
       if (await readPublicationFile(join(paths.reader, name)) !== null) throw new Error("This whole-deck reader already has retained native output or a dispatch attempt; another reader call is refused.");
     }
     // Native work is one attempt, even when it fails before a parseable
@@ -203,6 +212,9 @@ export async function dispatchReader(paths: RunPaths, model: string, prompt: str
     await installPublicationFile(join(paths.reader, "native-output.json"), `${JSON.stringify(output)}\n`);
     await installPublicationFile(join(paths.reader, "result.json"), output.stdout);
     await installPublicationFile(join(paths.reader, "stderr.txt"), output.stderr);
+  }
+  if (output.inputError !== undefined) {
+    throw new Error(`the reader's dispatch failed writing its prompt (exit ${String(output.code)}): ${output.inputError}\n${output.stderr || output.stdout}`);
   }
   if (output.code !== 0) {
     throw new Error(`the reader's dispatch exited ${String(output.code)}:\n${output.stderr || output.stdout}`);

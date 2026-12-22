@@ -122,7 +122,7 @@ The run's rules:
      run is counted the same way.
    - `checkpoints`: pass, fail or partial, each with the transcript line
      that shows it.
-   - `distance`: each finding put to Mike's test, with the ticket it became.
+   - `distance`: each finding put to the project owner's test, with the ticket it became.
 3. `pnpm run check:evals` holds the filled file to the shape.
 
 ### Observation integrity and checkpoint 10
@@ -696,10 +696,12 @@ Comparability: process/reload advice now makes staging-time picture authority an
 
 - 2026-11-06: Live reload gives a successfully replaced deck's already-open action
   executions a fixed one-second opportunity to settle before stop/termination.
-  Core and its hosted surface expose only a read-only scalar `openRuns` count;
-  protocol 3 uses fresh correlated worker queries and requires reinstalling older
-  fixed shells. Process/design docs now describe the grace, its cleanup bounds,
-  idle no-wait behavior, refusal semantics and protocol boundary. No worked
+  Protocol 3 exposed a read-only scalar `openRuns` count on mounted and hosted
+  decks. The count now lives at `handover.openRuns`.
+  The shell used fresh correlated worker queries, and the protocol change
+  required reinstalling older fixed shells. Process/design docs now describe
+  the grace, its cleanup bounds, idle no-wait behavior, refusal semantics and
+  protocol boundary. No worked
   example, authoring flow, scenario, reader prompt, result, kept code, grade or
   score was changed. No subject or scoring reader was run. Archived results
   retain the framework/instrument versions under which they were recorded;

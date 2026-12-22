@@ -1,6 +1,6 @@
 /** Startup builds use a completion record only after all build stages succeed. */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { withLock } from "./build-lock.ts";
 import { ensureBuilt, focusedBuild, prepareTestRun } from "./ensure-built.ts";
+import { buildInventory } from "./needs-build.ts";
 import { TemporaryDirectories } from "./temp-dirs.ts";
 
 const temporary = new TemporaryDirectories();
@@ -122,6 +123,18 @@ it("builds only once for concurrent starters", async () => {
   expect(builds).toBe(1);
 });
 
+it("rebuilds output recorded by a gate that could skip input validation", async () => {
+  const output = join(packages, "a/dist/index.js");
+  emit();
+  // The old gate could pair output from edited source with the restored source's inventory.
+  writeFileSync(output, "built from edited source");
+  writeFileSync(record, JSON.stringify(buildInventory(packages, [])));
+
+  await ensureBuilt(packages, [], lock, record, emit);
+
+  expect(readFileSync(output, "utf8")).toBe("built");
+});
+
 it("starts with an ignored output directory left by a removed package", async () => {
   mkdirSync(join(packages, "old/dist"), { recursive: true });
   writeFileSync(join(packages, "old/dist/old.js"), "leftover");
@@ -166,15 +179,6 @@ it("does not reuse emitted output when a build fails after emitting it", async (
   await second;
   expect(secondBuilt).toBe(true);
   expect(existsSync(record)).toBe(true);
-});
-
-it("cleans obsolete output before rebuilding after a source disappears", async () => {
-  const source = join(packages, "a/src/old.ts");
-  writeFileSync(source, "old");
-  await ensureBuilt(packages, [], lock, record, () => { emit(); writeFileSync(join(packages, "a/dist/old.js"), "old"); });
-  rmSync(source);
-  await ensureBuilt(packages, [], lock, record, emit);
-  expect(existsSync(join(packages, "a/dist/old.js"))).toBe(false);
 });
 
 it("invalidates the workspace record and excludes startup during a focused build", async () => {

@@ -76,8 +76,8 @@ the source's reports recorded in the scenario.
   `src/keys/toggle.tsx` and not `src-old/keys/toggle.tsx`. Any other entry
   allows exactly that file. The list must not be empty; a scenario that
   allows nothing cannot have a change, and there is no allow-all.
-- `remove` (optional) lists files the change deletes, relative to the
-  project root, applied after the overlay.
+- `remove` (optional) lists files and links the change deletes, relative to
+  the project root. The runner applies them before it copies the overlay.
 - `keys` lists every key the deck must have on the page it starts on, and
   nothing else: its slot, the events that happen after the deck starts,
   what the key shows (the first when the deck starts, then one after each
@@ -124,12 +124,15 @@ when the scenario is read.
 }
 ```
 
-`change/` mirrors the project and holds the after-state of every file the
-change adds or rewrites. Applying the change is copying `change/` over a copy
-of the fixture, then deleting the `remove` entries. The change is a set of
-file states, not a patch, because that is what a change produced by an agent
-is too: a scenario's expectations describe the outcome, never how the change
-was made, so the same checks can judge either.
+`change/` mirrors the project and holds the after-state of every file and link
+the change adds or rewrites. An overlay entry replaces an existing entry of a
+different kind at the same path. Replacing a directory with a file or link
+also removes its old children. Replacing a file or link with a directory
+removes the old entry before copying the new children. A respelling lists the
+old path in `remove` and carries the new one. If an entry survives under the old
+spelling, such as a directory still holding ignored output, applying the change
+fails. The recorded after-state lets the same
+checks judge a recorded change and a change produced by an agent.
 
 ## How a scenario runs
 
@@ -142,7 +145,8 @@ was made, so the same checks can judge either.
    anything is written. Work copies sit directly under `temp/`, two
    levels below the workspace root like the fixture itself, so the project's
    relative `tsconfig.json` `extends` resolves the same way.
-2. `change/` is copied over it and `remove` is applied.
+2. The `remove` entries are deleted, with any directory this empties, and
+   `change/` is copied over what is left.
 3. The four checks run. Every check runs even when an earlier one failed,
    so a report always carries all four verdicts.
 
@@ -150,10 +154,17 @@ was made, so the same checks can judge either.
 
 Each verdict's message starts with the check's name.
 
-- **diff-in-scope.** The copy is diffed against the fixture file by file
-  (`node_modules/` and `dist/` ignored), before anything is bundled or
-  built. Every added, modified or deleted path must be allowed by
-  `allowedPaths`; the message lists the paths outside.
+- **diff-in-scope.** The copy's regular files and symbolic links are compared
+  with the fixture before anything is bundled or built. Links are compared
+  by their stored target bytes without following them. A replacement between
+  a file and a link is a modification. A replacement between a directory
+  and a file or link is reported as additions and deletions of the
+  affected entries. Scope checks ignore directories named
+  `node_modules` or `dist`. A file or link named `dist` is copied and
+  checked as a project entry. The root `node_modules` path is reserved for
+  the install regardless of entry type. Every added, modified or deleted
+  path must be covered by `allowedPaths`. The message lists paths outside
+  the allowlist.
 - **places.** The copy's `src/` is checked against the model's places by
   `checkPlaces` from `@liquideck/testing`, the check the project's own
   `check:places` script runs (`liquideck-testing places`). Every module
@@ -271,7 +282,7 @@ runner's checks (the `reach` report among them), the intent share with every plu
 prediction with each question's answer and observed truth (for a
 whole-deck scenario, the delivered count and the reading test in its
 place), the checkpoints with the transcript line that shows each, and the
-distance findings put to Mike's test. A run not yet driven is committed
+distance findings put to the project owner's test. A run not yet driven is committed
 empty, every value `null`. `pnpm run check:evals`, part of `pnpm run check`
 and CI, holds every results file to the shape, empty or filled.
 
@@ -304,6 +315,9 @@ holds the base options its `extends` reached inside the workspace. So the
 agent can install packages, and `pnpm run check` runs with no word about
 installs.
 
+Making the fixture into a standalone project omits its symbolic links, so
+they are absent from both the prepared project and its baseline.
+
 `turn.ts` sends one line to the agent's session, starting it on the first
 turn and resuming it after, and prints the reply for the supervisor to
 answer. The session runs under the run's own configuration directory on the
@@ -315,6 +329,25 @@ shell must hold `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) or
 
 `turn.ts` takes the user's line in quotes, or `--sentence <n>` to send the
 scenario's `n`th sentence word for word.
+
+An invocation claims the run with `turn.lock` before launch. It releases
+the claim and prints a successful reply only after the child exits zero on
+its own, the final result reports success with a valid cumulative cost and
+model-turn count, and the runner publishes the transcript, project snapshot,
+and turn record. A reported failure remains a failure even when a later
+result updates its accounting.
+
+Continuation and grading both require a released claim and an unchanged
+project snapshot bound to the last recorded turn. Let an active turn finish.
+If it fails, is stopped, or cannot publish its evidence, leave the claim and
+evidence in place. A surviving writer can still change the old project, even
+when no changes are visible yet. For a spent run or a run prepared by an older
+runner without clean publication evidence, use `prepare.ts` with a new run
+name and replay the scenario.
+
+After a session is refused, the runner still collects stdout for
+`transcript.jsonl`. A prompt write or stdout parsing failure leaves that
+transcript available and reports the failure with the child's stderr.
 
 ### What keeps a run off the supervisor's machine
 

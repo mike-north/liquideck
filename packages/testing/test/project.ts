@@ -1,35 +1,31 @@
 /**
- * A user project written to a temporary directory for a test: the files
- * are given as paths relative to the project root and their text.
+ * A temporary user project for the places tests, owned by the fixture from
+ * the first write through the last use of its files.
  */
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-/** A project on disk, and how to remove it. */
-export interface TempProject {
-  /** The project root. */
-  readonly dir: string;
-  /** Remove the project. */
-  readonly remove: () => Promise<void>;
-}
-
 /**
- * Write a project to a fresh temporary directory.
+ * Keep a fresh project on disk until the test operation settles. Remove it
+ * even when a file cannot be written or the operation fails.
  *
  * @param files - Each file's path relative to the project root, and its text.
+ * @param use - The operation that needs the project root.
+ * @returns The operation's result after the project is removed.
+ * @internal
  */
-export async function writeProject(files: Readonly<Record<string, string>>): Promise<TempProject> {
+export async function withProject<T>(files: Readonly<Record<string, string>>, use: (dir: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), "liquideck-places-"));
   try {
     for (const [path, text] of Object.entries(files)) {
-      await mkdir(dirname(join(dir, path)), { recursive: true });
-      await writeFile(join(dir, path), text);
+      const file = join(dir, path);
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, text);
     }
-    return { dir, remove: () => rm(dir, { recursive: true, force: true }) };
-  } catch (error) {
+    return await use(dir);
+  } finally {
     await rm(dir, { recursive: true, force: true });
-    throw error;
   }
 }
 

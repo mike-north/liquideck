@@ -7,14 +7,16 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { loadDeck } from "../fixtures/load-deck.ts";
 import { runClaude } from "./claude.ts";
+import { dispatchReader } from "./judge.ts";
 import { createWholeDeckFixture } from "./whole-deck-fixture.ts";
 import { emptyResults, resultsProblems } from "./results.ts";
 import { readRunRecord, runPaths } from "./run-dir.ts";
 import { readAgentScenario } from "./scenario.ts";
 import { freezeSubject, OBSERVER_CWD } from "./subject-end.ts";
+import { syntheticTurn } from "./synthetic-turn.ts";
 import { freezeWholeDeckReader } from "./whole-deck-reader.ts";
 import { scoreWholeDeck } from "./whole-deck-score.ts";
-import { readInstruments } from "./whole-deck.ts";
+import { readInstruments, readingPrompt } from "./whole-deck.ts";
 import { inScoringZone } from "./truth.ts";
 
 const producers = vi.hoisted(() => ({ open: vi.fn(), judge: vi.fn(), keep: vi.fn(), close: vi.fn(), fault: "", overlapMapping: "", mappingReads: 0, both: Promise.resolve(), opened: Promise.resolve(), releaseBoth: (): void => { /* Replaced by each overlap test's resolver. */ }, releaseOpen: (): void => { /* Replaced by each overlap test's resolver. */ } }));
@@ -50,8 +52,8 @@ async function setup() {
   await writeFile(join(paths.deckKit, ".claude-plugin/plugin.json"), await readFile(join(OBSERVER_CWD, "deck-kit/.claude-plugin/plugin.json")));
   const scope = await freezeWholeDeckReader(paths, scenario);
   const loaded = await inScoringZone(() => loadDeck(fixture.project, join(fixture.dir, "score.mjs")));
-  const end = await freezeSubject(paths, new Date().toISOString());
-  await writeFile(paths.record, JSON.stringify({ scenario: "whole-deck", arm: "jsx", fixture: "counter-only", preparedAt: "2026-11-08T00:00:00.000Z", commit: "synthetic-source", turns: [], subjectEnd: end, readerContextSha256: scope.contextSha256 }));
+  const turn = await syntheticTurn(paths);
+  await writeFile(paths.record, JSON.stringify({ scenario: "whole-deck", arm: "jsx", fixture: "counter-only", preparedAt: "2026-11-08T00:00:00.000Z", commit: "synthetic-source", ...turn, readerContextSha256: scope.contextSha256 }));
   const record = await readRunRecord(paths);
   const initial = emptyResults(scenario);
   if (!("readingTest" in initial)) throw new Error("whole-deck required");
@@ -155,10 +157,32 @@ it("refuses leftover raw evidence before executing a new pass, preserving the ex
   expect(await readFile(artifact, "utf8")).toBe("retained incomplete evidence");
 });
 
+it.each(["dispatch-attempt.json", "prompt.md", "native-output.json", "result.json", "stderr.txt", "launch-error.json"])(
+  "refuses scoring and reader dispatch when %s is the only retained reader artifact",
+  async (name) => {
+    const { fixture, paths, scenario, scope, record, initial, file } = await setup();
+    const artifact = join(paths.reader, name);
+    // An interrupted attempt can leave an empty file at any reader destination.
+    await writeFile(artifact, "");
+    const readerEntries = await readdir(paths.reader);
+    const prompt = readingPrompt((await readInstruments(scenario)).questions);
+
+    await expect(scoreWholeDeck(paths, record, scenario, initial, file, { mappingFile: fixture.mappingFile }))
+      .rejects.toThrow("An existing retained whole-deck reader attempt cannot trigger another project execution or reader call.");
+    await expect(dispatchReader(paths, scenario.model, prompt, {}, scope))
+      .rejects.toThrow("This whole-deck reader already has retained native output or a dispatch attempt; another reader call is refused.");
+
+    expect(producers.open).not.toHaveBeenCalled();
+    expect(runClaude).not.toHaveBeenCalled();
+    expect(await readdir(paths.reader)).toEqual(readerEntries);
+    expect(await readFile(artifact, "utf8")).toBe("");
+  },
+);
+
 it("refuses a result destination inside the frozen study project before execution or reader cost", async () => {
   const { fixture, paths, scenario, record, initial, answersFile } = await setup();
   const inside = join(paths.project, "results.json"); await writeFile(inside, JSON.stringify(initial));
-  const end = await freezeSubject(paths, new Date().toISOString());
+  const end = { ...await freezeSubject(paths, new Date().toISOString()), turnNumber: record.turns.length };
   const updated = { ...record, subjectEnd: end }; await writeFile(paths.record, JSON.stringify(updated));
   const before = await readFile(inside);
   await expect(inScoringZone(() => scoreWholeDeck(paths, updated, scenario, initial, inside, { mappingFile: fixture.mappingFile, answersFile }))).rejects.toThrow(/outside|protected|project/i);
@@ -169,7 +193,7 @@ it("rejects supplied observer answers reached through a linked parent inside the
   const { fixture, paths, scenario, record, initial, file, answersFile } = await setup();
   const subjectAnswers = join(paths.project, "subject-answers.json");
   await writeFile(subjectAnswers, await readFile(answersFile));
-  const end = await freezeSubject(paths, new Date().toISOString());
+  const end = { ...await freezeSubject(paths, new Date().toISOString()), turnNumber: record.turns.length };
   const updated = { ...record, subjectEnd: end }; await writeFile(paths.record, JSON.stringify(updated));
   const linked = join(fixture.dir, "linked-project"); await symlink(paths.project, linked);
   await expect(scoreWholeDeck(paths, updated, scenario, initial, file, { mappingFile: fixture.mappingFile, answersFile: join(linked, "subject-answers.json") })).rejects.toThrow(/outside|project/i);

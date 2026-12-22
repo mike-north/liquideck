@@ -7,9 +7,11 @@
  * and this checkout's framework versions make, printing one line per file
  * that differs. It only reads: `pnpm run fix:starter` writes the starter.
  */
+import { fileURLToPath } from "node:url";
+
 import { STARTER_DIR, STARTER_FIXTURE, starterDifferences } from "./starter.ts";
 
-const root = new URL("../../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const differences = await starterDifferences(root);
 
 if (differences.length === 0) {

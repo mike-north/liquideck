@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { action, defineActions, defineDeck, defineKeptSource, mountDeck, page, reaction, showPage, STREAM_DECK_PLUS_XL, type DataOf, type DueWork, type KeptSource, type MountedDeck, type RunContext, type World } from "../../src/index.js";
-import { MONDAY, later, recordingWorld, type RecordingWorld } from "./helpers.js";
+import { MONDAY, contextOf, later, recordingWorld, runOf, type RecordingWorld } from "./helpers.js";
 import { heldDueHolds } from "../../src/runtime.js";
 
 /** Deliver deferred outcomes using microtasks only; the mounted clock owns all timing. */
@@ -74,13 +74,6 @@ function mount(sources: readonly KeptSource<unknown>[], moment: Date, recording:
   return { running, recording, logs };
 }
 
-/** The recorded run of an action, matched by payload when given; fails loudly rather than skipping a step. */
-function runOf(recording: RecordingWorld, name: string, payload?: unknown): RecordingWorld["runs"][number] {
-  const found = recording.runs.find(run => run.request.action === name && (payload === undefined || run.request.payload === payload));
-  if (found === undefined) throw new Error(`Missing run of ${name}${payload === undefined ? "" : ` (${JSON.stringify(payload)})`}`);
-  return found;
-}
-const contextOf = (recording: RecordingWorld, name: string, payload?: unknown): Omit<RunContext<string>, "secrets"> => runOf(recording, name, payload).request.context;
 /** Each remind run's payload, in dispatch order. */
 const reminded = (recording: RecordingWorld): readonly unknown[] => recording.runs.filter(run => run.request.action === "remind").map(run => run.request.payload);
 
@@ -712,7 +705,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("touched sour
     expect(recording.runs.some(run => run.request.action === "restore")).toBe(true);
     expect(running.read(r.source).value?.a).toEqual(s(1));
     expect(reminded(recording)).toEqual(["a"]);
-    if (boundary === "push") running.retire();
+    if (boundary === "push") running.handover.retire();
     running.stop();
     const successor = mount([r.source, other], s(3), recording, world); await deliver();
     expect(reminded(recording)).toEqual(["a", "a"]);
@@ -814,7 +807,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("touched sour
     first.running.advanceTo(s(0.5)); first.running.perform(r.edit());
     await contextOf(first.recording, "edit").write(r.source, data => ({ ...data, note: 1 }));
     first.running.advanceTo(s(2.5)); expect(reminded(first.recording)).toEqual([]);
-    if (boundary === "detach") first.running.retire();
+    if (boundary === "detach") first.running.handover.retire();
     first.running.stop();
     const successor = mount([r.source], s(3), first.recording); await deliver();
     expect(reminded(first.recording)).toEqual(["a"]);
@@ -828,7 +821,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("touched sour
   it("a successor mounted after a push admits a moment that elapsed during grace", async () => {
     const r = reminders({ a: s(1), b: s(2) }, { consume: "body" }); const { running, recording, logs } = mount([r.source], MONDAY); await deliver();
     running.advanceTo(s(1)); await contextOf(recording, "remind", "a").write(r.source, data => without(data, "a"));
-    running.retire(); running.advanceTo(s(2.5)); runOf(recording, "remind", "a").work(); await deliver();
+    running.handover.retire(); running.advanceTo(s(2.5)); runOf(recording, "remind", "a").work(); await deliver();
     expect(reminded(recording)).toEqual(["a"]); expect(logs.some(line => line.includes(iso(s(2))))).toBe(false); running.stop();
     const successor = mount([r.source], s(3), recording); await deliver();
     expect(reminded(recording)).toEqual(["a", "b"]); expect(successor.logs).toContain(beganLate(s(2), s(3))); successor.running.stop();

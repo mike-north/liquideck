@@ -13,6 +13,7 @@
 import { cp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -33,7 +34,7 @@ import { TemporaryDirectories } from "../vitest/temp-dirs.ts";
 const temporary = new TemporaryDirectories();
 afterEach(async () => { await temporary.removeAll(); });
 
-const ROOT = new URL("../../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const WHOLE_DECK = join(ROOT, "scenarios", "whole-deck");
 const OMNIFOCUS_COUNTS = join(ROOT, "scenarios", "omnifocus-counts");
 

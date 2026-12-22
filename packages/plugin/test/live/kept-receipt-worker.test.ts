@@ -1,7 +1,7 @@
-/** Storage invalidation must survive the worker's asynchronous module load. */
+/** The worker forwards history and kept-data evidence across the mount boundary. */
 import { noSecrets } from "@liquideck/core";
 import type { EventEmitter } from "node:events";
-import { STREAM_DECK_PLUS_XL, defineDeck, liveWorld, mountDeck, page, type Deck } from "@liquideck/core";
+import { STREAM_DECK_PLUS_XL, defineDeck, liveWorld, mountDeck, page, type Deck, type Handover } from "@liquideck/core";
 import { expect, it, vi } from "vitest";
 import type { FromWorker, ToWorker } from "../../src/live/protocol.js";
 
@@ -11,6 +11,9 @@ const control = vi.hoisted(() => ({
   entered: Promise.withResolvers<undefined>(),
   loaded: Promise.withResolvers<Deck>(),
   sent: [] as FromWorker[], order: [] as string[],
+  commit: vi.fn<Handover["commit"]>(),
+  commitWithoutHistory: vi.fn<Handover["commitWithoutHistory"]>(),
+  retire: vi.fn<Handover["retire"]>(),
   receive: vi.fn(),
   invalidate: vi.fn(),
 }));
@@ -31,11 +34,16 @@ vi.mock("../../src/deck-module.js", () => ({ loadDeckModule: () => {
   return control.loaded.promise;
 } }));
 vi.mock("@liquideck/stream-deck-app", async importOriginal => ({ ...await importOriginal<typeof import("@liquideck/stream-deck-app")>(), hostDeck: () => ({
-  receiveKeptReceipt: control.receive,
-  invalidateKeptReceipt: () => { control.invalidate(); control.order.push("invalidated"); },
+  handover: {
+    commit: control.commit,
+    commitWithoutHistory: control.commitWithoutHistory,
+    retire: control.retire,
+    receiveKeptReceipt: control.receive,
+    invalidateKeptReceipt: () => { control.invalidate(); control.order.push("invalidated"); },
+  },
 }) }));
 
-it("applies an invalidation received before mount before delivering the later storage receipt", async () => {
+it("honors pre-mount invalidation and forwards the installed shell's hand-over messages", async () => {
   const importing = import("../../src/live/deck-worker.js");
   await control.entered.promise;
   const port = control.port;
@@ -48,7 +56,28 @@ it("applies an invalidation received before mount before delivering the later st
   expect(control.sent).not.toContainEqual(expect.objectContaining({ type: "failed" }));
   expect(control.order).toEqual(["invalidated", "mounted"]);
   expect(control.invalidate).toHaveBeenCalledTimes(1);
-  const receipt = mountDeck(deck, {  at: new Date(0), world: liveWorld({ secrets: noSecrets }) }).retirement.receipt;
-  port.emit("message", { type: "hold", receipt, inherited: true, confirmed: false } satisfies ToWorker);
-  expect(control.receive).toHaveBeenCalledWith(receipt);
+  const predecessor = mountDeck(deck, {  at: new Date(0), world: liveWorld({ secrets: noSecrets }) });
+  try {
+    const history = predecessor.handover.retire();
+    const receipt = predecessor.handover.retirement.receipt;
+    port.emit("message", { type: "hold", receipt, inherited: true, confirmed: false } satisfies ToWorker);
+    expect(control.receive).toHaveBeenCalledWith(receipt);
+
+    control.retire.mockReturnValue(history);
+    const calls = [
+      { type: "commit", history },
+      { type: "commit", history: undefined },
+      { type: "commitWithoutHistory", cause: "timeout" },
+      { type: "retire" },
+      { type: "invalidateKeptReceipt" },
+    ] satisfies ToWorker[];
+    for (const call of calls) port.emit("message", call);
+    expect(control.commit.mock.calls[0]?.[0]).toBe(history);
+    expect(control.commit).toHaveBeenNthCalledWith(2, undefined);
+    expect(control.commit).toHaveBeenCalledTimes(2);
+    expect(control.commitWithoutHistory).toHaveBeenCalledExactlyOnceWith("timeout");
+    expect(control.retire).toHaveBeenCalledExactlyOnceWith();
+    expect(control.sent).toContainEqual({ type: "retired", history });
+    expect(control.invalidate).toHaveBeenCalledTimes(2);
+  } finally { predecessor.stop(); }
 });

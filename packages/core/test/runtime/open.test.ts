@@ -63,7 +63,7 @@ describe("openUrl", () => {
     expect(execFile.mock.calls[0]?.[1]).toEqual(["x-test:$(touch%20/tmp/owned);echo"]);
   });
 
-  it("opens another item when an id from data is written into the URL as it is, and the task when it is encoded, as the doc says", async () => {
+  it("passes traversal as a different path when interpolated raw and as one URL segment when encoded", async () => {
     opens();
     const id = "../../forecast";
     await tapLive(openUrl(`omnifocus:///task/${id}`));
@@ -78,7 +78,7 @@ describe("openUrl", () => {
     expect(execFile.mock.calls.map((call) => call[1])).toEqual([["omnifocus:///perspective/Due%20Soon"], ["mailto:hi there@example.com"]]);
   });
 
-  it("opens omnifocus:/// for an id of .., which encodeURIComponent leaves as it is, as the doc says", async () => {
+  it("normalizes a complete dot segment even after encodeURIComponent", async () => {
     opens();
     expect(encodeURIComponent("..")).toBe("..");
     await tapLive(openUrl(`omnifocus:///task/${encodeURIComponent("..")}`));

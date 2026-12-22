@@ -23,7 +23,7 @@ describe("reaction entries", () => {
     const logs: string[] = [];
     const candidate = mountDeck(deckWith(reaction({ name: "mode", read, enter: n => [light(String(n)), mode.set(n + 1)] })), {  at: later(20_000), world: world.world, committed: false, log: line => { logs.push(line); } });
     candidate.perform(mode.set(1));
-    candidate.commit(old.retire());
+    candidate.handover.commit(old.handover.retire());
     expect(world.runs.map(({ request }) => request.payload)).toEqual(["1"]);
     expect(logs).toContain("the reaction mode: entered again within one event; not performed");
     old.stop(); candidate.stop();
@@ -46,7 +46,7 @@ describe("reaction entries", () => {
     const committedAt = scenario === "lost" ? 22_000 : 32_000;
     if (clock) old.advanceTo(later(committedAt));
     candidate.advanceTo(later(committedAt));
-    candidate.commit(old.retire());
+    candidate.handover.commit(old.handover.retire());
     if (clock) candidate.advanceTo(later(committedAt + 125));
     expect([...oldWorld.runs, ...nextWorld.runs].map(({ request }) => request.payload)).toEqual([scenario === "lost" ? "new" : "old"]);
     candidate.advanceTo(later(scenario === "lost" ? 50_000 : 55_000));
@@ -66,7 +66,7 @@ describe("reaction entries", () => {
     const logs: string[] = [];
     const candidate = mountDeck(deckWith(reaction({ name: change === "renamed" ? "renamedLights" : "lights", read: change === "source" ? view => view.data(b).value?.on ? "meeting" : undefined : change === "derived" ? view => view.data(a).value?.other ? "meeting" : undefined : read, enter: light("never") })), {  at: later(20_000), world: nextWorld.world, committed: false, log: line => { logs.push(line); } });
     nextWorld.answer(change === "source" ? b : a, { on: true, other: true }); await flush();
-    candidate.commit(old.retire());
+    candidate.handover.commit(old.handover.retire());
     expect(nextWorld.runs).toEqual([]);
     expect(logs).toContain(`the reaction ${change === "renamed" ? "renamedLights" : "lights"}: starting fresh on push: ${change === "renamed" || change === "new" ? "no matching predecessor reaction" : "its reading changed"}`);
     old.stop(); candidate.stop();
@@ -83,7 +83,7 @@ describe("reaction entries", () => {
     const candidate = mountDeck(deckWith(reaction({ name: "lights", read, enter: light("new") })), {  at: later(25_000), world: { ...nextWorld.world, fetch: (...args) => fail ? Promise.reject(new Error("offline")) : nextWorld.world.fetch(...args) }, committed: false, log: () => undefined });
     nextWorld.answer(source, { on: false }); await flush();
     old.advanceTo(later(30_000)); oldWorld.answer(source, { on: true }); await flush();
-    candidate.commit(old.retire());
+    candidate.handover.commit(old.handover.retire());
     fail = true;
     candidate.advanceTo(later(55_000)); await flush();
     fail = false;
@@ -103,7 +103,7 @@ describe("reaction entries", () => {
     const candidate = mountDeck(deckWith(reaction({ name: "lights", read, enter: light("new") })), {  at: later(25_000), world: nextWorld.world, committed: false });
     nextWorld.answer(source, { on: false }); await flush();
     old.advanceTo(later(30_000)); oldWorld.answer(source, { on: true }); await flush();
-    candidate.commit(old.retire());
+    candidate.handover.commit(old.handover.retire());
     candidate.advanceTo(later(32_000));
     candidate.perform(setMode(false)); candidate.perform(setMode(true));
     expect([...oldWorld.runs, ...nextWorld.runs].filter(({ request }) => request.action === "light").map(({ request }) => request.payload)).toEqual(["old"]);
@@ -130,7 +130,7 @@ describe("reaction entries", () => {
     const candidate = mountDeck(deckWith(reaction({ name: "lights", read, enter: it => light(`new:${it}`) })), {  at: later(25_000), world: nextWorld.world, committed: false });
     nextWorld.answer(source, { on: false }); await flush();
     old.advanceTo(later(30_000)); oldWorld.answer(source, { on: true }); await flush();
-    candidate.commit(old.retire());
+    candidate.handover.commit(old.handover.retire());
     candidate.advanceTo(later(32_000));
     candidate.advanceTo(later(55_000)); nextWorld.answer(source, { on: true }); await flush();
     expect([...oldWorld.runs, ...nextWorld.runs].map(({ request }) => request.payload)).toEqual(sourceFree ? ["old", "new:clock"] : ["old"]);
@@ -290,7 +290,7 @@ describe("reaction entries", () => {
     let reads = 0;
     const world = recordingWorld();
     const deck = mountDeck(deckWith(reaction({ read: (view) => { reads += 1; return view.now.getTime(); }, enter: light("never") })), {  at: MONDAY, world: world.world, committed: false });
-    deck.stop(); deck.commit(); deck.advanceTo(later(1_000)); deck.frame();
+    deck.stop(); deck.handover.commit(); deck.advanceTo(later(1_000)); deck.frame();
     expect(reads).toBe(1);
     expect(world.runs).toEqual([]);
   });
@@ -300,11 +300,11 @@ describe("reaction entries", () => {
     const deck = mountDeck(deckWith(reaction({ read: item, enter: (n) => light(String(n)) })), {  at: MONDAY, world: world.world, committed: false });
     deck.perform(mode.set(1)); deck.frame();
     expect(world.runs).toEqual([]);
-    deck.commit();
+    deck.handover.commit();
     expect(world.runs).toEqual([]);
     deck.perform(mode.set(2));
     expect(world.runs.map(({ request }) => request.payload)).toEqual(["2"]);
-    deck.commit(); deck.perform(mode.set(3));
+    deck.handover.commit(); deck.perform(mode.set(3));
     expect(world.runs.map(({ request }) => request.payload)).toEqual(["2", "3"]);
   });
 
@@ -312,7 +312,7 @@ describe("reaction entries", () => {
     const source = defineSource({ name: "lateCommit", shape: { on: "boolean" }, fetch: () => Promise.resolve({ on: true }) });
     const world = recordingWorld();
     const deck = mountDeck(deckWith(reaction({ read: (view) => view.data(source).value?.on ? "on" : undefined, enter: light("never") })), {  at: MONDAY, world: world.world, committed: false });
-    deck.commit();
+    deck.handover.commit();
     world.answer(source, { on: true }); await flush();
     expect(world.runs).toEqual([]);
   });
@@ -329,7 +329,7 @@ describe("reaction entries", () => {
       "the run of before: performing requested effects while the deck is uncommitted",
       "the follow-on of before: performing requested effects while the deck is uncommitted",
     ]);
-    deck.commit();
+    deck.handover.commit();
     expect(world.runs).toHaveLength(3);
   });
 

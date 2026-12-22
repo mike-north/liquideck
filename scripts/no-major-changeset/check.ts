@@ -4,9 +4,11 @@
  * Exits non-zero, naming each offending changeset, when any changeset in the
  * repository's `.changeset` directory declares a `major` release.
  */
+import { fileURLToPath } from "node:url";
+
 import { findMajorReleases, readChangesets } from "./no-major-changeset.ts";
 
-const changesets = await readChangesets(new URL("../../.changeset/", import.meta.url).pathname);
+const changesets = await readChangesets(fileURLToPath(new URL("../../.changeset/", import.meta.url)));
 const offenders = findMajorReleases(changesets);
 
 if (offenders.length === 0) {

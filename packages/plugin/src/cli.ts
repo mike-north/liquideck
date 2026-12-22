@@ -19,7 +19,7 @@ const USAGE = [
   "  deck-module: a module whose default export is a deck made by defineDeck, e.g. src/deck.ts",
   "  --out:    where to write the plugin (default: dist)",
   "  --name:   the name of the profile the plugin installs (default: the name in package.json)",
-  "  push exit codes: 0 running, 1 refused, 2 no answer, 3 another push is busy",
+  "  push exit codes: 0 running, 1 refused (follow the printed advice), 2 no answer, 3 another push is busy",
 ].join("\n");
 
 /** The `name` from the current directory's `package.json`, if there is one. */

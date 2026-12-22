@@ -1,5 +1,6 @@
 /** Interrupted evidence publication completes exact retained bytes without replaying a run. */
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -10,7 +11,8 @@ import type { CountKeysResults } from "./results.ts";
 import { runPaths } from "./run-dir.ts";
 import { readAgentScenario } from "./scenario.ts";
 import { OPENING, source, standIn } from "./stand-in-deck.ts";
-import { assertScored, freezeSubject, OBSERVER_CWD, recordScored } from "./subject-end.ts";
+import { assertScored, OBSERVER_CWD, recordScored } from "./subject-end.ts";
+import { syntheticTurn } from "./synthetic-turn.ts";
 import { finalizeWindows } from "./window-evidence.ts";
 
 /** Faults act at visible-file boundaries, regardless of the atomic filesystem operation used. */
@@ -69,14 +71,14 @@ async function bytes(dir: string): Promise<Record<string, string>> {
 
 /** Only local frozen source and valid prospective records are constructed. */
 async function setup(manual = false, message = "manual source verification pending") {
-  await mkdir(join(OBSERVER_CWD, "temp"), { recursive: true });
-  const dir = await mkdtemp(join(OBSERVER_CWD, "temp", "publication-"));
+  const dir = await mkdtemp(join(tmpdir(), "publication-"));
   temporary.push(dir);
   const paths = runPaths(dir);
   await mkdir(join(paths.project, "src", "sources"), { recursive: true });
   await writeFile(join(paths.project, "src", "sources", "tasks.ts"), "// Calendar window\nconst soon = days(now, 1, 2);\n");
-  const end = await freezeSubject(paths, new Date().toISOString());
-  await writeFile(paths.record, JSON.stringify({ scenario: "omnifocus-counts", arm: "jsx", commit: "sentinel-source", turns: [], subjectEnd: end }));
+  const turn = await syntheticTurn(paths);
+  const { subjectEnd: end } = turn;
+  await writeFile(paths.record, JSON.stringify({ scenario: "omnifocus-counts", arm: "jsx", commit: "sentinel-source", ...turn }));
   const scenario = await readAgentScenario(join(OBSERVER_CWD, "scenarios/omnifocus-counts"));
   if (scenario.grading !== "count-keys") throw new Error("test requires count keys");
   const empty = emptyResults(scenario);
