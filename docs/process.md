@@ -334,7 +334,9 @@ earlier unmute. If the mute command fails, the mic stays live. The failure
 is logged and the example does not retry.
 
 Known gaps are replacement of a running build by a push while a press is
-held, device disconnects, and unusual or displaced app slot reports.
+held, device disconnects, unusual or displaced app slot reports, and a
+control whose drawing throws while a press is held, which can stop the
+deck's worker before the press ends.
 Cleanup across those boundaries is outside the held-press guarantee.
 
 ### Worker replacement
