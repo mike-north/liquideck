@@ -342,7 +342,7 @@ From [`test/mic.test.tsx`](../../examples/test/mic.test.tsx):
   });
 ```
 
-And from the same file, the cancelled press.
+The cancelled press has its own case.
 
 From [`test/mic.test.tsx`](../../examples/test/mic.test.tsx):
 
