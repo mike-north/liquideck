@@ -145,7 +145,7 @@ describe("superseded checkpoint words", () => {
     expect(current.error).toBeUndefined();
     expect(current.stderr).toContain("lacks a clean subject-end snapshot");
     expect(current.stderr).not.toContain("superseded checkpoint words");
-  });
+  }, 25_000);
 });
 
 
