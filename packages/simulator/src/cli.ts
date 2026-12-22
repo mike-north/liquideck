@@ -9,11 +9,12 @@
  * the user's store. `--no-secrets` opens the default browser with an empty
  * store, so the user's store is never opened.
  *
- * Exits 0 after `--help`; 2 for a usage mistake. Otherwise it runs until
- * stopped.
+ * Exits 0 after `--help`; 1 when the deck module is missing; 2 for a usage
+ * mistake. Otherwise it runs until stopped.
  */
 
-import { resolve } from "node:path";
+import { existsSync, readdirSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { userSecrets } from "@liquideck/secrets";
 
@@ -42,6 +43,13 @@ function misuse(message: string): never {
   process.exit(2);
 }
 
+/** Whether a deck module is there, named as Vite accepts it: with or without its extension, or by its folder. */
+function deckModuleExists(path: string): boolean {
+  if (existsSync(path)) return true;
+  const folder = dirname(path);
+  return existsSync(folder) && readdirSync(folder).some((name) => name.startsWith(`${basename(path)}.`));
+}
+
 let parsed;
 try {
   parsed = parseArgs({
@@ -63,9 +71,14 @@ if (parsed.values.help === true) {
 const [deckPath, ...extra] = parsed.positionals;
 if (deckPath === undefined) misuse("No deck module was given.");
 if (extra.length > 0) misuse(`Expected one deck module, got ${String(parsed.positionals.length)}.`);
+const deckModule = resolve(deckPath);
+if (!deckModuleExists(deckModule)) {
+  console.error(`There is no deck module at ${deckModule}.`);
+  process.exit(1);
+}
 
 await startDevServer({
-  deckModule: resolve(deckPath),
+  deckModule,
   secretStore: parsed.values["no-secrets"] === true ? disabledSecrets : userSecrets,
   open: openPreview,
 });

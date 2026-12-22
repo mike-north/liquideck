@@ -141,4 +141,17 @@ describe("liquideck-simulator arguments", () => {
     expect(command.stderr()).toContain(complaint);
     expect(command.stderr()).toContain("Usage: liquideck-simulator");
   });
+
+  it("serves a deck module named without its extension", async () => {
+    running = run(["--no-secrets", "deck"], home, project);
+    expect((await fetch(await served(running))).status).toBe(200);
+  }, 30_000);
+
+  it("refuses a deck module that is not there, naming it, exit 1, and serves nothing", async () => {
+    const command = run(["--no-secrets", "nope.ts"], home, project);
+    expect(await command.exited).toBe(1);
+    expect(command.stderr()).toContain("There is no deck module at ");
+    expect(command.stderr()).toContain("nope.ts");
+    expect(command.stdout()).toBe("");
+  });
 });

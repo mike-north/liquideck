@@ -21,6 +21,7 @@ Report what the command says:
 
 - Exit **0**: the deck is running. Only this outcome lets you say the change is on the device.
 - Exit **1**: the change needs a reinstall, for example because it adds a page; a broken module or refused mount can also be refused. The old deck keeps running. Pass the printed reason and the exact `open` command to the user, because only the user can confirm the install. Do not say the change is on the device.
+  When it prints an error and no `open` command, the deck could not be built or the shell failed to start it: the designer fixes the cause and pushes again, and the user is not asked to reinstall.
 - Exit **2**: no shell answered. Say the deck isn't confirmed running and name the likely causes the command prints: the plugin may not be installed, may belong to another project, or may not be running. Never report success, retry in a loop, or try to start anything yourself.
 - Exit **3**: another push holds the folder, or a claim was left behind. Report the printed message and say the change is not confirmed running. If the message names a push process, wait about ten seconds and ask the designer for one more push; the other push delivers only its own build. If exit 3 occurs again, or the message names a claim left behind without naming a push process, tell the user the message. Never remove `.push-claim` yourself or retry in a loop.
 

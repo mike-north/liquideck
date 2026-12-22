@@ -12,7 +12,7 @@
  * writes the files the names point at.
  */
 
-import { DeviceType as AppDeviceType, type Manifest } from "@elgato/streamdeck";
+import type { DeviceType as AppDeviceType, Manifest } from "@elgato/streamdeck";
 import { STREAM_DECK_PLUS_XL, type DeviceType } from "@liquideck/core";
 
 /** The plugin's UUID, in the reverse-DNS form the app requires. */
@@ -92,11 +92,17 @@ export interface DeclaredProfile {
 /**
  * The app's device type for each device core knows, as a manifest's
  * `Profiles[].DeviceType` takes it. Core's numbers are the app's own, so
- * this only carries them into the SDK's enum; a device added to core needs
+ * this only types them as the SDK's enum; a device added to core needs
  * its entry here.
+ *
+ * The SDK is imported for its types alone. Loading it installs an
+ * `uncaughtException` listener that logs to a `logs/` folder in the current
+ * directory and keeps the process alive, so a command that loaded it would
+ * hide its own errors and exit 0.
  */
 const APP_DEVICE_TYPES: Readonly<Record<DeviceType, AppDeviceType>> = {
-  [STREAM_DECK_PLUS_XL]: AppDeviceType.StreamDeckPlusXL,
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-assignment -- naming the enum member would load the SDK; the compiler still refuses a number the enum lacks.
+  [STREAM_DECK_PLUS_XL]: STREAM_DECK_PLUS_XL,
 };
 
 /**

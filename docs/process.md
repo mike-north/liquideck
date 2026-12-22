@@ -299,6 +299,8 @@ changes the wait. The sample project's script is `pnpm run push:deck`.
   Protocol 4 requires a fresh profile whose installed action settings attest
   to the generated device, profile name and page count. Earlier fixed shells
   cannot acquire these checks, open-run reporting or bounded settling by push.
+  A deck that cannot be built also exits 1: the command prints the error and no
+  `open` command, and asks nothing of the shell.
 - Exit **2**: no shell answered. It may not be installed, may be running
   from another project, or may not be running. A stale status file never
   counts as an answer.
