@@ -793,7 +793,7 @@ Grouping those messages would change the installed shell's contract and
 force a reinstall for an API change used by hosts. The shell keeps sending
 the same messages and the worker calls the shared object behind them.
 New calls that cross the wire still require explicit message kinds and
-worker dispatch. [Wire and lifecycle evidence](live-reload.md#hand-over-on-protocol-12).
+worker dispatch. [Wire and lifecycle evidence at `d8b1c05`](https://github.com/mike-north/liquideck/blob/d8b1c05/docs/research/live-reload.md#hand-over-on-protocol-12).
 
 ### `@liquideck/core`
 

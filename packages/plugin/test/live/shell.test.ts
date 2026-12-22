@@ -631,6 +631,15 @@ it.each([
   await until(() => { expect(image(p.app, p.app.slotAt({ kind: "key", row: 0, column: 0 }))).toContain("Home:1"); });
 }, 30_000);
 
+it.each([
+  ["a null record", null],
+  ["a record without a request ID", { id: "e".repeat(64), at: new Date(0).toISOString() }],
+])("mounts the selected deck when request.json holds %s", async (_label, request) => {
+  const p = await project(worker => writeJson(join(dirname(dirname(worker)), "request.json"), request));
+  await until(async () => { expect(await readStatus(p.options.folder)).toMatchObject({ id: p.oldId, state: "running" }); });
+  expect(await readJson(join(p.options.folder, "request.json"))).toEqual(request);
+}, 30_000);
+
 it.each(["device", "protocol"] as const)("the CLI reports a shell-side %s mismatch and retains the old deck", async mismatch => {
   const p = await project(undefined, { prepare: root => writeFile(join(root, "src/deck.ts"), routeDeck(["Home"])) });
   const before = [...p.app.imageCommands];

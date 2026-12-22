@@ -1358,9 +1358,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     await reportProfileFault();
     const current = await readCurrent(options.folder);
     if (current === undefined) { await missing(); return; }
-    const requestPath = join(options.folder, "request.json");
-    const raw = await readJson<unknown>(requestPath);
-    const incoming = parsePushRequest(raw);
+    const incoming = parsePushRequest(await readJson<unknown>(join(options.folder, "request.json")));
     // Answer each push even before installed evidence arrives. A compatible
     // request remains pending for activation; an incompatible request is fully
     // handled here and must not overwrite a later successful current mount.

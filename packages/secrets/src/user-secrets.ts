@@ -183,9 +183,9 @@ export const userSecrets: SecretStore = {
 
 /**
  * Store a secret in the user's store, replacing the file for its exact name.
- * A symbolic link or a file with
- * multiple hard links blocks replacement. The file is readable by the user
- * only. Surrounding whitespace, such as the newline a pipe adds, is dropped.
+ * A symbolic link or a file with multiple hard links blocks replacement.
+ * The file is readable by the user only. Surrounding whitespace, such as the
+ * newline a pipe adds, is dropped.
  *
  * Only the `liquideck-secrets set` command stores, from a pipe, and the
  * package does not export this: deck code never stores, because a value

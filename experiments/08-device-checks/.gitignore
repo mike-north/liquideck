@@ -1,0 +1,4 @@
+# Recordings are gigabytes and stay local; the per-run tables in evidence/ are committed.
+evidence/video/
+# Local plugin state from the runs.
+control.json

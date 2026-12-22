@@ -360,8 +360,8 @@ profileKey, at }` and describes the latest mount result. `request.json` is
   `status.json`, publishes its exact request, and writes `current` when
   compatible. The exact response matches both build ID and request ID. Only an
   exact refusal can authorize fresh-install advice. While waiting, `push`
-  remembers a refusal from `status.json` or `refusal.json` only when both IDs match. If the deadline passes without an
-  exact refusal reply, that record gives exit 1 and log-and-retry advice.
+  remembers a refusal from `status.json` or `refusal.json` only when both IDs
+  match. If the deadline passes without an exact refusal reply, that record gives exit 1 and log-and-retry advice.
   Mounted crashes lack the request ID, and success requires an exact running reply.
   Exits 0 running, 1 refused, 2 no shell answered, 3 another push holds the
   folder or its claim needs attention.
@@ -617,7 +617,7 @@ cannot acquire authority over the canonical path of a fresh same-hash build.
 Known obsolete accepted builds are eventually removed by successful cleanup;
 unrelated files, staging directories, producer-owned publications and unknown
 complete directories remain protected. These are private publication/storage
-rules within the existing protocol-3 design, with no new public API or authoring
+rules within the existing design, with no new public API or authoring
 concept.
 
 ## 5. What can be proved without hardware, and what can't
