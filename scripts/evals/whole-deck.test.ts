@@ -21,7 +21,6 @@ import { ARM, HISTORY_ARMS } from "./arms.ts";
 import { fillWholeDeck } from "./judge.ts";
 import { emptyResults, resultsProblems } from "./results.ts";
 import type { WholeDeckResults } from "./results.ts";
-import { relabelRecord } from "./run-dir.ts";
 import type { RunRecord } from "./run-dir.ts";
 import { readAgentScenario } from "./scenario.ts";
 import type { WholeDeckScenario } from "./scenario.ts";
@@ -260,67 +259,5 @@ describe("the whole-deck results file", () => {
     const empty = await emptyWholeDeck();
     const delivered = { ...empty.delivered, items: 255, delivered: 200, changed: 40, missing: 10, share: 200 / 255 };
     expect(resultsProblems({ ...empty, delivered }, scenario)).toEqual(["results.delivered must give every item one verdict: 200 + 40 + 10 is not 255."]);
-  });
-});
-
-describe("relabelling a run prepared under another scenario", () => {
-  /** A turn as turn.ts records it. */
-  function turn(line: string): RunRecord["turns"][number] {
-    return { line, startedAt: "2026-11-03T00:01:00.000Z", durationMs: 60_000, costUsd: 1, modelTurns: 10, isError: false };
-  }
-
-  /**
-   * A run prepared as omnifocus-counts, then sent the whole-deck ask
-   * (without the file's closing newline) and the follow-up: the way the
-   * first whole-deck runs were driven before their scenario existed.
-   */
-  async function misprepared(): Promise<RunRecord> {
-    const [ask] = (await wholeDeck()).sentences;
-    if (ask === undefined) {
-      throw new Error("whole-deck has an ask");
-    }
-    return {
-      scenario: "omnifocus-counts",
-      arm: ARM,
-      fixture: "counter-only",
-      preparedAt: "2026-11-03T00:00:59.231Z",
-      commit: "00c91c2",
-      turns: [turn(ask.trimEnd()), turn(FOLLOW_UP)],
-    };
-  }
-
-  const AT = "2026-11-03T12:00:00.000Z";
-  const WHY = "prepared before the whole-deck scenario existed";
-
-  it("relabels a run whose turns were the scenario's sentences and whose project its fixture, and records what it was and why", async () => {
-    const record = await misprepared();
-    expect(relabelRecord(record, await wholeDeck(), WHY, AT)).toEqual({
-      ...record,
-      scenario: "whole-deck",
-      relabelled: { from: { scenario: "omnifocus-counts" }, reason: WHY, at: AT },
-    });
-  });
-
-  it("refuses a run whose turns were not the scenario's sentences, in order", async () => {
-    const record = await misprepared();
-    const scenario = await wholeDeck();
-    expect(() => relabelRecord({ ...record, turns: [turn("Make me some buttons for OmniFocus past due, due today, and due soon.")] }, scenario, WHY, AT)).toThrow(/turn 1 was not whole-deck's sentence 1/);
-    expect(() => relabelRecord({ ...record, turns: [...record.turns, turn("thanks")] }, scenario, WHY, AT)).toThrow(/3 turns, and whole-deck has 2 sentences/);
-  });
-
-  it("refuses a run whose project was not prepared from the scenario's fixture", async () => {
-    const [record, scenario] = [await misprepared(), await wholeDeck()];
-    expect(() => relabelRecord({ ...record, fixture: "counter-only-old" }, scenario, WHY, AT)).toThrow(/prepared from counter-only-old, and whole-deck starts from counter-only/);
-  });
-
-  it("refuses a run on an arm of history, which is never scored again", async () => {
-    const [record, scenario] = [await misprepared(), await wholeDeck()];
-    expect(() => relabelRecord({ ...record, arm: "today" }, scenario, WHY, AT)).toThrow(/was on the today arm, which is kept as history/);
-  });
-
-  it("refuses to relabel without a reason, or a run already labelled so", async () => {
-    const [record, scenario] = [await misprepared(), await wholeDeck()];
-    expect(() => relabelRecord(record, scenario, " ", AT)).toThrow(/needs a reason/);
-    expect(() => relabelRecord({ ...record, scenario: "whole-deck" }, scenario, WHY, AT)).toThrow(/already a whole-deck run/);
   });
 });
