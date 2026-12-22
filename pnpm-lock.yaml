@@ -212,9 +212,6 @@ importers:
       '@liquideck/core':
         specifier: workspace:^
         version: link:packages/core
-      '@liquideck/simulator':
-        specifier: workspace:^
-        version: link:packages/simulator
       '@liquideck/testing':
         specifier: workspace:^
         version: link:packages/testing
@@ -242,9 +239,6 @@ importers:
       eslint-plugin-tsdoc:
         specifier: 0.5.4
         version: 0.5.4(eslint@10.14.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
-      fflate:
-        specifier: 0.8.3
-        version: 0.8.3
       jiti:
         specifier: ^2.7.0
         version: 2.7.0
