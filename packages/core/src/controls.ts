@@ -86,9 +86,11 @@ export type PressEnd<It> = Effects | ((reason: "released" | "cancelled", it: It,
  * the device. A press with `end` also ends as soon as its container closes or
  * shows a different item, a container opens over it, or its key object leaves
  * the cell. A press without `end` is checked against its place only at the
- * release: it does nothing if another showing or key placement is there by
- * then, and otherwise finishes on its original key and reading, even if a
- * container covered it in between. A release with no matching down does
+ * release. It does nothing if the showing it was pressed in has closed, even
+ * if the same item is shown again, or if a container covers the key at that
+ * moment. Otherwise it finishes on its original key and reading, even if its
+ * container now lays another key, or none, in the cell, or a container covered
+ * it in between. A release with no matching down does
  * nothing, including when finding or reading the control refused its down.
  *
  * A key whose presses send a message to UI state, or give a follow-on that

@@ -455,9 +455,11 @@ export interface MountedDeck {
    * deck clock or `hold` otherwise, then `up` and `end`. Each uses the
    * reading captured at down. A page change or its slot disappearing from the
    * device ends the press early. So does its container closing or showing a
-   * different item, or a container opening over it: at once for a key with
-   * `end`, and for a key without `end` only if that is still so at the
-   * release (see {@link KeySpec}). While the container shows the same item,
+   * different item, or a container opening over it, at once for a key with
+   * `end`. A key without `end` is checked at the release: its press does
+   * nothing if the showing it was pressed in has closed, even if the same
+   * item is shown again, or if a container still covers it (see
+   * {@link KeySpec}). While the container shows the same item,
    * replacing or removing the key ends only a press with `end`. An up without
    * a matching down does nothing.
    *
@@ -655,9 +657,10 @@ export interface MountedDeck {
    * too) and every input that reaches a press, even one that gives
    * no effects: each throws. It ends no held press. `cancelPress` then runs
    * no `end`, but still drops the press, so its later release does nothing.
-   * The release of a press still held calls its `tap` or `hold` (a dial's
-   * `press` or `hold`), then `end`; their effects are refused, so `keyUp` or
-   * `dialUp` throws. A page change after `stop` drops the press without
+   * The release of a press still in place calls its `tap` or `hold`, or its
+   * `up` when it has neither for that gesture (a dial's `press` or `hold`),
+   * then `end`. The deck refuses their effects, so `keyUp` or `dialUp` throws
+   * if any of them was called. A page change after `stop` drops the press without
    * running `end`.
    * `pageShown`, `advanceTo` and `frame` go on working.
    *
