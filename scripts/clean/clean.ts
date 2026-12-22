@@ -7,6 +7,8 @@
  * output, and `pnpm install` or the author owns them.
  */
 import { globSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** Where build output lands, relative to the workspace root. */
 const BUILD_OUTPUT = [
@@ -19,9 +21,10 @@ const BUILD_OUTPUT = [
   ".eslintcache", // eslint's cache
 ];
 
-const root = new URL("../../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const removed = globSync(BUILD_OUTPUT, { cwd: root });
 for (const path of removed) {
-  rmSync(new URL(path, `file://${root}`), { recursive: true, force: true });
+  // Glob results are literal filesystem names and may contain URL delimiters.
+  rmSync(join(root, path), { recursive: true, force: true });
 }
 console.log(`clean: removed ${String(removed.length)} path(s).`);

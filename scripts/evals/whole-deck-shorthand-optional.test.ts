@@ -11,7 +11,7 @@ import { entries, expressivenessFixture as createExpressivenessFixture, object, 
 import { mappedWholeDeckReport, readWholeDeckMapping, validateWholeDeckMapping } from "./whole-deck-mapping.ts";
 import { observeWholeDeckQuestions } from "./whole-deck-observer.ts";
 import { optionalFieldFixture as optionalFieldData, rewriteDeclaration, shorthandFixture as shorthandDeclaration } from "./whole-deck-shorthand-optional-fixture.ts";
-import { parseTranslationPlan, translateReport } from "./whole-deck-translation.ts";
+import { parseTranslationPlan, translateReport, validateOptionalReads } from "./whole-deck-translation.ts";
 import { inScoringZone } from "./truth.ts";
 import { decodeValue, encodeValue } from "./wire.ts";
 
@@ -177,6 +177,13 @@ describe("optional field reads", () => {
     expect(() => validateWholeDeckMapping(fixture.raw, fixture.loaded.sources)).toThrow("Optional reads require a declared optional report field.");
     fixture.fields["title"] = { op: "choose", when: { path: ["state"], equals: "playing" }, yes: { op: "read", path: ["title"] }, no: { op: "optionalRead", path: ["title"] } };
     expect(() => validateWholeDeckMapping(fixture.raw, fixture.loaded.sources)).toThrow("Optional reads require a declared optional report field.");
+  });
+  it("accepts an optional read beside a oneOf list and rejects it inside a string choice", () => {
+    const plan = parseTranslationPlan({ value: { op: "record", fields: {
+      choice: { op: "record", fields: { note: { op: "optionalRead", path: ["note"] } } },
+    } }, omitted: [], counts: [] }, "music");
+    expect(() => { validateOptionalReads(plan, { choice: { oneOf: [{ label: "string" }], "note?": "string" } }); }).not.toThrow();
+    expect(() => { validateOptionalReads(plan, { choice: { oneOf: ["on", "off"], "note?": "string" } }); }).toThrow("Optional reads require a declared optional report field.");
   });
   it("rejects a forged literal for an absent field", async () => {
     const fixture = await optionalFieldFixture();

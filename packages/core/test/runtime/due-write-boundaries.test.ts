@@ -1,7 +1,7 @@
 /** Ordinary precedence includes field restoration; retirement withdraws waiting write authority. */
 import { describe, expect, it } from "vitest";
-import { action, defineActions, defineDeck, defineKeptSource, mountDeck, page, STREAM_DECK_PLUS_XL, type DueWork, type Effects, type KeptSource, type RunContext } from "../../src/index.js";
-import { MONDAY, later, recordingWorld } from "./helpers.js";
+import { action, defineActions, defineDeck, defineKeptSource, mountDeck, page, STREAM_DECK_PLUS_XL, type DueWork, type Effects, type KeptSource } from "../../src/index.js";
+import { MONDAY, contextOf, later, recordingWorld } from "./helpers.js";
 
 /** Deliver controlled promise outcomes without advancing wall time. */
 async function deliver(): Promise<void> { for (let turn = 0; turn < 40; turn += 1) await Promise.resolve(); }
@@ -9,12 +9,6 @@ async function deliver(): Promise<void> { for (let turn = 0; turn < 40; turn += 
 const deckOf = (sources: readonly KeptSource<unknown>[]) => defineDeck({ device: STREAM_DECK_PLUS_XL, dueSources: sources, pages: [page("home", [])] });
 /** A separate timer lets expected annotation fields have an independent take-back. */
 const timer = (perform: () => Effects) => defineKeptSource({ name: "timer", shape: { "at?": "date" }, initial: { at: later(1000) }, due: (data): DueWork | undefined => data.at === undefined ? undefined : { at: data.at, perform } });
-/** Public run contexts keep the tests independent of runtime queue representation. */
-function contextOf(world: ReturnType<typeof recordingWorld>, name: string): Omit<RunContext<string>, "secrets"> {
-  const context = world.runs.find(run => run.request.action === name)?.request.context;
-  if (context === undefined) throw new Error(`No dispatched ${name}`);
-  return context;
-}
 
 describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due write boundaries repetition %i", () => {
   it.each(["body", "expectation"] as const)("an overtaking ordinary change starts from restored fields (%s)", async origin => {
@@ -105,7 +99,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due write bo
       perform: request => { if (request.action === "input") attempt(); return world.world.perform(request); },
       keep: (source, data) => { if (entering && source === note) { entering = false; attempt(); } return world.world.keep(source, data); },
     }, log: line => { logs.push(line); } });
-    await deliver(); running.read(note); running.read(other); await deliver(); running.advanceTo(later(1000)); const due = contextOf(world, "end"); running.retire();
+    await deliver(); running.read(note); running.read(other); await deliver(); running.advanceTo(later(1000)); const due = contextOf(world, "end"); running.handover.retire();
     if (during === "event") running.perform(input()); else { entering = true; await due.write(note, () => ({ n: 1 })); }
     await deliver(); expect(refused).toBe(true); await nested; expect(running.read(other).value).toEqual({ n: 0 });
     expect(logs).toContain(`timer: what was due at ${later(1000).toISOString()}: end: its write of other was refused: it would wait after this build detached`); running.stop();
@@ -114,7 +108,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due write bo
   it("a grace refusal does not announce a waiting write before rejecting it", async () => {
     const note = defineKeptSource({ name: "note", shape: { n: "integer" }, initial: { n: 0 } }); const { end, edit } = defineActions({ end: action(() => undefined), edit: action(() => undefined) }); const clock = timer(() => end()); const world = recordingWorld(); const logs: string[] = [];
     const running = mountDeck(deckOf([clock]), {  at: MONDAY, world: world.world, log: line => { logs.push(line); } }); await deliver(); running.advanceTo(later(1000)); running.perform(edit());
-    await contextOf(world, "edit").write(note, () => ({ n: 2 })); running.retire(); await expect(contextOf(world, "end").write(note, () => ({ n: 9 }))).rejects.toThrow("it would wait after this build detached");
+    await contextOf(world, "edit").write(note, () => ({ n: 2 })); running.handover.retire(); await expect(contextOf(world, "end").write(note, () => ({ n: 9 }))).rejects.toThrow("it would wait after this build detached");
     expect(logs.some(line => line.includes("is waiting"))).toBe(false); expect(running.read(note).value).toEqual({ n: 2 }); running.stop();
   });
 
@@ -135,7 +129,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due write bo
     const due = contextOf(world, "end"); const requests = [1, 2].map(n => due.write(note, () => ({ n })).catch(() => undefined)); await deliver();
     const reason = blocker === "group" ? "a press of its exclusive group is waiting" : "an ordinary press changing note is waiting";
     expect(logs.filter(line => line === `timer: what was due at ${later(1000).toISOString()}: end: its write of note is waiting: ${reason}`)).toHaveLength(2);
-    running.retire(); await Promise.all(requests); running.stop();
+    running.handover.retire(); await Promise.all(requests); running.stop();
   });
 
   it("names an earlier held ordinary write as the due write's blocker", async () => {
@@ -154,7 +148,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due write bo
   it.each([false, true])("a grace write starts no load of unavailable data (previous failure: %s)", async failed => {
     const { end } = defineActions({ end: action(() => undefined) }); const clock = timer(() => end()); const note = defineKeptSource({ name: "note", shape: { n: "integer" }, initial: { n: 0 } }); const world = recordingWorld(); let reads = 0;
     const running = mountDeck(deckOf([clock]), {  at: MONDAY, world: { ...world.world, load: source => { if (source === note) { reads += 1; return Promise.reject(new Error("unavailable")); } return world.world.load(source); } }, log: () => undefined });
-    await deliver(); if (failed) { running.read(note); await deliver(); } running.advanceTo(later(1000)); running.retire();
+    await deliver(); if (failed) { running.read(note); await deliver(); } running.advanceTo(later(1000)); running.handover.retire();
     await expect(contextOf(world, "end").write(note, () => ({ n: 9 }))).rejects.toThrow("it would wait after this build detached");
     expect(reads).toBe(failed ? 1 : 0); running.stop();
   });
@@ -201,7 +195,7 @@ describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("due write bo
     const { end, edit } = defineActions({ end: action(() => undefined), edit: action(() => undefined) });
     const clock = defineKeptSource({ name: "timer", shape: { at: "date", broken: "boolean" }, initial: { at: later(1000), broken: false }, due: (data): DueWork => { if (data.broken) throw new Error("invalid obligation"); return { at: data.at, perform: () => end() }; } });
     const world = recordingWorld(); const logs: string[] = []; const running = mountDeck(deckOf([clock]), {  at: MONDAY, world: world.world, log: line => { logs.push(line); } }); await deliver(); running.advanceTo(later(1000)); running.perform(edit());
-    await contextOf(world, "edit").write(clock, data => ({ ...data, broken: true })); running.retire(); world.runs[1]?.work(); await deliver();
+    await contextOf(world, "edit").write(clock, data => ({ ...data, broken: true })); running.handover.retire(); world.runs[1]?.work(); await deliver();
     expect(logs.some(line => line.includes("what is due could not be worked out"))).toBe(false); running.stop();
   });
 });

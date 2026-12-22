@@ -30,7 +30,8 @@ import { lstat, mkdir, open, readdir, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import { IGNORED_DIRS } from "../fixtures/workdir.ts";
-import type { RunPaths } from "./run-dir.ts";
+import type { RunPaths, RunRecord } from "./run-dir.ts";
+import { assertCompletedSubject } from "./subject-end.ts";
 
 /** The directories of a run's project that are kept, relative to the project. */
 export const KEPT_DIRS = ["src", "test"] as const;
@@ -106,12 +107,14 @@ async function ownContents(file: string, room: number): Promise<Buffer | string>
  * the same run so the kept code is the project as last scored.
  *
  * @param paths - The run.
+ * @param record - The recorded subject that the scorer admitted.
  * @param resultsFile - The run's results file.
  * @returns Where the copy is, which of {@link KEPT_DIRS} it holds, and what was left out.
  * @throws Error when the project has none of them, since there would be no
  * code to keep.
  */
-export async function keepCode(paths: RunPaths, resultsFile: string): Promise<KeptCode> {
+export async function keepCode(paths: RunPaths, record: RunRecord, resultsFile: string): Promise<KeptCode> {
+  await assertCompletedSubject(paths, record);
   const dir = keptCodeDir(resultsFile);
   const leftOut: LeftOut[] = [];
   const present: string[] = [];
@@ -126,16 +129,16 @@ export async function keepCode(paths: RunPaths, resultsFile: string): Promise<Ke
   if (present.length === 0) {
     throw new Error(`${paths.project} has no ${KEPT_DIRS.join(" or ")} directory, so there is no code to keep.`);
   }
-  await rm(dir, { recursive: true, force: true });
-  await mkdir(dir, { recursive: true });
+  // Keep bounded bytes in memory until the source still passes admission after the read.
+  const copied = new Map<string, Buffer | null>();
   let total = 0;
   const keep = async (relative: string): Promise<void> => {
+    copied.set(relative, null);
     const entries = await readdir(join(paths.project, relative), { withFileTypes: true });
     for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
       const path = `${relative}/${entry.name}`;
       if (entry.isDirectory()) {
         if (!IGNORED_DIRS.includes(entry.name)) {
-          await mkdir(join(dir, path), { recursive: true });
           await keep(path);
         }
       } else if (entry.isSymbolicLink()) {
@@ -148,14 +151,23 @@ export async function keepCode(paths: RunPaths, resultsFile: string): Promise<Ke
           leftOut.push({ path, why: contents });
         } else {
           total += contents.length;
-          await writeFile(join(dir, path), contents);
+          copied.set(path, contents);
         }
       }
     }
   };
   for (const name of present) {
-    await mkdir(join(dir, name), { recursive: true });
     await keep(name);
+  }
+  await assertCompletedSubject(paths, record);
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(dir, { recursive: true });
+  for (const [path, contents] of copied) {
+    if (contents === null) {
+      await mkdir(join(dir, path), { recursive: true });
+    } else {
+      await writeFile(join(dir, path), contents);
+    }
   }
   return { dir, kept: present, leftOut };
 }

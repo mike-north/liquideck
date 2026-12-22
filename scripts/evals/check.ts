@@ -11,12 +11,13 @@
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { listScenarioDirs } from "../fixtures/scenario.ts";
 import { resultsProblems } from "./results.ts";
 import { readAgentScenario } from "./scenario.ts";
 
-const root = new URL("../../", import.meta.url).pathname;
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const dirs = await listScenarioDirs(join(root, "scenarios"), "agent");
 
 const problems: string[] = [];

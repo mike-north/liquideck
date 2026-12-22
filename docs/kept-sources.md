@@ -89,7 +89,7 @@ the deck takes nothing back.
 The plugin keeps each kept source in one file:
 
 ```
-~/.local/state/liquideck/<profile name>/<file name>.json
+~/.local/state/liquideck-kept/<profile name>/<file name>.json
 ```
 
 - `~` is the home folder the plugin's environment names in `HOME`. The
@@ -125,40 +125,12 @@ The folder is outside the project and its `dist/`, so a clean build, a
 push and a reinstall all leave it alone.
 
 **The folder is keyed by the profile name.** A renamed profile is a new
-folder: every kept source starts from its `initial` there, and the old
-folder is left on disk. Moving the project folder changes nothing.
+folder: every kept source starts from its `initial` there. Saves under the
+previous profile name remain on disk.
 
-An escaped profile needs a recovery choice only while its new folder is
-absent and the kept-data directory contains an entry spelled exactly like
-its former reduced folder name. A live `deck` folder is not an old `Deck`
-entry, even on a disk that ignores case, so it does not block a fresh `Deck`.
-When recovery is needed, kept sources are unavailable and the `could not be
-read` warning names both folders, once per source and reason. No value is
-loaded from the former folder.
-
-**Creating the new folder ends the refusal.** Choose one of these paths:
-
-- If you have confirmed that the former folder's values belong to this
-  profile, quit Stream Deck and move it while the destination is absent.
-  For `@team/a-b`, use:
-
-```sh
-mv -n -- "$HOME/.local/state/liquideck/-team-a-b" "$HOME/.local/state/liquideck/~_0040team_002fa-b"
-```
-
-- If the former folder may belong to another profile, create the missing
-  new folder empty instead. This starts from `initial` and leaves the other
-  profile's data untouched:
-
-```sh
-mkdir -p -- "$HOME/.local/state/liquideck/~_0040team_002fa-b"
-```
-
-The running source can recover on its next read retry; restarting the plugin
-also loads the chosen folder. Once the new folder exists, the former folder
-is ignored and remains untouched, including when both folders contain data.
-The plugin inspects only its own kept-data directory and never merges folders
-or infers ownership from app profiles.
+Use ordinary directories for the kept-data root and its profile folders.
+If the plugin cannot inspect them, kept values stay unavailable until
+access is restored.
 
 ## What the file holds
 
@@ -179,7 +151,7 @@ never sees a partial file. No file exists until the deck first writes.
 Other tools may read the file. A shell prompt can show the focus timer:
 
 ```sh
-jq -r .endsAt ~/.local/state/liquideck/my-deck/focus.json
+jq -r .endsAt ~/.local/state/liquideck-kept/my-deck/focus.json
 ```
 
 Other tools must not write it. The deck reads the file when the kept source
@@ -212,8 +184,8 @@ it is gone, so whatever that run would have done at the end does not happen.
 ## A push
 
 During a push, the old build keeps running until the new one is accepted.
-Kept data has one holder at a time: the accepted build. Once the new build is
-accepted, the old build's writes are refused and logged as
+Within that plugin process, the old build releases kept data as it winds
+down. After release begins, new writes from that build are refused and logged as
 `<name>: could not be kept: another build of the deck holds its kept data now`.
 The new build loads the files only after the old build's saves already under
 way have finished, so it shows the last value the old build kept. So a push
@@ -228,10 +200,10 @@ and the plugin logs
 `The replaced deck did not confirm it let go of its kept data: <why>`. One
 that is blocked in a call that stopping cannot cut short gives up the data
 two seconds after the push is accepted, though it has not yet exited; it
-runs no more deck code. A save cut short that way is lost: the new build loads the value kept before
-it, and removes the save's leftover temporary file before it loads. A
-refused push changes nothing: the old build keeps the data, and its writes
-still save.
+runs no more deck code. If release is unconfirmed, the incoming build can
+load ordinary kept data while an earlier save can still finish. It does not
+clean up temporary files, and keeps protected files closed until release is
+confirmed. If a push is refused, the old build keeps using the files.
 
 ## When the shape changes
 

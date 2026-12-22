@@ -114,7 +114,7 @@ describe("what a key reads (§2, §5)", () => {
     mountDeck(deck, {  at: MONDAY, world: recording.world });
     await flush();
     expect(recording.fetched.map((source) => source.name)).toEqual(["CPU"]);
-    expect(recording.connected.map((source) => source.name)).toEqual(["cpu"]);
+    expect(recording.connected.map(({ feed }) => feed.name)).toEqual(["cpu"]);
   });
 
   it("is refused alongside a polled source of the same name", () => {

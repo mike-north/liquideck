@@ -12,6 +12,7 @@ running OmniFocus or a plugged-in deck it says so.
    shows it.
 3. **Completing a task** by its id, for a cascade that shows one key per
    task.
+4. **Opening a selected task** from that cascade.
 
 ## Route table
 
@@ -212,12 +213,12 @@ unit is unverified. Otherwise the deck chooses the window.
 **For completing a task.** `completeTask(taskId)` returns the task's id,
 name and `completed`.
 
-**For opening the app.** `openItem(id)` activates OmniFocus and opens one
-task, project, folder or tag by id (it opens an `omnifocus:///` URL for the
-item). That serves the cascade, which knows the task it shows. There is no
-call that opens a perspective such as Forecast, so opening on a _state_ is
-route 3 here too. `focusOn(name)` narrows the window to a project or
-folder and is not that.
+**For opening the app.** `openItem(id)` looks up the item type and selects
+a task, project, folder or tag URL. In 0.8.0 it looks for a project first
+because a project and its backing task can share an ID. Use route 3 when
+the deck needs to target the backing task itself. Route 3 also opens
+perspectives such as Forecast. `focusOn(name)` narrows the window to a
+project or folder.
 
 **Permissions the user sees.** macOS's Automation prompt, naming the
 process that runs the deck, the first time it talks to OmniFocus. On the
@@ -239,7 +240,7 @@ the same SDK at the shell, with the library's filters. Neither enforces a
 read scope, so neither is the design-time look at real data the README
 allows; that is route 1's scoped key.
 
-## Route 3: hand-written, for opening on a state
+## Route 3: explicit URLs for a perspective or task
 
 Neither package opens OmniFocus on a perspective, so opening on a state
 is `openUrl`, the framework's own action, on OmniFocus's URL
@@ -256,8 +257,15 @@ scheme, named in the source with this paragraph as its reason:
   agree to, never an assumed prerequisite.
 - `omnifocus:///past`, `omnifocus:///today` and `omnifocus:///soon` are
   documented for iOS only; do not rely on them on the Mac.
-- `omnifocus:///task/<id>` opens one task; `@ofocus/sdk`'s `openItem`
-  wraps this.
+- `omnifocus:///task/<id>` targets one task. Use the ID from the selected
+  task. The [example's source](../examples/src/sources/omnifocus.ts) accepts
+  nonempty IDs made of ASCII letters, digits, dots, hyphens and underscores,
+  following `@ofocus/sdk` 0.8.0's `validateId` (`dist/validation.js`).
+  This includes repeating instances such as `ab7XE6LYJBv.0`. Exclude
+  complete dot segments, which URL parsing would resolve. Each accepted
+  ID passes unchanged as one path segment. An invalid ID starts a failed
+  action logged as `openTask failed: …`, leaving the selection visible
+  without requesting a launch.
 
 `openUrl` hands the URL to `/usr/bin/open`, which goes through Launch
 Services, not an Apple event, so no Automation prompt is expected for it;
@@ -322,9 +330,9 @@ published package says:
   The lack of an existing server is setup to explain, not a missing
   operation or a reason to recommend the whole-app grant.
 - **Opening on a state:** route 3's URL scheme, with the reason above.
-- **Opening one task:** route 1 has no task-opening operation; use route 2's
-  `openItem(id)`. Route 3 still needs a missing-operation reason; the reason
-  for opening a perspective does not apply to opening a task.
+- **Opening one task:** route 1 has no task-opening operation. Use route 3's
+  `omnifocus:///task/<id>` so the task remains the target even when its ID
+  is shared with a project that route 2 would choose.
 - **Completing a task,** when a cascade is built: route 2's `completeTask`,
   or route 1's `markComplete` once its target form has been verified at
   design time.

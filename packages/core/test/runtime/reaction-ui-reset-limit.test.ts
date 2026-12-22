@@ -25,7 +25,7 @@ it.each([false, true])("limit: a push can reenter after Done when UI state resta
   const bw = recordingWorld(); const logs: string[] = [];
   const candidate = mountDeck(definition, {  at: new Date(now), committed: false, world: bw.world, now: () => now, log: line => { logs.push(line); } });
   if (!delayed) { bw.answer(calendar, { on: true }); await flush(); }
-  now += 1_000; candidate.commit(old.retire()); await flush();
+  now += 1_000; candidate.handover.commit(old.handover.retire()); await flush();
   if (delayed) { now += 1_000; bw.answer(calendar, { on: true }); await flush(); }
   try {
     expect(marks(bw)).toEqual(["meeting"]);
@@ -51,7 +51,7 @@ it("limit: the initial page can reenter an item the predecessor left", async () 
   const bw = recordingWorld(); const logs: string[] = [];
   now += 1_000;
   const candidate = mountDeck(definition, {  at: new Date(now), committed: false, world: bw.world, now: () => now, log: line => { logs.push(line); } });
-  candidate.commit(old.retire()); await flush();
+  candidate.handover.commit(old.handover.retire()); await flush();
   try {
     expect(marks(aw)).toEqual([]); expect(marks(bw)).toEqual(["meeting"]);
     expect(logs).toEqual(["the reaction page lights: on push: UI state or page may have restarted"]);
@@ -68,7 +68,7 @@ it("does not warn for an entry that reads only source data", async () => {
   aw.answer(source, { on: false }); await flush();
   now += 1_000; const bw = recordingWorld(); const logs: string[] = [];
   const candidate = mountDeck(definition, {  at: new Date(now), committed: false, world: bw.world, now: () => now, log: line => { logs.push(line); } });
-  bw.answer(source, { on: true }); await flush(); candidate.commit(old.retire()); await flush();
+  bw.answer(source, { on: true }); await flush(); candidate.handover.commit(old.handover.retire()); await flush();
   try { expect(marks(bw)).toEqual(["meeting"]); expect(logs).toEqual([]); }
   finally { old.stop(); candidate.stop(); }
 });
@@ -82,7 +82,7 @@ it("does not warn for an unchanged UI item or an ordinary entry after its compar
   const old = mountDeck(definition, {  at: MONDAY, world: recordingWorld().world, now: () => now });
   now += 1_000; const bw = recordingWorld(); const logs: string[] = [];
   const candidate = mountDeck(definition, {  at: new Date(now), committed: false, world: bw.world, now: () => now, log: line => { logs.push(line); } });
-  candidate.commit(old.retire()); now += 1_000; candidate.perform(mode.toggle()); await flush();
+  candidate.handover.commit(old.handover.retire()); now += 1_000; candidate.perform(mode.toggle()); await flush();
   try { expect(marks(bw)).toEqual(["meeting"]); expect(logs).toEqual([]); }
   finally { old.stop(); candidate.stop(); }
 });

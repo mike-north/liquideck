@@ -105,7 +105,11 @@ export function within(moment: Date | undefined, span: Span): boolean {
  * The first moment of the local calendar day `offset` days after the one
  * `moment` falls in. Built from the day's local fields, so a midnight that a
  * change of the clocks skips resolves to the first moment that day has.
+ * `setFullYear` starts at local midnight on an invalid Date and uses the
+ * full year as given. The numeric Date constructor maps years 0–99 to 1900–1999.
  */
 function dayStart(moment: Date, offset: number): Date {
-  return new Date(moment.getFullYear(), moment.getMonth(), moment.getDate() + offset);
+  const day = new Date(Number.NaN);
+  day.setFullYear(moment.getFullYear(), moment.getMonth(), moment.getDate() + offset);
+  return day;
 }

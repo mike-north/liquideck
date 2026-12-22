@@ -7,16 +7,17 @@
  * SDK settlement is separately owned: a slow promise consumes no additional
  * capacity and cannot prevent later transmissions or queue shutdown.
  */
+import { IMAGES_PER_SECOND } from "@liquideck/core";
 import { nativeTimer, type StreamDeckApp, type Timer } from "@liquideck/stream-deck-app";
 
-import { command, type AppCommand } from "./protocol.js";
+import { command, isImageCommand, type AppCommand } from "./protocol.js";
 
 /**
- * The existing 540-image/second contract, mirrored as a scalar in the fixed
- * shell so it need not load core or acquire a deck's runtime identity. Tests
- * compare actual sends against core's public IMAGES_PER_SECOND budget.
+ * Minimum time between SDK image sends, derived from core's device budget.
+ * The shell bundle retains this scalar while deck runtime identity stays in
+ * the worker.
  */
-const IMAGE_INTERVAL_MS = 1_000 / 540;
+const IMAGE_INTERVAL_MS = 1_000 / IMAGES_PER_SECOND;
 
 /** Every accepted queued picture owns its completion, including waiters transferred by coalescing. */
 interface Waiter {
@@ -85,7 +86,7 @@ export class Transmission {
    */
   send(output: AppCommand, current: () => boolean): Promise<void> {
     if (this.stopped || !current()) return Promise.resolve();
-    if (output.method !== "setKeyImage" && output.method !== "setSliceImage") {
+    if (!isImageCommand(output)) {
       return Promise.resolve().then(() => {
         return this.stopped || !current() ? undefined : command(this.app, output);
       });

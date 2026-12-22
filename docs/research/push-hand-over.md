@@ -26,7 +26,7 @@ do not presently justify snapshot cloning, journals, owner matching and an
 installed-shell migration. Sections 3–5 retain a concrete B candidate and its
 acceptance cases so the comparison does not hide those costs or decisions.
 
-All changes proposed here are future behavior. The deck worker's per-call
+Small change A is implemented. Option B remains deferred. The deck worker's per-call
 clock round trip remains outside scope. BRIEF is unchanged.
 
 ## 1. What the current hand-over knows
@@ -35,9 +35,9 @@ At retirement the runtime freezes reaction definitions, last eligible items,
 source report digests and kept revision evidence. Storage release separately
 supplies post-drain receipts under protocol 11, after accepted queues and
 covering saves settle within that same retirement deadline. The receipt binds
-the loaded JSON to its saved revision; an unconfirmed old writer instead leaves
-profile provenance unknown. This storage ordering does not change small A's
-comparison floors or transfer values. Source values, control UI
+the loaded JSON to its saved revision. When replacing an outgoing deck, the
+host uses `"unknown"` while an earlier writer may still save. This storage
+ordering does not change small A's comparison floors or transfer values. Source values, control UI
 values and the page are absent from that token
 (`packages/core/src/runtime.ts:1681`,
 `packages/core/src/reaction-history.ts:95`). Commit matches name and reading
@@ -360,8 +360,9 @@ post-disposal observation barrier to B. It uses the existing run grace and
 termination bound, not a longer deadline. It avoids replaying an execution or
 making an expectation into truth; the later report is still only what the
 source observed, not proof of an external action's final effect. A settled run
-with an overlay still awaiting a confirming fetch also counts as unresolved:
-`openRuns === 0` is insufficient (`packages/core/src/runtime.ts:327`).
+with an overlay still awaiting a confirming fetch counts as unresolved for this
+barrier, even when `handover.openRuns === 0`. The count excludes settled runs
+still awaiting confirmation. [`Handover.openRuns` at `c957aa69`](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/core/src/handover.ts#L76-L98).
 
 Already admitted executions, results and follow-ons retain their existing grace
 and stop behavior (`packages/core/test/runtime/reaction-boundaries.test.ts:120`);
@@ -369,11 +370,14 @@ none is replayed by the successor. UI state must not hold an obligation to
 undo an action. Kept data retains its own load/save/take-back rules and
 `KeptRevision` checks. Retirement freezes observations immediately; the host
 then drains accepted work and covering saves before releasing file access.
-`MountedDeck.retirement` reports those queues separately from reaction history,
-and `receiveKeptReceipt` supplies release-time storage evidence. An unconfirmed writer
-can still replace a successor file, so its provenance remains unknown until
-confirmation; late confirmation invalidates earlier save evidence without
-resaving held data. See [kept-file hand-over](kept-sources.md#3-where-it-lives). This choice adds no deadline, new retry
+`handover.retirement` covers accepted queues and covering saves, including
+coalesced saves that can still be pending at zero open runs.
+[`Handover.retirement` at `c957aa69`](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/core/src/handover.ts#L185-L203).
+`handover.receiveKeptReceipt` supplies release-time storage evidence when an outgoing
+deck is replaced. An unconfirmed writer can still replace a successor file.
+When the host confirms release or termination of a writer it tracked, it
+invalidates earlier save evidence without resaving held data.
+See [kept-file hand-over](kept-sources.md#3-where-it-lives). This choice adds no deadline, new retry
 or guarantee that a pending action's result will have reached the world.
 
 The need for this fallback is concrete: views apply run-owned expected changes

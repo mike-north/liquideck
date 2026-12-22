@@ -5,8 +5,9 @@
  * one shape. Nothing a client's fetch does, throwing included, reaches a
  * subscriber as anything but an event.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 
+import type { defineSource } from "../src/index.js";
 import { DEFAULT_CADENCE_MS, createSource, compileSource } from "../src/source-client.js";
 import type { SourceDefinition } from "../src/source-client.js";
 import type { SourceEvent, SourceLogEntry } from "../src/types.js";
@@ -23,6 +24,12 @@ function recordingLog(): { readonly entries: SourceLogEntry[]; readonly log: (en
 }
 
 describe("compileSource", () => {
+  it("accepts the same polled-source spec as defineSource", () => {
+    type Shape = Readonly<{ overdue: "integer"; "next?": "date" }>;
+    expectTypeOf(compileSource<Shape, "taskApiKey">).parameter(0)
+      .toEqualTypeOf<Parameters<typeof defineSource<Shape, "taskApiKey">>[0]>();
+  });
+
   it("keeps the client's name and fetch beside the published schema", async () => {
     const definition = client(() => Promise.resolve({ overdue: 4 }));
 
@@ -122,6 +129,37 @@ describe("createSource", () => {
       message: "overdue returned data outside its schema: $.overdue: expected an integer, got NaN",
     });
     expect(entries).toEqual([{ source: "overdue", event, cause: ["$.overdue: expected an integer, got NaN"] }]);
+  });
+
+  it("reports a sparse list hole without comparing the length for an already visited key", async () => {
+    const items: { n: number }[] = [{ n: 1 }];
+    items.length = 2;
+    let comparisons = 0;
+    // The two positions use up the available comparisons, including the hole.
+    const length = {
+      valueOf(): number {
+        comparisons += 1;
+        if (comparisons > 2) {
+          throw new Error("length unavailable");
+        }
+        return 2;
+      },
+    };
+    const rows = new Proxy(items, {
+      get(target, field, receiver): unknown {
+        return field === "length" ? length : Reflect.get(target, field, receiver);
+      },
+    });
+    const source = createSource(compileSource({
+      name: "rows",
+      shape: { rows: [{ n: "integer" }] },
+      fetch: () => Promise.resolve({ rows }),
+    }), { log: () => undefined });
+
+    await expect(source.refresh()).resolves.toEqual({
+      type: "failure",
+      message: "rows returned data outside its schema: $.rows[1]: expected an object, got undefined",
+    });
   });
 
   it("reports an exception while inspecting a report to its subscribers", async () => {

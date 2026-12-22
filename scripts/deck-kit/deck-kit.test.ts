@@ -13,6 +13,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
@@ -45,7 +46,7 @@ import {
   readPlugin,
 } from "./deck-kit.ts";
 
-const ROOT = new URL("../../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 const problems = (findings: readonly { problem: string }[]): string[] => findings.map((finding) => finding.problem);
 

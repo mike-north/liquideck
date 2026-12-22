@@ -108,6 +108,17 @@ describe("runtime log protection", () => {
     expect(scrubberOf({ empty: "" }).text("ordinary text")).toBe("ordinary text");
   });
 
+  it("keeps a distinct redaction label for each value a secret rotates through", () => {
+    const lines: string[] = [];
+    const sink = logSink({ log: line => lines.push(line) });
+    sink.record("token", "fixture-first");
+    sink.record("token", "fixture-second");
+    sink.record("token", "fixture-first");
+    sink.record("token", "fixture-third");
+    sink.write("fixture-third fixture-first fixture-second");
+    expect(lines).toEqual(["[secret token__] [secret token] [secret token_]"]);
+  });
+
   it("holds runtime lines until pending secret reads finish, in order", () => {
     const lines: string[] = [];
     const sink = logSink({ log: line => lines.push(line) });
@@ -131,6 +142,15 @@ describe("runtime log protection", () => {
     expect(lines).toEqual([]);
     second();
     expect(lines).toEqual(["a line"]);
+  });
+
+  it("returns an immediate formatting failure to the caller that submitted the line", () => {
+    const lines: string[] = [];
+    const sink = logSink({ log: line => lines.push(line) });
+    const failure = new Error("cannot format this line");
+    expect(() => { sink.write({ parts: [{ text: "a line", format: () => { throw failure; } }] }); }).toThrow(failure);
+    sink.write("the next line");
+    expect(lines).toEqual(["the next line"]);
   });
 
   it("does not delay an earlier line for a read started afterward", () => {

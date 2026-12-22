@@ -11,6 +11,8 @@
  * one budget across staged and direct output, independently of worker frames.
  * Pictures retain their receipt-time appearance through staging and queueing;
  * finite replay admission follows that budget independently of SDK settlement.
+ * The shell retries released images it already acknowledged at staging, while
+ * the worker owns rejections it receives from direct transmission.
  * Obsolete pictures complete without transmission; withheld navigation and
  * alerts receive a logged failure, including requests from settling old runs.
  */
@@ -18,12 +20,14 @@ import { randomUUID } from "node:crypto";
 import { renameSync, watch } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { Worker } from "node:worker_threads";
 import type { KeptReceipt, ReactionHistoryUnavailableCause, ReactionHistory } from "@liquideck/core";
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "@liquideck/stream-deck-app";
-import { PROTOCOL, PROFILE_RECOVERY, buildId, profileDifference, readCurrent, readJson, writeCurrent, writeJson, type BuildInfo, type LiveStatus, type PushRequest, type PushResponse, type ShellConfig } from "./live-folder.js";
+import { PROTOCOL, buildId, ignoreMalformedJson, parseProfileKey, parsePushOutcome, parsePushRequest, profileDifference, readCurrent, readJson, snapshotFields, writeCurrent, writeJson, type LiveStatus, type PushResponse, type ShellConfig } from "./live-folder.js";
 import { BuildPruner } from "./build-storage.js";
-import { isWorkerAnswer, type AppCommand, type AppEvent, type FromWorker, type ToWorker, type WorkerAnswer, type WorkerStart } from "./protocol.js";
+import { asError } from "./as-error.js";
+import { isImageCommand, isWorkerAnswer, type AppCommand, type AppEvent, type FromWorker, type HandoverCall, type ToWorker, type WorkerAnswer, type WorkerStart } from "./protocol.js";
 import { deckEnvironment } from "./deck-path.js";
 import { Transmission } from "./transmission.js";
 
@@ -65,6 +69,9 @@ interface Preparation {
 /** Retry slowly while a project is missing or its directory watcher is unavailable. */
 const WATCH_RETRY_MS = 5_000;
 
+/** Match the surface's rejection cooldown for pictures whose settlement only the fixed shell sees. */
+const IMAGE_RETRY_MS = 250;
+
 /**
  * Milliseconds a committed replacement permits its retired predecessor's
  * existing action executions to settle naturally. This one-second grace never
@@ -86,10 +93,10 @@ const RUN_REPORT_MS = 10;
 const RELEASE_MS = 2_000;
 
 /** An index is routable only after the SDK adapter confirms its generated layout. */
-const PROFILE_REFUSAL = `The installed slot has no valid physical page index or matching profile layout; the deck needs a reinstall. ${PROFILE_RECOVERY}`;
+const PROFILE_REFUSAL = "The installed slot has no valid physical page index or matching profile layout.";
 
 /** A live shell can refuse a request before installation evidence arrives, but cannot acknowledge running. */
-const NO_APPEARANCES = `No installed slots have appeared; the installed profile cannot be confirmed. Select the LiquiDeck profile. If it is missing or retained from an older install: ${PROFILE_RECOVERY}`;
+const NO_APPEARANCES = "No installed slots have appeared; the installed profile cannot be confirmed.";
 
 /**
  * A refusal caused by the installed slots themselves: none have appeared, or
@@ -97,6 +104,12 @@ const NO_APPEARANCES = `No installed slots have appeared; the installed profile 
  * can be resolved by later slot evidence without another push.
  */
 class ProfileEvidenceError extends Error {}
+
+/** Installed slots positively identify an incompatible profile. */
+class InstalledProfileError extends ProfileEvidenceError {}
+
+/** Valid build metadata that the installed shell cannot use. */
+class BuildCompatibilityError extends Error {}
 
 
 /** A worker with bounded lifecycle barriers; all exits release outstanding waiters. @internal */
@@ -198,24 +211,13 @@ export class DeckWorker {
   /** Send only seam data, never an SDK object or a core marker. */
   send(message: ToWorker): void { this.worker.postMessage(message); }
 
-  /** Enable entries after the predecessor's frontier arrives, independently of kept-file ownership.
-   * @param history - Retired predecessor token, omitted on a first mount.
-   * @returns Nothing.
+  /** Keep hand-over calls on the input port so retirement samples follow the
+   * last forwarded input and commitment precedes replay of buffered presses.
    */
-  commit(history?: ReactionHistory): void {
+  handover(call: HandoverCall): void {
     if (!this.healthy) return;
-    try { this.send({ type: "commit", history }); }
-    catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
-  }
-
-  /** Start fresh after an unavailable predecessor.
-   * @param cause - Failed predecessor or unanswered retire request.
-   * @returns Nothing.
-   */
-  commitWithoutHistory(cause: ReactionHistoryUnavailableCause): void {
-    if (!this.healthy) return;
-    try { this.send({ type: "commitWithoutHistory", cause }); }
-    catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
+    try { this.send(call); }
+    catch (error) { this.fail(asError(error)); }
   }
 
   /**
@@ -245,8 +247,7 @@ export class DeckWorker {
       this.retired = { take: history => { end(history); }, fail: cancelled };
       shutdown.addEventListener("abort", cancelled, { once: true });
       if (shutdown.aborted) { cancelled(); return; }
-      try { this.send({ type: "retire" }); }
-      catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
+      this.handover({ type: "retire" });
     });
     return this.history;
   }
@@ -255,7 +256,7 @@ export class DeckWorker {
   hold(receipt: KeptReceipt | "unknown", inherited: boolean, confirmed: boolean): void {
     if (!this.healthy) return;
     try { this.send({ type: "hold", receipt, inherited, confirmed }); }
-    catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
+    catch (error) { this.fail(asError(error)); }
   }
 
   /**
@@ -284,7 +285,7 @@ export class DeckWorker {
         this.releaseReply = { take: receipt => { finish(receipt); }, fail: error => { refusal = error; } };
         void this.revocation.then(() => { finish("unknown", refusal); });
         try { this.send({ type: "release" }); }
-        catch (error) { refusal = error instanceof Error ? error : new Error(String(error)); }
+        catch (error) { refusal = asError(error); }
       });
     } catch (error) {
       this.log(`The replaced deck did not confirm it let go of its kept data: ${error instanceof Error ? error.message : String(error)}`);
@@ -294,13 +295,6 @@ export class DeckWorker {
 
   /** Confirmed release or successful native termination fences this writer; a timed-out join does neither. */
   get filesRevoked(): boolean { return this.revoked; }
-
-  /** File provenance is invalidated after an uncertain writer finally stops, without rewriting held values. */
-  invalidateKeptReceipt(): void {
-    if (!this.healthy) return;
-    try { this.send({ type: "invalidateKeptReceipt" }); }
-    catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
-  }
 
   /** Notify late-confirmation owners once, independently of bounded lifecycle waiters. */
   private confirmFilesRevoked(): void {
@@ -368,8 +362,7 @@ export class DeckWorker {
           if (count === 0 && !pending && !saving) end(true);
           else poll = setTimeout(sample, RUN_REPORT_MS);
         } };
-        try { this.send({ type: "openRuns", id }); }
-        catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
+        this.handover({ type: "openRuns", id });
       };
       this.lifecycle.signal.addEventListener("abort", cancelled, { once: true });
       shutdown.addEventListener("abort", cancelled, { once: true });
@@ -417,7 +410,7 @@ export class DeckWorker {
         () => { end(); },
         (error: unknown) => {
           if (finished) this.log(`A retired replay output failed: ${String(error)}`);
-          else end(error instanceof Error ? error : new Error(String(error)));
+          else end(asError(error));
         },
       );
     });
@@ -451,7 +444,7 @@ export class DeckWorker {
       const timer = setTimeout(() => { reject(new Error("The retired deck worker did not terminate within 10 seconds.")); }, 10_000);
       void termination.then(
         () => { clearTimeout(timer); resolve(); },
-        (error: unknown) => { clearTimeout(timer); reject(error instanceof Error ? error : new Error(String(error))); },
+        (error: unknown) => { clearTimeout(timer); reject(asError(error)); },
       );
     });
   }
@@ -487,6 +480,8 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   });
   /** Actual image capacity belongs to this shell, including buffered release and worker replacement. */
   const transmission = new Transmission(app);
+  /** Only released pictures need shell recovery. Each owns its slot until a newer image, appearance or deck takes over. */
+  const releasedImages = new Map<string, AbortController>();
   /** A changed cache must cross a fresh replay barrier, even when every new index is valid. */
   let appearanceVersion = 0;
   /** A committed generated layout remains known while hidden; an incompatible appearance revokes that evidence. */
@@ -548,6 +543,8 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
    * is never told that a deck which has since crashed is running.
    */
   let answer: LiveStatus | undefined;
+  /** A failed response write cannot let a later recovery acknowledge a refused request. */
+  let firstRefusal: PushResponse | undefined;
   let work = Promise.resolve();
   let watcher: ReturnType<typeof watch> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
@@ -558,6 +555,20 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   let committing: { readonly worker: DeckWorker; readonly inputs: AppEvent[]; refusal: string | undefined; retry: (() => Promise<void>) | undefined } | undefined;
   /** An unanswered predecessor retains automatic authority until its native join is confirmed, even across another push. */
   let unconfirmedTermination: DeckWorker | undefined;
+
+  /** Revoke retries on a binding and cancel its cooldown if one is pending. */
+  function forgetReleasedImage(slot: string): void {
+    releasedImages.get(slot)?.abort();
+    releasedImages.delete(slot);
+  }
+
+  /** Revoke the previous generation's output even if rollback later restores that worker. */
+  function setActive(worker: DeckWorker | undefined): void {
+    if (worker !== active) {
+      for (const slot of releasedImages.keys()) forgetReleasedImage(slot);
+      active = worker;
+    }
+  }
 
   /** A request belongs to the build that accepted it; refusal never replays it into a later build. */
   const refuseInput = (event: AppEvent, reason: string): void => {
@@ -589,6 +600,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   };
   const listeners: AppListeners = {
     slotAppeared(appearance) {
+      forgetReleasedImage(appearance.slot);
       appearances.set(appearance.slot, appearance);
       if (!validIndex(appearance)) profileConfirmed = false;
       appearanceVersion += 1;
@@ -613,6 +625,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       } else forward({ type: "event", method: "slotAppeared", args: [appearance] });
     },
     slotDisappeared(slot) {
+      forgetReleasedImage(slot);
       appearances.delete(slot);
       appearanceVersion += 1;
       // The last incompatible context may disappear after compatible slots
@@ -643,6 +656,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   function take(message: FromWorker, source: DeckWorker): void {
     if (message.type === "log") { options.log(`[${message.level}] ${message.line}`); return; }
     if (message.type !== "command") return;
+    if (source === active && isImageCommand(message)) forgetReleasedImage(message.args[0]);
     const output = stamp(message);
     if (source === preparing?.worker && !stopped) {
       preparing.commands.set(`${message.method}:${message.args[0]}`, output);
@@ -658,8 +672,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
 
   /** Bind pictures on receipt, before staging or queue latency can replace their addressed appearance. */
   function stamp(command: AppCommand): StampedCommand {
-    const image = command.method === "setKeyImage" || command.method === "setSliceImage";
-    return { command, appearance: image ? appearances.get(command.args[0]) : undefined };
+    return { command, appearance: isImageCommand(command) ? appearances.get(command.args[0]) : undefined };
   }
 
   /**
@@ -667,16 +680,16 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
    * invalid reappearances, worker failure and handoff can revoke that authority
    * while capacity is occupied, so admission alone never authorizes a later send.
    */
-  function transmit(staged: StampedCommand, worker: DeckWorker): Promise<void> {
+  function transmit(staged: StampedCommand, worker: DeckWorker, current: () => boolean = () => true): Promise<void> {
     const { command: output, appearance } = staged;
-    const image = output.method === "setKeyImage" || output.method === "setSliceImage";
+    const image = isImageCommand(output);
     return Promise.resolve().then(() => transmission.send(output, () => {
       const stage = preparing;
       // Replay transfers picture authority, not ownership of the user's
       // presses. Until acknowledgement the accepted deck can still navigate
       // or alert; those requests must not be discarded with its old pictures.
       const acceptedInput = !image && worker === accepted && stage?.worker !== undefined && stage.worker === active;
-      const allowed = (worker === active || acceptedInput) && worker.healthy && (!stopped || worker === restoring)
+      const allowed = current() && (worker === active || acceptedInput) && worker.healthy && (!stopped || worker === restoring)
         && (!image || (appearance !== undefined && appearances.get(output.args[0]) === appearance && validIndex(appearance)));
       if (!allowed && !image) {
         const why = `${output.method} was not sent because its deck retired or stopped.`;
@@ -700,11 +713,23 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
    * record; unrelated build storage and its ownership remain independent.
    */
   async function answerRequest(status: LiveStatus): Promise<void> {
-    const request = await readJson<PushRequest>(join(options.folder, "request.json"));
-    if (request?.id !== status.id || answeringRequestId === undefined || request.requestId !== answeringRequestId) return;
-    const response = await readJson<PushResponse>(join(options.folder, "response.json"));
-    if (response?.id === request.id && response.requestId === request.requestId) return;
-    await writeJson(join(options.folder, "response.json"), { ...status, requestId: request.requestId } satisfies PushResponse);
+    const requestId = answeringRequestId;
+    const refusal = firstRefusal?.id === status.id && firstRefusal.requestId === requestId ? firstRefusal : undefined;
+    try {
+      const request = parsePushRequest(await readJson<unknown>(join(options.folder, "request.json")));
+      if (request?.kind !== "current" || request.id !== status.id || request.requestId !== requestId) return;
+      const path = join(options.folder, "response.json");
+      const response = parsePushOutcome(await readJson<unknown>(path).catch(ignoreMalformedJson));
+      if (response?.id === request.id && response.requestId === request.requestId) return;
+      await writeJson(path, refusal ?? { ...status, requestId: request.requestId });
+    } catch (error) {
+      // A later mount can replace status while this request still needs its refusal.
+      if (refusal !== undefined) {
+        const { id, requestId, reason, protocol } = refusal;
+        await writeJson(join(options.folder, "refusal.json"), { id, requestId, reason, protocol });
+      }
+      throw error;
+    }
   }
 
   /**
@@ -718,11 +743,8 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   }
 
   /** The status always advertises this shell's protocol/profile, so a refused candidate cannot redefine compatibility. */
-  async function refusalStatus(id: string, reason: string): Promise<LiveStatus> {
-    const at = new Date().toISOString();
-    const status: LiveStatus = { id, state: "refused", reason, protocol: PROTOCOL, profileKey: options.profileKey, at };
-    await writeJson(join(options.folder, "status.json"), status);
-    return status;
+  function refusalStatus(id: string, reason: string): LiveStatus {
+    return { id, state: "refused", reason, protocol: PROTOCOL, profileKey: options.profileKey, at: new Date().toISOString() };
   }
 
   /**
@@ -781,7 +803,49 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     const outputs = [...stage.commands.values()];
     stage.commands.clear();
     for (const output of outputs) {
+      if (isImageCommand(output.command)) {
+        void sendReleasedImage(output, worker, output.command.args[0]);
+        continue;
+      }
       void transmit(output, worker).catch((error: unknown) => { options.log(`Failed to send queued ${output.command.method}: ${String(error)}`); });
+    }
+  }
+
+  /**
+   * Recover an image already acknowledged to the worker. Recheck its ownership
+   * inside the paced queue as well as during the cooldown so late settlements
+   * and newer buffered images cannot bring back a superseded picture. Report
+   * each reason once for the slot while this released image owns its retries.
+   */
+  async function sendReleasedImage(output: StampedCommand, worker: DeckWorker, slot: string): Promise<void> {
+    forgetReleasedImage(slot);
+    const retry = new AbortController();
+    const { signal } = retry;
+    const reportedFailures = new Set<string>();
+    releasedImages.set(slot, retry);
+    try {
+      while (!signal.aborted) {
+        try {
+          await transmit(output, worker, () => !signal.aborted);
+          return;
+        } catch (error) {
+          const reason = String(error);
+          if (!reportedFailures.has(reason)) {
+            reportedFailures.add(reason);
+            options.log(`Failed to send queued ${output.command.method}: ${reason}`);
+          }
+        }
+        const due = performance.now() + IMAGE_RETRY_MS;
+        try {
+          // Native timers may arrive slightly early. The elapsed deadline limits
+          // repeated rejection even when the deck's wall clock steps.
+          for (let remaining = IMAGE_RETRY_MS; remaining > 0; remaining = due - performance.now()) {
+            await delay(Math.ceil(remaining), undefined, { signal });
+          }
+        } catch { return; } // A revoked binding cancels its cooldown.
+      }
+    } finally {
+      if (releasedImages.get(slot) === retry) releasedImages.delete(slot);
     }
   }
 
@@ -835,13 +899,15 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       uncertainWriters.add(worker);
       void worker.revocation.then(() => {
         uncertainWriters.delete(worker);
-        // Confirmation forbids later old writes, but cannot certify a successor
-        // save made before it. Resume evidence only from later successful saves.
+        // All old writers are fenced. A successor can open protected slots
+        // now, while ordinary saves made during uncertainty remain unproven.
         if (uncertainWriters.size !== 0) return;
         // During replay active can be the candidate while accepted is still
         // its predecessor. Both must discard pre-confirmation evidence; an
         // already-captured receipt must not revalidate the candidate on hold.
-        for (const generation of new Set([active, accepted, preparing?.worker, committing?.worker])) generation?.invalidateKeptReceipt();
+        for (const generation of new Set([active, accepted, preparing?.worker, committing?.worker])) {
+          generation?.handover({ type: "invalidateKeptReceipt" });
+        }
       });
     }
     return { receipt: worker.filesRevoked && uncertainWriters.size === 0 ? receipt : "unknown", cleanup };
@@ -870,18 +936,38 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     }
   }
 
-  /** Reports refusal through the SDK, log and status even if failed restoration has retired the predecessor worker. */
-  async function announceRefusal(id: string, reason: string): Promise<LiveStatus> {
-    options.log(reason);
-    for (const appearance of appearances.values()) if (appearance.kind === "key") await app.alertSlot(appearance.slot);
-    return refusalStatus(id, reason);
+  /** Log and alert without making either protocol record depend on SDK delivery. */
+  function signalRefusal(status: LiveStatus): void {
+    options.log(status.reason ?? "");
+    for (const appearance of appearances.values()) {
+      if (appearance.kind !== "key") continue;
+      void Promise.resolve().then(() => app.alertSlot(appearance.slot))
+        .catch((error: unknown) => { options.log(`Could not alert key ${appearance.slot}: ${String(error)}`); });
+    }
   }
 
-  /** A refusal reached while examining the selection or a request is that request's outcome, and answers it. */
-  async function refuse(id: string, reason: string): Promise<void> {
-    const status = await announceRefusal(id, reason);
+  /** A mounted worker fault or unrequested selection has no push identity. */
+  async function announceRefusal(id: string, reason: string): Promise<void> {
+    const status = refusalStatus(id, reason);
+    signalRefusal(status);
+    await writeJson(join(options.folder, "status.json"), status);
+  }
+
+  /** Publish either record even when writing the other fails. Only the reply carries recovery authority. */
+  async function refuse(id: string, reason: string, installRequired = false): Promise<void> {
+    const requestId = answeringRequestId;
+    if (requestId === undefined) { await announceRefusal(id, reason); return; }
+    const status = { ...refusalStatus(id, reason), requestId };
+    if (firstRefusal?.requestId !== requestId || firstRefusal.id !== id) {
+      firstRefusal = { ...status, ...(installRequired ? { installAdvice: "required" } : {}) };
+    }
     answer = status;
-    await publishResponse(status);
+    signalRefusal(status);
+    await Promise.all([
+      publishResponse(status),
+      writeJson(join(options.folder, "status.json"), status)
+        .catch((error: unknown) => { options.log(`Could not publish refusal status: ${String(error)}`); }),
+    ]);
   }
 
   /**
@@ -911,7 +997,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     retiring.add(source);
     failedGeneration = { source, id: activeId, reason: error.message };
     waitingFor = "push";
-    active = undefined;
+    setActive(undefined);
     accepted = undefined;
     activeId = undefined;
     enqueue();
@@ -947,7 +1033,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     // Register cleanup ownership before clearing the last surface reference;
     // a bounded join may fail without settling the native termination result.
     const retirement = old === undefined ? undefined : retire(old);
-    active = undefined;
+    setActive(undefined);
     accepted = undefined;
     activeId = undefined;
     await retirement;
@@ -971,17 +1057,21 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       throw new ProfileEvidenceError(NO_APPEARANCES);
     }
     if (preparing?.invalid === true || [...appearances.values()].some(appearance => !validIndex(appearance))) {
-      throw new ProfileEvidenceError(PROFILE_REFUSAL);
+      throw new InstalledProfileError(PROFILE_REFUSAL);
     }
   }
 
   /** Metadata incompatibility is independent of whether installed slots have appeared; a refusal never makes that build current. */
   async function validateBuild(id: string): Promise<void> {
-    const info = await readJson<BuildInfo>(join(options.folder, id, "build.json"));
-    if (info === undefined) throw new Error("The deck build is missing build.json.");
-    if (info.protocol !== PROTOCOL) throw new Error("This build uses another protocol; the deck needs a reinstall.");
-    const difference = profileDifference(options.profileKey, info.profileKey);
-    if (difference !== undefined) throw new Error(`${difference}; the deck needs a reinstall.`);
+    const raw = await readJson<unknown>(join(options.folder, id, "build.json"));
+    if (raw === undefined) throw new Error("The deck build is missing build.json.");
+    const info = snapshotFields(raw, ["protocol", "profileKey"]);
+    const protocol = info?.protocol;
+    const profileKey = parseProfileKey(info?.profileKey);
+    if (!Number.isSafeInteger(protocol) || profileKey === undefined) throw new Error("The deck build has invalid metadata.");
+    if (protocol !== PROTOCOL) throw new BuildCompatibilityError("This build uses another protocol.");
+    const difference = profileDifference(options.profileKey, profileKey);
+    if (difference !== undefined) throw new BuildCompatibilityError(difference);
   }
 
   /**
@@ -1048,7 +1138,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       validateAppearances();
       // Replay stages candidate output. Until acknowledgement the accepted
       // predecessor still owns inputs and reactions, with a current slot cache.
-      active = candidate;
+      setActive(candidate);
       predecessorRetired = true;
       if (previous !== undefined && previousId !== undefined) retired = { worker: previous, id: previousId };
       while (!isCommitted()) {
@@ -1058,7 +1148,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         // already-issued intent: DevicePage.asked suppresses reconstruction,
         // so retain it until the actual SDK send consumes it.
         for (const [target, { command: output }] of stage.commands) {
-          if (output.method === "setKeyImage" || output.method === "setSliceImage") stage.commands.delete(target);
+          if (isImageCommand(output)) stage.commands.delete(target);
         }
         await candidate.replay([...appearances.values()]);
         validateAppearances();
@@ -1125,8 +1215,8 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
                 if (committing === pending) committing = undefined;
                 return;
               }
-              if (typeof handover === "string") mounting.commitWithoutHistory(handover);
-              else mounting.commit(handover);
+              if (typeof handover === "string") mounting.handover({ type: "commitWithoutHistory", cause: handover });
+              else mounting.handover({ type: "commit", history: handover });
               for (const event of pending.inputs) mounting.send(event);
               if (committing === pending) committing = undefined;
             };
@@ -1144,7 +1234,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         let reason = error instanceof Error ? error.message : String(error);
         for (const event of stage.inputs) options.log(`The queued ${event.method} was not delivered because the prepared deck was refused: ${reason}`);
         preparing = undefined;
-        active = previous?.healthy === true ? previous : undefined;
+        setActive(previous?.healthy === true ? previous : undefined);
         accepted = active;
         activeId = active === undefined ? undefined : previousId;
         // Only refused slot evidence may be retried by later slot changes.
@@ -1174,7 +1264,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
             reason = `${reason} ${diagnostic}`;
             waitingFor = "push";
             if (active === predecessor) {
-              active = undefined;
+              setActive(undefined);
               accepted = undefined;
               activeId = undefined;
             }
@@ -1196,7 +1286,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         // This request's refusal already reports a cached profile fault;
         // an older fault must not overwrite its fresh request acknowledgement.
         if (profileFault?.worker === previous) profileFault = undefined;
-        if (answersRequest) await refuse(id, reason);
+        if (answersRequest) await refuse(id, reason, error instanceof BuildCompatibilityError || error instanceof InstalledProfileError);
         else await announceRefusal(id, reason);
         // Rollback restores worker authority, not profile evidence revoked
         // during preparation. Keep recovery attached to the accepted worker;
@@ -1231,8 +1321,8 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     // Post-commit cleanup never retires the active worker: only a predecessor
     // this activation retired is retired, never one re-acknowledged in place.
     // File readiness is independent of reaction commitment and ordinary input.
-    // The successor reads only after the predecessor's bounded drain/release;
-    // an unconfirmed old writer makes the entire profile's evidence unknown.
+    // The successor reads ordinary files after the bounded drain/release.
+    // Its protected files wait for all earlier writers to be fenced.
     const committedCandidate = isCommitted() ? candidate : undefined;
     const handOver = committedCandidate === undefined ? undefined : (async () => {
       const release = await released;
@@ -1268,15 +1358,20 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     await reportProfileFault();
     const current = await readCurrent(options.folder);
     if (current === undefined) { await missing(); return; }
+    const requestPath = join(options.folder, "request.json");
+    const raw = await readJson<unknown>(requestPath);
+    // A published JSON null has always failed the scan where it first reads the record.
+    if (raw === null) throw new TypeError("Cannot read properties of null (reading 'id')");
+    const incoming = parsePushRequest(raw);
     // A producer using an older build cannot understand this shell's response.
     // Publish the protocol refusal in mount status, which older producers read.
-    const incoming = await readJson<PushRequest>(join(options.folder, "request.json"));
-    if (incoming !== undefined && typeof incoming.id === "string" && typeof incoming.at === "string" && typeof incoming.requestId !== "string") {
+    if (incoming?.kind === "legacy") {
       const legacyKey = `protocol:${incoming.id}:${incoming.at}`;
       if (legacyKey !== observedRequest) {
         const id = buildId(incoming.id);
-        const info = await readJson<BuildInfo>(join(options.folder, id, "build.json"));
-        if (info !== undefined && info.protocol !== PROTOCOL) {
+        const info = await readJson<unknown>(join(options.folder, id, "build.json"));
+        const protocol = snapshotFields(info, ["protocol"])?.protocol;
+        if (Number.isSafeInteger(protocol) && protocol !== PROTOCOL) {
           observedRequest = legacyKey;
           await announceRefusal(id, "This build uses another protocol; the deck needs a reinstall.");
           // Continue selection even if our status publication produces no watch event.
@@ -1296,19 +1391,19 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       if (waitingFor !== "push" || changed) waitingFor = "slots";
       observedCurrent = current;
       const request = incoming;
-      if (request === undefined || typeof request.requestId !== "string" || request.requestId.length === 0 || typeof request.select !== "boolean") {
-        // Keep a legacy producer's refusal readable while the selected build
-        // waits for its first slots; slot arrival will reconsider selection.
-        const legacyRefused = request !== undefined && observedRequest === `protocol:${request.id}:${request.at}`;
+      if (request?.kind !== "current") {
+        // Preserve the legacy producer's refusal while the selection waits for slots.
+        const legacyRefused = request?.kind === "legacy" && observedRequest === `protocol:${request.id}:${request.at}`;
         if (changed && !legacyRefused) await refuse(current, NO_APPEARANCES);
       } else if (request.requestId !== observedRequest) {
-        const requested = buildId(request.id);
+        const requested = buildId(request.id as string);
         if (request.select && requested !== current) return;
         // Status writes wake the watcher too. Only a fresh request, not the
         // shell's own answer, authorizes another refusal publication.
         if (noSlotsRequest !== request.requestId) {
           answeringRequestId = request.requestId;
           let reason = NO_APPEARANCES;
+          let installRequired = false;
           try {
             await validateBuild(requested);
             // A compatible push for the selection is pending only installed
@@ -1317,13 +1412,11 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
             if (requested === current) waitingFor = "slots";
           } catch (error) {
             reason = error instanceof Error ? error.message : String(error);
+            installRequired = error instanceof BuildCompatibilityError;
             observedRequest = request.requestId;
           }
-          await refuse(requested, reason);
-          try {
-            const response = await readJson<PushResponse>(join(options.folder, "response.json"));
-            if (response?.id === requested && response.requestId === request.requestId) noSlotsRequest = request.requestId;
-          } catch (error) { options.log(`The push response could not be read: ${String(error)}`); }
+          noSlotsRequest = request.requestId;
+          await refuse(requested, reason, installRequired);
         }
       }
       return;
@@ -1334,7 +1427,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       selected = current;
       observedCurrent = current;
       const pending = incoming;
-      if (pending?.id === current && typeof pending.requestId === "string" && pending.requestId.length > 0 && typeof pending.select === "boolean" && pending.requestId !== observedRequest) {
+      if (pending?.kind === "current" && pending.id === current && pending.requestId !== observedRequest) {
         selectionRequestId = pending.requestId;
       }
       answeringRequestId = selectionRequestId;
@@ -1342,9 +1435,15 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       await reportFailure();
     }
     if (isStopped()) return;
-    const request = selected === undefined ? incoming : await readJson<PushRequest>(join(options.folder, "request.json"));
-    if (request !== undefined && typeof request.requestId === "string" && request.requestId.length > 0 && typeof request.select === "boolean" && request.requestId !== observedRequest) {
-      const requested = buildId(request.id);
+    let request = incoming;
+    if (selected !== undefined) {
+      const latest = await readJson<unknown>(join(options.folder, "request.json"));
+      // The scan checks request identity first when it rereads after activation.
+      if (latest === null) throw new TypeError("Cannot read properties of null (reading 'requestId')");
+      request = parsePushRequest(latest);
+    }
+    if (request?.kind === "current" && request.requestId !== observedRequest) {
+      const requested = buildId(request.id as string);
       if (request.select && requested !== current) return;
       observedRequest = request.requestId;
       answeringRequestId = request.requestId;
@@ -1393,6 +1492,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   return {
     async stop() {
       stopped = true;
+      for (const slot of releasedImages.keys()) forgetReleasedImage(slot);
       shutdown.abort();
       if (retry !== undefined) clearTimeout(retry);
       retry = undefined;
@@ -1402,7 +1502,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       // Transfer the last surface owner before retirement; only a successful
       // native join may remove a worker from this shutdown-owned set.
       if (old !== undefined) retiring.add(old);
-      active = undefined;
+      setActive(undefined);
       transmission.stop();
       const failures: unknown[] = [];
       for (const worker of retiring) {

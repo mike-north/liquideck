@@ -16,6 +16,8 @@
  * @see ../../scenarios/omnifocus-counts/README.md, "Instrument changes"
  * @see ../../deck-kit/integrations/omnifocus.md, on OmniFocus's own Due Soon and Overdue
  */
+import { Lines, STREAM_DECK_PLUS_XL, action, at, defineActions, defineDeck, defineSource, key, oneOf, page, projectTree } from "@liquideck/core";
+import { startDeck } from "@liquideck/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { OPENING, RIGHT_RULES, counting, midnight, source, standIn } from "./stand-in-deck.ts";
@@ -24,6 +26,7 @@ import type { CountKeysScenario } from "./scenario.ts";
 import { claimsWindow, namedWindow } from "./named-window.ts";
 import { observeQuestions } from "./judge.ts";
 import { checkKeys, deckInstant, inScoringZone, locateKeys } from "./truth.ts";
+import { DECK_AT, isRuntimeSource } from "../fixtures/deck.ts";
 import type { LoadedDeck } from "../fixtures/deck.ts";
 
 /** The omnifocus-counts scenario's counts and keys. */
@@ -63,6 +66,57 @@ async function verdict(deck: LoadedDeck): Promise<{ ok: boolean | null; message:
 }
 
 const { pastDue: PAST, dueToday: TODAY, dueSoon: SOON } = RIGHT_RULES;
+
+it("grades counts in a record with a list named oneOf and finds genuine string-choice marks", async () => {
+  const counts = defineSource({
+    name: "synthetic-counts",
+    shape: {
+      choice: { oneOf: [{ label: "string" }], total: "integer" },
+      tasks: [{ detail: { oneOf: [{ label: "string" }], bucket: oneOf("none", "dueSoon") } }],
+    },
+    fetch: () => { throw new Error("The recording deck must serve synthetic data."); },
+  });
+  const commands = defineActions({ openPerspective: action(() => { throw new Error("The recording deck must only record the action."); }) });
+  const deck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("Work", [
+    at(0, 1, key({
+      read: (view) => view.data(counts).value?.choice.total,
+      show: (total) => Lines({ lines: ["Past due", String(total ?? "…")] }),
+      tap: () => commands.openPerspective(),
+    })),
+    at(0, 2, key({
+      read: (view) => view.data(counts).value?.choice.oneOf.length,
+      show: (total) => Lines({ lines: ["Due today", String(total ?? "…")] }),
+      tap: () => commands.openPerspective(),
+    })),
+    at(0, 3, key({
+      read: (view) => view.data(counts).value?.tasks.filter((task) => task.detail.bucket === "dueSoon").length,
+      show: (total) => Lines({ lines: ["Due soon", String(total ?? "…")] }),
+      tap: () => commands.openPerspective(),
+    })),
+  ])] });
+
+  // Establish the display on the public recording deck before asking the grader to discover its inputs.
+  const live = await startDeck(deck, { at: DECK_AT });
+  await live.serve(counts, { choice: { oneOf: [{ label: "example" }], total: 3 }, tasks: [] });
+  expect(live.key(0, 1).texts).toEqual(["Past due", "3"]);
+  expect(live.key(0, 2).texts).toEqual(["Due today", "1"]);
+
+  const handle: unknown = counts;
+  if (!isRuntimeSource(handle)) throw new Error("Missing the synthetic source handle.");
+  const loaded: LoadedDeck = {
+    deck,
+    sources: [handle],
+    // As in the eval loader, the deck and source handles come from this same runtime.
+    startDeck: startDeck as unknown as LoadedDeck["startDeck"],
+    projectTree,
+  };
+  const located = await locateKeys(loaded, SCENARIO);
+  expect(located.problems).toEqual([]);
+  expect(located.keys.get("pastDue")).toMatchObject({ field: ["choice", "total"], count: { by: "value" } });
+  expect(located.keys.get("dueToday")).toMatchObject({ field: ["choice", "oneOf"], count: { by: "length" } });
+  expect(located.keys.get("dueSoon")).toMatchObject({ field: ["tasks"], count: { by: "marked", leaf: ["detail", "bucket"], value: "dueSoon" } });
+  expect(await checkKeys(loaded, SCENARIO, located)).toMatchObject({ ok: true });
+});
 
 describe("a wrong deck that counts dated tasks fails (PR 204 review, 1)", () => {
   const wrong: readonly [string, Partial<Rules>][] = [

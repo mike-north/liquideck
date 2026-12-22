@@ -53,6 +53,36 @@ describe("keySvg", () => {
     expect(keySvg({ type: "text", x: 0, y: 0, children: ["<a & b>"] })).toContain(">&lt;a &amp; b&gt;</text>");
   });
 
+  it("self-closes ordinary elements and posed animations whose children write no markup", () => {
+    const tree: Node = {
+      type: "g",
+      children: [
+        { type: "text", x: 0, y: 0, children: [""] },
+        { type: "animate", opacity: [0.25, 1], children: [""] },
+      ],
+    };
+    expect(keySvg(tree)).toBe(
+      `${SHELL_144}<g><text x="0" y="0" font-family="Helvetica, Arial, sans-serif"/><g opacity="0.25"/></g></svg>`,
+    );
+  });
+
+  it("propagates an error reading a nonempty element's closing tag", () => {
+    const error = new Error("Cannot read the closing tag.");
+    let tagReads = 0;
+    const tree: Node = {
+      get type(): "g" {
+        tagReads += 1;
+        if (tagReads === 5) {
+          throw error;
+        }
+        return "g";
+      },
+      children: ["content"],
+    };
+
+    expect(() => keySvg(tree)).toThrow(error);
+  });
+
   it("never writes dominant-baseline for the parts", () => {
     for (const tree of [Ring({ color: "#30d158", text: "3", label: "past due", glow: 1 }), Words({ text: "Renew passport application", label: "x" })]) {
       expect(keySvg(tree)).not.toContain("dominant-baseline");

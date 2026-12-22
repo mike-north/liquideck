@@ -36,6 +36,14 @@ interface PackageRecord {
   readonly outputs: readonly string[];
 }
 
+/** Version 2 records come from a build path that validates both inventories. */
+const RECORD_VERSION = 2;
+
+/** The canonical completion record binds validation semantics to the input inventory. */
+function serializeBuildRecord(inventory: readonly PackageRecord[]): string {
+  return JSON.stringify({ version: RECORD_VERSION, inventory });
+}
+
 /** Recursively collect local paths in the relevant package manifest fields. */
 function pathsIn(value: unknown): string[] {
   if (typeof value === "string") return [value];
@@ -60,23 +68,24 @@ export function needsBuild(packagesDir: string, sharedInputs: readonly string[],
   try {
     const current = buildInventory(packagesDir, sharedInputs);
     const saved: unknown = JSON.parse(readFileSync(record, "utf8"));
-    return JSON.stringify(saved) !== JSON.stringify(current) || current.some((pkg) => pkg.outputs.some((path) => !existsSync(path)));
+    return JSON.stringify(saved) !== serializeBuildRecord(current) || current.some((pkg) => pkg.outputs.some((path) => !existsSync(path)));
   } catch (error) {
     if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === "ENOENT") return true;
     throw error;
   }
 }
 
-/** Publish a successful build only if its inputs did not change and outputs exist. */
+/** Atomically record a successful build when the inventories agree and all declared outputs exist. */
 export function writeBuildRecord(packagesDir: string, sharedInputs: readonly string[], record: string, before: readonly PackageRecord[]): void {
   const after = buildInventory(packagesDir, sharedInputs);
   if (JSON.stringify(before) !== JSON.stringify(after)) throw new Error("Build inputs changed during the build; retry the test run.");
-  const missing = after.flatMap((pkg) => pkg.outputs.filter((path) => !existsSync(path)));
+
+  const missing = before.flatMap((pkg) => pkg.outputs.filter((path) => !existsSync(path)));
   if (missing.length > 0) throw new Error(`Build did not produce required outputs: ${missing.join(", ")}`);
   mkdirSync(dirname(record), { recursive: true });
   const temporary = `${record}.${randomUUID()}.tmp`;
   try {
-    writeFileSync(temporary, JSON.stringify(after));
+    writeFileSync(temporary, serializeBuildRecord(before));
     renameSync(temporary, record);
   } finally {
     rmSync(temporary, { force: true });

@@ -9,9 +9,29 @@ themselves are in `BRIEF.md`; this page is the mechanics.
 pnpm run check
 ```
 
-builds every package, then runs the package checks, the workspace checks and
-the tests concurrently. The CI workflow runs the same tools one at a time so
-each is a named step. The pieces:
+builds every package once and writes the test build completion record. It holds
+the checkout's test build lock from the build through the concurrent package
+checks, workspace checks and tests. The gate compares the build input inventories
+from before and after compilation. If they differ, it exits before writing the
+completion record or starting any parallel checks. Vitest uses the recorded build.
+API Extractor checks the committed reports and emits the declaration rollups during
+the build.
+The parallel package branch runs framework lint and type checks alongside the
+sample and fixture projects' own checks, including their layout checks.
+The build and checks run in the gate's foreground process group, so Ctrl-C
+reaches them directly. The gate replaces pnpm's script shell so it can
+receive and forward SIGTERM to the active launcher. It reports an interrupted
+exit for either signal. If the gate is killed, the active launcher keeps the
+checkout lock until it exits. A waiting run then reclaims the lock.
+
+Linux CI runs the named workspace checks alongside three Vitest jobs for core,
+workspace scripts, and the remaining projects. Each test job builds its own
+checkout through Vitest setup and checks for temporary files left behind.
+The required `ci` check requires a success result from each of the four
+individual jobs. A failed, cancelled, skipped, or missing result fails it.
+The local gate also runs layout checks for the sample and acceptance decks
+and `check:sdk-only`.
+The local pieces:
 
 | Script                              | What it checks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -59,11 +79,15 @@ under `packages/`, passes straight after `pnpm install`. Some tests run a
 package as a consumer does, from its `exports` and `bin` at `dist/`: the
 command-line tools as subprocesses, the pack command, the simulator's page.
 Vitest's global setup (`scripts/vitest/ensure-built.ts`) runs `pnpm run build`
-before the tests when any package's `dist/` is missing or older than its
-source, so a test never runs against a stale build. A package's `test` script
-passes `--root ../.. --project <name>` so it runs the same root configuration.
+before the tests when the completion record is missing, the build inputs
+differ from the record, or a required output is missing. It also rebuilds once
+for older records that may have been written without comparing the inventories
+from before and after compilation. A package's `test` script passes
+`--root ../.. --project <name>` so it runs the same root configuration.
 Runs that start together, such as `pnpm -r --filter "./packages/*" test`, take a lock
-for the build, so one builds and the others wait.
+through teardown, so one builds and the others wait. `pnpm run check` shares
+this lock. Run standalone build and API report commands separately from readers
+in the same worktree, since they also emit package output.
 
 The sample deck and the fixtures are user projects that a run copies out of
 the repository, so their own `test` script stays a plain `vitest run`; it
@@ -125,9 +149,9 @@ build. Otherwise it records the first digest and one of each `dist/` in
 `LIQUIDECK_TEST_PREBUILT` set. With it set, Vitest's global setup builds
 nothing: it fails the run if any selected project is not the named package,
 or if the package or a dependency changed after the stamp was written.
-Without it, the global setup decides by modification times across every
-package, and a build Nx restored keeps its original times while unrelated
-packages stay unbuilt, so it would rebuild the whole workspace. Other
+Without it, the global setup uses the workspace completion record. A focused
+build covers only its package and dependencies and invalidates that workspace
+record, so the plain test path rebuilds the whole workspace. Other
 arguments go to Vitest, except `--project`, `--root` and `--config`, which
 would select other projects or configuration and are refused.
 
@@ -160,12 +184,10 @@ is a reason for the full check. The focused run skips lint and the package
 type checks (`check:types` covers `test/`); run `pnpm --filter <package> check`
 for those.
 
-Two more limits. A focused run rebuilds only its package and that package's
-dependencies, and a later `pnpm test` judges each package by its own sources,
-so it does not rebuild, and so does not type-check, packages such as the
-simulator against the new core; `pnpm run check` still does. And a focused run does
-not take `temp/test-build.lock`, so do not run one at the same time as
-`pnpm test` (or another focused run) in the same worktree.
+A focused build and its test run each take `temp/test-build.lock`. A build
+that acquires the lock in between can replace the focused output, causing
+the focused run's stamp check to fail. Run focused commands separately from
+other builds or tests in the same worktree.
 
 ## Running a deck
 
@@ -196,6 +218,18 @@ the deck's sources read no secret, so it shows what it shows when one is
 missing, and your own store (`~/.config/liquideck/secrets`) is never opened.
 Use it to preview a deck without your own secrets, or to see its missing-secret
 state.
+
+The preview uses a stand-in for the Node-only `@ofocus/sdk` whether or not it
+is installed. For the Node built-ins the deck-kit examples use
+(`node:child_process`, `node:util`, `node:fs/promises`, `node:os` and
+`node:path`), it supplies stand-ins where Vite has no browser implementation.
+Operations that need the Mac fail. A project that checks for one of these
+features and falls back may behave differently in the preview or fail to load
+there.
+
+The deck loads as a static dependency of the preview page. If its module graph
+fails to load, link, or evaluate, or the deck fails to mount, the preview shows
+the failure in the deck area.
 
 A user project runs `liquideck-simulator src/deck.ts` for its browser preview
 and `liquideck-plugin pack src/deck.ts` to pack it, as its `dev` and
@@ -272,6 +306,13 @@ changes the wait. The sample project's script is `pnpm run push:deck`.
 Each push retains its own outcome even when the shell has already recovered
 its previous worker and the current mount status says running again. That
 recovery does not turn the refused attempt into success.
+
+Pushing a new worker leaves the installed shell in place. The updated worker
+retries direct image sends when it receives the rejection. The updated shell
+also retries SDK rejections for images it buffered and released after
+activation. Older shells log a rejection for an image released after
+activation. The key or slice can stay stale until another redraw sends an
+image for that slot.
 
 A replacement starts with initial UI state and fetches its sources again.
 The shell validates the actual slots through mount, replay, image acknowledgements
