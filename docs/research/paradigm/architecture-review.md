@@ -71,12 +71,12 @@ the import path and three names before any agent writes a deck against it.
   `view.now` (`fixtures/.../style.ts:36`), every key is restyled every beat whether or not its look
   changed. If the plugin skips the compare, 36 images every beat is 288 images/s, well under the 740/s
   ceiling. A breathing row of nine at 15 fps adds 135, and a page flip's 36 `willAppear` redraws make at
-  most 459 in that second, so this workload stays under the ceiling too. (Corrected 2026-12-22: the
-  review first said it crossed.) The flip's redraws arrive as a burst, though, and the app queues rather
+  most 459 in that second. That is under the 540 images/s the experiment sustained with no backlog (36
+  keys at 15 fps), so this workload fits too. (Corrected 2026-12-22: the review first said it crossed
+  the ceiling.) The flip's redraws arrive as a burst, though, and the app queues rather
   than drops (`findings/01-animation-stress.md`, "The pipe never drops"); whether that burst is visible
-  is unmeasured. Motion on every key is what does back up: in that experiment 36 keys kept up at
-  15 fps (540 images/s asked for), while at 20 fps they queued and delivered 16.4 updates/s per key,
-  about 590 images/s. The design's 8 fps fallback has nowhere to live.
+  is unmeasured. Faster motion on every key is what does back up: at 20 fps the 36 keys queued and
+  delivered 16.4 updates/s each, about 590 images/s. The design's 8 fps fallback has nowhere to live.
 - **Change.** Give `MountedDeck` a frame contract: `frame(now): { changed: Cell[]; moving: Cell[] }`
   (or a per-control `version`), computed from the tracked deps plus `isMoving`. Cache the _styled_
   tree per control keyed on (drawing, `lookVersion`), and bump `lookVersion` only when the look value

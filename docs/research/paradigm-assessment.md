@@ -3,8 +3,8 @@
 > **A record, not a plan.** This is the assessment that led to today's model. The decisions about
 > the model are under "Decided", and [PR 164](https://github.com/mike-north/liquideck/pull/164) replaced
 > the old model with it on 2026-11-03. "Today" below means the model that change deleted; the code in
-> `packages/` is the authority now. Corrections made on 2026-12-22, before this was merged, are marked
-> where they apply.
+> `packages/` is the authority now. The main corrections made on 2026-12-22, before this was
+> merged, are marked; the counts and sentences that follow from them were changed to match.
 
 Written 2026-11-02, on `main` at `aa2b7ae`. Read-only: no framework code changed.
 
@@ -12,8 +12,8 @@ Written 2026-11-02, on `main` at `aa2b7ae`. Read-only: no framework code changed
 fluency, and should we change it before we go further?
 
 **The short answer.** Yes. Today's model holds up for three keys and breaks down for a whole deck.
-A fresh agent built a realistic 69-key deck with it. `pnpm run check` stayed green, but 18
-behaviours from the ask were left out or changed, and 40% of the lines that matter are plumbing.
+A fresh agent built a realistic 69-key deck with it. `pnpm run check` stayed green, but in
+the seven hard parts alone 18 behaviours from the ask were left out or changed, and 40% of the lines that matter are plumbing.
 The agent named the same four missing pieces we found. A different model, "stores and views",
 wrote the hard parts of the same deck at 83% intent in 60% of the lines, with every behaviour as
 asked. Nothing is published yet, so the change costs only this repository. The decisions are
@@ -346,4 +346,4 @@ The validation is in `paradigm/validation.md`. Fresh builders built the whole de
   - 53.0–58.5% on today's model.
 - **Size:** about half the presentation code on v2.
 
-This answers "Whether a fresh agent keeps stores small" above: no v2 builder reached for a global store, and the one build on today's model that delivered most did it through one. The reading test is near its ceiling on both models. Everything ran headless, so pages on the hardware are still open. The architecture review in `paradigm/architecture-review.md` lists what the runtime needs before a device.
+This answers "Whether a fresh agent keeps stores small" above: no v2 builder reached for a global store, and the one build on today's model that delivered most did it through one. The reading test is near its ceiling on both models. Everything ran headless, so pages on the hardware were still open when this was written; `findings/08-device-checks.md` has the device session that followed. The architecture review in `paradigm/architecture-review.md` lists what the runtime needs before a device.

@@ -1,4 +1,4 @@
-> A record of the validation runs of November 2026. "Today's model" is the one [PR 164](https://github.com/mike-north/liquideck/pull/164) deleted, and "v2" is the one it put in its place. Paths under `scratch/` and worktree names refer to where the runs were done; they are not in the repository.
+> A record of the validation runs of November 2026. "Today's model" is the one [PR 164](https://github.com/mike-north/liquideck/pull/164) deleted, and "v2" is the one it put in its place. Paths under `scratch/` and worktree names refer to where the runs were done; they are not in the repository. The results and grades have since been merged under `scenarios/whole-deck/results/`, and the device session this calls "still to come" is in `findings/08-device-checks.md`.
 
 # Validating model A: whole-deck builds on today's model and on v2
 

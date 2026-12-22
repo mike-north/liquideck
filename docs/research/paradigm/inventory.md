@@ -1,4 +1,6 @@
 > Kept as written for the assessment in `../paradigm-assessment.md`. Paths under `scratch/` refer to the worktree it was written in; they are not in the repository. Read on `main` at `aa2b7ae`.
+>
+> A record. It describes the model [PR 164](https://github.com/mike-north/liquideck/pull/164) deleted, so its concepts, exports and opportunities are not today's. The code in `packages/` is the authority now.
 
 # LiquiDeck programming model: an inventory
 

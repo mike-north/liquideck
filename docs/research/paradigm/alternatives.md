@@ -1,6 +1,8 @@
 > Kept as written for the assessment in `../paradigm-assessment.md`. Paths under `scratch/` and `runs/scale-01` refer to the worktrees and the eval run it was written in; they are not in the repository. Model A's sketch is in `model-a-sketch.md`.
 >
-> Corrected after the study (2026-12-22): the count of missed behaviours is 18, not 19 (section 4, item 3), and the migration plan in section 5 is superseded. Each correction is marked where it applies.
+> Corrected after the study (2026-12-22): the count of missed behaviours is 18, not 19 (section 4, item 3), and the migration plan in section 5 is superseded. The other counts and sentences that follow from the first were changed to match.
+>
+> A record, not a plan. "Today" is the model [PR 164](https://github.com/mike-north/liquideck/pull/164) deleted, and the experiments and next steps proposed here are not open work. The code in `packages/` is the authority now.
 
 # LiquiDeck programming model: three alternatives
 
@@ -702,7 +704,7 @@ item 3 is struck out, and the other numbers are kept.
 
 ### The builder's code against the expected workarounds (X1 to X15)
 
-"Reported" means in `scratch/builder-closing-report.md`. "Unreported" means
+"Reported" means in [`builder-closing-report.md`](builder-closing-report.md). "Unreported" means
 I found it in the code and the closing report does not say it.
 
 | X | Notes expected | The builder did | Reported? |
