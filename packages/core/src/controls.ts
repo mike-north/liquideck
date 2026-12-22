@@ -23,20 +23,23 @@ import type { Effects, View } from "./types.js";
 export type Press<It> = Effects | ((it: It, view: View) => Effects);
 
 /**
- * What to do when a press ends: a press whose down found a control with
- * something to press, and read it. A function is given why it ended, what
- * the control read at the down, and the view at the end. Effects given as a
- * plain value run for both reasons.
+ * What to do when a press ends, by release or early. Only a press the deck
+ * accepted has an end: its down found a control with a handler and read it.
+ * A function is given why the press ended, what the control read at the
+ * down, and the view at the end. Effects given as a plain value run for both
+ * reasons.
  *
  * - `released`: the key or dial came up, and its release handlers have run.
  * - `cancelled`: the press ended early. The page changed, the control's
- *   physical slot disappeared, its container closed, showed another item or
+ *   slot disappeared from the device, its container closed, showed another item or
  *   replaced the key, another down superseded the press, or the release came
  *   but updating the clock or finding the key failed.
  *
- * A press ends at most once, and may never end: stopping the deck, or
- * retiring it for a replacement build, does not run `end` for a press still
- * held. A change that must be undone whatever happens belongs in the world
+ * A press ends at most once, and may never end. Stopping the deck does not
+ * end a held press. After the deck is retired for a replacement build, a
+ * release still runs `end`, but a cancellation does not. A device disconnect,
+ * an unusual slot report or a drawing that throws during the press can also
+ * leave it without an end. A change that must be undone whatever happens belongs in the world
  * as data, not in `end`.
  *
  * On `cancelled`, a refusal or throw is reported to the console's error
@@ -45,8 +48,15 @@ export type Press<It> = Effects | ((it: It, view: View) => Effects);
  * error is thrown and this one is reported.
  *
  * @example
- * ```ts
- * end: (reason) => (reason === "cancelled" ? mute() : [])
+ * Push to talk, where `goLive` and `mute` are the project's own actions:
+ * ```tsx
+ * key({
+ *   show: () => <Words text="talk" />,
+ *   down: goLive(),
+ *   tap: mute(),
+ *   hold: mute(),
+ *   end: (reason) => (reason === "cancelled" ? mute() : []),
+ * })
  * ```
  *
  * @typeParam It - What the control read at down.
@@ -67,7 +77,7 @@ export type PressEnd<It> = Effects | ((reason: "released" | "cancelled", it: It,
  * data can still tell at release what it showed: a push-to-talk mic goes
  * live on `down`, and its `tap` mutes only a mic that was already live.
  *
- * A page change, physical slot loss, or its container closing or showing a
+ * A page change, its slot disappearing from the device, or its container closing or showing a
  * different item ends the press. While its container shows the same item, a
  * press with `end` ends when its key object leaves the cell. A press without
  * `end` can finish on its original key and reading through those redraws. A release with no matching down does
@@ -155,7 +165,7 @@ export interface Key {
  * (a fetch that landed, a message, the clock). `turn` and `tap` are given
  * what it reads as they happen.
  *
- * A page change or physical slot loss ends a dial's press, even though the
+ * A page change or its slot disappearing from the device ends a dial's press, even though the
  * dial is shared across pages. A release without a matching down does nothing,
  * including when finding or reading the dial refused its down.
  *
@@ -205,8 +215,8 @@ export interface DialSpec<It> {
   readonly hold?: Press<It>;
   /**
    * What to do once when the press ends: after `press` or `hold` on a
-   * release, or alone when a page change or the loss of the dial's slot
-   * cancels it. Given the reason and what `read` returned at the down. Left
+   * release, or alone when a page change or its slot disappearing
+   * from the device cancels it. Given the reason and what `read` returned at the down. Left
    * out, a cancelled press does nothing. See {@link PressEnd} for when it may
    * not run.
    */

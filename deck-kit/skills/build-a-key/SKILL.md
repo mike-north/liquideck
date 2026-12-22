@@ -73,7 +73,9 @@ is not running`. Write it, usually the export's own word. The deck cannot
   stale, so the source never catches its way to a zero.
 - **The actions.** The source's actions sit beside it, in `defineActions`.
   Each is `action(run, { expect })`, and `expect` says what the data becomes
-  when it works.
+  when it works. When a key's `end` undoes its `down`, run those two writes
+  one at a time in the source, with a time limit on each, so that a slow
+  start cannot land after the stop.
 - **Opening.** Opening a URL is an action `@liquideck/core` ships,
   `openUrl(url)`, macOS only; an app is opened through its URL scheme.
   Nobody writes a process for it, and no action of the deck's own is named
@@ -277,13 +279,16 @@ hold, down, up, end })`:
 - `end` runs at most once, for the control that went down. It receives the
   reason, the reading at down and the current view. On a matching release
   it receives `released` after the release handlers. A page change,
-  physical slot loss, or a container closing or changing what it shows
-  ends the press with `cancelled`. An up without a matching down does
-  nothing. `end` may never run when a push replaces the build, the device
-  disconnects, the app reports slots oddly or a drawing throws while the
-  press is held. An undo that must happen regardless is data, by the
-  model's rule for changes to the world
+  a swipe to another page on the device, or a container closing or showing
+  another item ends the press with `cancelled`; step 4 covers a key replaced
+  inside a container. An up without a matching down does
+  nothing.
+- **When not to rely on `end`.** An undo that must happen regardless is data,
+  by the model's rule for changes to the world
   ([`the-model`](../the-model/SKILL.md#the-rule-what-must-be-undone-lives-in-the-world)).
+  `end` may never run when the deck stops, a push replaces the build, the device
+  disconnects, the app reports slots oddly or a drawing throws while the
+  press is held.
 - **Which gesture opens an app.** A key that shows something opens its app
   on a `hold`, and keeps its `tap` for the deck: a ring's tap opens its list
   in the cascade, and its hold opens OmniFocus. A key whose only job is to
@@ -311,15 +316,20 @@ export const micKey = key({
 });
 ```
 
-When its press is cancelled, the mic mutes. Its source sends volume writes in
-order, so that mute follows an unmute already underway. If the mute command
+When its press is cancelled, the mic mutes. The actions of a press start in
+turn without waiting for each other, so a slow unmute could land after that
+mute. The mic's source prevents this by sending its volume writes one at a time
+([`src/sources/mic.ts`](../../examples/src/sources/mic.ts)). A key whose `end`
+undoes its `down` needs the same from its source; ask the orchestrating agent
+for the curator to order those writes. If the mute command
 fails, the mic stays live and the failure is logged without a retry.
 
 Its test presses each case, a tap and a hold from muted and from live, and
 asserts what fired and what the key shows after. The test deck's `tap()` and
-`hold()` go down and up in one call, so a deck's own test cannot cancel a
-press yet. Tell the user that the `cancelled` case is untested; do not mount
-the deck on real actions to reach it.
+`hold()` go down and up in one call, so a test cancels a press by having
+something the `down` causes hide the key. Here a reaction in the test's own
+deck changes the page. A slot disappearing from the device cannot be tested
+there.
 
 From [`test/mic.test.tsx`](../../examples/test/mic.test.tsx):
 
@@ -332,10 +342,22 @@ From [`test/mic.test.tsx`](../../examples/test/mic.test.tsx):
   });
 ```
 
+```tsx
+  it("mutes when the deck leaves its page while it is down", async () => {
+    // Going live moves this deck to another page, so the press is cancelled before its release.
+    const leave = reaction({ name: "leave on live", read: (view) => (view.data(mic).value?.live ? "live" : undefined), enter: showPage("away") });
+    const leaving = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("call", [at(0, 0, micKey)]), page("away", [])], reactions: [leave] });
+    const live = await startDeck(leaving, { at: "2026-11-02T10:40", data: [serving(mic, { live: false })] });
+    await live.key(0, 0).tap();
+    expect(live.page).toBe("away");
+    expect(live.fired).toEqual([{ action: "goLive" }, { action: "mute" }]);
+  });
+```
+
 A dial is `dial({ read, role, show, turn, press, hold, tap, end })`. `turn` is
 handed the ticks, and `step(value, ticks, range)` keeps a number within a
 range. Like a key's release, `press`, `hold` and `end` are handed what the dial
-read when it went down. A page change or physical slot loss ends a held dial too.
+read when it went down. A page change or a swipe ends a held dial too.
 `show` draws the dial's own 200 × 100 slice of the strip, and `tap` is a tap on it. A strip layer is
 `stripLayer({ read, show, tap })`. While `show` returns a tree, it covers
 the strip and takes every tap on it.

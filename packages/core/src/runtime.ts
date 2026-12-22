@@ -391,7 +391,9 @@ export interface MountOptions {
  *   `expires` throws.
  *
  * A test rethrows these to its author; a surface on the device logs them and
- * goes on. What a run resolves to, and the follow-on its `Do` was given,
+ * goes on. An `end` run with `cancelled` is the exception: what it refuses or
+ * throws is reported to the console's error stream, not to the caller or
+ * {@link MountOptions.log} (see {@link PressEnd}). What a run resolves to, and the follow-on its `Do` was given,
  * cannot throw to a caller: both kinds are logged, as
  * `the run of <action>: <why>` and `the follow-on of <action>: <why>`, the
  * first kind dropping that set only (see {@link MountOptions.log}).
@@ -438,7 +440,9 @@ export interface MountedDeck {
    * A key of the page showing went down. When the key at the place has a
    * `down`, `tap`, `hold`, `up` or `end`, what it reads now is kept with the
    * original placement, and `down` is performed on that reading. A place
-   * with no pressable control accepts no down.
+   * with no pressable control accepts no down. A down at a key already held
+   * cancels the earlier press first, so its `end` gets `cancelled`; the next
+   * up belongs to the new press.
    *
    * @param row - The key's row, from 0 at the top.
    * @param column - The key's column, from 0 at the left.
@@ -448,9 +452,10 @@ export interface MountedDeck {
   /**
    * The key came up. A matching press runs `tap` before `HOLD_MS` on the
    * deck clock or `hold` otherwise, then `up` and `end`. Each uses the
-   * reading captured at down. A page change, physical slot loss or change
-   * of showing ends the press early. Within a showing, replacing or removing
-   * its key ends a press with `end`. An up without a matching down does nothing.
+   * reading captured at down. A page change, its slot disappearing from the
+   * device, or its container closing or showing a different item ends the
+   * press early. While the container shows the same item, replacing or
+   * removing the key ends only a press with `end`. An up without a matching down does nothing.
    *
    * @param row - The key's row, from 0 at the top.
    * @param column - The key's column, from 0 at the left.
@@ -459,7 +464,9 @@ export interface MountedDeck {
   keyUp(row: number, column: number): void;
   /**
    * A dial went down. When it has a `press`, `hold` or `end`, what it
-   * reads now is kept for those handlers. Otherwise it is not read.
+   * reads now is kept for those handlers. Otherwise it is not read. A down
+   * on a dial already held cancels the earlier press first, so its `end` gets
+   * `cancelled`; the next up belongs to the new press.
    *
    * @param number - The dial, 1 to 6 from the left.
    * @throws Error when finding or reading the dial fails. This refuses the press and its release performs nothing.
@@ -467,12 +474,12 @@ export interface MountedDeck {
   dialDown(number: DialNumber): void;
   /**
    * A dial came up. A matching down gets `press` before `HOLD_MS` or `hold`
-   * otherwise, then `end`, using what the dial read at down. Page changes
-   * and physical slot loss end dial presses early. An up without a matching
+   * otherwise, then `end`, using what the dial read at down. A page change or
+   * its slot disappearing from the device ends the press early. An up without a matching
    * down does nothing.
    *
    * @param number - The dial, 1 to 6 from the left.
-   * @throws Error if a release effect is refused, including after `stop`. A failed gesture still attempts `end`.
+   * @throws Error if a release effect is refused, including after `stop`. A failed gesture still attempts `end`. Also, for a dial without `end`, when finding the dial fails; then neither `press` nor `hold` runs. For other refusals see {@link MountedDeck}.
    */
   dialUp(number: DialNumber): void;
   /**
@@ -552,10 +559,13 @@ export interface MountedDeck {
    */
   disappeared(control: Control): void;
   /**
-   * End the press held at a control without a tap, hold or press: its slot
-   * went away, or its release arrived but the surface could not update the
-   * clock. The `end` of the control that went down, if it has one, receives
-   * `cancelled`. Does nothing when no press is held there, or after `stop`.
+   * Cancel the press held at a control: none of its release handlers (`tap`,
+   * `hold` and `up`, or a dial's `press` and `hold`) runs, then or at a later
+   * release. A surface calls it when the control's slot disappears from the
+   * device, or when its release arrives but the clock could not be updated.
+   * The `end` of the control that went down, if it has one, receives
+   * `cancelled`. Runs no `end` when no press is held there, after `stop`, or
+   * once the deck is retired.
    * A failure in `end` is reported, not thrown (see {@link PressEnd}).
    *
    * @param control - The key, or the slice above the dial, whose press ends.
@@ -588,7 +598,7 @@ export interface MountedDeck {
   /**
    * When something next falls due: an expiry, an `after`, the next beat
    * while a container on the page showing reads the clock in its `shows`
-   * or in content that may hide a held key,
+   * or, while a key with `end` is held, in its `content`,
    * the next beat for a reaction that read the clock, a polled source's
    * next fetch (see `nextFetch`), a reconnection, or when an animation
    * holding an end next travels or changes ends, or a registered kept

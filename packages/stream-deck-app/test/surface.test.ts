@@ -629,6 +629,21 @@ describe("presses", () => {
     expect(fired.slice(before)).toEqual(['fire "mute"', `fire "${kind} released"`]);
   });
 
+  it("cancels a held press when its own slot disappears while another device shows the same key", () => {
+    let events: AppListeners | undefined;
+    const { app, fired } = host(oneKey(key({ show: () => label("mic"), down: fire("live"), end: (reason) => fire(`mic ${reason}`) })), { app: emulated => ({
+      ...emulated,
+      listen(listeners) { events = listeners; emulated.listen(listeners); },
+    }) });
+    if (events === undefined) throw new Error("Surface must listen");
+    const first = app.slotAt(KEY_0_0);
+    // The second device's slot is the one drawn for the control, though the first holds the press.
+    events.slotAppeared({ slot: "second", kind: "key", deviceId: "second device", pageIndex: 0, coordinates: { row: 0, column: 0 } });
+    events.keyDown(first);
+    events.slotDisappeared(first);
+    expect(fired).toEqual(['fire "live"', 'fire "mic cancelled"']);
+  });
+
   it("performs nothing when a turn-only dial comes up beside a dial with a press", () => {
     const deck = defineDeck({
       device: STREAM_DECK_PLUS_XL, pages: [page("home", [])],

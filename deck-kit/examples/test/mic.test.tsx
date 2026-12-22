@@ -2,9 +2,10 @@
  * The mic key, as the design says: down goes live; on release, a tap mutes
  * a mic that was live when it went down and leaves a muted one live, and a
  * hold mutes. The key reads the mic's own data, which its down changes, so
- * each release is decided from what the key showed at the down.
+ * each release is decided from what the key showed at the down. When the key
+ * leaves view while it is down, it mutes.
  */
-import { Icon, STREAM_DECK_PLUS_XL, at, defineDeck, page } from "@liquideck/core";
+import { Icon, STREAM_DECK_PLUS_XL, at, defineDeck, page, reaction, showPage } from "@liquideck/core";
 import { serving, startDeck } from "@liquideck/testing";
 import { describe, expect, it } from "vitest";
 import { micKey } from "../src/keys/mic.js";
@@ -42,5 +43,15 @@ describe("the mic key", () => {
     await live.key(0, 0).hold();
     expect(live.fired).toEqual([{ action: "mute" }]);
     expect(live.key(0, 0).shows).toEqual(<Icon name="mic-slash" color="#ffffff" glow={0} label="muted" />);
+  });
+
+  it("mutes when the deck leaves its page while it is down", async () => {
+    // Going live moves this deck to another page, so the press is cancelled before its release.
+    const leave = reaction({ name: "leave on live", read: (view) => (view.data(mic).value?.live ? "live" : undefined), enter: showPage("away") });
+    const leaving = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("call", [at(0, 0, micKey)]), page("away", [])], reactions: [leave] });
+    const live = await startDeck(leaving, { at: "2026-11-02T10:40", data: [serving(mic, { live: false })] });
+    await live.key(0, 0).tap();
+    expect(live.page).toBe("away");
+    expect(live.fired).toEqual([{ action: "goLive" }, { action: "mute" }]);
   });
 });

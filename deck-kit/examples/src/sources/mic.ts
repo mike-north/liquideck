@@ -24,7 +24,7 @@ let writes = Promise.resolve();
 
 /** Keep a later mute behind earlier writes. Each action still receives its own failure. */
 function setInputVolume(level: number): Promise<void> {
-  const write = writes.then(async () => { await run(OSASCRIPT, ["-e", `set volume input volume ${String(level)}`], { timeout: WRITE_TIMEOUT_MS }); });
+  const write = writes.then(async () => { await run(OSASCRIPT, ["-e", `set volume input volume ${String(level)}`], { timeout: WRITE_TIMEOUT_MS, killSignal: "SIGKILL" }); });
   writes = write.catch(() => undefined);
   return write;
 }

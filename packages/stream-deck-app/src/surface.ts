@@ -549,9 +549,8 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
 
   /**
    * Revoke the binding, its pending image result or retry, and any not-yet-drawn physical blank.
-   * Returns the control if this was its current binding.
    */
-  function forget(slot: string): Control | undefined {
+  function forget(slot: string): void {
     const control = controls.get(slot);
     slotPages.delete(slot);
     controls.delete(slot);
@@ -559,10 +558,9 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     const retryAt = imageAttempts.get(slot)?.retryAt;
     imageAttempts.delete(slot);
     if (retryAt !== undefined && frameWake?.armedLine === undefined) armDraw();
-    if (control === undefined || slots.get(controlId(control)) !== slot) return undefined;
+    if (control === undefined || slots.get(controlId(control)) !== slot) return;
     slots.delete(controlId(control));
     running.disappeared(control);
-    return control;
   }
 
   const listeners: AppListeners = {
@@ -597,7 +595,9 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
       if (stopped) return;
       const pressed = pressedSlots.get(slot) === true;
       pressedSlots.delete(slot);
-      const control = forget(slot);
+      // The slot that owns the press need not be the one drawn for the control: another device can show it too.
+      const control = controls.get(slot);
+      forget(slot);
       if (pressed && control !== undefined) {
         // A withdrawn slot owes cleanup even if an unrelated clock callback fails.
         try { sync(); }

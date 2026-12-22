@@ -1,4 +1,9 @@
-/** The real mic action bodies on a fake command runner, with the deck-kit worker denying native subprocesses. */
+/**
+ * This repository's check of the mic source's write queue: the real action
+ * bodies on a fake command runner, in a worker that denies child processes.
+ * Not a pattern for a deck's own tests, which use the test deck and never
+ * stub Node; `mic.test.tsx` shows those.
+ */
 import { promisify } from "node:util";
 import { STREAM_DECK_PLUS_XL, at, defineDeck, liveWorld, mountDeck, noSecrets, page, showPage } from "@liquideck/core";
 import { beforeEach, expect, it, vi } from "vitest";

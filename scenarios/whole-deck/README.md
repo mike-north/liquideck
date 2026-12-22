@@ -762,7 +762,8 @@ another item cancels a held press, and a release with no matching down does
 nothing. Inside one showing, replacing a key that has `end` cancels its press,
 so the key is created once in `content`. The mic mutes on `cancelled`, and its
 source sends volume writes in order. The guide names the cases where `end` may
-never run and says that the test deck cannot cancel a press. It no longer says
+never run, asks the curator to order writes that undo each other, and shows a
+test that cancels a press by changing the page. It no longer says
 that a release does nothing when another control sits at the place.
 
 These teaching changes apply to later runs; earlier instrument entries and
