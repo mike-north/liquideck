@@ -454,7 +454,7 @@ export interface MountedDeck {
    *
    * @param row - The key's row, from 0 at the top.
    * @param column - The key's column, from 0 at the left.
-   * @throws Error if a release effect is refused, including after `stop`. Each handler's effects are admitted in order. A failed gesture skips `up` and still attempts `end`.
+   * @throws Error if a release effect is refused, including after `stop`. Each handler's effects are admitted in order. A failed gesture skips `up` and still attempts `end`. Also when finding the key fails, which cancels the press: no `tap`, `hold` or `up` runs, and `end` gets `cancelled`.
    */
   keyUp(row: number, column: number): void;
   /**
@@ -546,18 +546,19 @@ export interface MountedDeck {
   appeared(control: Control): void;
   /**
    * A control went out of view; its images are left out of frames until it appears again.
+   * This does not end a held press: call {@link MountedDeck.cancelPress} for that.
    *
    * @param control - The key or slice.
    */
   disappeared(control: Control): void;
   /**
-   * End the accepted press at a control whose physical slot was withdrawn.
-   * The surface calls this for the slot that supplied the down, independently
-   * of which page is reported next. A live press is consumed without a
-   * release gesture and its original `end`, if present, receives `cancelled`.
-   * A missing or already ended press has no effects.
+   * End the press held at a control without a tap, hold or press: its slot
+   * went away, or its release arrived but the surface could not update the
+   * clock. The `end` of the control that went down, if it has one, receives
+   * `cancelled`. Does nothing when no press is held there, or after `stop`.
+   * A failure in `end` is reported, not thrown (see {@link PressEnd}).
    *
-   * @param control - The key or dial position of the withdrawn slot.
+   * @param control - The key, or the slice above the dial, whose press ends.
    */
   cancelPress(control: Control): void;
   /**
@@ -638,8 +639,8 @@ export interface MountedDeck {
    *
    * Once stopped, the deck refuses `read`, every `perform` (an empty one
    * too) and every input that reaches a press, even one that gives
-   * no effects: each throws. `pageShown`, `advanceTo` and `frame` go on
-   * working.
+   * no effects: each throws. `cancelPress` does nothing, and a press still
+   * held gets no `end`. `pageShown`, `advanceTo` and `frame` go on working.
    *
    * Reached unstarted due work is cancelled. A waiting due continuation and
    * each known declared follow-on of an open due body are dropped once with
@@ -935,9 +936,6 @@ function dueWorkOf(given: unknown): { readonly at: number; readonly work: DueWor
 }
 
 const runnings = new WeakMap<MountedDeck, Running>();
-
-/** The app surface can check for an open dial press without exposing that state to deck authors. */
-const HAS_DIAL_PRESS = Symbol.for("@liquideck/core/hasDialPress");
 
 /**
  * What a running deck holds, for the runtime's own tests; not part of the
@@ -3192,7 +3190,6 @@ class Running {
       frame: () => self.drawing.frame(),
       stop: () => { self.stop(); },
     };
-    Object.defineProperty(face, HAS_DIAL_PRESS, { value: (number: DialNumber) => self.dialDowns.has(number) });
     return face;
   }
 }

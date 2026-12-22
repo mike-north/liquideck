@@ -274,14 +274,16 @@ hold, down, up, end })`:
   mutes only a mic that was already live, and a hold mutes. Use `down` only
   when something must happen before the release can be told apart, as going
   live does; anything that can wait belongs in `tap` or `hold`.
-- `end` runs once for the control that accepted the down. It receives the
+- `end` runs at most once, for the control that went down. It receives the
   reason, the reading at down and the current view. On a matching release
   it receives `released` after the release handlers. A page change,
   physical slot loss, or a container closing or changing what it shows
   ends the press with `cancelled`. An up without a matching down does
-  nothing. The mic uses `cancelled` to queue a mute behind any unmute
-  already underway. If the mute command fails, the mic stays live and
-  the failure is logged without a retry.
+  nothing. `end` may never run when a push replaces the build, the device
+  disconnects, the app reports slots oddly or a drawing throws while the
+  press is held. An undo that must happen regardless is data, by the
+  model's rule for changes to the world
+  ([`the-model`](../the-model/SKILL.md#the-rule-what-must-be-undone-lives-in-the-world)).
 - **Which gesture opens an app.** A key that shows something opens its app
   on a `hold`, and keeps its `tap` for the deck: a ring's tap opens its list
   in the cascade, and its hold opens OmniFocus. A key whose only job is to
@@ -309,8 +311,15 @@ export const micKey = key({
 });
 ```
 
+When its press is cancelled, the mic mutes. Its source sends volume writes in
+order, so that mute follows an unmute already underway. If the mute command
+fails, the mic stays live and the failure is logged without a retry.
+
 Its test presses each case, a tap and a hold from muted and from live, and
-asserts what fired and what the key shows after.
+asserts what fired and what the key shows after. The test deck's `tap()` and
+`hold()` go down and up in one call, so a deck's own test cannot cancel a
+press yet. Tell the user that the `cancelled` case is untested; do not mount
+the deck on real actions to reach it.
 
 From [`test/mic.test.tsx`](../../examples/test/mic.test.tsx):
 
@@ -341,10 +350,11 @@ made").
 `container({ area, shows, content })` in `src/keys/`: an area of rows and
 columns, the item it shows for (or `undefined` while closed), and the keys
 for an item. It is keyed by the item, and state made in `content` is its own.
-Inside one showing, replacing or removing a key with `end` cancels its press.
-Keep that key object in its cell and use `read` for changes to what it displays
-when its press should survive a redraw. A key without `end` can finish its
-press across a redraw of the same showing.
+A showing lasts from the container opening for an item until it closes or
+shows another. Inside one showing, replacing or removing a key with `end`
+cancels its press. Create such a key in `content`, outside the function of the
+view it returns, and use `read` for changes to what it displays. A key without
+`end` can finish its press across a redraw of the same showing.
 
 ## 5. The deck (the designer)
 

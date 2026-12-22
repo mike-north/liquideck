@@ -16,12 +16,15 @@ const OSASCRIPT = "/usr/bin/osascript";
 /** The input volume a live mic is set to, from 0 to 100. */
 const LIVE_LEVEL = 75;
 
+/** How long one volume write may take, in milliseconds, before it is killed so that later writes can run. */
+const WRITE_TIMEOUT_MS = 5_000;
+
 /** The tail of the in-process write queue, including a possibly slow unmute. */
 let writes = Promise.resolve();
 
 /** Keep a later mute behind earlier writes. Each action still receives its own failure. */
 function setInputVolume(level: number): Promise<void> {
-  const write = writes.then(async () => { await run(OSASCRIPT, ["-e", `set volume input volume ${String(level)}`]); });
+  const write = writes.then(async () => { await run(OSASCRIPT, ["-e", `set volume input volume ${String(level)}`], { timeout: WRITE_TIMEOUT_MS }); });
   writes = write.catch(() => undefined);
   return write;
 }

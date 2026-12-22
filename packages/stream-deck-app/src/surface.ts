@@ -51,9 +51,6 @@ import { FRAME_MS, IMAGES_PER_SECOND, controlId, describeDeck, mountDeck, svgDat
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "./app.js";
 import { MAX_TIMER_DELAY_MS, nativeTimer, type Timer } from "./timer.js";
 
-/** The core mount owns press acceptance while the app owns physical slot pairing. */
-const HAS_DIAL_PRESS = Symbol.for("@liquideck/core/hasDialPress");
-
 /** Allow far more than the observed 125 ms page switch while bounding a prompt that waits for a user decision. */
 const PAGE_ANSWER_MS = 5_000;
 
@@ -504,13 +501,18 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
   /**
    * A down chooses the observed page and gives its own slot authority to release.
    * Core may keep the press even when its down handler fails.
-   * A down that accepts no press leaves no release to deliver.
+   * Core holds one press per control, so a down on one device ends a press the
+   * same control holds on another, whose own release then has nothing to finish.
    */
-  function slotDown(slot: string, what: string, deliver: () => boolean, outcome?: string): void {
+  function slotDown(slot: string, control: Control, what: string, deliver: () => void, outcome?: string): void {
     input(what, () => {
       showSlotPage(slot);
+      for (const other of pressedSlots.keys()) {
+        const held = controls.get(other);
+        if (held !== undefined && controlId(held) === controlId(control)) pressedSlots.set(other, false);
+      }
       pressedSlots.set(slot, true);
-      if (!deliver()) pressedSlots.delete(slot);
+      deliver();
     }, outcome);
   }
 
@@ -609,10 +611,7 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     },
     keyDown(slot) {
       const control = controls.get(slot);
-      if (control?.kind === "key") slotDown(slot, "A key going down", () => {
-        running.keyDown(control.row, control.column);
-        return true;
-      }, "failed");
+      if (control?.kind === "key") slotDown(slot, control, "A key going down", () => { running.keyDown(control.row, control.column); }, "failed");
     },
     keyUp(slot) {
       const control = controls.get(slot);
@@ -628,12 +627,7 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
     },
     dialDown(slot) {
       const control = controls.get(slot);
-      if (control?.kind === "slice") slotDown(slot, "A dial going down", () => {
-        running.dialDown(control.dial);
-        const hasPress = HAS_DIAL_PRESS in running ? running[HAS_DIAL_PRESS] : undefined;
-        // A mount without the query can still decide whether to handle a paired up.
-        return typeof hasPress !== "function" || Reflect.apply(hasPress, running, [control.dial]) === true;
-      });
+      if (control?.kind === "slice") slotDown(slot, control, "A dial going down", () => { running.dialDown(control.dial); });
     },
     dialUp(slot) {
       const control = controls.get(slot);

@@ -23,10 +23,31 @@ import type { Effects, View } from "./types.js";
 export type Press<It> = Effects | ((it: It, view: View) => Effects);
 
 /**
- * Effects when an accepted press ends. `released` is a matching physical
- * release. `cancelled` means a page change, a physical slot disappearing, a
- * container closing or replacing the key, or another down superseding the
- * press. The callback receives the reading at down and the view at the end.
+ * What to do when a press ends: a press whose down found a control with
+ * something to press, and read it. A function is given why it ended, what
+ * the control read at the down, and the view at the end. Effects given as a
+ * plain value run for both reasons.
+ *
+ * - `released`: the key or dial came up, and its release handlers have run.
+ * - `cancelled`: the press ended early. The page changed, the control's
+ *   physical slot disappeared, its container closed, showed another item or
+ *   replaced the key, another down superseded the press, or the release came
+ *   but updating the clock or finding the key failed.
+ *
+ * A press ends at most once, and may never end: stopping the deck, or
+ * retiring it for a replacement build, does not run `end` for a press still
+ * held. A change that must be undone whatever happens belongs in the world
+ * as data, not in `end`.
+ *
+ * On `cancelled`, a refusal or throw is reported to the console's error
+ * stream, never thrown to the surface. On `released`, it is thrown from
+ * `keyUp` or `dialUp`, unless a release handler already threw; then that
+ * error is thrown and this one is reported.
+ *
+ * @example
+ * ```ts
+ * end: (reason) => (reason === "cancelled" ? mute() : [])
+ * ```
  *
  * @typeParam It - What the control read at down.
  * @public
@@ -46,10 +67,10 @@ export type PressEnd<It> = Effects | ((reason: "released" | "cancelled", it: It,
  * data can still tell at release what it showed: a push-to-talk mic goes
  * live on `down`, and its `tap` mutes only a mic that was already live.
  *
- * A page change, physical slot loss, or change of container showing ends the
- * press. Within a showing, a press with `end` ends when its key object leaves
- * the cell. A press without `end` can finish on its original key and reading
- * through redraws of the same showing. A release with no matching down does
+ * A page change, physical slot loss, or its container closing or showing a
+ * different item ends the press. While its container shows the same item, a
+ * press with `end` ends when its key object leaves the cell. A press without
+ * `end` can finish on its original key and reading through those redraws. A release with no matching down does
  * nothing, including when finding or reading the control refused its down.
  *
  * A key whose presses send a message to UI state, or give a follow-on that
@@ -104,7 +125,14 @@ export interface KeySpec<It> {
    * what `read` returned at the down. Runs on a matching physical release.
    */
   readonly up?: Press<It>;
-  /** End the original press, after its release gesture or when it is cancelled. */
+  /**
+   * What to do once when the press ends: after `tap` or `hold` and then `up`
+   * on a release, or alone when the press is cancelled. Given the reason and
+   * what `read` returned at the down. Left out, a cancelled press does
+   * nothing. With `end`, a redraw that puts a different key object in a
+   * container's cell cancels the press, so define the key once and put
+   * changing data in `read`. See {@link PressEnd} for when it may not run.
+   */
   readonly end?: PressEnd<It>;
 }
 
@@ -175,7 +203,13 @@ export interface DialSpec<It> {
    * the data changed during the hold.
    */
   readonly hold?: Press<It>;
-  /** End the original press, after its release gesture or when it is cancelled. */
+  /**
+   * What to do once when the press ends: after `press` or `hold` on a
+   * release, or alone when a page change or the loss of the dial's slot
+   * cancels it. Given the reason and what `read` returned at the down. Left
+   * out, a cancelled press does nothing. See {@link PressEnd} for when it may
+   * not run.
+   */
   readonly end?: PressEnd<It>;
   /** A tap on the dial's slice of the strip while no strip layer shows. */
   readonly tap?: Press<It>;

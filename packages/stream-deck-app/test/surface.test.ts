@@ -598,9 +598,38 @@ describe("presses", () => {
     expect(fired.slice(beforeNextPress)).toEqual(['fire "new tap"', 'fire "new released"', 'fire "press"', 'fire "dial released"']);
   });
 
-  it("syncs a dial up only when its down had a press to finish", () => {
-    const time = fakeTime();
-    let wallStep = 0;
+  it.each(["key", "dial"] as const)("leaves the second device's %s press to its own release when two devices hold the same control", (kind) => {
+    const deck = defineDeck({
+      device: STREAM_DECK_PLUS_XL,
+      pages: [page("home", [at(0, 0, key({ show: () => label("mic"), down: fire("live"), tap: fire("tap"), hold: fire("mute"), end: (reason) => fire(`key ${reason}`) }))])],
+      dials: { 1: dial({ show: () => label("dial"), press: fire("tap"), hold: fire("mute"), end: (reason) => fire(`dial ${reason}`) }) },
+    });
+    let events: AppListeners | undefined;
+    const { app, time, fired } = host(deck, { app: emulated => ({
+      ...emulated,
+      listen(listeners) { events = listeners; emulated.listen(listeners); },
+      // The emulator models one device, so the second device's pictures go nowhere.
+      setKeyImage: (slot, image) => slot === "second" ? Promise.resolve() : emulated.setKeyImage(slot, image),
+      setSliceImage: (slot, image) => slot === "second" ? Promise.resolve() : emulated.setSliceImage(slot, image),
+    }) });
+    if (events === undefined) throw new Error("Surface must listen");
+    const listeners = events;
+    const first = app.slotAt(kind === "key" ? KEY_0_0 : { kind: "slice", dial: 1 });
+    listeners.slotAppeared({ slot: "second", kind, deviceId: "second device", pageIndex: 0, coordinates: { row: 0, column: 0 } });
+    const down = (slot: string) => { if (kind === "key") listeners.keyDown(slot); else listeners.dialDown(slot); };
+    const up = (slot: string) => { if (kind === "key") listeners.keyUp(slot); else listeners.dialUp(slot); };
+    down(first);
+    down("second");
+    expect(fired.at(-1)).toBe(kind === "key" ? 'fire "live"' : 'fire "dial cancelled"');
+    const before = fired.length;
+    up(first);
+    expect(fired.slice(before)).toEqual([]);
+    time.advance(HOLD_MS);
+    up("second");
+    expect(fired.slice(before)).toEqual(['fire "mute"', `fire "${kind} released"`]);
+  });
+
+  it("performs nothing when a turn-only dial comes up beside a dial with a press", () => {
     const deck = defineDeck({
       device: STREAM_DECK_PLUS_XL, pages: [page("home", [])],
       dials: {
@@ -608,17 +637,14 @@ describe("presses", () => {
         2: dial({ show: () => label("press"), press: fire("press") }),
       },
     });
-    const { app, fired, hosted } = host(deck, { time, wallNow: () => time.now() + wallStep });
+    const { app, fired, logged } = host(deck);
     app.dialDown(2);
     app.dialDown(1);
-    const downClock = hosted.deck.clock.getTime();
-    wallStep = BEAT_MS;
     app.dialUp(1);
-    expect(hosted.deck.clock.getTime()).toBe(downClock);
     expect(fired).toEqual([]);
     app.dialUp(2);
-    expect(hosted.deck.clock.getTime()).toBe(downClock + BEAT_MS);
     expect(fired).toEqual(['fire "press"']);
+    expect(logged).toEqual([]);
   });
 
   it.each([false, true])("ends presses when a swipe withdraws their slots before core changes page (clock callback throws: %s)", (clockThrows) => {
