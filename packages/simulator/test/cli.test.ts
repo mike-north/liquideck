@@ -14,7 +14,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -140,5 +140,20 @@ describe("liquideck-simulator arguments", () => {
     expect(await command.exited).toBe(2);
     expect(command.stderr()).toContain(complaint);
     expect(command.stderr()).toContain("Usage: liquideck-simulator");
+  });
+
+  it.each(["deck", "deck.js", "folder"])("serves a deck module named %s, as Vite accepts it", async (name) => {
+    await mkdir(join(project, "folder"));
+    await writeFile(join(project, "folder", "index.ts"), "export default { kind: \"deck\" };\n");
+    running = run(["--no-secrets", name], home, project);
+    expect((await fetch(await served(running))).status).toBe(200);
+  }, 30_000);
+
+  it.each(["nope.ts", "notes", "deck.ts/nope.ts"])("refuses %s, where there is no deck module, exit 1, and serves nothing", async (name) => {
+    await writeFile(join(project, "notes.md"), "not a module\n");
+    const command = run(["--no-secrets", name], home, project);
+    expect(await command.exited).toBe(1);
+    expect(command.stderr()).toBe(`There is no deck module at ${join(await realpath(project), name)}.\n`);
+    expect(command.stdout()).toBe("");
   });
 });

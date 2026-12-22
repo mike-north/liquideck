@@ -41,8 +41,9 @@ Before the first install, the agent hands that command to the user, who
 opens it and confirms the install. Once this project's deck is installed,
 the agent finishes each change after green checks and tests with
 `pnpm run push:deck`. Exit 0 confirms the change is running; exit 1 keeps the
-old deck running and prints the reason and the `open` command for the user
-to reinstall; exit 2 means no shell answered; exit 3 means another push holds
+old deck running and prints the reason. If it says to uninstall LiquiDeck and
+pack again, the user reinstalls with the `open` command `pnpm run build:deck`
+prints; otherwise the reason names what to fix. Exit 2 means no shell answered; exit 3 means another push holds
 the folder or a claim was left behind. None of 1–3 confirms the change is
 running. The designer hands back the exit 3 message at once. The orchestrating
 agent follows [tell-the-user](https://github.com/mike-north/liquideck/blob/main/deck-kit/skills/tell-the-user/SKILL.md)

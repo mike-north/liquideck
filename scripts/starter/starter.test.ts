@@ -142,6 +142,25 @@ async function startDev(cwd: string): Promise<{ origin: string; output: () => st
   throw new Error(`pnpm run dev never printed the address it serves:\n${output}`);
 }
 
+/**
+ * Every module the simulator's page loads, by URL without its query, found as
+ * a browser finds them: from the page's scripts through each served module's
+ * static imports.
+ */
+async function pageModules(origin: string): Promise<string[]> {
+  const seen = new Set<string>();
+  const imports = (text: string): string[] =>
+    [...text.matchAll(/(?:\bfrom\s*|\bimport\s*|\bsrc=)"(\/[^"]+)"/g)].flatMap((match) => match[1] ?? []);
+  let next = imports(await (await fetch(origin)).text());
+  while (next.length > 0) {
+    const fresh = [...new Set(next)].filter((url) => !seen.has(url));
+    for (const url of fresh) seen.add(url);
+    const bodies = await Promise.all(fresh.map(async (url) => (await fetch(new URL(url, origin))).text()));
+    next = bodies.flatMap(imports);
+  }
+  return [...new Set([...seen].map((url) => url.split("?")[0] ?? url))];
+}
+
 /** Put an environment variable back to what it was before a test changed it; `undefined` means it was not set. */
 function restoreEnv(name: string, value: string | undefined): void {
   if (value === undefined) {
@@ -495,6 +514,11 @@ describe("a project started from the starter, outside this repository", () => {
       expect(page.headers.get("content-type")).toMatch(/text\/html/);
       // pnpm passes the option on to the script's command, so the simulator runs with no secret store.
       expect(dev.output()).toMatch(/liquideck-simulator src\/deck\.ts "?--no-secrets"?/);
+
+      // This is the project's first dev run, so Vite's cache is empty. The deck and the page must get one copy of core: with two, the page refuses the deck as not made by defineDeck.
+      const modules = await pageModules(dev.origin);
+      expect(modules.some((url) => url.endsWith("/src/deck.ts"))).toBe(true);
+      expect(modules.filter((url) => /@liquideck[/_]core(?:\/dist\/index)?\.js$/.test(url))).toHaveLength(1);
     } finally {
       dev.stop();
     }

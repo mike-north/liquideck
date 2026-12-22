@@ -9,8 +9,8 @@
  * the user's store. `--no-secrets` opens the default browser with an empty
  * store, so the user's store is never opened.
  *
- * Exits 0 after `--help`; 2 for a usage mistake. Otherwise it runs until
- * stopped.
+ * Exits 0 after `--help`; 1 when the deck module is missing; 2 for a usage
+ * mistake. Otherwise it runs until stopped.
  */
 
 import { resolve } from "node:path";
@@ -18,7 +18,7 @@ import { parseArgs } from "node:util";
 import { userSecrets } from "@liquideck/secrets";
 
 import { disabledSecrets } from "./dev-secrets.js";
-import { startDevServer } from "./dev-server.js";
+import { MissingDeckModuleError, startDevServer } from "./dev-server.js";
 import { openPreview } from "./open-preview.js";
 
 /** What `--help` prints, and what a usage mistake is followed by. */
@@ -63,9 +63,14 @@ if (parsed.values.help === true) {
 const [deckPath, ...extra] = parsed.positionals;
 if (deckPath === undefined) misuse("No deck module was given.");
 if (extra.length > 0) misuse(`Expected one deck module, got ${String(parsed.positionals.length)}.`);
-
-await startDevServer({
-  deckModule: resolve(deckPath),
-  secretStore: parsed.values["no-secrets"] === true ? disabledSecrets : userSecrets,
-  open: openPreview,
-});
+try {
+  await startDevServer({
+    deckModule: resolve(deckPath),
+    secretStore: parsed.values["no-secrets"] === true ? disabledSecrets : userSecrets,
+    open: openPreview,
+  });
+} catch (error: unknown) {
+  if (!(error instanceof MissingDeckModuleError)) throw error;
+  console.error(error.message);
+  process.exit(1);
+}
