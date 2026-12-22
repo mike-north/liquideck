@@ -1,0 +1,64 @@
+/**
+ * What Claude Code tells its hooks, and why a session stopped.
+ *
+ * Claude Code hands each hook a JSON record. The latest record of a session
+ * says what the session is doing now, so the classifier reads that one record
+ * and nothing else. The records here have the fields the classifier reads,
+ * named as the hooks reference names them.
+ *
+ * @see https://code.claude.com/docs/en/hooks
+ */
+
+/** One question of the `AskUserQuestion` tool. */
+export interface AskedQuestion {
+  readonly question: string;
+  readonly multiSelect: boolean;
+  readonly options: readonly { readonly label: string }[];
+}
+
+/** The latest hook record of a session, by the event that sent it. */
+export type HookRecord =
+  | { readonly hook_event_name: "UserPromptSubmit"; readonly prompt: string }
+  | { readonly hook_event_name: "PermissionRequest"; readonly tool_name: "AskUserQuestion"; readonly tool_input: { readonly questions: readonly AskedQuestion[] } }
+  | { readonly hook_event_name: "PermissionRequest"; readonly tool_name: "Bash"; readonly tool_input: { readonly command: string } }
+  | { readonly hook_event_name: "Stop"; readonly last_assistant_message: string; readonly background_tasks: readonly { readonly status: string }[] }
+  | { readonly hook_event_name: "StopFailure"; readonly error: string; readonly last_assistant_message: string };
+
+/** Why a session stopped, or `working` when it did not. */
+export type Status = "working" | "permission" | "question" | "failed" | "done";
+
+/** What the deck says about a record. */
+export interface Classified {
+  readonly status: Status;
+  /** What the session is doing, or what it needs, in its own words. */
+  readonly says: string;
+  /** The answers it offers, when one of them answers it whole. */
+  readonly options: readonly { readonly label: string }[];
+}
+
+/** The last paragraph of a message: where an agent that ends on a question asks it. */
+const lastParagraph = (message: string): string => message.trim().split(/\n\s*\n/).at(-1) ?? "";
+
+/** Why a session stopped, from its latest record. */
+export function classify(record: HookRecord): Classified {
+  switch (record.hook_event_name) {
+    case "UserPromptSubmit":
+      return { status: "working", says: record.prompt, options: [] };
+    case "PermissionRequest": {
+      if (record.tool_name === "Bash") return { status: "permission", says: record.tool_input.command, options: [] };
+      const { questions } = record.tool_input;
+      const [first] = questions;
+      // One tap can answer one question with one choice. Anything else is answered in the session.
+      const answerable = questions.length === 1 && first?.multiSelect === false;
+      return { status: "question", says: questions.map((each) => each.question).join(" "), options: answerable ? first.options.map(({ label }) => ({ label })) : [] };
+    }
+    case "StopFailure":
+      return { status: "failed", says: record.last_assistant_message, options: [] };
+    case "Stop": {
+      // A turn that ends with work still running wakes itself up; nobody is needed yet.
+      if (record.background_tasks.some((task) => task.status === "running")) return { status: "working", says: "Waiting for background work", options: [] };
+      const says = lastParagraph(record.last_assistant_message);
+      return { status: says.endsWith("?") ? "question" : "done", says, options: [] };
+    }
+  }
+}
