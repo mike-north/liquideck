@@ -74,6 +74,16 @@ is not running`. Write it, usually the export's own word. The deck cannot
 - **The actions.** The source's actions sit beside it, in `defineActions`.
   Each is `action(run, { expect })`, and `expect` says what the data becomes
   when it works.
+- **Writes that undo each other.** A key can start something as it goes down
+  and stop it when the press ends (`down` and `end`, step 3). Run those two
+  writes one at a time in the source, so that a slow start cannot land after
+  the stop. Put a time limit on each, or a write that hangs blocks the stop.
+  The limit must end the write itself, as killing its process does; giving up
+  waiting lets it land late. Where a write may still land after its limit, as
+  a network request may, the order is not certain: tell the user. An
+  `exclusive` group does not replace this, since it only signals the earlier
+  run to stop. [`src/sources/mic.ts`](../../examples/src/sources/mic.ts) does
+  this with `oneAtATime`, whose test hands it writes of its own.
 - **Opening.** Opening a URL is an action `@liquideck/core` ships,
   `openUrl(url)`, macOS only; an app is opened through its URL scheme.
   Nobody writes a process for it, and no action of the deck's own is named
@@ -227,7 +237,7 @@ value is an `expires`.
 ## 3. The key (the designer)
 
 `src/keys/<design>.tsx`, one design per file. `key({ read, role, show, tap,
-hold, down, up })`:
+hold, down, up, end })`:
 
 - **App actions belong to the source.** Import named action helpers from
   `src/sources/`; never import or call `openUrl` or construct an app URL in
@@ -264,8 +274,8 @@ hold, down, up })`:
   open. A press function may also use what `read` returned and
   the view: `tap: ({ task }) => task && completeTask(task.id)`.
 - `down` and `up` return effects too. `down` happens as the key goes down,
-  before the release says whether it is a tap or a hold; `up` happens on
-  every release, after the `tap` or `hold`. Every press of one push is handed
+  before the release says whether it is a tap or a hold. On a matching release,
+  `up` follows `tap` or `hold`. Every handler for that press is handed
   what `read` returned at the down, the picture the user pressed, even when
   the data has changed since: by the `down`'s own action, a fetch that
   landed, or the clock. So a key whose `down` changes its own data still
@@ -274,8 +284,19 @@ hold, down, up })`:
   mutes only a mic that was already live, and a hold mutes. Use `down` only
   when something must happen before the release can be told apart, as going
   live does; anything that can wait belongs in `tap` or `hold`.
-  A release belongs to the key that went down: if another control sits there
-  by then (a `down` showed another page, say), the release does nothing.
+- `end` runs at most once, for the control that went down. It receives the
+  reason, the reading at down and the current view. On a matching release it
+  receives `released` after the release handlers. A page change, the device no
+  longer showing the key or dial (a swipe to another page), a container closing
+  or showing another item, or a container opening over the key ends the press
+  with `cancelled`; step 4 covers a key replaced inside a container. An up
+  without a matching down does nothing.
+- **When not to rely on `end`.** An undo that must happen regardless is data,
+  by the model's rule for changes to the world
+  ([`the-model`](../the-model/SKILL.md#the-rule-what-must-be-undone-lives-in-the-world)).
+  `end` may never run when the deck stops, a push replaces the build, the
+  device disconnects, the app misreports which keys are showing or a drawing
+  throws while the press is held.
 - **Which gesture opens an app.** A key that shows something opens its app
   on a `hold`, and keeps its `tap` for the deck: a ring's tap opens its list
   in the cascade, and its hold opens OmniFocus. A key whose only job is to
@@ -299,11 +320,27 @@ export const micKey = key({
   down: ({ value }) => (value?.live === true ? [] : goLive()),
   tap: ({ value }) => (value?.live === true ? mute() : []),
   hold: mute(),
+  end: (reason) => (reason === "cancelled" ? mute() : []),
 });
 ```
 
+When its press is cancelled, the mic mutes. The actions of a press start in
+turn without waiting for each other, so a slow unmute could land after that
+mute. The mic's source prevents this by sending its volume writes one at a time
+and killing one that hangs
+([`src/sources/mic.ts`](../../examples/src/sources/mic.ts)). A key whose `end`
+undoes its `down` needs the same from its source: ask the orchestrating agent
+for the curator to follow "Writes that undo each other" in step 1. If the mute
+command fails, the mic stays live and the failure is logged without a retry.
+The mic can also stay live in the cases above where `end` never runs. Tell the
+user so, and do not promise that it always mutes.
+
 Its test presses each case, a tap and a hold from muted and from live, and
-asserts what fired and what the key shows after.
+asserts what fired and what the key shows after. The test deck's `tap()` and
+`hold()` go down and up in one call, so a test cancels a press by having
+something the `down` causes hide the key. Here a reaction in the test's own
+deck changes the page. The device no longer showing the key cannot be tested
+there.
 
 From [`test/mic.test.tsx`](../../examples/test/mic.test.tsx):
 
@@ -316,10 +353,27 @@ From [`test/mic.test.tsx`](../../examples/test/mic.test.tsx):
   });
 ```
 
-A dial is `dial({ read, role, show, turn, press, hold, tap })`. `turn` is
+The cancelled press has its own case.
+
+From [`test/mic.test.tsx`](../../examples/test/mic.test.tsx):
+
+```tsx
+  it("mutes when the deck leaves its page while it is down", async () => {
+    // Going live moves this deck to another page, so the press is cancelled before its release.
+    const leave = reaction({ name: "leave on live", read: (view) => (view.data(mic).value?.live ? "live" : undefined), enter: showPage("away") });
+    const leaving = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("call", [at(0, 0, micKey)]), page("away", [])], reactions: [leave] });
+    const live = await startDeck(leaving, { at: "2026-11-02T10:40", data: [serving(mic, { live: false })] });
+    await live.key(0, 0).tap();
+    expect(live.page).toBe("away");
+    expect(live.fired).toEqual([{ action: "goLive" }, { action: "mute" }]);
+  });
+```
+
+A dial is `dial({ read, role, show, turn, press, hold, tap, end })`. `turn` is
 handed the ticks, and `step(value, ticks, range)` keeps a number within a
-range. Like a key's release, `press` and `hold` are handed what the dial
-read when it went down. `show` draws the dial's own 200 × 100 slice of the strip, and `tap` is a tap on it. A strip layer is
+range. Like a key's release, `press`, `hold` and `end` are handed what the dial
+read when it went down. A page change or a swipe ends a held dial too.
+`show` draws the dial's own 200 × 100 slice of the strip, and `tap` is a tap on it. A strip layer is
 `stripLayer({ read, show, tap })`. While `show` returns a tree, it covers
 the strip and takes every tap on it.
 
@@ -333,6 +387,11 @@ made").
 `container({ area, shows, content })` in `src/keys/`: an area of rows and
 columns, the item it shows for (or `undefined` while closed), and the keys
 for an item. It is keyed by the item, and state made in `content` is its own.
+A showing lasts from the container opening for an item until it closes or
+shows another. Inside one showing, replacing or removing a key with `end`
+cancels its press. Create such a key in `content`, outside the function of the
+view it returns, and use `read` for changes to what it displays. A key without
+`end` can finish its press across a redraw of the same showing.
 
 ## 5. The deck (the designer)
 
