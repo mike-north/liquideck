@@ -8,11 +8,11 @@
 import { schemaDiagnostics, schemaFor } from "./schema.js";
 import { diagnostic, joinDiagnostics, renderProtectedDiagnostic, type Diagnostic } from "./diagnostic.js";
 import { diagnosticError } from "./diagnostic-error.js";
-import { declareSecretNames } from "./secret-names.js";
+import { checkSecretNames, declareSecretNames } from "./secret-names.js";
 import type { ObjectSchema } from "./schema.js";
 import { readDeclaredSecrets, settleReadSteps } from "./secret-reads.js";
 import { MissingSecretError, type SecretStore } from "./secret-store.js";
-import { secretStoreValues } from "./secret-recorder.js";
+import { availableSecretLabel, secretStoreValues } from "./secret-recorder.js";
 import { logSourceToConsole } from "./source-console.js";
 import type { DataOf, DataShape } from "./shape.js";
 import type { KeptSource, MissingSecret, SourceEvent, SourceLogEntry } from "./types.js";
@@ -53,17 +53,41 @@ export interface FetchContext<Secret extends string> {
 }
 
 /**
- * What {@link compileSource} takes of a polled source: the parts of
- * `SourceSpec`, which documents each of them.
+ * A polled source as its author writes it, for {@link defineSource}.
  *
- * @typeParam Shape - The shape of the data, inferred from `shape`.
- * @typeParam Secret - The names of the secrets the source declares.
+ * @typeParam Shape - The shape of the data, inferred from `shape` so that
+ * `fetch` is checked against it.
+ * @typeParam Secret - The names of the secrets the source declares,
+ * inferred from `secrets` so that `fetch` can read only those.
+ *
+ * @public
  */
-export interface PolledSpec<Shape extends DataShape, Secret extends string = never> {
+export interface SourceSpec<Shape extends DataShape, Secret extends string = never> {
+  /** The source's name, as logs, refusals and an expected change's `source` show it. Unique within a deck: `mountDeck` refuses two sources, feeds or kept sources with one name. Names are case-sensitive. */
   readonly name: string;
+  /** The shape of the data each fetch resolves to; data outside it is a failed fetch. */
   readonly shape: Shape;
+  /**
+   * How often the deck fetches, in milliseconds; a positive number. Left
+   * out, every 30 000 ms (30 s), which suits counts and states a person
+   * reads at a glance.
+   */
   readonly cadenceMs?: number;
+  /**
+   * The names of the secrets the fetch needs, such as an API key. Each is 1
+   * to 64 letters and digits, starting with a letter, and declared once.
+   * Left out, the source needs none.
+   */
   readonly secrets?: readonly Secret[];
+  /**
+   * Get the data once from the outside world. It may reject or throw: a
+   * failure leaves the last data in place, marked stale. The live world
+   * runs it only when every declared secret is stored.
+   *
+   * @param context - The secrets the source declares, by name, and `read`,
+   * for kept data the fetch depends on.
+   * @returns The data, as the shape describes it.
+   */
   fetch(context: FetchContext<Secret>): Promise<DataOf<Shape>>;
 }
 
@@ -112,25 +136,6 @@ export interface SourceDefinition<Data> {
 }
 
 /**
- * Check the secret names a source or feed declares.
- *
- * @param who - What declares them, as its error names it: `Source "tasks"`.
- * @param secrets - The declared names.
- * @throws RangeError for a name that is not 1 to 64 letters and digits
- * starting with a letter, or that is declared twice.
- */
-export function checkSecretNames(who: string, secrets: readonly string[]): void {
-  for (const [index, name] of secrets.entries()) {
-    if (!SECRET_NAME.test(name)) {
-      throw new RangeError(`${who} declares the secret ${JSON.stringify(name)}; a secret's name is letters and digits, starting with a letter, such as "mactsApiKey".`);
-    }
-    if (secrets.indexOf(name) !== index) {
-      throw new RangeError(`${who} declares the secret ${JSON.stringify(name)} twice.`);
-    }
-  }
-}
-
-/**
  * Compile a polled source's spec into the definition the live world mounts.
  *
  * The shape is compiled into the schema each fetch's result is checked
@@ -143,7 +148,7 @@ export function checkSecretNames(who: string, secrets: readonly string[]): void 
  * field only `?` or names one field twice, with and without its `?`.
  */
 export function compileSource<const Shape extends DataShape, const Secret extends string = never>(
-  spec: PolledSpec<Shape, Secret>,
+  spec: SourceSpec<Shape, Secret>,
 ): SourceDefinition<DataOf<Shape>> {
   const cadenceMs = spec.cadenceMs ?? DEFAULT_CADENCE_MS;
   if (!(cadenceMs > 0)) {
@@ -161,14 +166,6 @@ export function compileSource<const Shape extends DataShape, const Secret extend
     fetch: (context) => spec.fetch(context),
   };
 }
-
-/**
- * What a secret's name may be: letters and digits, starting with a letter,
- * at most 64 of them. Such a name reads as a property in a fetch
- * (`secrets.mactsApiKey`) and is safe for any store to keep it under, as a
- * file name or a key, unchanged.
- */
-export const SECRET_NAME = /^[A-Za-z][A-Za-z0-9]{0,63}$/;
 
 /**
  * How often the deck fetches a polled source that named no cadence: every
@@ -378,9 +375,7 @@ function* fetchOutcome<Data>(definition: SourceDefinition<Data>, store: SecretSt
       const known: Record<string, string> = { ...secrets };
       for (const [name, secret] of Object.entries(recordedValues())) {
         if (Object.values(known).includes(secret)) continue;
-        let label = name;
-        while (Object.hasOwn(known, label)) label += "_";
-        Object.defineProperty(known, label, { value: secret, enumerable: true });
+        Object.defineProperty(known, availableSecretLabel(known, name), { value: secret, enumerable: true });
       }
       const matcher = scrubberOf(known);
       const protect = (text: string) => matcher.text(text);

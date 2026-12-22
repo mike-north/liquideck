@@ -9,8 +9,8 @@
  * @see ../../../../docs/research/due-work.md (§4 "When two due pieces meet on one source", §6 "C3 cases")
  */
 import { describe, expect, it } from "vitest";
-import { action, defineActions, defineDeck, defineKeptSource, mountDeck, page, STREAM_DECK_PLUS_XL, type DataOf, type DueWork, type Effects, type KeptSource, type MountedDeck, type RunContext, type World } from "../../src/index.js";
-import { MONDAY, later, recordingWorld, type RecordingWorld } from "./helpers.js";
+import { action, defineActions, defineDeck, defineKeptSource, mountDeck, page, STREAM_DECK_PLUS_XL, type DataOf, type DueWork, type Effects, type KeptSource, type MountedDeck, type World } from "../../src/index.js";
+import { MONDAY, contextOf, later, recordingWorld, runOf, type RecordingWorld } from "./helpers.js";
 
 /** Deliver deferred outcomes using microtasks only; the mounted clock owns all timing. */
 async function deliver(): Promise<void> { for (let turn = 0; turn < 40; turn += 1) await Promise.resolve(); }
@@ -24,17 +24,6 @@ const TIMER = { "at?": "date", note: "integer" } as const;
 type Timer = DataOf<typeof TIMER>;
 const timer = (name: string, moment: Date, perform: (now: Date) => Effects): KeptSource<Timer> => defineKeptSource({ name, shape: TIMER, initial: { at: moment, note: 0 }, due: (data): DueWork | undefined => data.at === undefined ? undefined : { at: data.at, perform } });
 
-/** The context of an action's recorded run; fails loudly rather than skipping a step. */
-function contextOf(recording: RecordingWorld, name: string): Omit<RunContext<string>, "secrets"> {
-  const context = recording.runs.find(run => run.request.action === name)?.request.context;
-  if (context === undefined) throw new Error(`Missing ${name}`);
-  return context;
-}
-function runOf(recording: RecordingWorld, name: string): RecordingWorld["runs"][number] {
-  const run = recording.runs.find(each => each.request.action === name);
-  if (run === undefined) throw new Error(`Missing ${name}`);
-  return run;
-}
 const actions = (recording: RecordingWorld): readonly string[] => recording.runs.map(run => run.request.action);
 
 /** A source whose load waits for the test, and a world that serves it. */

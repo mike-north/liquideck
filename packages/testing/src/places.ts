@@ -326,6 +326,15 @@ function namespaceBindingAt(ts: typeof TypeScript, checker: TypeScript.TypeCheck
   return symbol;
 }
 
+/**
+ * The places check treats a named list as type-only when it has at least
+ * one specifier and each is marked `type`. Empty braces still count as a
+ * module dependency. A default import alongside the list is a separate binding.
+ */
+function hasOnlyTypeSpecifiers(bindings: TypeScript.NamedImports | TypeScript.NamedExports): boolean {
+  return bindings.elements.length > 0 && bindings.elements.every((element) => element.isTypeOnly);
+}
+
 /** Parse one module and collect its imports, the values it imports from `@liquideck/core` and its calls to `fetch`. */
 function readFacts(ts: typeof TypeScript, file: string, text: string): ModuleFacts {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, scriptKind(ts, file));
@@ -364,11 +373,13 @@ function readFacts(ts: typeof TypeScript, file: string, text: string): ModuleFac
   const visit = (node: TypeScript.Node): void => {
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
       const clause = node.importClause;
-      const typeOnly = clause !== undefined && (clause.phaseModifier === ts.SyntaxKind.TypeKeyword || (clause.name === undefined && clause.namedBindings !== undefined && ts.isNamedImports(clause.namedBindings) && clause.namedBindings.elements.length > 0 && clause.namedBindings.elements.every((element) => element.isTypeOnly)));
+      const bindings = clause?.namedBindings;
+      const typeOnly = clause?.phaseModifier === ts.SyntaxKind.TypeKeyword
+        || (clause?.name === undefined && bindings !== undefined && ts.isNamedImports(bindings) && hasOnlyTypeSpecifiers(bindings));
       imports.push({ specifier: node.moduleSpecifier.text, line: lineOf(node), typeOnly });
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier !== undefined && ts.isStringLiteral(node.moduleSpecifier)) {
       const clause = node.exportClause;
-      const typeOnly = node.isTypeOnly || (clause !== undefined && ts.isNamedExports(clause) && clause.elements.length > 0 && clause.elements.every((element) => element.isTypeOnly));
+      const typeOnly = node.isTypeOnly || (clause !== undefined && ts.isNamedExports(clause) && hasOnlyTypeSpecifiers(clause));
       imports.push({ specifier: node.moduleSpecifier.text, line: lineOf(node), typeOnly });
     } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference) && ts.isStringLiteral(node.moduleReference.expression)) {
       imports.push({ specifier: node.moduleReference.expression.text, line: lineOf(node), typeOnly: node.isTypeOnly });

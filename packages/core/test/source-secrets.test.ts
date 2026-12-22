@@ -10,6 +10,7 @@
 import { inspect } from "node:util";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
+import { defineActions } from "../src/actions.js";
 import { createSource, compileSource } from "../src/source-client.js";
 import { defineFeed } from "../src/source.js";
 import type { SecretStore } from "../src/secret-store.js";
@@ -113,6 +114,18 @@ describe("a source that declares a secret", () => {
     expect(() => compileSource({ name: "odd", shape: {}, secrets: ["key", "key"], fetch: () => Promise.resolve({}) })).toThrow(
       new RangeError('Source "odd" declares the secret "key" twice.'),
     );
+  });
+});
+
+describe("an action group's secret names", () => {
+  it("accepts distinct portable names and reports the first invalid declaration", () => {
+    const longest = "A".repeat(64);
+    expect(() => defineActions({ secrets: [longest, "key1", "Key1"] }, {})).not.toThrow();
+    const tooLong = longest + "1";
+    expect(() => defineActions({ secrets: [tooLong, "key", "key"] }, {})).toThrow(
+      new RangeError(`A group of actions declares the secret "${tooLong}"; a secret's name is letters and digits, starting with a letter, such as "goveeApiKey".`),
+    );
+    expect(() => defineActions({ secrets: ["key", "key", tooLong] }, {})).toThrow(new RangeError('A group of actions declares the secret "key" twice.'));
   });
 });
 

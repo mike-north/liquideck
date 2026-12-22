@@ -20,10 +20,12 @@
  */
 import { keptViolations, normalizeKept } from "./kept-data.js";
 import { schemaFor, type ObjectSchema } from "./schema.js";
-import { declareSecretNames } from "./secret-names.js";
-import { SECRET_NAME, checkSecretNames, compileSource, type FetchContext, type SourceDefinition } from "./source-client.js";
+import { SECRET_NAME, checkSecretNames, declareSecretNames } from "./secret-names.js";
+import { compileSource, type SourceDefinition, type SourceSpec } from "./source-client.js";
 import type { DataOf, DataShape } from "./shape.js";
 import type { Effects, ExpectedChange, Feed, KeptSource, Source, Stamped } from "./types.js";
+
+export type { SourceSpec } from "./source-client.js";
 
 /** What the runtime needs of a polled source: the compiled definition, which carries the fetch, cadence and secrets. */
 export interface PolledInternals {
@@ -104,45 +106,6 @@ function sourceFace<Data>(name: string, shape: DataShape, secrets: readonly stri
     },
   };
   return Object.freeze(source);
-}
-
-/**
- * A polled source as its author writes it, for {@link defineSource}.
- *
- * @typeParam Shape - The shape of the data, inferred from `shape` so that
- * `fetch` is checked against it.
- * @typeParam Secret - The names of the secrets the source declares,
- * inferred from `secrets` so that `fetch` can read only those.
- *
- * @public
- */
-export interface SourceSpec<Shape extends DataShape, Secret extends string = never> {
-  /** The source's name, as logs, refusals and an expected change's `source` show it. Unique within a deck: `mountDeck` refuses two sources, feeds or kept sources with one name. Names are case-sensitive. */
-  readonly name: string;
-  /** The shape of the data each fetch resolves to; data outside it is a failed fetch. */
-  readonly shape: Shape;
-  /**
-   * How often the deck fetches, in milliseconds; a positive number. Left
-   * out, every 30 000 ms (30 s), which suits counts and states a person
-   * reads at a glance.
-   */
-  readonly cadenceMs?: number;
-  /**
-   * The names of the secrets the fetch needs, such as an API key. Each is 1
-   * to 64 letters and digits, starting with a letter, and declared once.
-   * Left out, the source needs none.
-   */
-  readonly secrets?: readonly Secret[];
-  /**
-   * Get the data once from the outside world. It may reject or throw: a
-   * failure leaves the last data in place, marked stale. The live world
-   * runs it only when every declared secret is stored.
-   *
-   * @param context - The secrets the source declares, by name, and `read`,
-   * for kept data the fetch depends on.
-   * @returns The data, as the shape describes it.
-   */
-  fetch(context: FetchContext<Secret>): Promise<DataOf<Shape>>;
 }
 
 /**

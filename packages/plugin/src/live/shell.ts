@@ -24,8 +24,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Worker } from "node:worker_threads";
 import type { KeptReceipt, ReactionHistoryUnavailableCause, ReactionHistory } from "@liquideck/core";
 import type { AppListeners, SlotAppearance, StreamDeckApp } from "@liquideck/stream-deck-app";
-import { PROTOCOL, PROFILE_RECOVERY, buildId, parsePushRequest, profileDifference, readCurrent, readJson, writeCurrent, writeJson, type BuildInfo, type LiveStatus, type PushRequest, type PushResponse, type ShellConfig } from "./live-folder.js";
+import { PROTOCOL, buildId, ignoreMalformedJson, parseProfileKey, parsePushOutcome, parsePushRequest, profileDifference, readCurrent, readJson, snapshotFields, writeCurrent, writeJson, type LiveStatus, type PushResponse, type ShellConfig } from "./live-folder.js";
 import { BuildPruner } from "./build-storage.js";
+import { asError } from "./as-error.js";
 import { isImageCommand, isWorkerAnswer, type AppCommand, type AppEvent, type FromWorker, type HandoverCall, type ToWorker, type WorkerAnswer, type WorkerStart } from "./protocol.js";
 import { deckEnvironment } from "./deck-path.js";
 import { Transmission } from "./transmission.js";
@@ -92,10 +93,10 @@ const RUN_REPORT_MS = 10;
 const RELEASE_MS = 2_000;
 
 /** An index is routable only after the SDK adapter confirms its generated layout. */
-const PROFILE_REFUSAL = `The installed slot has no valid physical page index or matching profile layout; the deck needs a reinstall. ${PROFILE_RECOVERY}`;
+const PROFILE_REFUSAL = "The installed slot has no valid physical page index or matching profile layout.";
 
 /** A live shell can refuse a request before installation evidence arrives, but cannot acknowledge running. */
-const NO_APPEARANCES = `No installed slots have appeared; the installed profile cannot be confirmed. Select the LiquiDeck profile. If it is missing or retained from an older install: ${PROFILE_RECOVERY}`;
+const NO_APPEARANCES = "No installed slots have appeared; the installed profile cannot be confirmed.";
 
 /**
  * A refusal caused by the installed slots themselves: none have appeared, or
@@ -103,6 +104,12 @@ const NO_APPEARANCES = `No installed slots have appeared; the installed profile 
  * can be resolved by later slot evidence without another push.
  */
 class ProfileEvidenceError extends Error {}
+
+/** Installed slots positively identify an incompatible profile. */
+class InstalledProfileError extends ProfileEvidenceError {}
+
+/** Valid build metadata that the installed shell cannot use. */
+class BuildCompatibilityError extends Error {}
 
 
 /** A worker with bounded lifecycle barriers; all exits release outstanding waiters. @internal */
@@ -210,7 +217,7 @@ export class DeckWorker {
   handover(call: HandoverCall): void {
     if (!this.healthy) return;
     try { this.send(call); }
-    catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
+    catch (error) { this.fail(asError(error)); }
   }
 
   /**
@@ -249,7 +256,7 @@ export class DeckWorker {
   hold(receipt: KeptReceipt | "unknown", inherited: boolean, confirmed: boolean): void {
     if (!this.healthy) return;
     try { this.send({ type: "hold", receipt, inherited, confirmed }); }
-    catch (error) { this.fail(error instanceof Error ? error : new Error(String(error))); }
+    catch (error) { this.fail(asError(error)); }
   }
 
   /**
@@ -278,7 +285,7 @@ export class DeckWorker {
         this.releaseReply = { take: receipt => { finish(receipt); }, fail: error => { refusal = error; } };
         void this.revocation.then(() => { finish("unknown", refusal); });
         try { this.send({ type: "release" }); }
-        catch (error) { refusal = error instanceof Error ? error : new Error(String(error)); }
+        catch (error) { refusal = asError(error); }
       });
     } catch (error) {
       this.log(`The replaced deck did not confirm it let go of its kept data: ${error instanceof Error ? error.message : String(error)}`);
@@ -403,7 +410,7 @@ export class DeckWorker {
         () => { end(); },
         (error: unknown) => {
           if (finished) this.log(`A retired replay output failed: ${String(error)}`);
-          else end(error instanceof Error ? error : new Error(String(error)));
+          else end(asError(error));
         },
       );
     });
@@ -437,7 +444,7 @@ export class DeckWorker {
       const timer = setTimeout(() => { reject(new Error("The retired deck worker did not terminate within 10 seconds.")); }, 10_000);
       void termination.then(
         () => { clearTimeout(timer); resolve(); },
-        (error: unknown) => { clearTimeout(timer); reject(error instanceof Error ? error : new Error(String(error))); },
+        (error: unknown) => { clearTimeout(timer); reject(asError(error)); },
       );
     });
   }
@@ -536,6 +543,8 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
    * is never told that a deck which has since crashed is running.
    */
   let answer: LiveStatus | undefined;
+  /** A failed response write cannot let a later recovery acknowledge a refused request. */
+  let firstRefusal: PushResponse | undefined;
   let work = Promise.resolve();
   let watcher: ReturnType<typeof watch> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
@@ -704,11 +713,23 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
    * record; unrelated build storage and its ownership remain independent.
    */
   async function answerRequest(status: LiveStatus): Promise<void> {
-    const request = await readJson<PushRequest>(join(options.folder, "request.json"));
-    if (request?.id !== status.id || answeringRequestId === undefined || request.requestId !== answeringRequestId) return;
-    const response = await readJson<PushResponse>(join(options.folder, "response.json"));
-    if (response?.id === request.id && response.requestId === request.requestId) return;
-    await writeJson(join(options.folder, "response.json"), { ...status, requestId: request.requestId } satisfies PushResponse);
+    const requestId = answeringRequestId;
+    const refusal = firstRefusal?.id === status.id && firstRefusal.requestId === requestId ? firstRefusal : undefined;
+    try {
+      const request = parsePushRequest(await readJson<unknown>(join(options.folder, "request.json")));
+      if (request?.kind !== "current" || request.id !== status.id || request.requestId !== requestId) return;
+      const path = join(options.folder, "response.json");
+      const response = parsePushOutcome(await readJson<unknown>(path).catch(ignoreMalformedJson));
+      if (response?.id === request.id && response.requestId === request.requestId) return;
+      await writeJson(path, refusal ?? { ...status, requestId: request.requestId });
+    } catch (error) {
+      // A later mount can replace status while this request still needs its refusal.
+      if (refusal !== undefined) {
+        const { id, requestId, reason, protocol } = refusal;
+        await writeJson(join(options.folder, "refusal.json"), { id, requestId, reason, protocol });
+      }
+      throw error;
+    }
   }
 
   /**
@@ -722,11 +743,8 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
   }
 
   /** The status always advertises this shell's protocol/profile, so a refused candidate cannot redefine compatibility. */
-  async function refusalStatus(id: string, reason: string): Promise<LiveStatus> {
-    const at = new Date().toISOString();
-    const status: LiveStatus = { id, state: "refused", reason, protocol: PROTOCOL, profileKey: options.profileKey, at };
-    await writeJson(join(options.folder, "status.json"), status);
-    return status;
+  function refusalStatus(id: string, reason: string): LiveStatus {
+    return { id, state: "refused", reason, protocol: PROTOCOL, profileKey: options.profileKey, at: new Date().toISOString() };
   }
 
   /**
@@ -918,18 +936,38 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     }
   }
 
-  /** Reports refusal through the SDK, log and status even if failed restoration has retired the predecessor worker. */
-  async function announceRefusal(id: string, reason: string): Promise<LiveStatus> {
-    options.log(reason);
-    for (const appearance of appearances.values()) if (appearance.kind === "key") await app.alertSlot(appearance.slot);
-    return refusalStatus(id, reason);
+  /** Log and alert without making either protocol record depend on SDK delivery. */
+  function signalRefusal(status: LiveStatus): void {
+    options.log(status.reason ?? "");
+    for (const appearance of appearances.values()) {
+      if (appearance.kind !== "key") continue;
+      void Promise.resolve().then(() => app.alertSlot(appearance.slot))
+        .catch((error: unknown) => { options.log(`Could not alert key ${appearance.slot}: ${String(error)}`); });
+    }
   }
 
-  /** A refusal reached while examining the selection or a request is that request's outcome, and answers it. */
-  async function refuse(id: string, reason: string): Promise<void> {
-    const status = await announceRefusal(id, reason);
+  /** A mounted worker fault or unrequested selection has no push identity. */
+  async function announceRefusal(id: string, reason: string): Promise<void> {
+    const status = refusalStatus(id, reason);
+    signalRefusal(status);
+    await writeJson(join(options.folder, "status.json"), status);
+  }
+
+  /** Publish either record even when writing the other fails. Only the reply carries recovery authority. */
+  async function refuse(id: string, reason: string, installRequired = false): Promise<void> {
+    const requestId = answeringRequestId;
+    if (requestId === undefined) { await announceRefusal(id, reason); return; }
+    const status = { ...refusalStatus(id, reason), requestId };
+    if (firstRefusal?.requestId !== requestId || firstRefusal.id !== id) {
+      firstRefusal = { ...status, ...(installRequired ? { installAdvice: "required" } : {}) };
+    }
     answer = status;
-    await publishResponse(status);
+    signalRefusal(status);
+    await Promise.all([
+      publishResponse(status),
+      writeJson(join(options.folder, "status.json"), status)
+        .catch((error: unknown) => { options.log(`Could not publish refusal status: ${String(error)}`); }),
+    ]);
   }
 
   /**
@@ -1019,17 +1057,21 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       throw new ProfileEvidenceError(NO_APPEARANCES);
     }
     if (preparing?.invalid === true || [...appearances.values()].some(appearance => !validIndex(appearance))) {
-      throw new ProfileEvidenceError(PROFILE_REFUSAL);
+      throw new InstalledProfileError(PROFILE_REFUSAL);
     }
   }
 
   /** Metadata incompatibility is independent of whether installed slots have appeared; a refusal never makes that build current. */
   async function validateBuild(id: string): Promise<void> {
-    const info = await readJson<BuildInfo>(join(options.folder, id, "build.json"));
-    if (info === undefined) throw new Error("The deck build is missing build.json.");
-    if (info.protocol !== PROTOCOL) throw new Error("This build uses another protocol; the deck needs a reinstall.");
-    const difference = profileDifference(options.profileKey, info.profileKey);
-    if (difference !== undefined) throw new Error(`${difference}; the deck needs a reinstall.`);
+    const raw = await readJson<unknown>(join(options.folder, id, "build.json"));
+    if (raw === undefined) throw new Error("The deck build is missing build.json.");
+    const info = snapshotFields(raw, ["protocol", "profileKey"]);
+    const protocol = info?.protocol;
+    const profileKey = parseProfileKey(info?.profileKey);
+    if (!Number.isSafeInteger(protocol) || profileKey === undefined) throw new Error("The deck build has invalid metadata.");
+    if (protocol !== PROTOCOL) throw new BuildCompatibilityError("This build uses another protocol.");
+    const difference = profileDifference(options.profileKey, profileKey);
+    if (difference !== undefined) throw new BuildCompatibilityError(difference);
   }
 
   /**
@@ -1244,7 +1286,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         // This request's refusal already reports a cached profile fault;
         // an older fault must not overwrite its fresh request acknowledgement.
         if (profileFault?.worker === previous) profileFault = undefined;
-        if (answersRequest) await refuse(id, reason);
+        if (answersRequest) await refuse(id, reason, error instanceof BuildCompatibilityError || error instanceof InstalledProfileError);
         else await announceRefusal(id, reason);
         // Rollback restores worker authority, not profile evidence revoked
         // during preparation. Keep recovery attached to the accepted worker;
@@ -1317,7 +1359,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     const current = await readCurrent(options.folder);
     if (current === undefined) { await missing(); return; }
     const requestPath = join(options.folder, "request.json");
-    const raw = await readJson<PushRequest | null>(requestPath);
+    const raw = await readJson<unknown>(requestPath);
     // A published JSON null has always failed the scan where it first reads the record.
     if (raw === null) throw new TypeError("Cannot read properties of null (reading 'id')");
     const incoming = parsePushRequest(raw);
@@ -1327,8 +1369,9 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       const legacyKey = `protocol:${incoming.id}:${incoming.at}`;
       if (legacyKey !== observedRequest) {
         const id = buildId(incoming.id);
-        const info = await readJson<BuildInfo>(join(options.folder, id, "build.json"));
-        if (info !== undefined && info.protocol !== PROTOCOL) {
+        const info = await readJson<unknown>(join(options.folder, id, "build.json"));
+        const protocol = snapshotFields(info, ["protocol"])?.protocol;
+        if (Number.isSafeInteger(protocol) && protocol !== PROTOCOL) {
           observedRequest = legacyKey;
           await announceRefusal(id, "This build uses another protocol; the deck needs a reinstall.");
           // Continue selection even if our status publication produces no watch event.
@@ -1349,9 +1392,8 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       observedCurrent = current;
       const request = incoming;
       if (request?.kind !== "current") {
-        // Keep a legacy producer's refusal readable while the selected build
-        // waits for its first slots, even if the record lost its request shape.
-        const legacyRefused = raw !== undefined && observedRequest === `protocol:${raw.id}:${raw.at}`;
+        // Preserve the legacy producer's refusal while the selection waits for slots.
+        const legacyRefused = request?.kind === "legacy" && observedRequest === `protocol:${request.id}:${request.at}`;
         if (changed && !legacyRefused) await refuse(current, NO_APPEARANCES);
       } else if (request.requestId !== observedRequest) {
         const requested = buildId(request.id as string);
@@ -1361,6 +1403,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
         if (noSlotsRequest !== request.requestId) {
           answeringRequestId = request.requestId;
           let reason = NO_APPEARANCES;
+          let installRequired = false;
           try {
             await validateBuild(requested);
             // A compatible push for the selection is pending only installed
@@ -1369,13 +1412,11 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
             if (requested === current) waitingFor = "slots";
           } catch (error) {
             reason = error instanceof Error ? error.message : String(error);
+            installRequired = error instanceof BuildCompatibilityError;
             observedRequest = request.requestId;
           }
-          await refuse(requested, reason);
-          try {
-            const response = await readJson<PushResponse>(join(options.folder, "response.json"));
-            if (response?.id === requested && response.requestId === request.requestId) noSlotsRequest = request.requestId;
-          } catch (error) { options.log(`The push response could not be read: ${String(error)}`); }
+          noSlotsRequest = request.requestId;
+          await refuse(requested, reason, installRequired);
         }
       }
       return;

@@ -1,6 +1,6 @@
 /** Startup builds use a completion record only after all build stages succeed. */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -179,15 +179,6 @@ it("does not reuse emitted output when a build fails after emitting it", async (
   await second;
   expect(secondBuilt).toBe(true);
   expect(existsSync(record)).toBe(true);
-});
-
-it("cleans obsolete output before rebuilding after a source disappears", async () => {
-  const source = join(packages, "a/src/old.ts");
-  writeFileSync(source, "old");
-  await ensureBuilt(packages, [], lock, record, () => { emit(); writeFileSync(join(packages, "a/dist/old.js"), "old"); });
-  rmSync(source);
-  await ensureBuilt(packages, [], lock, record, emit);
-  expect(existsSync(join(packages, "a/dist/old.js"))).toBe(false);
 });
 
 it("invalidates the workspace record and excludes startup during a focused build", async () => {

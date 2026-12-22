@@ -16,7 +16,7 @@ import { promisify } from "node:util";
 
 import { describe, expect, it } from "vitest";
 
-import { IN_PLACE, writeProject } from "./project.js";
+import { IN_PLACE, withProject } from "./project.js";
 
 /** The bin pnpm links into a user project that depends on this package: the starter's. */
 const BIN = fileURLToPath(new URL("../../../fixtures/counter-only/node_modules/.bin/liquideck-testing", import.meta.url));
@@ -36,50 +36,40 @@ async function places(cwd: string, args: readonly string[] = ["places"]): Promis
 
 describe("liquideck-testing places", () => {
   it("says so in one line and exits 0 when the project keeps to its places", async () => {
-    const project = await writeProject(IN_PLACE);
-    try {
-      expect(await places(project.dir)).toEqual({ code: 0, stdout: "places: every module under src/ is in its place and no import crosses a rule between places.\n", stderr: "" });
-    } finally {
-      await project.remove();
-    }
+    await withProject(IN_PLACE, async (dir) => {
+      expect(await places(dir)).toEqual({ code: 0, stdout: "places: every module under src/ is in its place and no import crosses a rule between places.\n", stderr: "" });
+    });
   });
 
   it("exits 0 when a parameter shadows a core namespace import", async () => {
-    const project = await writeProject({
+    await withProject({
       ...IN_PLACE,
       "src/keys/flag.ts": 'import * as core from "@liquideck/core";\nexport const words = core.Words;\nexport function selected(core: { readonly openUrl: boolean }): boolean {\n  return core.openUrl;\n}\n',
-    });
-    try {
-      const result = await places(project.dir);
+    }, async (dir) => {
+      const result = await places(dir);
       expect(result.code).toBe(0);
       expect(result.stderr).toBe("");
-    } finally {
-      await project.remove();
-    }
+    });
   });
 
   it("rejects a core namespace member in a default parameter despite a same-named body function", async () => {
-    const project = await writeProject({
+    await withProject({
       ...IN_PLACE,
       "src/keys/defaults.js": 'import * as core from "@liquideck/core";\nexport function selected(launch = core.openUrl) { function core() {} return launch; }\n',
-    });
-    try {
-      const result = await places(project.dir);
+    }, async (dir) => {
+      const result = await places(dir);
       expect(result.code).toBe(1);
       expect(result.stderr).toContain("src/keys/defaults.js:2: imports openUrl from @liquideck/core (made-in-its-place)");
       expect(result.stderr).toContain("src/sources/");
-    } finally {
-      await project.remove();
-    }
+    });
   });
 
   it("names the file, the line, the rule and where the thing belongs, and exits 1, when an action is written in a key", async () => {
-    const project = await writeProject({
+    await withProject({
       ...IN_PLACE,
       "src/keys/launch.tsx": 'import { Words, key } from "@liquideck/core";\nimport { action } from "@liquideck/core";\n\nexport const launch = key({ show: () => <Words text="go" />, tap: action(async () => {})() });\n',
-    });
-    try {
-      const result = await places(project.dir);
+    }, async (dir) => {
+      const result = await places(dir);
       expect(result.code).toBe(1);
       expect(result.stdout).toBe("");
       expect(result.stderr).toBe(
@@ -89,51 +79,40 @@ describe("liquideck-testing places", () => {
           "",
         ].join("\n"),
       );
-    } finally {
-      await project.remove();
-    }
+    });
   });
 
   it("reports a module in no place by its file alone, and a source that imports a key", async () => {
-    const project = await writeProject({
+    await withProject({
       ...IN_PLACE,
       "src/helpers.ts": "export const one = 1;\n",
       "src/sources/look.ts": 'import { tasksKey } from "../keys/tasks.js";\nexport const look = tasksKey;\n',
-    });
-    try {
-      const result = await places(project.dir);
+    }, async (dir) => {
+      const result = await places(dir);
       expect(result.code).toBe(1);
       const lines = result.stderr.trimEnd().split("\n");
       expect(lines).toHaveLength(3);
       expect(lines[0]).toMatch(/^places: src\/helpers\.ts: is in no place \(every-module-has-a-place\)\. Move it to the place of what it holds: src\/sources\//);
       expect(lines[1]).toMatch(/^places: src\/sources\/look\.ts:1: imports \.\.\/keys\/tasks\.js, which is in src\/keys\/ \(sources-know-nothing-of-the-deck\)\. /);
       expect(lines[2]).toBe("places: 2 violation(s).");
-    } finally {
-      await project.remove();
-    }
+    });
   });
 
   it("says the directory is not a user project, and exits 2, when it has no src/", async () => {
-    const project = await writeProject({ "README.md": "not a deck\n" });
-    try {
-      const result = await places(project.dir);
+    await withProject({ "README.md": "not a deck\n" }, async (dir) => {
+      const result = await places(dir);
       expect(result.code).toBe(2);
       expect(result.stderr).toMatch(/^places: .* has no src\/ directory; a user project keeps its deck under src\/\.\n$/);
-    } finally {
-      await project.remove();
-    }
+    });
   });
 
   it("prints usage and exits 2 for anything but `places`", async () => {
-    const project = await writeProject(IN_PLACE);
-    try {
+    await withProject(IN_PLACE, async (dir) => {
       for (const args of [[], ["layers"], ["places", "src"]]) {
-        const result = await places(project.dir, args);
+        const result = await places(dir, args);
         expect(result.code, args.join(" ")).toBe(2);
         expect(result.stderr, args.join(" ")).toMatch(/^Usage: liquideck-testing places\n/);
       }
-    } finally {
-      await project.remove();
-    }
+    });
   });
 });

@@ -14,10 +14,11 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { connectElgatoSdk, type StreamDeck } from "../../src/elgato.js";
 import { readCurrent, readJson, readStatus, type ProfileKey, type PushRequest } from "../../src/live/live-folder.js";
+import { buildDeck } from "../../src/live/build-deck.js";
 import { startShell } from "../../src/live/shell.js";
 import { pushDeck } from "../../src/live/push.js";
 import { KEY_ACTION_UUID } from "../../src/manifest.js";
-import { packDeck, type PackDeckResult } from "../../src/pack/pack-deck.js";
+import { packDeck, packInstallable, type PackDeckResult } from "../../src/pack/pack-deck.js";
 import { useTemporaryHome } from "../temporary-home.js";
 
 // Workers, plugin processes and children started here never see the home folder of whoever runs the tests.
@@ -160,7 +161,7 @@ it("refuses a two-page shell over the retained one-page profile, then runs after
   // The refusal names incompatible installed slots, not missing ones.
   expect(refused?.reason).toMatch(/no valid physical page index or matching profile layout/);
   expect(refused?.reason).not.toMatch(/No installed slots/);
-  expect(refused?.reason).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
+  expect(refused?.requestId).toBeDefined();
   expect(p.sdk.images).toHaveLength(before);
   expect(p.sdk.switchToProfile).not.toHaveBeenCalled();
   await current.shell.stop();
@@ -194,7 +195,7 @@ it.each(["retained renamed profile", "legacy index-only profile"] as const)("ref
   // The refusal names incompatible installed slots, not missing ones.
   expect(refused?.reason).toMatch(/no valid physical page index or matching profile layout/);
   expect(refused?.reason).not.toMatch(/No installed slots/);
-  expect(refused?.reason).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
+  expect(refused?.requestId).toBeDefined();
   expect(p.sdk.images).toEqual([]);
   expect(p.sdk.switchToProfile).not.toHaveBeenCalled();
 }, 30_000);
@@ -331,12 +332,11 @@ it.each(["unchanged", "incompatible"] as const)("freshly refuses each %s push be
     const pushed = await pushDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: "Sentinel", timeoutMs: 10_000 });
     expect(pushed.code, `request ${String(attempt)}: ${pushed.message}`).toBe(1);
     expect(pushed.message).toMatch(kind === "unchanged" ? /No installed slots/ : /adds profile pages/);
-    expect(pushed.message).toMatch(/Preferences.*Plugins.*uninstall LiquiDeck.*install fresh/);
-    expect(pushed.message).toContain(`open "${packed.pluginFile}"`);
+    expect(pushed.message).toContain(kind === "unchanged" ? "Check the LiquiDeck plugin log" : "Pack this deck");
     const request = await readJson<PushRequest>(join(current.config.folder, "request.json"));
     const answer = await readStatus(current.config.folder);
     expect(request).toBeDefined();
-    expect(answer?.id).toBe(request?.id);
+    expect(answer).toMatchObject({ id: request?.id, requestId: request?.requestId });
     expect(answer?.state).toBe("refused");
     expect((answer?.at ?? "") >= (request?.at ?? "~")).toBe(true);
     expect((answer?.at ?? "") > (previous?.at ?? "")).toBe(true);
@@ -368,11 +368,14 @@ it("retains a compatible install request through its no-appearance refusal until
   const prior = await readStatus(old.config.folder);
   expect(await readCurrent(old.config.folder)).toBe(oldId);
   await old.shell.stop();
-  // The refused push packed the new shell/profile but deliberately kept the
-  // old pointer. Fresh install supplies that profile only when it appears.
+  // Install the new profile while preserving the pending request and selection.
+  const options = { deckModule: p.deckModule, outDir: p.outDir, profileName: "Sentinel" };
+  const built = await buildDeck(options);
+  cleanup.push(built.release);
+  const update = await packInstallable(options, built);
   p.sdk.uninstall();
-  p.sdk.install(await profile(packed));
-  const fresh = await p.start(packed);
+  p.sdk.install(await profile(update));
+  const fresh = await p.start(update);
   const refusal = await readStatus(fresh.config.folder);
   expect(refusal?.state).toBe("refused");
   expect(refusal?.id).toBe(request?.id);

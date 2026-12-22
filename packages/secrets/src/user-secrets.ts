@@ -87,6 +87,11 @@ function fileOf(name: string): string {
 /** Read only the selected entry, without following a final symlink or waiting for a FIFO writer. */
 const SECRET_READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
+/** A filesystem error reports an absent secret entry only when its code is ENOENT. */
+function isAbsent(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
 /**
  * Refuse destination links before publication. Replacing a multiply linked
  * entry could make its alias the sole link and expose the old credential
@@ -102,7 +107,7 @@ async function checkDestination(file: string): Promise<void> {
       throw new Error(`Secret file has multiple hard links: ${file}`);
     }
   } catch (error: unknown) {
-    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
+    if (!isAbsent(error)) {
       throw error;
     }
   }
@@ -113,7 +118,7 @@ async function removeTemporary(file: string): Promise<void> {
   try {
     await unlink(file);
   } catch (error: unknown) {
-    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
+    if (!isAbsent(error)) {
       throw error;
     }
   }
@@ -166,7 +171,7 @@ export const userSecrets: SecretStore = {
         }
       }
     } catch (error: unknown) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      if (isAbsent(error)) {
         return undefined;
       }
       throw error;

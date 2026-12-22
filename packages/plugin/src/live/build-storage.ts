@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { setImmediate as yieldTurn } from "node:timers/promises";
 
 import { hasCode } from "./error-code.js";
-import { buildId } from "./live-folder.js";
+import { buildId, snapshotFields } from "./live-folder.js";
 
 /** Milliseconds allowed for short metadata contention, never a build-age or deletion-eligibility heuristic. */
 const CLAIM_WAIT_MS = 10_000;
@@ -74,9 +74,9 @@ function selected(folder: string, id: string): boolean {
   if (current !== undefined && buildId(current.trim()) === id) return true;
   const contents = optional(join(folder, "request.json"));
   if (contents === undefined) return false;
-  const request: unknown = JSON.parse(contents);
-  if (typeof request !== "object" || request === null || !("id" in request) || typeof request.id !== "string") throw new Error("The live request does not identify a complete build.");
-  return buildId(request.id) === id;
+  const requested = snapshotFields(JSON.parse(contents), ["id"])?.id;
+  if (typeof requested !== "string") throw new Error("The live request does not identify a complete build.");
+  return buildId(requested) === id;
 }
 
 /**

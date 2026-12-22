@@ -49,6 +49,19 @@ function worker() {
   return { deck, logs, shutdown: new AbortController() };
 }
 
+it("preserves the original SDK error when replay output fails", async () => {
+  const { deck, shutdown } = worker();
+  const failure = new TypeError("Image refused");
+  const send = vi.fn<() => Promise<void>>().mockRejectedValue(failure);
+  await expect(deck.output(send, shutdown.signal)).rejects.toBe(failure);
+});
+
+it("reports an SDK rejection with no reason as an error with the stringified reason", async () => {
+  const { deck, shutdown } = worker();
+  const send = vi.fn<() => Promise<void>>().mockRejectedValue(undefined);
+  await expect(deck.output(send, shutdown.signal)).rejects.toStrictEqual(new Error("undefined"));
+});
+
 // Every timing boundary runs twenty times with the same controlled clock.
 describe.each(Array.from({ length: 20 }, (_, index) => index + 1))("retirement clock repetition %i", () => {
   it("finishes early only after the covering save settles, even with zero executions", async () => {

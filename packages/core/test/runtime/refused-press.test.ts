@@ -14,7 +14,7 @@
 import { describe, expect, it } from "vitest";
 
 import { action, at, defineActions, defineSource, key, mountDeck, showPage, type Do, type Effects, type MountedDeck } from "../../src/index.js";
-import { MONDAY, flush, label, onePage, recordingWorld, tap, type RecordingWorld } from "./helpers.js";
+import { MONDAY, contextOf, flush, label, onePage, recordingWorld, tap, type RecordingWorld } from "./helpers.js";
 
 const fetch = () => Promise.resolve({ n: 0 });
 const twoSources = (name: string) => ({
@@ -145,8 +145,7 @@ describe.each(deliveries)("a refused set delivered through %s", (delivery) => {
       } else {
         expect(String(thrown)).toContain("expect refused");
       }
-      const holdRun = s.world.runs.find((run) => run.request.action === "hold");
-      expect(holdRun?.request.context.signal.aborted).toBe(false);
+      expect(contextOf(s.world, "hold").signal.aborted).toBe(false);
       expect(s.running.handover.openRuns).toBe(1);
       expect(performed(s.world)).not.toContain("mark");
       expect(performed(s.world)).not.toContain("refusing");

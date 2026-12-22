@@ -13,7 +13,7 @@
  * {@link doTarget}, and a `Do`'s follow-on through {@link doFollowOn},
  * neither of which is part of the authoring API.
  */
-import { declareSecretNames } from "./secret-names.js";
+import { checkSecretNames, declareSecretNames } from "./secret-names.js";
 import type { ActionDo, Do, Effects, ExpectedChange, KeptSource } from "./types.js";
 
 /**
@@ -441,18 +441,10 @@ function recordOf(effect: Do): DoRecord {
   return found;
 }
 
-/** A secret's portable name: shared by source declarations and action groups. */
-const SECRET_NAME = /^[A-Za-z][A-Za-z0-9]{0,63}$/;
-
 /** Build one action group's execution policy and register its validated secrets for log protection. */
 export function actionGroup(options: ActionGroupOptions<string>): GroupInternals {
   const secrets = options.secrets ?? [];
-  for (const [index, name] of secrets.entries()) {
-    if (!SECRET_NAME.test(name)) {
-      throw new RangeError(`A group of actions declares the secret ${JSON.stringify(name)}; a secret's name is letters and digits, starting with a letter, such as "goveeApiKey".`);
-    }
-    if (secrets.indexOf(name) !== index) throw new RangeError(`A group of actions declares the secret ${JSON.stringify(name)} twice.`);
-  }
+  checkSecretNames("A group of actions", secrets, "goveeApiKey");
   declareSecretNames(secrets);
   return Object.freeze({ secrets: [...secrets], exclusive: options.exclusive === true });
 }
