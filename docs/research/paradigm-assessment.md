@@ -2,8 +2,9 @@
 
 > **A record, not a plan.** This is the assessment that led to today's model. The decisions about
 > the model are under "Decided", and [PR 164](https://github.com/mike-north/liquideck/pull/164) replaced
-> the old model with it on 2026-11-03. "Today" below means the model that change deleted; the code in `packages/` is the
-> authority now. Corrections made on 2026-12-22, before this was merged, are marked where they apply.
+> the old model with it on 2026-11-03. "Today" below means the model that change deleted; the code in
+> `packages/` is the authority now. Corrections made on 2026-12-22, before this was merged, are marked
+> where they apply.
 
 Written 2026-11-02, on `main` at `aa2b7ae`. Read-only: no framework code changed.
 
@@ -208,7 +209,8 @@ The whole sketch is in [`paradigm/model-a-sketch.md`](paradigm/model-a-sketch.md
 > **Superseded; do not follow this sequence.** It keeps the old forms beside the new. "Decided" below
 > chose a hard pivot instead, with no compatibility path, and
 > [PR 164](https://github.com/mike-north/liquideck/pull/164) deleted the old model, moved the new one
-> to the root imports and moved their callers in one pull request, with no release between. The plan is kept as it was written.
+> to the root imports and moved their callers in one pull request. The plan is kept as it was
+> written.
 
 Nine tickets, each landing green on its own, with the old forms beside the new until the last
 ([`alternatives.md`, §5](paradigm/alternatives.md)):
