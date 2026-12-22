@@ -6,7 +6,7 @@ This file is the lab manager's operating rules for the Phase 1 experiments in
 ## Verified lab state (2026-10-30)
 
 - Device: **Stream Deck + XL**, USB vendor `0x0fd9`, product `0x00c6`,
-  attached and visible to macOS. The maintainer's other decks are off-limits.
+  attached and visible to macOS. The project owner's other decks are off-limits.
 - Elgato Stream Deck app is installed at `/Applications/Elgato Stream Deck.app`
   and running.
 - Camera: the **"iPhone Camera"** (Continuity Camera; macOS may list it under a
@@ -48,7 +48,7 @@ restored) and ends its turn saying "hardware released".
 
 Each experiment writes `findings/0N-<name>.md` following
 `findings/TEMPLATE.md`, commits it on its own branch, and reports the branch.
-The manager merges findings into this branch so the maintainer has one place to read.
+The manager merges findings into this branch so the project owner has one place to read.
 Experiment code stays under `experiments/0N-<name>/` and is disposable.
 
 ## Known automation limits (learned in the lab)

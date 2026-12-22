@@ -9,10 +9,10 @@ macOS only for now.
 ## How we work
 
 * Tickets are GitHub issues, tracked on a GitHub Project. Each ticket has one visible outcome and one test that proves it.
-* One ticket in flight at a time. The maintainer reads what got built before the next one starts.
+* One ticket in flight at a time. The project owner reads what got built before the next one starts.
 * Ideas go to a parking lot, not into the build. If you notice something worth doing that isn't the current ticket, file it as a parking-lot issue and move on.
 * No speculative design. Build only what the current ticket needs. Don't write specs or add concepts ahead of need.
-* Don't use the maintainer's earlier vibe-coded prototype as a reference.
+* Don't use the project owner's earlier vibe-coded prototype as a reference.
 
 ## Scope right now
 
@@ -94,7 +94,7 @@ There is one Stream Deck + XL. Only one agent drives it at a time, and the test 
 * Vitest, not Jest.
 * API Extractor for every published package:
    * Declaration rollups. Consumers must get the rolled-up `.d.ts` and not stray internal declarations, so verify that.
-   * Committed API report files. Any change to the public API needs the maintainer's approval, or an API-review agent's when one exists. That reviewer is strict about naming and documentation.
+   * Committed API report files. Any change to the public API needs the project owner's approval, or an API-review agent's when one exists. That reviewer is strict about naming and documentation.
 * API Documenter generates the docs.
 * syncpack keeps dependency versions consistent across the monorepo.
 * publint and Are The Types Wrong check that package exports are correct.
