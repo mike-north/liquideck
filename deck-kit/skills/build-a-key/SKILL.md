@@ -342,6 +342,10 @@ From [`test/mic.test.tsx`](../../examples/test/mic.test.tsx):
   });
 ```
 
+And from the same file, the cancelled press.
+
+From [`test/mic.test.tsx`](../../examples/test/mic.test.tsx):
+
 ```tsx
   it("mutes when the deck leaves its page while it is down", async () => {
     // Going live moves this deck to another page, so the press is cancelled before its release.
