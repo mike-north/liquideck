@@ -34,7 +34,8 @@ export type Press<It> = Effects | ((it: It, view: View) => Effects);
  *   run: `released` does not mean they worked.
  * - `cancelled`: the press ended early. The page changed, the control's
  *   slot disappeared from the device, its container closed, showed another item, or
- *   replaced or removed the key, a container opened over the key, another down superseded the press, or the release came
+ *   replaced or removed the key, a container opened over the key, another
+ *   down superseded the press, or the release came
  *   but updating the clock or finding the key failed.
  *
  * A press ends at most once, and may never end. Stopping the deck does not
@@ -80,7 +81,7 @@ export type PressEnd<It> = Effects | ((reason: "released" | "cancelled", it: It,
  * data can still tell at release what it showed: a push-to-talk mic goes
  * live on `down`, and its `tap` mutes only a mic that was already live.
  *
-A press ends early when the page changes, when the key's slot disappears from
+ * A press ends early when the page changes, when the key's slot disappears from
  * the device, when its container closes or shows a different item, or when a
  * container opens over it. While its container shows the same item, a press
  * with `end` ends when its key object leaves the cell. A press without `end`
@@ -175,7 +176,7 @@ export interface Key {
  * (a fetch that landed, a message, the clock). `turn` and `tap` are given
  * what it reads as they happen.
  *
-A dial's press ends early when the page changes, though the dial is shared
+ * A dial's press ends early when the page changes, though the dial is shared
  * across pages, or when the dial's slot disappears from the device. A release
  * without a matching down does nothing, including when finding or reading the
  * dial refused its down.
@@ -227,8 +228,8 @@ export interface DialSpec<It> {
   /**
    * What to do once when the press ends: after `press` or `hold` on a
    * release, or alone when the press is cancelled (see {@link PressEnd} for
-   * the causes, and for when it may not run). Given the reason and what `read` returned at the down. Left
-   * out, a cancelled press does nothing.
+   * the causes, and for when it may not run). Given the reason and what
+   * `read` returned at the down. Left out, a cancelled press does nothing.
    */
   readonly end?: PressEnd<It>;
   /** A tap on the dial's slice of the strip while no strip layer shows. */
