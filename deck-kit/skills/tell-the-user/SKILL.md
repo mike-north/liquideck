@@ -20,9 +20,9 @@ Before the first install, do not push. Keep the existing handoff: give the user 
 Report what the command says:
 
 - Exit **0**: the deck is running. Only this outcome lets you say the change is on the device.
-- Exit **1**: the change needs a reinstall, for example because it adds a page, or the deck has an error. The old deck keeps running. The printed advice says which:
+- Exit **1**: the change needs a reinstall, for example because it adds a page, or something else stopped it. The old deck keeps running. The printed advice says which:
   - Advice to uninstall LiquiDeck and pack again means a reinstall. Pass the printed reason and that advice to the user, with the exact `open` command that `pnpm run build:deck` prints, because only the user can confirm the install.
-  - Anything else, such as a build error or advice to check the plugin log, means the deck is at fault. The designer fixes the cause and pushes again, and the user is not asked to reinstall.
+  - Anything else is not a reinstall. When the reason says no installed slots have appeared, ask the user to select LiquiDeck's profile on the device, then have the designer push again. Otherwise, such as for a build error, the designer fixes the cause the reason names and pushes again.
 
   Either way, do not say the change is on the device.
 

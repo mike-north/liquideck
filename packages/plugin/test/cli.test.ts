@@ -81,7 +81,7 @@ describe("liquideck-plugin with a deck it cannot build", () => {
 
   it.each(["pack", "push"])("%s names a module that is not there and exits 1", async (command) => {
     const result = await run(command, "nope.ts");
-        expect(result.stderr).toContain("nope.ts");
+    expect(result.stderr).toContain("nope.ts");
     expect(result.code).toBe(1);
     expect(await readdir(project)).not.toContain("logs");
   });
