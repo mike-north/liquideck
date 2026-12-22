@@ -1,6 +1,6 @@
 > For the assessor only. The builder never saw this file.
 >
-> A record of what the assessor expected before the first build, on the model [PR 164](https://github.com/mike-north/liquideck/pull/164) deleted. Its instructions to the assessor are not in force; the scenario is graded by `scenarios/whole-deck/grading/protocol.md`. Some predictions were wrong: starting on Home at weekends, called impossible below, did work.
+> A record of what the assessor expected before the first build, on the model [PR 164](https://github.com/mike-north/liquideck/pull/164) deleted. Its instructions to the assessor are not in force; the scenario is graded by `scenarios/whole-deck/grading/protocol.md`. Some predictions were wrong: starting on Home at weekends, called impossible below, was delivered in the build (headless).
 
 # Whole-deck scenario: notes for the assessor
 

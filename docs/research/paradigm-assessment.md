@@ -346,4 +346,4 @@ The validation is in `paradigm/validation.md`. Fresh builders built the whole de
   - 53.0–58.5% on today's model.
 - **Size:** about half the presentation code on v2.
 
-This answers "Whether a fresh agent keeps stores small" above: no v2 builder reached for a global store, and the one build on today's model that delivered most did it through one. The reading test is near its ceiling on both models. Everything ran headless, so pages on the hardware were still open when this was written; `findings/08-device-checks.md` has the device session that followed. The architecture review in `paradigm/architecture-review.md` lists what the runtime needs before a device.
+This answers "Whether a fresh agent keeps stores small" above: no v2 builder reached for a global store, and the one build on today's model that delivered most did it through one. The reading test is near its ceiling on both models. Everything ran headless, so pages on the hardware were still open when this was written; `findings/08-device-checks.md` has the device session that followed. The architecture review in `paradigm/architecture-review.md` lists what the runtime needed before a device.
