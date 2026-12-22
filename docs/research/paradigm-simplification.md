@@ -1,9 +1,10 @@
 # The simplification pass on model A
 
 > This records a design pass that has already been acted on. The shipped code in
-> `packages/` is now the authority. The files it names under `scratch/alternatives/`,
-> plus `paradigm-alternatives.md` and `builder-closing-report.md`, were working files
-> and aren't in the repo.
+> `packages/` is now the authority. The files it names under `scratch/alternatives/`
+> were working files and aren't in the repo. `paradigm-alternatives.md` is now
+> `paradigm/alternatives.md`, and `builder-closing-report.md` is in `paradigm/` too; line
+> numbers cited here are from the working copies.
 
 This pass applies the decisions under "Decided" in
 `docs/research/paradigm-assessment.md` to model A from the alternatives study.
