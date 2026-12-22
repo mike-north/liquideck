@@ -11,7 +11,7 @@
 
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { inspect, parseArgs } from "node:util";
+import { parseArgs } from "node:util";
 
 import { pushDeck } from "./live/push.js";
 
@@ -79,11 +79,23 @@ const outDir = resolve(values.out);
 
 /**
  * What a failure tells the user. esbuild's message already names each file
- * and line; any other error is printed whole, with its stack and causes.
+ * and line; any other error is printed as its stack and those of its causes.
+ * Other properties stay out, since an error can carry a request's
+ * credentials or a command's output.
  */
 function report(error: unknown): string {
-  const failedBuild = error instanceof Error && "errors" in error && "warnings" in error;
-  return failedBuild ? error.message : inspect(error);
+  if (error instanceof Error && "errors" in error && "warnings" in error) return error.message;
+  const lines: string[] = [];
+  const seen = new Set<Error>();
+  let cause: unknown = error;
+  while (cause instanceof Error && !seen.has(cause)) {
+    seen.add(cause);
+    lines.push(cause.stack ?? cause.message);
+    cause = cause.cause;
+  }
+  if (typeof cause === "string") lines.push(cause);
+  if (lines.length === 0) lines.push("The deck failed with something that is not an error.");
+  return lines.join("\nCaused by: ");
 }
 
 /** Run `pack`: write the installable and print how to install it. */

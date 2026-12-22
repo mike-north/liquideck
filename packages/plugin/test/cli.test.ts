@@ -70,6 +70,15 @@ describe("liquideck-plugin with a deck it cannot build", () => {
     expect(await readdir(project)).not.toContain("logs");
   });
 
+  it("prints an error's causes, and none of its other properties", async () => {
+    await writeFile(join(project, "deck.ts"), 'throw Object.assign(new Error("outer", { cause: new Error("inner") }), { authorization: "sentinel-credential" });\nexport default {};');
+    const result = await run("pack", "deck.ts");
+    expect(result.stderr).toContain("outer");
+    expect(result.stderr).toContain("Caused by: Error: inner");
+    expect(result.stderr).not.toContain("sentinel-credential");
+    expect(result.code).toBe(1);
+  });
+
   it.each(["pack", "push"])("%s names a module that is not there and exits 1", async (command) => {
     const result = await run(command, "nope.ts");
         expect(result.stderr).toContain("nope.ts");

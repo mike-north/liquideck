@@ -53,11 +53,24 @@ export interface DevServerOptions {
 }
 
 /**
+ * No deck module is at the path the user gave.
+ * @internal
+ */
+export class MissingDeckModuleError extends Error {
+  /** @param path - The absolute path that resolved to nothing. */
+  constructor(path: string) {
+    super(`There is no deck module at ${path}.`);
+    this.name = "MissingDeckModuleError";
+  }
+}
+
+/**
  * Start the dev server for a deck module.
  *
  * @param options - The deck module, the secret store, and whether to open
  * the browser.
  * @returns The listening server.
+ * @throws {@link MissingDeckModuleError} when Vite finds no module at the path.
  * @internal
  */
 export async function startDevServer(options: DevServerOptions): Promise<ViteDevServer> {
@@ -85,6 +98,12 @@ export async function startDevServer(options: DevServerOptions): Promise<ViteDev
       fs: { allow: [pageRoot, packageRoot, project, searchForWorkspaceRoot(project)] },
     },
   });
+
+  // Vite's own resolver decides, so every form it serves is accepted: a file, a path without its extension, a folder's index.
+  if (await server.environments.client.pluginContainer.resolveId(options.deckModule) === null) {
+    await server.close();
+    throw new MissingDeckModuleError(options.deckModule);
+  }
 
   server.middlewares.use(secretsRoute(options.secretStore, credential));
 
