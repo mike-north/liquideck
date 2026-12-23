@@ -19,8 +19,7 @@
  * mounting anything.
  */
 import type { DeviceFacts } from "./device.js";
-import { deviceFacts } from "./device.js";
-import { deckSpec, type Deck, type DialNumber } from "./layout.js";
+import { deckDevice, deckSpec, type Deck, type DialNumber } from "./layout.js";
 
 /**
  * How many images a second the Stream Deck app's image queue takes without
@@ -147,7 +146,7 @@ export interface DeckDescription {
 export function describeDeck(deck: Deck): DeckDescription {
   const spec = deckSpec(deck);
   const dials = ([1, 2, 3, 4, 5, 6] as const).filter((number) => spec.dials?.[number] !== undefined);
-  return { device: deviceFacts(spec.device), pages: spec.pages.map((page) => page.name), dials, stripLayer: spec.strip !== undefined };
+  return { device: deckDevice(deck), pages: spec.pages.map((page) => page.name), dials, stripLayer: spec.strip !== undefined };
 }
 
 /**

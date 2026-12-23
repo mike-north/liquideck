@@ -15,7 +15,7 @@
  * size and moment always give the same string.
  */
 import { progressAt } from "./motion.js";
-import { keySize, sliceSize, stripSize } from "./parts.js";
+import { DEFAULT_GEOMETRY, type Geometry } from "./parts.js";
 import type { AnimateNode, Child, Node } from "./tree.js";
 
 /** The image's background. */
@@ -162,7 +162,19 @@ function documentOf(box: Box, body: string): string {
  * @public
  */
 export function keySvg(tree: Node | null, now?: Date): string {
-  const box = { width: keySize(), height: keySize() };
+  return keyDocument(DEFAULT_GEOMETRY, tree, now);
+}
+
+/**
+ * A key's image on a given device's canvas, for a mounted deck.
+ *
+ * @param geometry - The device's drawing sizes.
+ * @param tree - The finished tree, or `null` for a blank key.
+ * @param now - When to evaluate its animations.
+ * @returns The SVG document.
+ */
+export function keyDocument(geometry: Geometry, tree: Node | null, now?: Date): string {
+  const box = { width: geometry.key, height: geometry.key };
   return documentOf(box, tree === null ? "" : markup(tree, box, now));
 }
 
@@ -175,11 +187,30 @@ export function keySvg(tree: Node | null, now?: Date): string {
  * which slice (0 to 5, left to right), and when to evaluate animations.
  * @returns The SVG document.
  */
-export function stripSliceSvg(slice: { readonly dial: Node | null; readonly layer: Node | null; readonly slice: number; readonly now?: Date | undefined }): string {
+export function stripSliceSvg(slice: StripSlice): string {
+  return sliceDocument(DEFAULT_GEOMETRY, slice);
+}
+
+/**
+ * A strip slice's image on a given device's canvas, for a mounted deck.
+ *
+ * @param geometry - The device's drawing sizes.
+ * @param slice - What the slice shows.
+ * @returns The SVG document.
+ */
+export function sliceDocument(geometry: Geometry, slice: StripSlice): string {
   const { dial, layer, now } = slice;
-  const below = dial === null ? "" : markup(dial, sliceSize(), now);
-  const above = layer === null ? "" : `<g transform="translate(${num(-slice.slice * sliceSize().width)} 0)">${markup(layer, stripSize(), now)}</g>`;
-  return documentOf(sliceSize(), below + above);
+  const below = dial === null ? "" : markup(dial, geometry.slice, now);
+  const above = layer === null ? "" : `<g transform="translate(${num(-slice.slice * geometry.slice.width)} 0)">${markup(layer, geometry.strip, now)}</g>`;
+  return documentOf(geometry.slice, below + above);
+}
+
+/** What one slice of the strip shows: the dial's tree, the layer's, which slice, and when. */
+interface StripSlice {
+  readonly dial: Node | null;
+  readonly layer: Node | null;
+  readonly slice: number;
+  readonly now?: Date | undefined;
 }
 
 /**

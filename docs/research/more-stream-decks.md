@@ -115,7 +115,8 @@ controls, the per-model part is a short layout.
 4. The plugin manifest lists one profile per supported device type, and a
    deck's pack includes the profile for its own device. `profileModel` strings
    are read from a profile the app exported for that model, never guessed:
-   the research found the community strings disagree.
+   the research found the community strings disagree. Section 8 says when the
+   field may be left out.
 5. The simulator and test deck take the device from the deck, so a 15-key deck
    previews and tests as a 5 × 3 grid with no dials.
 6. deck-kit asks the user's model first (closes issue 600), teaches what the
@@ -160,8 +161,21 @@ const layouts = [STREAM_DECK, STREAM_DECK_PLUS_XL].map((device) =>
 );
 ```
 
-How the plugin discovers more than one deck (a default array export, or a
-named export per model) is a detail for the implementation ticket.
+**Selection and lifecycle are not decided.** Today a project has one default
+deck, the pack makes one profile, and the surface mounts one deck whose slots
+are keyed by control ID, so key (0, 0) on two devices would collide. Two ways
+to choose a layout:
+
+| Option | Gain | Cost |
+|---|---|---|
+| A thin entry file per model, each packed and installed as its own plugin | no runtime change | an author with two decks installs twice, and the two compete for one plugin identity, which needs solving |
+| One install holding every layout, chosen by the reported device type | one install, follows the device | discovery of several decks, one profile per model, slot keys that include the device |
+
+One device at a time is the proposed scope; two decks plugged in at once is out.
+Either option needs tests for replug, restart with kept data, a push with
+pending work, and reinstall on a different model. Kept data is stored per
+installed project, so whether a new model inherits it is a storage decision to
+make before stage 2.
 
 **Controls that need a dial or strip on a model without one.** Reusable
 controls come in two kinds. Keys and containers need only keys, so they work
@@ -225,22 +239,25 @@ package.
 
 **What in the current code makes this hard, plainly.**
 
-- Module constants: `KEY_SIZE`, `SLICE_SIZE`, `STRIP_SIZE` and `DEVICE` come
-  from the + XL, so no second model can exist until section 5 lands. This is
-  the first blocker.
 - Pictures: the built-in parts (`Ring`, `Icon`, `Words`, `Lines`) size
-  themselves from `KEY_SIZE`, so a control built from them scales with the
-  key. A control that hard-codes pixel coordinates in its JSX would not: on a
-  72 px key it overflows. Whether the existing examples do this is
-  *unverified*; a check on them is part of stage 1.
+  themselves from the mounted deck's device, so long as they are built inside
+  `show` or a container's content. A tree built at module scope is sized for
+  the + XL.
+- Custom coordinates: a control that computes positions from the + XL does not
+  adapt. The showcase deck's four-key picture
+  (`examples/showcase-deck/src/keys/wide.tsx`) reads
+  `deviceFacts(STREAM_DECK_PLUS_XL).keyImageSize` and uses fixed centres, so on
+  72 px keys it is wrong. Shared controls with their own coordinates need the
+  drawing sizes as an input, or a logical canvas that is scaled per device.
+  Which of the two is open, and it must be settled before stage 2 or such a
+  control would have to be edited per model, which the requirement forbids.
 - Containers: a container opens a row of keys relative to a placement. How it
   behaves when the grid is narrower (a 5 × 3 grid against 9 × 4) is
   *unverified*; it needs a test on the 15-key facts, and may need the
   container to be told how many columns it has.
-- Page names: `showPage(name)` is by name, so every layout that uses a page
-  must name it the same. A smaller grid may need more pages, so names that
-  exist on one layout but not another are an error at mount, not a surprise
-  at a press.
+- Page names: `showPage(name)` is by name. A shared key whose tap returns
+  `showPage("details")` mounts on a layout with no such page and fails only
+  when pressed, so each layout's tests must press the keys that navigate.
 - Teaching: deck-kit says "six dials" and puts `STREAM_DECK_PLUS_XL` in
   examples, so an agent following it writes a + XL-only deck by default.
 
@@ -249,8 +266,8 @@ package.
 | Stage | Supports | Gate to enter |
 |---|---|---|
 | 0 (today) | + XL | |
-| 1 | Refactor to B with the + XL still the only model | no behavior change; existing tests pass; a test deck on a second fake model |
-| 2 | + 15-key (type 0), hardware-verified | one hardware run on Mike's 15-key (section 8, level 3) |
+| 1 (done) | Refactor to B with the + XL still the only model | no behavior change; existing tests pass; mounted decks on a made-up second device (`packages/core/test/draw/geometry.test.ts`) |
+| 2 | + 15-key (type 0), hardware-verified, with layout selection and custom coordinates settled (section 6) | one hardware run on Mike's 15-key (section 8, level 3) |
 | 3 | Mini, XL, +, as *facts-only* | facts entered and cross-checked from two sources (section 8, levels 1 and 2); emulated-app tests pass; labelled untested on hardware |
 | Later | Neo, Studio, per-grid adapting decks | each needs its own design: a new control or a new authoring idea |
 
@@ -264,11 +281,18 @@ Mike has a 15-key and a + XL; a hardware run per model is not available. Three
 levels of evidence, each labelled in the facts table so nothing claims more
 than it has:
 
-1. **Published facts** (grid, key size, dials, strip). Take them from Elgato's
-   HID docs and cross-check against a second independent source (the two
-   open-source direct-HID libraries in the research). Enter a number only when
-   they agree; where they disagree (Studio key size, + XL key size 112 versus
-   144) leave the model out until resolved.
+1. **Published facts** (grid, native key pixels, dials, strip). Take them from
+   Elgato's HID docs and cross-check against a second independent source (the
+   two open-source direct-HID libraries in the research). Enter a number only
+   when they agree; where they disagree (Studio key size) leave the model out
+   until resolved.
+
+   Two sizes must not be confused. *Native pixels* are what the hardware shows
+   (112 on the + XL). The *drawing canvas* is what core renders its SVG at (144
+   on the + XL), which the app scales to the device. The facts table's
+   `keyImageSize` is the canvas, so it needs no agreement with the HID number.
+   What a rendering check must establish for a model is that the app scales
+   our canvas to its keys without clipping or distortion.
 2. **The emulated Stream Deck app** (`packages/stream-deck-app`). It hosts a
    deck on whatever slots the app reports and was written from + XL
    observations. For a new model it can run the deck's layout, page flips,
@@ -309,7 +333,7 @@ What this cannot verify, and how to close each gap:
 
 | Unverified for a facts-only model | Why | How to get it |
 |---|---|---|
-| Profile model string (`Device.Model`) | The app never reports it; community lists disagree | One profile export from an owner of that model, or a user report; until then generate the profile without it (the field is optional, and omitting `Device.UUID` already works) and test whether the app accepts that on the 15-key first |
+| Profile model string (`Device.Model`) | The app never reports it; community lists disagree | One profile export from an owner of that model, or a user report. Never guess it. Omitting the field is allowed only once a generated profile without it has been seen to import and activate, checked first on the 15-key |
 | Real key image size and how the app scales our picture | Sources disagree on some models | Compare a 15-key screenshot of the device against a drawn key; for others, ask an owner for a photo of a test key |
 | That our generated profile imports and activates | App-side behavior | Level 3 on the owned models; for others, an owner runs one command and reports |
 | Page switching and strip behavior on a + | Observed only on the + XL | An owner of that model runs the existing device checks (`findings/08-device-checks.md`) |
@@ -339,6 +363,5 @@ Settled by Mike on 2026-12-23 (spoken, recorded by the project thread):
 
 - Stage 1 goes ahead (Mike, 2026-12-23).
 
-Still to do from stage 1's gate: a whole test deck on a second model. The
-facts table has one entry, so only the drawing sizes are tested against a
-made-up device; the whole deck gets that test when the 15-key is added.
+Still open before stage 2: how a layout is selected and what happens to kept
+data across models, and how custom coordinates adapt (section 6).

@@ -5,7 +5,8 @@
  */
 import { doFollowOn, doTarget, effectsOf, type ActionTarget } from "./actions.js";
 import { controlSpec, type ContainerSpec, type Dial, type DialSpec, type Key, type Press, type PressEnd, type StripLayerSpec } from "./controls.js";
-import { deviceFacts } from "./device.js";
+import type { DeviceFacts } from "./device.js";
+import { geometryOf, withGeometry } from "./draw/parts.js";
 import { pagePlacements, placementsOf, type DeckSpec, type DialNumber } from "./layout.js";
 import { newDeps, type Deps, type Tracked } from "./runtime-view.js";
 import { inPhase, type ContentScope, type StateDefinition } from "./state.js";
@@ -91,6 +92,8 @@ const valueEffects = (press: Press<unknown> | PressEnd<unknown>): readonly Do[] 
 export class DeckLayout {
   /** The authored placements and value presses that mount can inspect. */
   private readonly spec: DeckSpec;
+  /** The device the deck was defined for. */
+  private readonly device: DeviceFacts;
   /** The live view and state used to resolve container showings. */
   private readonly host: LayoutHost;
   /** Names in deck order, also used when a refusal lists the available pages. */
@@ -109,8 +112,9 @@ export class DeckLayout {
   private readonly actionsByName = new Map<string, ClaimedAction>();
 
   /** Place the controls before the runtime chooses its start page. */
-  constructor(spec: DeckSpec, host: LayoutHost) {
+  constructor(spec: DeckSpec, device: DeviceFacts, host: LayoutHost) {
     this.spec = spec;
+    this.device = device;
     this.host = host;
     this.pageNames = this.checkPages();
   }
@@ -129,7 +133,7 @@ export class DeckLayout {
   /** Place every control, refusing what the grid and the pages forbid. */
   private checkPages(): ReadonlySet<string> {
     const names = new Set<string>();
-    const device = deviceFacts(this.spec.device);
+    const device = this.device;
     for (const page of this.spec.pages) {
       if (names.has(page.name)) throw new Error(`Two pages are named ${JSON.stringify(page.name)}. Give each page its own name.`);
       names.add(page.name);
@@ -286,12 +290,17 @@ export class DeckLayout {
     this.resolvedAt = this.host.revision();
   }
 
+  /** Run authored container code with parts sized for the deck's device: a factory can build a picture there. */
+  private sized<T>(run: () => T): T {
+    return withGeometry(geometryOf(this.device), run);
+  }
+
   /** Keep a showing's scope for the same item, and retire its state when the item changes. */
   private resolveContainer(instance: ContainerInstance): void {
     if (instance.shown !== undefined && this.host.fresh(instance.shown)) return;
     const where = `the container at ${instance.page} ${String(instance.row)},${String(instance.column)}`;
     const deps = newDeps();
-    const item = inPhase({ kind: "drawing", what: where }, () => instance.spec.shows(this.host.view(deps)));
+    const item = this.sized(() => inPhase({ kind: "drawing", what: where }, () => instance.spec.shows(this.host.view(deps))));
     instance.shown = { deps, beat: this.host.beat(), page: this.host.page() };
     if (item === instance.item) return;
     if (instance.scope !== undefined) {
@@ -306,7 +315,7 @@ export class DeckLayout {
     const scope: ContentScope = { made: [] };
     instance.scope = scope;
     this.openScopes.add(scope);
-    instance.content = inPhase({ kind: "content", scope }, () => instance.spec.content(item));
+    instance.content = this.sized(() => inPhase({ kind: "content", scope }, () => instance.spec.content(item)));
   }
 
   /** The keys a showing container lays over its area, in reading order; content that is a function of the view runs once per state of the deck. */
@@ -317,7 +326,7 @@ export class DeckLayout {
     if (instance.keys !== undefined && this.host.fresh(instance.keys)) return instance.keys.value;
     const where = `the container at ${instance.page} ${String(instance.row)},${String(instance.column)}`;
     const deps = newDeps();
-    const value = inPhase({ kind: "drawing", what: where }, () => content(this.host.view(deps)));
+    const value = this.sized(() => inPhase({ kind: "drawing", what: where }, () => content(this.host.view(deps))));
     instance.keys = { deps, beat: this.host.beat(), page: this.host.page(), value };
     return value;
   }

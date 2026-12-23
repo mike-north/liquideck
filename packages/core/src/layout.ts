@@ -9,7 +9,7 @@
  * {@link placementsOf} and {@link deckSpec}.
  */
 import type { Reaction } from "./reaction.js";
-import type { DeviceType } from "./device.js";
+import { deviceFacts, type DeviceFacts, type DeviceType } from "./device.js";
 import { makeDo } from "./actions.js";
 import type { Container, Dial, Key, StripLayer } from "./controls.js";
 import type { Style } from "./draw/style.js";
@@ -174,7 +174,12 @@ export type DialNumber = 1 | 2 | 3 | 4 | 5 | 6;
  * @public
  */
 export interface DeckSpec {
-  /** The device the deck is for, by the type the Stream Deck app reports: the + XL, the one device a deck runs on. */
+  /**
+   * The device the deck is laid out for, by the type the Stream Deck app
+   * reports: the + XL, the one device a deck runs on. `defineDeck` reads it
+   * once, so it is fixed for the deck's lifetime, and throws a TypeError for
+   * a type LiquiDeck does not know.
+   */
   readonly device: DeviceType;
   /**
    * Its pages, in the order the device flips through them: at least one,
@@ -242,6 +247,23 @@ export interface Deck {
 
 const decks = new WeakMap<object, DeckSpec>();
 
+/** Each deck's device, read once when it was defined. */
+const devices = new WeakMap<object, DeviceFacts>();
+
+/**
+ * The facts of the device a deck was defined for. They are resolved by
+ * {@link defineDeck}, so nothing reads the authored `device` again once a
+ * mount has started work.
+ *
+ * @param deck - A deck made by `defineDeck`.
+ * @returns Its device's facts.
+ */
+export function deckDevice(deck: Deck): DeviceFacts {
+  const found = devices.get(deck);
+  if (found === undefined) throw new TypeError("This deck was not made by defineDeck(...).");
+  return found;
+}
+
 /**
  * What a deck is made of.
  *
@@ -274,7 +296,11 @@ export function deckSpec(deck: Deck): DeckSpec {
  */
 export function defineDeck(spec: DeckSpec): Deck {
   const made: Deck = Object.freeze({ kind: "deck" });
+  const type = spec.device;
+  const facts = deviceFacts(type) as DeviceFacts | undefined;
+  if (facts === undefined) throw new TypeError(`LiquiDeck does not know the device type ${String(type)}.`);
   decks.set(made, spec);
+  devices.set(made, facts);
   return made;
 }
 

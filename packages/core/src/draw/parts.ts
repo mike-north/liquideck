@@ -60,8 +60,12 @@ export function geometryOf(facts: DeviceFacts): Geometry {
   });
 }
 
-/** The + XL's sizes: what a part uses outside any deck's drawing. */
-const DEFAULT_GEOMETRY: Geometry = geometryOf(deviceFacts(STREAM_DECK_PLUS_XL));
+/**
+ * The + XL's sizes: what a part uses outside any deck's drawing. A tree built
+ * before a mount (JSX evaluates parts where it is written) is sized by these,
+ * so a deck builds its parts inside `show`.
+ */
+export const DEFAULT_GEOMETRY: Geometry = geometryOf(deviceFacts(STREAM_DECK_PLUS_XL));
 
 let current: Geometry = DEFAULT_GEOMETRY;
 
@@ -92,11 +96,6 @@ export function keySize(): number {
 /** A strip slice's box, in device pixels (the + XL's 200 × 100 outside a deck's drawing). */
 export function sliceSize(): { readonly width: number; readonly height: number } {
   return current.slice;
-}
-
-/** The whole strip's box, in device pixels (the + XL's 1200 × 100 outside a deck's drawing). */
-export function stripSize(): { readonly width: number; readonly height: number } {
-  return current.strip;
 }
 
 /**

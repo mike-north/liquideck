@@ -7,11 +7,11 @@ import { FRAME_MS, earliest } from "./clock.js";
 import { controlSpec, type Key, type KeySpec } from "./controls.js";
 import { isMoving, nextMotionStart, poseSignature } from "./draw/motion.js";
 import { styleFunctions, type StyleFunctions } from "./draw/style.js";
-import { keySvg, stripSliceSvg, svgDataUrl } from "./draw/svg.js";
+import { keyDocument, sliceDocument, svgDataUrl } from "./draw/svg.js";
 import { textsOf } from "./draw/texts.js";
 import type { Node } from "./draw/tree.js";
-import { deviceFacts } from "./device.js";
-import { geometryOf, withGeometry } from "./draw/parts.js";
+import type { DeviceFacts } from "./device.js";
+import { geometryOf, withGeometry, type Geometry } from "./draw/parts.js";
 import { type DeckSpec, type DialNumber } from "./layout.js";
 import type { DeckLayout } from "./runtime-layout.js";
 import { newDeps, type Deps, type Tracked } from "./runtime-view.js";
@@ -96,7 +96,11 @@ interface Rendered {
 /** The pictures and surface output of one mount. */
 export class DeckDrawing {
   /** The authored fields are read from the original spec at the point of use. */
-  private readonly spec: Pick<DeckSpec, "device" | "pages" | "style" | "dials" | "strip">;
+  private readonly spec: Pick<DeckSpec, "pages" | "style" | "dials" | "strip">;
+  /** The device the deck was defined for. */
+  private readonly device: DeviceFacts;
+  /** Its drawing sizes. */
+  private readonly geometry: Geometry;
   /** Resolves container showings and finds what draws at each control. */
   private readonly layout: DrawingLayout;
   /** Reads the running deck's current state and clock. */
@@ -125,20 +129,17 @@ export class DeckDrawing {
    * @param layout - Container resolution and control lookups.
    * @param host - Live view access so reentrant deck callbacks can affect subsequent draws.
    */
-  constructor(spec: Pick<DeckSpec, "device" | "pages" | "style" | "dials" | "strip">, layout: DrawingLayout, host: DrawingView) {
+  constructor(spec: Pick<DeckSpec, "pages" | "style" | "dials" | "strip">, device: DeviceFacts, layout: DrawingLayout, host: DrawingView) {
+    this.device = device;
+    this.geometry = geometryOf(device);
     this.spec = spec;
     this.layout = layout;
     this.host = host;
   }
 
-  /** The facts of the device the deck is for. */
-  private get device(): ReturnType<typeof deviceFacts> {
-    return deviceFacts(this.spec.device);
-  }
-
   /** Run a drawing with parts sized for the deck's device. */
   private sized<T>(draw: () => T): T {
-    return withGeometry(geometryOf(this.device), draw);
+    return withGeometry(this.geometry, draw);
   }
 
   /** Look up the style at the point of use. The authored spec may supply it through an accessor. */
@@ -293,7 +294,7 @@ export class DeckDrawing {
       if (last?.styled === styled && last.layer === layer && last.at === at && last.rest === rest) image = last.image;
       else {
         const moment = new Date(at ?? this.host.clock());
-        const svg = this.sized(() => (control.kind === "key" ? keySvg(styled, moment) : stripSliceSvg({ dial: styled, layer, slice: control.dial - 1, now: moment })));
+        const svg = control.kind === "key" ? keyDocument(this.geometry, styled, moment) : sliceDocument(this.geometry, { dial: styled, layer, slice: control.dial - 1, now: moment });
         image = svgDataUrl(svg);
         this.rendered.set(id, { styled, layer, at, rest, image });
       }
