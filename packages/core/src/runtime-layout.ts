@@ -5,7 +5,8 @@
  */
 import { doFollowOn, doTarget, effectsOf, type ActionTarget } from "./actions.js";
 import { controlSpec, type ContainerSpec, type Dial, type DialSpec, type Key, type Press, type PressEnd, type StripLayerSpec } from "./controls.js";
-import { DEVICE, pagePlacements, placementsOf, type DeckSpec, type DialNumber } from "./layout.js";
+import { deviceFacts } from "./device.js";
+import { pagePlacements, placementsOf, type DeckSpec, type DialNumber } from "./layout.js";
 import { newDeps, type Deps, type Tracked } from "./runtime-view.js";
 import { inPhase, type ContentScope, type StateDefinition } from "./state.js";
 import type { Do, View } from "./types.js";
@@ -128,6 +129,7 @@ export class DeckLayout {
   /** Place every control, refusing what the grid and the pages forbid. */
   private checkPages(): ReadonlySet<string> {
     const names = new Set<string>();
+    const device = deviceFacts(this.spec.device);
     for (const page of this.spec.pages) {
       if (names.has(page.name)) throw new Error(`Two pages are named ${JSON.stringify(page.name)}. Give each page its own name.`);
       names.add(page.name);
@@ -148,9 +150,9 @@ export class DeckLayout {
           const kind = controlSpec(control);
           const rows = kind.kind === "container" ? kind.spec.area.rows : 1;
           const columnsWide = kind.kind === "container" ? kind.spec.area.columns : 1;
-          if (!Number.isInteger(row) || !Number.isInteger(column) || row < 0 || column < 0 || row + rows > DEVICE.keys.rows || column + columnsWide > DEVICE.keys.columns) {
+          if (!Number.isInteger(row) || !Number.isInteger(column) || row < 0 || column < 0 || row + rows > device.keys.rows || column + columnsWide > device.keys.columns) {
             throw new Error(
-              `The ${kind.kind} at ${where} does not fit on the deck, which has ${String(DEVICE.keys.rows)} rows and ${String(DEVICE.keys.columns)} columns of keys, numbered from 0.`,
+              `The ${kind.kind} at ${where} does not fit on the deck, which has ${String(device.keys.rows)} rows and ${String(device.keys.columns)} columns of keys, numbered from 0.`,
             );
           }
           if (kind.kind === "key") {

@@ -57,7 +57,9 @@ type, name and grid size, never dials or strip, so the lookup table in
 
 ## 3. What assumes one model today
 
-Read at the head of this branch, `packages/*/src`:
+Read before stage 1. Stage 1 has since landed the core part: core takes the
+device's facts from the deck, `DeckSpec.device` is a `DeviceType`, and parts
+size themselves from the drawing deck's device. `packages/*/src` as it was:
 
 - `device.ts`: `DeviceType` is the literal `13`; `deviceFacts` has one entry.
 - `layout.ts`: `export const DEVICE = deviceFacts(STREAM_DECK_PLUS_XL)`, and
@@ -199,12 +201,11 @@ The fix is a rule for controls, plus one thing to prove in core:
   that stand in for it are then two *presentations* of one behavior. Writing a
   new model's stand-ins adds files to the layout and touches no existing
   control.
-- **To prove:** UI state belongs to an owner (the deck, a container or a key's
-  factory, per `BRIEF.md`). Whether two different controls can share one state
-  owner today, so a dial and its stand-in keys read the same mode, is
-  *unverified*; if only the factory can own it, core needs a deck-level owner
-  or a shared factory. This is the part of the requirement most likely to
-  need core work, so stage 1 should include a spike on it.
+- **State sharing needs no core work.** `state()`'s contract (in
+  `packages/core/src/state.ts`) says a state made at module scope is owned by
+  the deck. So the mode moves out of `avDial()` into a module that the dial
+  and its stand-in keys both import. That is a one-time change to the sample,
+  made before any second layout, not per model.
 - **A check, not just a rule.** Add a test over the sample project that
   mounts both the + XL layout and the 15-key layout from the same controls
   with no edit between them. A project that passes can support a new model
@@ -336,7 +337,8 @@ Settled by Mike on 2026-12-23 (spoken, recorded by the project thread):
 - Decks are not written for one model: controls are shared and each project
   exports a layout per model (section 6).
 
-Open:
+- Stage 1 goes ahead (Mike, 2026-12-23).
 
-1. Do stage 1 (the refactor with no behavior change) now? Recommended yes. No
-   work on it has started.
+Still to do from stage 1's gate: a whole test deck on a second model. The
+facts table has one entry, so only the drawing sizes are tested against a
+made-up device; the whole deck gets that test when the 15-key is added.

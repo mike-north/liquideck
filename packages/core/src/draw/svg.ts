@@ -15,7 +15,7 @@
  * size and moment always give the same string.
  */
 import { progressAt } from "./motion.js";
-import { KEY_SIZE, SLICE_SIZE, STRIP_SIZE } from "./parts.js";
+import { keySize, sliceSize, stripSize } from "./parts.js";
 import type { AnimateNode, Child, Node } from "./tree.js";
 
 /** The image's background. */
@@ -162,7 +162,7 @@ function documentOf(box: Box, body: string): string {
  * @public
  */
 export function keySvg(tree: Node | null, now?: Date): string {
-  const box = { width: KEY_SIZE, height: KEY_SIZE };
+  const box = { width: keySize(), height: keySize() };
   return documentOf(box, tree === null ? "" : markup(tree, box, now));
 }
 
@@ -177,9 +177,9 @@ export function keySvg(tree: Node | null, now?: Date): string {
  */
 export function stripSliceSvg(slice: { readonly dial: Node | null; readonly layer: Node | null; readonly slice: number; readonly now?: Date | undefined }): string {
   const { dial, layer, now } = slice;
-  const below = dial === null ? "" : markup(dial, SLICE_SIZE, now);
-  const above = layer === null ? "" : `<g transform="translate(${num(-slice.slice * SLICE_SIZE.width)} 0)">${markup(layer, STRIP_SIZE, now)}</g>`;
-  return documentOf(SLICE_SIZE, below + above);
+  const below = dial === null ? "" : markup(dial, sliceSize(), now);
+  const above = layer === null ? "" : `<g transform="translate(${num(-slice.slice * sliceSize().width)} 0)">${markup(layer, stripSize(), now)}</g>`;
+  return documentOf(sliceSize(), below + above);
 }
 
 /**

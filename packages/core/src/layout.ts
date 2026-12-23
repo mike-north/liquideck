@@ -9,15 +9,12 @@
  * {@link placementsOf} and {@link deckSpec}.
  */
 import type { Reaction } from "./reaction.js";
-import { STREAM_DECK_PLUS_XL, deviceFacts } from "./device.js";
+import type { DeviceType } from "./device.js";
 import { makeDo } from "./actions.js";
 import type { Container, Dial, Key, StripLayer } from "./controls.js";
 import type { Style } from "./draw/style.js";
 import type { Do, KeptSource } from "./types.js";
 import type { Undo } from "./undo.js";
-
-/** The Stream Deck + XL's facts: a 9 × 4 grid of 144-pixel keys, six dials and a strip of six 200 × 100 slices. */
-export const DEVICE = deviceFacts(STREAM_DECK_PLUS_XL);
 
 /**
  * Where something sits on a page, by row and column from 0. Two placements
@@ -178,7 +175,7 @@ export type DialNumber = 1 | 2 | 3 | 4 | 5 | 6;
  */
 export interface DeckSpec {
   /** The device the deck is for, by the type the Stream Deck app reports: the + XL, the one device a deck runs on. */
-  readonly device: typeof STREAM_DECK_PLUS_XL;
+  readonly device: DeviceType;
   /**
    * Its pages, in the order the device flips through them: at least one,
    * each with its own name. `mountDeck` throws when there is none or two

@@ -24,33 +24,80 @@
  *   calls with equal props make equal trees.
  */
 import { beatAtOrAfter, snapToBeat } from "../clock.js";
-import { STREAM_DECK_PLUS_XL, deviceFacts } from "../device.js";
+import { STREAM_DECK_PLUS_XL, deviceFacts, type DeviceFacts } from "../device.js";
 import { LINE_HEIGHT, breakLines, cutLine, fitText, lineSize, type FittedText } from "./fit.js";
 import { advanceUnits } from "./glyph-widths.js";
 import { ICON_CANVAS, iconShapes, type IconName } from "./icons.js";
 import { flattenChildren, type AnimateNode, type Child, type Children, type Color, type Easing, type Node } from "./tree.js";
 
-/** The device every part is laid out for: the + XL. */
-const DEVICE = deviceFacts(STREAM_DECK_PLUS_XL);
+/**
+ * The sizes parts draw into: a key's box, a strip slice's box and the whole
+ * strip's box, in device pixels. A deck's drawing sets them from its device's
+ * facts while it draws ({@link withGeometry}); outside a deck they are the
+ * + XL's, which keeps a part drawn alone, in a test or a preview, what it was.
+ */
+export interface Geometry {
+  /** The side of a key's box. */
+  readonly key: number;
+  /** A strip slice's box. */
+  readonly slice: { readonly width: number; readonly height: number };
+  /** The whole strip's box: every slice side by side. */
+  readonly strip: { readonly width: number; readonly height: number };
+}
 
 /**
- * The side of a key's box, in device pixels: the + XL's key image size,
- * `deviceFacts(STREAM_DECK_PLUS_XL).keyImageSize` (144).
+ * The drawing sizes of a device.
+ *
+ * @param facts - The device's facts.
+ * @returns Its key, slice and strip boxes.
  */
-export const KEY_SIZE: number = DEVICE.keyImageSize;
+export function geometryOf(facts: DeviceFacts): Geometry {
+  const { sliceWidth, sliceHeight, slices } = facts.strip;
+  return Object.freeze({
+    key: facts.keyImageSize,
+    slice: Object.freeze({ width: sliceWidth, height: sliceHeight }),
+    strip: Object.freeze({ width: sliceWidth * slices, height: sliceHeight }),
+  });
+}
+
+/** The + XL's sizes: what a part uses outside any deck's drawing. */
+const DEFAULT_GEOMETRY: Geometry = geometryOf(deviceFacts(STREAM_DECK_PLUS_XL));
+
+let current: Geometry = DEFAULT_GEOMETRY;
 
 /**
- * A strip slice's box, in device pixels: the + XL's slice from
- * `deviceFacts(STREAM_DECK_PLUS_XL).strip` (200 × 100, the Phase 1 strip
- * finding).
+ * Run `draw` with parts sized for a device, and put the previous sizes back
+ * after, so decks for different devices can draw one after another, or one
+ * inside another, in one process.
+ *
+ * @param geometry - The sizes to draw into.
+ * @param draw - What to run.
+ * @returns What `draw` returned.
  */
-export const SLICE_SIZE: { readonly width: number; readonly height: number } = Object.freeze({ width: DEVICE.strip.sliceWidth, height: DEVICE.strip.sliceHeight });
+export function withGeometry<T>(geometry: Geometry, draw: () => T): T {
+  const previous = current;
+  current = geometry;
+  try {
+    return draw();
+  } finally {
+    current = previous;
+  }
+}
 
-/**
- * The whole strip's box, in device pixels: the + XL's slices side by side
- * (1200 × 100), what the strip layer draws into.
- */
-export const STRIP_SIZE: { readonly width: number; readonly height: number } = Object.freeze({ width: DEVICE.strip.sliceWidth * DEVICE.strip.slices, height: DEVICE.strip.sliceHeight });
+/** The side of a key's box, in device pixels (the + XL's 144 outside a deck's drawing). */
+export function keySize(): number {
+  return current.key;
+}
+
+/** A strip slice's box, in device pixels (the + XL's 200 × 100 outside a deck's drawing). */
+export function sliceSize(): { readonly width: number; readonly height: number } {
+  return current.slice;
+}
+
+/** The whole strip's box, in device pixels (the + XL's 1200 × 100 outside a deck's drawing). */
+export function stripSize(): { readonly width: number; readonly height: number } {
+  return current.strip;
+}
 
 /**
  * How far below a line's centre its baseline sits, as a share of the font
@@ -66,7 +113,7 @@ const WHITE: Color = "#ffffff";
 const TRACK: Color = "#3a3a3c";
 
 /** The widest a line of text may be on a key, leaving a margin so glyphs never touch the bezel. */
-const KEY_TEXT_WIDTH = KEY_SIZE * 0.84;
+const keyTextWidth = (): number => keySize() * 0.84;
 
 /** How far the halo reaches from its centre, as a share of the key's side: past the edge, so a full glow fills the corners. */
 const HALO_RADIUS = 0.7;
@@ -161,7 +208,7 @@ function halo(color: Color, glow: number, cx: number, cy: number): readonly Node
         },
       ],
     },
-    { type: "circle", cx: round(cx), cy: round(cy), r: round(KEY_SIZE * HALO_RADIUS), fill: "url(#halo)", opacity: round(glow) },
+    { type: "circle", cx: round(cx), cy: round(cy), r: round(keySize() * HALO_RADIUS), fill: "url(#halo)", opacity: round(glow) },
   ];
 }
 
@@ -286,8 +333,8 @@ function scrollingLines(
  */
 function labelBlock(label: string | undefined, cy: number, maxLines: number): readonly Node[] {
   if (label === undefined || label === "") return [];
-  const fitted = fitText(label, { width: KEY_TEXT_WIDTH, height: LABEL_SIZE.max * (1 + (maxLines - 1) * LINE_HEIGHT), maxLines, maxSize: LABEL_SIZE.max, minSize: LABEL_SIZE.min });
-  return textBlock(fitted, KEY_SIZE / 2, cy, WHITE);
+  const fitted = fitText(label, { width: keyTextWidth(), height: LABEL_SIZE.max * (1 + (maxLines - 1) * LINE_HEIGHT), maxLines, maxSize: LABEL_SIZE.max, minSize: LABEL_SIZE.min });
+  return textBlock(fitted, keySize() / 2, cy, WHITE);
 }
 
 /**
@@ -313,21 +360,21 @@ export function Ring(props: {
   readonly breathe?: number | undefined;
 }): Node {
   const glow = clampGlow(props.glow);
-  const cx = KEY_SIZE / 2;
+  const cx = keySize() / 2;
   const labelLines = Math.min(2, props.label === undefined ? 1 : breakLines(props.label));
   const fit = labelLines === 2 ? "twoLines" : "oneLine";
-  const cy = KEY_SIZE / 2 - KEY_SIZE * RING_LIFT[fit];
-  const radius = KEY_SIZE * RING_RADIUS[fit];
-  const stroke = KEY_SIZE * RING_STROKE;
+  const cy = keySize() / 2 - keySize() * RING_LIFT[fit];
+  const radius = keySize() * RING_RADIUS[fit];
+  const stroke = keySize() * RING_STROKE;
   const innerWidth = (2 * radius - stroke) * 0.8;
   const ringBottom = cy + radius + stroke / 2;
-  const labelCentre = Math.min(ringBottom + KEY_SIZE * 0.1, ringBottom + (KEY_SIZE - ringBottom) / 2);
+  const labelCentre = Math.min(ringBottom + keySize() * 0.1, ringBottom + (keySize() - ringBottom) / 2);
   const ring: Node = {
     type: "g",
     opacity: round(RING_REST_OPACITY + (1 - RING_REST_OPACITY) * glow),
     children: [
       { type: "circle", cx: round(cx), cy: round(cy), r: round(radius), stroke: props.color, strokeWidth: round(stroke), fill: "none" },
-      ...textBlock(fitText(props.text, { width: innerWidth, height: innerWidth, maxLines: 1, maxSize: KEY_SIZE * 0.32, minSize: 10 }), cx, cy, WHITE),
+      ...textBlock(fitText(props.text, { width: innerWidth, height: innerWidth, maxLines: 1, maxSize: keySize() * 0.32, minSize: 10 }), cx, cy, WHITE),
       ...labelBlock(props.label, labelCentre, labelLines),
     ],
   };
@@ -360,21 +407,21 @@ export function Icon(props: {
 }): Node {
   const glow = clampGlow(props.glow);
   const labelled = props.label !== undefined && props.label !== "";
-  const side = KEY_SIZE * (labelled ? 0.44 : 0.5);
-  const cx = KEY_SIZE / 2;
-  const cy = labelled ? KEY_SIZE * 0.43 : KEY_SIZE / 2;
+  const side = keySize() * (labelled ? 0.44 : 0.5);
+  const cx = keySize() / 2;
+  const cy = labelled ? keySize() * 0.43 : keySize() / 2;
   const scale = side / ICON_CANVAS;
   const mark: readonly Node[] =
     props.mark === undefined || props.mark === ""
       ? []
-      : textBlock({ lines: [cutLine(props.mark, { width: KEY_TEXT_WIDTH, fontSize: 16 })], fontSize: 16 }, cx, KEY_SIZE * 0.1, WHITE);
+      : textBlock({ lines: [cutLine(props.mark, { width: keyTextWidth(), fontSize: 16 })], fontSize: 16 }, cx, keySize() * 0.1, WHITE);
   return {
     type: "g",
     children: [
       ...halo(props.color, glow, cx, cy),
       { type: "g", transform: `translate(${String(round(cx - side / 2))} ${String(round(cy - side / 2))}) scale(${String(round(scale))})`, children: iconShapes(props.name, props.color) },
       ...mark,
-      ...labelBlock(props.label, KEY_SIZE * 0.86, 1),
+      ...labelBlock(props.label, keySize() * 0.86, 1),
     ],
   };
 }
@@ -463,8 +510,8 @@ export function Words(props: {
   const glow = clampGlow(props.glow ?? 0);
   const labelled = props.label !== undefined && props.label !== "";
   const sizes = WORD_SIZES[props.size ?? "normal"];
-  const height = KEY_SIZE * (labelled ? 0.66 : 0.84);
-  const cy = labelled ? KEY_SIZE * 0.42 : KEY_SIZE / 2;
+  const height = keySize() * (labelled ? 0.66 : 0.84);
+  const cy = labelled ? keySize() * 0.42 : keySize() / 2;
   const text = props.scroll === true ? scrollingText(props.text) : props.text;
   const fitted =
     props.scroll === true
@@ -472,13 +519,13 @@ export function Words(props: {
           lines: [text],
           fontSize: lineSize(
             text,
-            KEY_TEXT_WIDTH,
+            keyTextWidth(),
             sizes.max,
             WORD_SCROLL_SIZES[props.size ?? "normal"],
           ),
         }
       : fitText(props.text, {
-          width: KEY_TEXT_WIDTH,
+          width: keyTextWidth(),
           height,
           maxLines,
           maxSize: sizes.max,
@@ -486,14 +533,14 @@ export function Words(props: {
         });
   const words =
     props.scroll === true
-      ? scrollingLines(fitted, KEY_TEXT_WIDTH, KEY_SIZE / 2, cy, color)
-      : textBlock(fitted, KEY_SIZE / 2, cy, color);
+      ? scrollingLines(fitted, keyTextWidth(), keySize() / 2, cy, color)
+      : textBlock(fitted, keySize() / 2, cy, color);
   return {
     type: "g",
     children: [
-      ...halo(color, glow, KEY_SIZE / 2, KEY_SIZE / 2),
+      ...halo(color, glow, keySize() / 2, keySize() / 2),
       ...words,
-      ...labelBlock(props.label, KEY_SIZE * 0.86, 1),
+      ...labelBlock(props.label, keySize() * 0.86, 1),
     ],
   };
 }
@@ -545,7 +592,7 @@ export function Lines(props: {
    */
   readonly scroll?: boolean | undefined;
 }): Node {
-  const { width, height } = SLICE_SIZE;
+  const { width, height } = sliceSize();
   const color = props.color ?? WHITE;
   const scroll = props.scroll === true;
   // A whitespace-only row still occupies its place after its scrolling text collapses.
