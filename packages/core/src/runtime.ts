@@ -75,13 +75,14 @@
  * those changed, and then only if what `read` returned differs by value
  * from what it returned before.
  */
+import type { DeviceFacts } from "./device.js";
 import { keptReceiptOf, type ReactionHistory } from "./reaction-history.js";
 import { doFollowOn, doPayload, doTarget, effectsOf, makeActionDo, type ActionTarget, type DoTarget, type GroupInternals, type RunContext } from "./actions.js";
 import { BEAT_MS, beatAtOrAfter, beatAtOrBefore, earliest, snapToBeat } from "./clock.js";
 import { controlSpec, type DialSpec, type Key, type KeySpec, type Press, type PressEnd } from "./controls.js";
 import { assertListedDue } from "./due-registration.js";
 import type { Handover } from "./handover.js";
-import { deckSpec, type Deck, type DeckSpec, type DialNumber } from "./layout.js";
+import { deckSpec, type Deck, type DeckSpec, type DialNumber, deckDevice } from "./layout.js";
 import { DeckDrawing, type ShownControl } from "./runtime-drawing.js";
 import { KeptStore, keptChange, planKeptChanges, restoreFields, takeBackWrites, unreadable, type KeptHold, type KeptPlanRun, type SaveOutcome, type TakeBack as KeptTakeBack } from "./runtime-kept.js";
 import { DeckLayout, type ClaimedAction, type KeyAt } from "./runtime-layout.js";
@@ -1010,7 +1011,7 @@ export function heldDueHolds(deck: MountedDeck, source: KeptSource<unknown>): nu
  * @public
  */
 export function mountDeck(deck: Deck, options: MountOptions): MountedDeck {
-  const running = new Running(deckSpec(deck), options);
+  const running = new Running(deckSpec(deck), deckDevice(deck), options);
   runnings.set(running.mounted, running);
   return running.mounted;
 }
@@ -1099,7 +1100,7 @@ class Running {
   /** Parked due writes are deliberately absent from the ordinary input walk. */
   private readonly dueWrites: DueWrite[] = [];
 
-  constructor(spec: DeckSpec, options: MountOptions) {
+  constructor(spec: DeckSpec, device: DeviceFacts, options: MountOptions) {
     this.hostNow = options.now ?? (() => this.clock);
     this.spec = spec;
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- the tracker's host getters read the running deck
@@ -1125,7 +1126,7 @@ class Running {
     this.clock = options.at.getTime();
     this.world = options.world;
     this.changed = options.changed ?? (() => undefined);
-    this.layout = new DeckLayout(spec, {
+    this.layout = new DeckLayout(spec, device, {
       page: () => this.page,
       revision: () => this.revision,
       beat: () => this.beat(),
@@ -1137,7 +1138,7 @@ class Running {
     if (startPage === undefined) throw new Error("A deck needs at least one page.");
     this.layout.refuseUnknownPage(startPage, "The deck's start");
     this.page = startPage;
-    this.drawing = new DeckDrawing(spec, this.layout, {
+    this.drawing = new DeckDrawing(spec, device, this.layout, {
       clock: () => this.clock,
       beat: () => this.beat(),
       page: () => this.page,
