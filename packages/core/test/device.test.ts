@@ -7,9 +7,14 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { STREAM_DECK_PLUS_XL, deviceFacts } from "../src/device.js";
+import { STREAM_DECK, STREAM_DECK_PLUS_XL, deviceFacts } from "../src/device.js";
 
 describe("deviceFacts", () => {
+  it("knows the 15-key Stream Deck as a 5 by 3 keys-only device", () => {
+    expect(STREAM_DECK).toBe(0);
+    expect(deviceFacts(STREAM_DECK)).toEqual({ type: 0, name: "Stream Deck (15-key)", keys: { columns: 5, rows: 3 }, keyImageSize: 144, dials: 0, strip: undefined });
+    expect(deviceFacts(STREAM_DECK).profileModel).toBeUndefined();
+  });
   it("knows the Stream Deck + XL as type 13", () => {
     expect(STREAM_DECK_PLUS_XL).toBe(13);
     expect(deviceFacts(STREAM_DECK_PLUS_XL).type).toBe(13);

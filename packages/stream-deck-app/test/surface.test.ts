@@ -21,7 +21,7 @@
  *
  * @see https://docs.elgato.com/streamdeck/sdk/references/events-received
  */
-import { BEAT_MS, FRAME_MS, HOLD_MS, IMAGES_PER_SECOND, Lines, STREAM_DECK_PLUS_XL, Words, action, at, container, defineActions, defineDeck, defineSource, describeDeck, dial, key, noSecrets, openUrl, page, showPage, state, stripLayer, type Deck, type Node, type World } from "@liquideck/core";
+import { BEAT_MS, FRAME_MS, HOLD_MS, IMAGES_PER_SECOND, Lines, STREAM_DECK, STREAM_DECK_PLUS_XL, Words, action, at, container, defineActions, defineDeck, defineSource, describeDeck, dial, key, noSecrets, openUrl, page, showPage, state, stripLayer, type Deck, type Node, type World } from "@liquideck/core";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -2134,4 +2134,31 @@ it.each([-5000, 5000])("keeps deck-clock travel semantics after a %i ms wall cor
     }
     expect(violations).toEqual([]);
   } finally { hosted.stop(); }
+});
+
+
+describe("the 15-key Stream Deck", () => {
+  it("hosts a container at the right edge and delivers its keys", () => {
+    const menu = container({ area: { rows: 2, columns: 2 }, shows: () => "menu", content: () => [
+      key({ show: () => label("one"), tap: fire("one") }), key({ show: () => label("two"), tap: fire("two") }),
+      key({ show: () => label("three"), tap: fire("three") }), key({ show: () => label("four"), tap: fire("four") }),
+    ] });
+    const deck = defineDeck({ device: STREAM_DECK, pages: [page("home", [at(1, 3, menu)])] });
+    const { app, fired, hosted } = host(deck);
+    app.tap({ row: 1, column: 4 });
+    app.tap({ row: 2, column: 3 });
+    app.tap({ row: 2, column: 4 });
+    expect(fired).toEqual(['fire "two"', 'fire "three"', 'fire "four"']);
+    expect(Buffer.from((app.imageAt(app.slotAt({ kind: "key", row: 2, column: 4 })) ?? "").split(",")[1] ?? "", "base64").toString()).toContain("four");
+    hosted.stop();
+  });
+
+  it("rejects dials, strips and placements outside its grid", () => {
+    // @ts-expect-error Runtime validation also protects JavaScript callers.
+    expect(() => defineDeck({ device: STREAM_DECK, pages: [], dials: {} })).toThrow(/Stream Deck.*no dials/);
+    // @ts-expect-error Runtime validation also protects JavaScript callers.
+    expect(() => defineDeck({ device: STREAM_DECK, pages: [], strip: stripLayer({ show: () => null }) })).toThrow(/Stream Deck.*no touch strip/);
+    const deck = defineDeck({ device: STREAM_DECK, pages: [page("home", [at(0, 5, key({ show: () => null }))])] });
+    expect(() => host(deck)).toThrow(/3 rows and 5 columns/);
+  });
 });

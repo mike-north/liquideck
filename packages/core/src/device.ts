@@ -11,6 +11,13 @@
  */
 
 /**
+ * The device type the Stream Deck app reports for the 15-key Stream Deck.
+ *
+ * @public
+ */
+export const STREAM_DECK = 0;
+
+/**
  * The device type the Stream Deck app reports for the Stream Deck + XL.
  *
  * @public
@@ -25,13 +32,13 @@ export const STREAM_DECK_PLUS_XL = 13;
  *
  * @public
  */
-export type DeviceType = typeof STREAM_DECK_PLUS_XL;
+export type DeviceType = typeof STREAM_DECK | typeof STREAM_DECK_PLUS_XL;
 
 /**
  * The fixed geometry of one Stream Deck model.
  *
- * All sizes are in device pixels. These are facts about the hardware, so they
- * never change at runtime; a surface reads them once to lay itself out.
+ * Key images use a 144-pixel drawing canvas; the app scales it to the hardware.
+ * Strip sizes are in pixels. These facts never change at runtime; a surface reads them once to lay itself out.
  *
  * @public
  */
@@ -55,12 +62,12 @@ export interface DeviceFacts {
     readonly columns: number;
     readonly rows: number;
   };
-  /** The width and height of a key image, in pixels; keys are square. */
+  /** The width and height of the square key drawing canvas, in pixels. */
   readonly keyImageSize: number;
   /** How many dials the device has. The app does not report this. */
   readonly dials: number;
   /**
-   * The touch strip, as the slices a surface draws it in.
+   * The touch strip, as the slices a surface draws it in, or undefined when absent.
    *
    * The strip is one slice per dial, tiled left to right with no visible
    * seams. Anything drawn past a slice's edge is silently discarded by the
@@ -70,7 +77,7 @@ export interface DeviceFacts {
     readonly slices: number;
     readonly sliceWidth: number;
     readonly sliceHeight: number;
-  };
+  } | undefined;
 }
 
 /**
@@ -81,6 +88,14 @@ export interface DeviceFacts {
  * model string).
  */
 const FACTS: Readonly<Record<DeviceType, DeviceFacts>> = {
+  [STREAM_DECK]: {
+    type: STREAM_DECK,
+    name: "Stream Deck (15-key)",
+    keys: { columns: 5, rows: 3 },
+    keyImageSize: 144,
+    dials: 0,
+    strip: undefined,
+  },
   [STREAM_DECK_PLUS_XL]: {
     type: STREAM_DECK_PLUS_XL,
     name: "Stream Deck + XL",

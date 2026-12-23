@@ -201,7 +201,10 @@ export function defineActions<const Specs extends Readonly<Record<string, Action
 export function defineActions<const Secret extends string, const Specs extends Readonly<Record<string, ActionSpec<never, Secret>>>>(options: ActionGroupOptions<Secret>, actions: Specs): Actions<Specs>;
 
 // @public
-export function defineDeck(spec: DeckSpec): Deck;
+export function defineDeck<T extends DeckSpec>(spec: T & (T["device"] extends typeof STREAM_DECK ? {
+    readonly dials?: never;
+    readonly strip?: never;
+} : unknown)): Deck;
 
 // @public
 export function defineFeed<const Shape extends DataShape, const Secret extends string = never>(spec: FeedSpec<Shape, Secret>): Feed<DataOf<Shape>>;
@@ -244,7 +247,7 @@ export interface DeviceFacts {
         readonly slices: number;
         readonly sliceWidth: number;
         readonly sliceHeight: number;
-    };
+    } | undefined;
     readonly type: DeviceType;
 }
 
@@ -252,7 +255,7 @@ export interface DeviceFacts {
 export function deviceFacts(type: DeviceType): DeviceFacts;
 
 // @public
-export type DeviceType = typeof STREAM_DECK_PLUS_XL;
+export type DeviceType = typeof STREAM_DECK | typeof STREAM_DECK_PLUS_XL;
 
 // @public
 export interface Dial {
@@ -830,6 +833,9 @@ export function step(value: number, ticks: number, range: {
     readonly max: number;
     readonly wrap?: boolean;
 }): number;
+
+// @public
+export const STREAM_DECK = 0;
 
 // @public
 export const STREAM_DECK_PLUS_XL = 13;
