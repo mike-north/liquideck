@@ -13,7 +13,7 @@
  */
 
 import type { DeviceType as AppDeviceType, Manifest } from "@elgato/streamdeck";
-import { STREAM_DECK_PLUS_XL, type DeviceType } from "@liquideck/core";
+import { STREAM_DECK, STREAM_DECK_PLUS_XL, type DeviceType } from "@liquideck/core";
 
 /** The plugin's UUID, in the reverse-DNS form the app requires. */
 export const PLUGIN_UUID = "com.liquideck.plugin";
@@ -102,6 +102,8 @@ export interface DeclaredProfile {
  */
 const APP_DEVICE_TYPES: Readonly<Record<DeviceType, AppDeviceType>> = {
   // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-assignment -- naming the enum member would load the SDK; the compiler still refuses a number the enum lacks.
+  [STREAM_DECK]: STREAM_DECK,
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-assignment -- see the enum mapping above.
   [STREAM_DECK_PLUS_XL]: STREAM_DECK_PLUS_XL,
 };
 

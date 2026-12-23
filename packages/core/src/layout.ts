@@ -9,7 +9,7 @@
  * {@link placementsOf} and {@link deckSpec}.
  */
 import type { Reaction } from "./reaction.js";
-import { deviceFacts, type DeviceFacts, type DeviceType } from "./device.js";
+import { STREAM_DECK, deviceFacts, type DeviceFacts, type DeviceType } from "./device.js";
 import { makeDo } from "./actions.js";
 import type { Container, Dial, Key, StripLayer } from "./controls.js";
 import type { Style } from "./draw/style.js";
@@ -167,8 +167,8 @@ export type DialNumber = 1 | 2 | 3 | 4 | 5 | 6;
 
 /**
  * A deck as its author writes it, for {@link defineDeck}: the pages of keys
- * the device flips between, the six dials and the strip layer, the same on
- * every page, and the style every control is drawn through. `mountDeck`
+ * the device flips between, any dials and strip layer, the same on every
+ * page, and the style every control is drawn through. `mountDeck`
  * checks it and refuses a deck that breaks a rule given here.
  *
  * @public
@@ -176,7 +176,7 @@ export type DialNumber = 1 | 2 | 3 | 4 | 5 | 6;
 export interface DeckSpec {
   /**
    * The device the deck is laid out for, by the type the Stream Deck app
-   * reports: the + XL, the one device a deck runs on. `defineDeck` reads it
+   * reports: the one device a deck runs on. `defineDeck` reads it
    * once, so it is fixed for the deck's lifetime, and throws a TypeError for
    * a type LiquiDeck does not know.
    */
@@ -227,9 +227,9 @@ export interface DeckSpec {
    * @returns The name of the page to start on.
    */
   start?(now: Date): string;
-  /** The dials by number, 1 to 6, left to right; the same on every page. Left out, or a number left out, a dial does nothing and its slice is blank. */
+  /** The dials by number, 1 to 6, left to right; the same on every page. Left out, or a number left out, a dial does nothing and its slice is blank. Only allowed on a device with dials. */
   readonly dials?: Partial<Record<DialNumber, Dial>>;
-  /** The layer over the whole strip. Left out, each slice is its dial's, and a tap on it is the dial's `tap`. */
+  /** The layer over the whole strip. Left out, each slice is its dial's, and a tap on it is the dial's `tap`. Only allowed on a device with a strip. */
   readonly strip?: StripLayer;
   /** How the deck restyles every finished tree. Left out, every tree is drawn as its control drew it. */
   readonly style?: Style;
@@ -277,9 +277,9 @@ export function deckSpec(deck: Deck): DeckSpec {
 }
 
 /**
- * Define the deck: pages of keys for one Stream Deck + XL, its six dials,
- * the strip layer and the style. Nothing runs and nothing is checked yet: a
- * surface mounts the deck with `mountDeck`, which checks it.
+ * Define the deck: pages of keys for one device, its optional dials,
+ * strip layer and style. Unsupported controls are rejected immediately;
+ * a surface checks the rest when it mounts the deck.
  *
  * @example
  * ```ts
@@ -294,11 +294,13 @@ export function deckSpec(deck: Deck): DeckSpec {
  *
  * @public
  */
-export function defineDeck(spec: DeckSpec): Deck {
+export function defineDeck<T extends DeckSpec>(spec: T & (T["device"] extends typeof STREAM_DECK ? { readonly dials?: never; readonly strip?: never } : unknown)): Deck {
   const made: Deck = Object.freeze({ kind: "deck" });
   const type = spec.device;
   const facts = deviceFacts(type) as DeviceFacts | undefined;
   if (facts === undefined) throw new TypeError(`LiquiDeck does not know the device type ${String(type)}.`);
+  if (facts.dials === 0 && spec.dials !== undefined) throw new TypeError(`${facts.name} has no dials.`);
+  if (facts.strip === undefined && spec.strip !== undefined) throw new TypeError(`${facts.name} has no touch strip.`);
   decks.set(made, spec);
   devices.set(made, facts);
   return made;

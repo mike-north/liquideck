@@ -52,7 +52,7 @@ export interface Geometry {
  * @returns Its key, slice and strip boxes.
  */
 export function geometryOf(facts: DeviceFacts): Geometry {
-  const { sliceWidth, sliceHeight, slices } = facts.strip;
+  const { sliceWidth, sliceHeight, slices } = facts.strip ?? { sliceWidth: 0, sliceHeight: 0, slices: 0 };
   return Object.freeze({
     key: facts.keyImageSize,
     slice: Object.freeze({ width: sliceWidth, height: sliceHeight }),

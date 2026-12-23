@@ -474,13 +474,14 @@ export function mountDeckViewer(root: HTMLElement, deck: Deck, options: DeckView
   const strip = doc.createElement("div");
   strip.className = "liquideck-strip";
   let drag: StripDrag | undefined;
-  for (const dial of DIALS.slice(0, device.strip.slices)) {
+  const stripFacts = device.strip;
+  for (const dial of DIALS.slice(0, stripFacts?.slices ?? 0)) {
     const slice = doc.createElement("button");
     slice.type = "button";
     slice.className = "liquideck-slice";
     slice.dataset["slice"] = String(dial);
-    slice.style.width = `${String(device.strip.sliceWidth)}px`;
-    slice.style.height = `${String(device.strip.sliceHeight)}px`;
+    slice.style.width = `${String((stripFacts?.sliceWidth ?? 0))}px`;
+    slice.style.height = `${String((stripFacts?.sliceHeight ?? 0))}px`;
     slice.setAttribute("aria-label", `Strip slice ${String(dial)}`);
     slice.addEventListener("pointerdown", (event) => {
       slice.setPointerCapture(event.pointerId);
@@ -489,7 +490,7 @@ export function mountDeckViewer(root: HTMLElement, deck: Deck, options: DeckView
     slice.addEventListener("pointermove", (event) => {
       if (drag?.pointerId !== event.pointerId || drag.swiped) return;
       const across = (event.clientX - drag.startX) / scale;
-      if (Math.abs(across) < device.strip.sliceWidth) return;
+      if (Math.abs(across) < (stripFacts?.sliceWidth ?? 0)) return;
       drag.swiped = true;
       swipe(across < 0 ? "next" : "previous");
     });
@@ -573,7 +574,9 @@ export function mountDeckViewer(root: HTMLElement, deck: Deck, options: DeckView
     dials.append(holder);
   }
 
-  frame.append(banner, pages, keys, strip, dials);
+  frame.append(banner, pages, keys);
+  if (stripFacts !== undefined) frame.append(strip);
+  if (device.dials > 0) frame.append(dials);
 
   // The frame keeps its natural size and is scaled by a transform, which
   // moves no layout; the fit box around it takes the scaled size so the page

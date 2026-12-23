@@ -16,6 +16,7 @@ import { emulateStreamDeckApp, hostDeck, profileLayout, type HostedDeck } from "
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { deckLog, routeConsole, type ConsoleLevel, type DeckLogger } from "../src/deck-console.js";
+import fifteen from "./model-15-deck.js";
 
 /** A value no real secret looks like. */
 const SENTINEL = "sentinel-91d4-not-a-real-key";
@@ -74,6 +75,15 @@ describe("an action's console output on the device (#70)", () => {
     hosted?.stop();
     restore?.();
     vi.useRealTimers();
+  });
+
+  it("hosts the packed 15-key project on the emulated app", async () => {
+    const app = emulateStreamDeckApp({ profile: profileLayout(describeDeck(fifteen)), collapseInstallWait: true });
+    hosted = hostDeck(app, fifteen, { world: liveWorld({ secrets: store }), log: () => undefined });
+    app.install();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(app.imageAt(app.slotAt({ kind: "key", row: 2, column: 4 }))).toMatch(/^data:image\/svg\+xml;base64,/);
+    app.tap({ row: 2, column: 4 });
   });
 
   it("protects a never-read secret through a rebuilt feed context", async () => {

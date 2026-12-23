@@ -5,7 +5,7 @@ description: This skill should be used before writing or reading the code of a L
 
 # Data, UI state and the clock
 
-A deck is pages of keys, six dials and a strip. A key reads what it needs
+A deck is pages of keys and, on models that have them, dials and a strip. A key reads what it needs
 (data from sources, the deck's UI state, and the clock) and draws a picture
 from it. A press returns things to do: actions, which change the world, and
 messages, which change UI state. Data is what the world says. It can be
@@ -1016,3 +1016,8 @@ The layer rule:
 - `src/deck.ts` alone places controls and lists deck-wide reactions.
 
 `pnpm run check` holds a project to these places (`build-a-key`, step 7).
+
+A project targets one device: `STREAM_DECK` is the 15-key model (5 columns,
+3 rows, no dials or strip), and `STREAM_DECK_PLUS_XL` is the + XL. The
+15-key has not yet been checked on hardware. Both use the same 144 × 144
+key drawing canvas.

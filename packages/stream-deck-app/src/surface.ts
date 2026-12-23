@@ -256,7 +256,7 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
   const drawsStrip = description.stripLayer || description.dials.length > 0;
   /** Newly visible owned slices must clear the app's cached image once, even with no logical control. */
   const blankSlices = new Set<string>();
-  const { sliceWidth, sliceHeight } = description.device.strip;
+  const { sliceWidth, sliceHeight } = description.device.strip ?? { sliceWidth: 0, sliceHeight: 0 };
   /** An empty physical slice has an opaque black picture, sized from the device rather than a key. */
   const blankSliceImage = svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="${String(sliceWidth)}" height="${String(sliceHeight)}" viewBox="0 0 ${String(sliceWidth)} ${String(sliceHeight)}"><rect width="100%" height="100%" fill="#000000"/></svg>`);
 

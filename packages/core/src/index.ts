@@ -73,7 +73,7 @@ export type { Handover } from "./handover.js";
 export { mountDeck, type MountOptions, type MountedDeck, type ShownControl } from "./runtime.js";
 export { liveWorld, type Connection, type KeptStore, type LiveWorldOptions, type RunRequest, type World } from "./world.js";
 export { HOLD_MS, IMAGES_PER_SECOND, controlId, describeDeck, type Control, type ControlImage, type DeckDescription, type Frame, type KeyControl, type SliceControl } from "./surface.js";
-export { STREAM_DECK_PLUS_XL, deviceFacts, type DeviceFacts, type DeviceType } from "./device.js";
+export { STREAM_DECK, STREAM_DECK_PLUS_XL, deviceFacts, type DeviceFacts, type DeviceType } from "./device.js";
 export { MissingSecretError, noSecrets, type SecretStore } from "./secret-store.js";
 export * from "./draw/index.js";
 
