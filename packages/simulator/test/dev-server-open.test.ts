@@ -13,6 +13,7 @@ it.each([false, true])("leaves a manual preview available when browser opening f
   const events: string[] = [];
   const server = {
     close: vi.fn(),
+    environments: { client: { pluginContainer: { resolveId: (id: string) => Promise.resolve({ id }) } } },
     listen: vi.fn(() => { events.push("listen"); }),
     middlewares: { use: vi.fn() },
     printUrls: vi.fn(() => { events.push("print"); }),

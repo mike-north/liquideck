@@ -1,4 +1,4 @@
-# No 1.0: every package stays in 0.x until Mike deliberately cuts 1.0.
+# No 1.0: every package stays in 0.x until the project owner deliberately cuts 1.0.
 #
 # Fails when any changeset on the pull request declares a `major` release,
 # which in 0.x is the only bump that reaches 1.0.0.

@@ -289,6 +289,31 @@ importers:
         specifier: 5.0.5
         version: 5.0.5(@types/node@24.19.2)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
+  examples/showcase-deck:
+    dependencies:
+      '@liquideck/core':
+        specifier: workspace:^
+        version: link:../../packages/core
+    devDependencies:
+      '@liquideck/plugin':
+        specifier: workspace:^
+        version: link:../../packages/plugin
+      '@liquideck/simulator':
+        specifier: workspace:^
+        version: link:../../packages/simulator
+      '@liquideck/testing':
+        specifier: workspace:^
+        version: link:../../packages/testing
+      '@types/node':
+        specifier: ^24.19.2
+        version: 24.19.2
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.0.5
+        version: 5.0.5(@types/node@24.19.2)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
   fixtures/acceptance-deck:
     dependencies:
       '@liquideck/core':

@@ -288,13 +288,14 @@ changes the wait. The sample project's script is `pnpm run push:deck`.
   added or removed physical page, or incompatible shell/worker protocol
   needs a reinstall. The old deck keeps
   running, its visible keys alert, and the command names the refusal and
-  prints one next step. A broken module or
+  prints how to recover: uninstall, pack again and install fresh. A broken module or
   refused mount also leaves the old deck running. A name-based
   or invalid slot setting is refused by the surface, logged as needing
   reinstall, and receives no drawing or input routing.
   An invalid reappearance revokes that slot's previous binding and pending blank.
   The installed action settings must attest to the generated device, profile
-  name and page count.
+  name and page count. A deck that cannot be built also exits 1: the command
+  prints the error and asks nothing of the shell.
 - Exit **2**: no shell answered. It may not be installed, may be running
   from another project, or may not be running. A stale status file never
   counts as an answer.
@@ -306,6 +307,33 @@ recovery does not turn the refused attempt into success.
 Pushing a new worker leaves the installed shell in place. The updated worker
 retries direct image sends when it receives the rejection. The shell also
 retries SDK rejections for images it buffered and released after activation.
+
+### Held controls
+
+A deck-side page change or a swipe that withdraws a held slot ends the
+press. Closing a container or changing its showing also ends its held
+presses. Within one showing, replacing or removing a key ends its press
+if it defines `end`. A key without `end` can finish its press across a
+redraw of the same showing. The original `end` handler gets `cancelled`
+and the reading from the original down. A matching release runs the
+ordinary gesture and `end` with `released`. An up without a matching down
+does nothing.
+
+Update the deck project's own `@liquideck` packages to versions that include
+this change before running `push`. The core and app surface are bundled into
+the pushed worker and use the existing page and input events, so a compatible
+installed shell can run the new worker without a reinstall. The mic example
+queues volume writes in the worker so that a cancellation mute follows an
+earlier unmute. If the mute command fails, the mic stays live. The failure
+is logged and the example does not retry.
+
+Known gaps are replacement of a running build by a push while a press is
+held, device disconnects, unusual or displaced app slot reports, and a
+control whose drawing throws while a press is held, which can stop the
+deck's worker before the press ends.
+Cleanup across those boundaries is outside the held-press guarantee.
+
+### Worker replacement
 
 A replacement starts with initial UI state and fetches its sources again.
 The shell validates the actual slots through mount, replay, image acknowledgements

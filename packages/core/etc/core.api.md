@@ -267,6 +267,7 @@ export type DialNumber = 1 | 2 | 3 | 4 | 5 | 6;
 
 // @public
 export interface DialSpec<It> {
+    readonly end?: PressEnd<It>;
     readonly hold?: Press<It>;
     readonly press?: Press<It>;
     read?(view: View): It;
@@ -499,6 +500,7 @@ export interface KeyControl {
 // @public
 export interface KeySpec<It> {
     readonly down?: Press<It>;
+    readonly end?: PressEnd<It>;
     readonly hold?: Press<It>;
     read?(view: View): It;
     readonly role?: Role | ((it: It) => Role);
@@ -561,6 +563,7 @@ export function mountDeck(deck: Deck, options: MountOptions): MountedDeck;
 export interface MountedDeck {
     advanceTo(moment: Date): void;
     appeared(control: Control): void;
+    cancelPress(control: Control): void;
     readonly clock: Date;
     dial(number: DialNumber): ShownControl;
     dialDown(number: DialNumber): void;
@@ -644,6 +647,9 @@ export interface Presentation {
 
 // @public
 export type Press<It> = Effects | ((it: It, view: View) => Effects);
+
+// @public
+export type PressEnd<It> = Effects | ((reason: "released" | "cancelled", it: It, view: View) => Effects);
 
 // @public
 export function projectTree(tree: Node | null): TreeProjection;

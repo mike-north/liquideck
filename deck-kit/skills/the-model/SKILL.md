@@ -358,7 +358,7 @@ placed with `at(...)`, so its UI state survives redraws. It is keyed by its
 item: when `shows` returns a different string or number, it closes and
 shows again, fresh. `content(item)` returns its keys in reading order, or a
 function of the view for keys that follow the data. Keys may be made in
-that function; state may not.
+that function; state may not. Make a key with `end` outside it, though: a new key object there cancels its press (`build-a-key`, step 4).
 
 From [`src/keys/cascade.tsx`](../../examples/src/keys/cascade.tsx):
 
