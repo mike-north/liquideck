@@ -23,10 +23,11 @@ export const reminders = defineKeptSource({
 
     return {
       at: first.at,
-      // Include all reached reminders in this plan, including those at the same moment.
-      perform: (now) => eligible
-        .filter(({ at }) => at.getTime() <= now.getTime())
-        .map(({ id }) => remind(id)),
+      perform: (now) => {
+        // Admission has reached the selected exact moment even when the beat trails it.
+        const through = Math.max(first.at.getTime(), now.getTime());
+        return eligible.filter(({ at }) => at.getTime() <= through).map(({ id }) => remind(id));
+      },
     };
   },
 });

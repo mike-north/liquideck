@@ -1,8 +1,31 @@
-/** A late sweep consumes reached, eligible reminders and leaves skipped ones kept. */
+/** Reminder sweeps consume eligible moments at admission and preserve skipped reminders. */
 import { defineDeck, page, STREAM_DECK_PLUS_XL } from "@liquideck/core";
 import { serving, startDeck } from "@liquideck/testing";
 import { expect, it } from "vitest";
 import { remind, reminders } from "../src/sources/reminders.js";
+
+it("sweeps every reminder at an on-time exact moment between beats", async () => {
+  const start = "2026-11-02T10:00:00";
+  const beganAt = new Date(start).getTime();
+  const selected = new Date(beganAt + 1010);
+  const future = { id: "future", at: new Date(beganAt + 1020) };
+  const deck = defineDeck({
+    device: STREAM_DECK_PLUS_XL,
+    dueSources: [reminders],
+    pages: [page("home", [])],
+  });
+  const live = await startDeck(deck, {
+    at: start,
+    data: [serving(reminders, { items: [{ id: "first", at: selected }, { id: "second", at: selected }, future] })],
+  });
+
+  // The admission beat is +1000 ms, but both items at +1010 ms are already owed.
+  await live.advance(1010);
+  expect(live.fired.map(({ payload }) => payload)).toEqual(["first", "second"]);
+  await live.workRun(remind);
+  await live.workRun(remind);
+  expect((await live.read(reminders)).value?.items).toEqual([future]);
+});
 
 it("sweeps reminders sharing a late start without replaying a skipped reminder", async () => {
   const start = "2026-11-02T10:00:00";

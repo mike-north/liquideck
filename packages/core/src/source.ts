@@ -353,8 +353,9 @@ export interface KeptSourceSpec<Shape extends DataShape> {
    * the result against the same settled piece. For a list, use `wasSkipped` to
    * find eligible items and select the earliest eligible moment. Returning a
    * skipped moment again ends that search. Derive a recurrence's next moment
-   * from the run's `now`. To sweep at admission, select only eligible items
-   * reached at `now` in a single plan, with actions in a non-exclusive group.
+   * from the run's `now`. To sweep at admission, select eligible items through
+   * the later of the selected moment and `now` in a single plan, with actions
+   * in a non-exclusive group. The beat can trail a selected exact moment.
    * Batch items that share a scheduled moment into one plan. They are skipped
    * together. To schedule distinct times within one beat separately, use
    * matching {@link exact} values for `at` and the `wasSkipped` lookup.
@@ -430,7 +431,7 @@ export interface DueWork {
    * supersede due work; due work waits for external exclusive executions.
    * A valid empty result consumes this mount's attempt and logs once.
    *
-   * @param now - Current beat at this admission check, possibly later than `at`.
+   * @param now - Current beat at this admission check. It can trail an exact `at`.
    * @returns Actions, messages, page changes, or nothing.
    */
   perform(now: Date): Effects;

@@ -819,10 +819,12 @@ together. Batch reminders that share a moment in one `perform` plan. For
 distinct times within one beat, use matching `exact(...)` values for `at`
 and `wasSkipped(at)` to schedule them separately.
 
-To sweep reminders at a mount or a late start, have `perform(now)` select
-only the eligible items reached at `now`. Use the same filtered list that
-selected the moment so the sweep leaves skipped items in kept data. Put the
-actions in a non-exclusive group so each can consume its own item. See the
+To sweep reminders at admission, have `perform(now)` select eligible items
+through the later of the selected moment and `now`. Admission has reached the
+selected moment even when `now`, the current beat, trails an exact time.
+Use the same filtered list that selected the moment so the sweep leaves
+skipped items in kept data. Put the actions in a non-exclusive group so each
+can consume its own item. See the
 [reminders example](../../examples/src/sources/reminders.ts). Use independent
 obligations for reminders that each have to run even when a preceding reminder
 catches up.

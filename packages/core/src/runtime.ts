@@ -1714,22 +1714,27 @@ class Running {
     return undefined;
   }
 
-  /** A due line names the scheduled moment, never kept values or action payloads. */
+  /** Identify scheduled work in diagnostics without exposing kept values or action payloads. */
+  private dueMomentName(entry: DueEntry, at: number): string {
+    return `${entry.source.name}: what was due at ${new Date(at).toISOString()}`;
+  }
+
+  /** Report a moment or one part of its plan, preserving structured refusals. */
   private dueLog(piece: DuePiece, text: string | Refusal, part = false): void {
-    const prefix = `${piece.entry.source.name}: what was due at ${new Date(piece.at).toISOString()}${part ? ":" : ""} `;
+    const prefix = `${this.dueMomentName(piece.entry, piece.at)}${part ? ":" : ""} `;
     if (typeof text === "string") this.log(`${prefix}${text}`);
     else logRefusal(this.log, prefixRefusal(prefix, text));
   }
 
-  /** Pure descriptions may heal on later data without marking any scheduling attempt. */
-  private describeDue(entry: DueEntry, state: SourceState): DueEntry["description"] {
+  /** Pure descriptions may heal without marking an attempt. A skip search defers their diagnostics. */
+  private describeDue(entry: DueEntry, state: SourceState, log: (line: string) => void = this.log): DueEntry["description"] {
     try {
       const description = readDue(entry, state, state.value);
       entry.failure = undefined;
       return description;
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
-      if (!this.retired && (entry.version !== state.kept?.writes || entry.failure !== why)) this.log(`${entry.source.name}: what is due could not be worked out: ${why}`);
+      if (!this.retired && (entry.version !== state.kept?.writes || entry.failure !== why)) log(`${entry.source.name}: what is due could not be worked out: ${why}`);
       entry.failure = why;
       return undefined;
     } finally { entry.version = state.kept?.writes ?? -1; }
@@ -1975,6 +1980,9 @@ class Running {
           // hold is judged as if none had happened.
           let catchingUp = false;
           let before: { readonly own: number; readonly clock: number } | undefined;
+          // A logger can edit this source. Publish the search's diagnostics
+          // only after the successor and the external comparison are settled.
+          const skipLines: string[] = [];
           if (piece !== undefined && settledAt !== undefined && next !== undefined && !(entry.dirtyExternal && moved)) {
             before = { own: settledAt, clock: settledAt + piece.waited };
             // A skipped moment leaves the predecessor and its holds in place.
@@ -1982,7 +1990,7 @@ class Running {
             while (next !== undefined && !entry.skipped.has(next.at)) {
               const at = next.at;
               if (at === piece.at) {
-                this.dueLog(piece, "is still due after its actions settled; not repeated in this mount");
+                skipLines.push(`${this.dueMomentName(entry, at)} is still due after its actions settled; not repeated in this mount`);
                 break;
               }
               const hold = entry.holds.find(each => each.from < at && at <= each.until);
@@ -2001,12 +2009,10 @@ class Running {
                 entry.attempted.add(at);
                 entry.skipped.add(at);
               }
-              this.dueLog(this.duePiece(entry, at), `was not performed: ${skip}`);
-              // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- The logger can withdraw admission authority synchronously.
-              if (this.stopped || this.retired) return;
+              skipLines.push(`${this.dueMomentName(entry, at)} was not performed: ${skip}`);
               // A restored moment that already ran or failed still ends the search.
               if (attempted) break;
-              next = this.describeDue(entry, state);
+              next = this.describeDue(entry, state, line => { skipLines.push(line); });
             }
           }
           if (next !== undefined && entry.attempted.has(next.at) && entry.description?.at !== next.at && !finished) {
@@ -2023,6 +2029,11 @@ class Running {
           // comparison, so no retained hold can affect it either.
           const successor = entry.piece;
           entry.holds = successor === undefined ? [] : entry.holds.filter(hold => hold.until > successor.begunAt);
+          for (const line of skipLines) {
+            this.log(line);
+            // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- The logger can withdraw admission authority synchronously.
+            if (this.stopped || this.retired) return;
+          }
         }
       }
     }

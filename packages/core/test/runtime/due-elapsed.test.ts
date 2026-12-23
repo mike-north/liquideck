@@ -167,6 +167,29 @@ describe("reminder lists after a skip", () => {
     } finally { running.stop(); }
   });
 
+  it("reconciles a skip logger's edit after judging the original candidates", async () => {
+    const firstSkip = skipped(s(2), SKIP_BEGAN);
+    const logs: string[] = [];
+    const r = reminders({ a: s(1), b: s(2), c: s(3) }, { passSkipped: true });
+    const recording = recordingWorld();
+    const running = mountDeck(deckOf([r.source]), { at: s(4), world: recording.world, log: line => {
+      logs.push(line);
+      if (line === firstSkip) running.perform(r.addZ());
+    } });
+    try {
+      await deliver();
+      runOf(recording, "remind", "a").work();
+      await deliver();
+
+      // B and C belong to A's settlement. Z belongs to the edit and waits for it.
+      expect(recording.runs.map(({ request }) => request.action)).toEqual(["remind", "addZ"]);
+      expect.soft(logs.filter(line => line.includes(SKIP_BEGAN))).toEqual([firstSkip, skipped(s(3), SKIP_BEGAN)]);
+      runOf(recording, "addZ").work();
+      await deliver();
+      expect(reminded(recording)).toEqual(["a", "z"]);
+    } finally { running.stop(); }
+  });
+
   it("can run a stored skipped moment on a new mount of the same source", async () => {
     const r = reminders({ a: s(1), b: s(2), c: s(4) }, { passSkipped: true });
     const first = mount([r.source], s(3));

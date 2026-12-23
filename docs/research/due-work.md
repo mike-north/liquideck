@@ -738,7 +738,7 @@ line applies instead (“failure settlement reports still-owed data once
 without retrying”, `due-dispatch.test.ts`). The own-write case has no
 committed test; sketch S7 agrees, and C3's §6 row first pins it.
 
-**Decision.** A piece's **begin** separates what its plan could see from what elapsed during its work. It is the later of its moment and the previous piece's settlement on that piece's own timeline, or, with no previous piece or after an external change moves or removes its moment, the clock at derivation. Waiting for admission does not move it; `perform(now)` receives the real clock at admission.
+**Decision.** A piece's **begin** separates what its plan could see from what elapsed during its work. It is the later of its moment and the previous piece's settlement on that piece's own timeline, or, with no previous piece or after an external change moves or removes its moment, the clock at derivation. Waiting for admission does not move it. `perform(now)` receives the current beat at admission.
 
 - A next moment at or before the begin is skipped with `it was already due when the work before it began`.
 - A moment after the begin reached on the piece's own timeline at settlement runs late as **catching up**, subject to the hold rule below.
@@ -753,9 +753,13 @@ ends the search, so an earliest-only selector that ignores skip history still
 waits at the same item. The predicate uses the source and scheduled millisecond
 (snapped unless exact), so reminders sharing that moment are skipped together.
 A sweeping plan uses the same eligible items for selecting the moment and for
-selecting all reached items at admission. The predicate only reports elapsed-work
-skips of moments with no prior attempt. Skip history belongs to the mount and
-leaves the kept record intact.
+selecting items through the later of that moment and the admission beat. The
+selected exact moment can fall after the beat. The predicate only reports
+elapsed-work skips of moments with no prior attempt. Skip history belongs to
+the mount and leaves the kept record intact.
+
+The runtime finishes the source's skip search before delivering its diagnostics.
+An edit started by the logger is reconciled as a new external operation.
 
 A piece is open only while its own runs are, not while saves or a waiting continuation remain. Its scope stays held through its own saves, except that cancellation ends the scope when its bodies are aborted, even if the take-back save is in flight. The own timeline judges reachedness: it starts at the begin and advances only while the piece is open, so it leaves out every wait for admission and any offset the begin inherited. Its settlement is the begin plus its open time.
 
