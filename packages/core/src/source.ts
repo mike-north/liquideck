@@ -51,7 +51,7 @@ export interface KeptInternals {
   /** An undo slot belongs to its start and completion commands, never ordinary writes or patches. */
   readonly protected: boolean;
   /** Pure obligation selection from the currently held data. */
-  readonly due: ((data: unknown) => DueWork | undefined) | undefined;
+  readonly due: ((data: unknown, wasSkipped: (at: Date) => boolean) => DueWork | undefined) | undefined;
 }
 
 /** What the runtime knows of a source beyond the authoring API. */
@@ -349,9 +349,16 @@ export interface KeptSourceSpec<Shape extends DataShape> {
    * skips the rest with the catching-up reason, so it never replays missed
    * moments. Each hold is judged on its own: a moment that elapsed between
    * two holds belongs to neither. A skipped moment stays in the record, so a later
-   * mount can attempt it once. Derive a recurrence's next moment from the
-   * run's `now`, and select every item reached at `now` to perform each
-   * elapsed item of a list within one mount.
+   * mount can attempt it once. After a skip, the deck asks `due` again and judges
+   * the result against the same settled piece. For a list, use `wasSkipped` to
+   * find eligible items and select the earliest eligible moment. Returning a
+   * skipped moment again ends that search. Derive a recurrence's next moment
+   * from the run's `now`. To sweep at admission, select eligible items through
+   * the later of the selected moment and `now` in a single plan, with actions
+   * in a non-exclusive group. The beat can trail a selected exact moment.
+   * Batch items that share a scheduled moment into one plan. They are skipped
+   * together. To schedule distinct times within one beat separately, use
+   * matching {@link exact} values for `at` and the `wasSkipped` lookup.
    * Retiring or stopping discards
    * unstarted reached work, but future descriptions produce no missed-work
    * diagnostic; the next mount derives them from its loaded record.
@@ -368,6 +375,10 @@ export interface KeptSourceSpec<Shape extends DataShape> {
    * source, to break the source/action inference cycle.
    *
    * @param data - Current kept data, including expected changes.
+   * @param wasSkipped - The deck passes this predicate as the second
+   * argument. It reports whether this source's moment was skipped in this
+   * mount, using the same beat or exact time as {@link DueWork.at}. Moments
+   * that ran or failed do not count as skipped.
    * @returns The current obligation, or no work.
    *
    * @example
@@ -389,7 +400,7 @@ export interface KeptSourceSpec<Shape extends DataShape> {
    * });
    * ```
    */
-  due?(data: DataOf<Shape>): DueWork | undefined;
+  due?(data: DataOf<Shape>, wasSkipped?: (at: Date) => boolean): DueWork | undefined;
 }
 
 /**
@@ -420,7 +431,7 @@ export interface DueWork {
    * supersede due work; due work waits for external exclusive executions.
    * A valid empty result consumes this mount's attempt and logs once.
    *
-   * @param now - Current beat at this admission check, possibly later than `at`.
+   * @param now - Current beat at this admission check. It can trail an exact `at`.
    * @returns Actions, messages, page changes, or nothing.
    */
   perform(now: Date): Effects;
@@ -474,6 +485,6 @@ function keptSource<const Shape extends DataShape>(spec: KeptSourceSpec<Shape>, 
     throw new RangeError(`Kept source ${JSON.stringify(spec.name)} has an initial value outside its shape: ${violations.join("; ")}`);
   }
   const source = sourceFace<DataOf<Shape>>(spec.name, spec.shape, [], protectedSlot) as KeptSource<DataOf<Shape>>;
-  sources.set(source, { kind: "kept", source, schema, initial: normalizeKept(spec.initial), protected: protectedSlot, due: spec.due === undefined ? undefined : data => spec.due?.(data as DataOf<Shape>) });
+  sources.set(source, { kind: "kept", source, schema, initial: normalizeKept(spec.initial), protected: protectedSlot, due: spec.due === undefined ? undefined : (data, wasSkipped) => spec.due?.(data as DataOf<Shape>, wasSkipped) });
   return source;
 }

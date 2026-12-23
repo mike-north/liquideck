@@ -12,6 +12,7 @@ What it shows, and which skill explains it:
 | ------------------------------------------ | ----------------------------------------------------------------------------------------- | -------------------------- |
 | `src/sources/omnifocus.ts`                 | a polled source, its logic, and actions that say what they expect                         | `the-model`, `build-a-key` |
 | `src/sources/focus.ts`                     | a kept timer: due work, an ended marker, an exclusive group and a chime follow-on         | `the-model`                |
+| `src/sources/reminders.ts`                 | a kept list that sweeps reached reminders while leaving skipped ones in the record        | `the-model`                |
 | `src/sources/notifications.ts`             | a feed                                                                                    | `the-model`                |
 | `src/state/night.ts`                       | deck UI state that expires                                                                | `the-model`                |
 | `src/state/cascade.ts`                     | deck UI state with a derived revert after idle                                            | `the-model`                |

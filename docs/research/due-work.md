@@ -26,9 +26,10 @@ ordinary press path, and field take-back has its own documented limit (§5).
 It is not a guarantee that every downstream effect preserves every press. An overtaken acknowledgement can leave the undo owed for a later mount, and
 in this mount too: its moment stays attempted, although an ordinary write can still end or move the record before the next mount.
 
-Keep `due(data)` returning `{ at, perform(now) }`. Re-evaluate that pure callback
-at a fresh admission check; first admission or a terminal planning outcome
-consumes the attempt, while waiting does not.
+Keep `due(data, wasSkipped?)` returning `{ at, perform(now) }`. Re-evaluate that
+pure callback at a fresh admission check. First admission or a terminal
+planning outcome consumes the attempt, while waiting does not. A list can use
+`wasSkipped(at)` to select a later moment after an elapsed-work skip (§4).
 Use `now` to select what is still right to do late. Dispatch an admitted action
 in the same synchronous turn as applying its expected changes, without waiting
 for their saves. On restart, perform what the loaded data still owes, late and
@@ -737,12 +738,28 @@ line applies instead (“failure settlement reports still-owed data once
 without retrying”, `due-dispatch.test.ts`). The own-write case has no
 committed test; sketch S7 agrees, and C3's §6 row first pins it.
 
-**Decision.** A piece's **begin** separates what its plan could see from what elapsed during its work. It is the later of its moment and the previous piece's settlement on that piece's own timeline, or, with no previous piece or after an external change moves or removes its moment, the clock at derivation. Waiting for admission does not move it; `perform(now)` receives the real clock at admission.
+**Decision.** A piece's **begin** separates what its plan could see from what elapsed during its work. It is the later of its moment and the previous piece's settlement on that piece's own timeline, or, with no previous piece or after an external change moves or removes its moment, the clock at derivation. Waiting for admission does not move it. `perform(now)` receives the current beat at admission.
 
 - A next moment at or before the begin is skipped with `it was already due when the work before it began`.
 - A moment after the begin reached on the piece's own timeline at settlement runs late as **catching up**, subject to the hold rule below.
 - A moment reached on a catching-up piece's own timeline at settlement is skipped with `it elapsed while the work before it was catching up`, regardless of any hold.
 - A moment still future on the own timeline schedules normally, subject to the hold rule below. A skipped record remains for a later mount.
+
+After a skip, the runtime calls `due(data, wasSkipped)` again. A list can use
+the predicate to return its earliest item whose moment has yet to be skipped
+in this mount. Each newly described moment is judged against the same settled
+piece and its holds. A description that returns any already-skipped moment
+ends the search, so an earliest-only selector that ignores skip history still
+waits at the same item. The predicate uses the source and scheduled millisecond
+(snapped unless exact), so reminders sharing that moment are skipped together.
+A sweeping plan uses the same eligible items for selecting the moment and for
+selecting items through the later of that moment and the admission beat. The
+selected exact moment can fall after the beat. The predicate only reports
+elapsed-work skips of moments with no prior attempt. Skip history belongs to
+the mount and leaves the kept record intact.
+
+The runtime finishes the source's skip search before delivering its diagnostics.
+An edit started by the logger is reconciled as a new external operation.
 
 A piece is open only while its own runs are, not while saves or a waiting continuation remain. Its scope stays held through its own saves, except that cancellation ends the scope when its bodies are aborted, even if the take-back save is in flight. The own timeline judges reachedness: it starts at the begin and advances only while the piece is open, so it leaves out every wait for admission and any offset the begin inherited. Its settlement is the begin plus its open time.
 
@@ -756,19 +773,17 @@ its plan runs at 18:32:15. An earliest-only plan performs B, and C then runs
 late once, where a begin at the admission would have skipped C as already due.
 A sweeping plan performs B and C in one piece, as before. C never runs twice.
 
-This is the same rule for a list and for a recurrence. Only the derived
-moment's time relative to the begin decides, under the hold rule above.
-Whether another operation touched the source no longer decides it, which
-removes C2's exception; another operation can change an outcome only through
-a hold that ends at or after the held piece's next-but-one moment, and then it
-decides at most one late run and the skips after it. A moved
-or removed moment from an external change is still compared as in §4, and a
-distinct earlier unattempted moment introduced by another operation stays
+This is the same rule for a list and for a recurrence. The moment's time
+relative to the begin decides under the hold rule above. A touch that leaves
+the first selected moment unchanged affects this judgement only through a
+hold. This removes C2's exception. The external comparison applies to the
+first selected moment, including when an external edit moves or removes it.
+A distinct earlier unattempted moment that becomes the first selection stays
 eligible (“a distinct earlier unattempted moment is not lost to a high-water
-mark” in `due-dispatch.test.ts`). The two statements fit because they judge
-different moments. The begin-time rule judges only the moment the piece's
-own settlement derives. A moment that another operation itself puts in place
-is judged by the external comparison:
+mark” in `due-dispatch.test.ts`). If the first selection stays the same and
+is then skipped, any later moment exposed by that skip is judged against the
+same settled piece and its holds, even if an external edit added that later
+moment.
 
 - **A touch of another field.** Reminders A at 18:30 and B at 18:31. A's body
   is open from 18:30 to 18:32. At 18:31 an ordinary edit opens and writes the
@@ -783,6 +798,11 @@ is judged by the external comparison:
   attempted, is admitted at once (`:3018`). It runs late at 18:31 although
   18:25 is before A began. With no piece open, the same press after A
   settled at 18:30 also runs Z at once.
+- **A new moment behind an existing one.** A begins late at 18:33 and clears
+  its own marker. An edit adds C at 18:32 behind B at 18:31 while A is open.
+  B remains the first selected moment, so the comparison finds no move.
+  When A settles, B is skipped. C is then exposed and is also skipped
+  because it was due before A began.
 
 The test also applies whatever way the piece ended: worked, failed, superseded
 or cancelled, including by a cross-piece conflict. What matters is the record
@@ -1621,6 +1641,9 @@ the next moment from the run's now rather than the old scheduled time; a body
 lasting beyond its period can still trigger the documented past-next bound.
 Explain that a skipped recurrence is eligible again on a new mount, not on later
 beats in the same mount.
+For a reminder list that should continue after a skip, teach the earliest
+selection with `wasSkipped(at)`. Test consecutive skips, a later reminder
+running in the same mount, and a new mount admitting a retained skipped item.
 
 The designer teaches that due-caused reactions retain ordinary supersession and
 need their own late-feedback guard. Exclusive has one meaning: a later admitted
@@ -1643,8 +1666,9 @@ period where public behaviour contradicts teaching deferred to another PR.
 
 **Implemented authoring API.** C1 implements the source-local `due(data)` returning
 `DueWork` and the deck's `dueSources` registration, as recorded in
-[core's API report](../../packages/core/etc/core.api.md). This covers the
-discovery and admission surface below. C2 implements the due-body write
+[core's API report](../../packages/core/etc/core.api.md). Issue #437 adds the
+optional `wasSkipped` predicate to that callback for mount-local selection.
+C2 implements the due-body write
 contract for the owning source and ordinary kept sources. Writes and expected
 changes to another listed due source were refused until C3, which admits them
 under the conservative conflict rule (§4).
@@ -1673,8 +1697,8 @@ export interface DueWork {
 }
 
 // Addition to KeptSourceSpec<Shape>:
-/** Pure obligation from kept data; undefined means none. */
-due?(data: DataOf<Shape>): DueWork | undefined;
+/** Pure obligation from kept data and, for lists, this mount's skip history. */
+due?(data: DataOf<Shape>, wasSkipped?: (at: Date) => boolean): DueWork | undefined;
 
 // Addition to DeckSpec:
 /** All this deck's kept sources with due; every entry loads at mount. */
