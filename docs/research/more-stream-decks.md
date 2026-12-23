@@ -14,9 +14,12 @@ hardware). Facts marked *unverified* need a device or a profile export first.
   the deck is mounted on, instead of a constant core imports. Do that now,
   while only one model exists, because every new feature that reads `DEVICE`
   makes the later change larger. This is a refactor with no behavior change.
-- **Ship models one at a time, each gated on a hardware observation.** The
-  first second model should be the 15-key Stream Deck (device type 0): Mike has
-  one, it has no dials and no strip, so it proves the "no touch strip" rule.
+- **Ship models by table entry, with a stated confidence for each.** Mike owns
+  only a 15-key and a + XL, so a hardware run per model is not possible (section
+  7). A model is *hardware-verified* (those two) or *facts-only* (everything
+  else, built from Elgato's published facts and run on the emulated app). The
+  first second model is the 15-key (device type 0): it has no dials and no
+  strip, so it proves the "no touch strip" rule on real hardware.
 - **A deck stays written for one model.** `DeckSpec.device` already names it.
   A deck that adapts to several grids is a separate, later question (section 6).
 - **Support in tiers**, so the list of models is a table, not a promise:
@@ -120,26 +123,59 @@ model) mean `etc/*.api.md` reports change and the API review runs.
 |---|---|---|
 | 0 (today) | + XL | |
 | 1 | Refactor to B with the + XL still the only model | no behavior change; existing tests pass; a test deck on a second fake model |
-| 2 | + 15-key (type 0) | a hardware run: real key size, profile model string, how the app reports grid and pages, whether our profile imports |
-| 3 | Mini, XL, + | each verified the same way; none owned today except what Mike has |
+| 2 | + 15-key (type 0), hardware-verified | one hardware run on Mike's 15-key (section 7, level 3) |
+| 3 | Mini, XL, +, as *facts-only* | facts entered and cross-checked from two sources (section 7, levels 1 and 2); emulated-app tests pass; labelled untested on hardware |
 | Later | Neo, Studio, per-grid adapting decks | each needs its own design: a new control or a new authoring idea |
 
 Stage 1 is the decision that costs the most to postpone. Stage 2 is the answer
 to "MVP versus general": the MVP is the code that can host more than one
 model, shipped with two verified.
 
-## 7. Evidence and open facts
+## 7. Supporting a model nobody here owns
 
-- Key sizes differ between sources (+ XL: 112 in the HID docs, 144 in core
-  and in `parts.ts` comments). Which is right for drawing is a hardware
-  question before stage 2; drawing is SVG, so the picture scales either way.
-- Non-+ XL profile model strings are unknown. A Stream Deck profile export for
-  each model is the only reliable source.
-- The 15-key's behavior under the current plugin is being recorded by the
-  hardware-test thread. This note does not depend on it, but stage 2's gate is
-  that run's result.
-- Whether the app reports a + or a 15-key's grid in a way our profile-layout
-  code accepts is *unverified*.
+Mike has a 15-key and a + XL; a hardware run per model is not available. Three
+levels of evidence, each labelled in the facts table so nothing claims more
+than it has:
+
+1. **Published facts** (grid, key size, dials, strip). Take them from Elgato's
+   HID docs and cross-check against a second independent source (the two
+   open-source direct-HID libraries in the research). Enter a number only when
+   they agree; where they disagree (Studio key size, + XL key size 112 versus
+   144) leave the model out until resolved.
+2. **The emulated Stream Deck app** (`packages/stream-deck-app`). It hosts a
+   deck on whatever slots the app reports and was written from + XL
+   observations. For a new model it can run the deck's layout, page flips,
+   slicing and test deck on that model's facts, which proves LiquiDeck's own
+   logic is correct for the geometry. It cannot prove the *real* app behaves
+   as the emulator says on that model.
+3. **Hardware, on the models Mike owns.** Run the same checks on the 15-key
+   and the + XL, and compare with the emulator's output for those two models.
+   If the emulator matches reality on a keys-only model and a dial-and-strip
+   model, that is the best evidence available that its model of the app
+   carries to the others. It is evidence, not proof.
+
+What this cannot verify, and how to close each gap:
+
+| Unverified for a facts-only model | Why | How to get it |
+|---|---|---|
+| Profile model string (`Device.Model`) | The app never reports it; community lists disagree | One profile export from an owner of that model, or a user report; until then generate the profile without it (the field is optional, and omitting `Device.UUID` already works) and test whether the app accepts that on the 15-key first |
+| Real key image size and how the app scales our picture | Sources disagree on some models | Compare a 15-key screenshot of the device against a drawn key; for others, ask an owner for a photo of a test key |
+| That our generated profile imports and activates | App-side behavior | Level 3 on the owned models; for others, an owner runs one command and reports |
+| Page switching and strip behavior on a + | Observed only on the + XL | An owner of that model runs the existing device checks (`findings/08-device-checks.md`) |
+| Timing and rendering quirks | Hardware-specific | Not obtainable without the device; accept and label |
+
+How we get others' evidence: a short "verify my model" script in the plugin
+that records the model's reported type and grid size, whether the profile
+installed, and a test key, then prints a report to paste into an issue. The
+first user on an unowned model becomes the verifier, and the label changes
+from facts-only to verified when their report matches the emulator. This
+script is a proposal, not scoped here. Until someone reports, the supported
+list says which models are tested on hardware.
+
+Also worth saying plainly: the app's own device report includes the type and
+grid size at runtime, so a mismatch between the deck's declared device and
+what is plugged in can be a startup error, with no hardware needed to write
+it.
 
 ## 8. Decisions for Mike
 
@@ -147,3 +183,6 @@ model, shipped with two verified.
 2. Is the 15-key the first second model? Recommended yes, since it is owned
    and exercises "no strip, no dials".
 3. Confirm decks stay per-model for now (option C parked).
+4. Accept the facts-only label (section 7) for models without a hardware run,
+   with the emulated app plus Mike's two decks as the verification, instead of
+   gating every model on hardware.
