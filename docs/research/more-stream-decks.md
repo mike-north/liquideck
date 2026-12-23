@@ -130,6 +130,12 @@ and dial is its own module under `src/keys/`, and `src/deck.ts` is, in its own
 words, "the only module that places controls." The proposal makes that
 separation the rule and lets a project have more than one layout.
 
+**The requirement (Mike, 2026-12-23).** A project has two parts: the
+*controls* (the buttons and their behavior) and a *layout* (the mapping of
+controls onto one device). Supporting a new device must mean writing a
+layout, never reworking the controls. Everything below is judged against
+that: if adding a model forces an edit in the controls, the design has failed.
+
 **The split.**
 
 | Reusable across models | Per model |
@@ -165,14 +171,48 @@ it cannot be "laid out" there. Rules:
    Dropping would let a deck ship with a control the user can never reach.
 2. A dial-only behavior needs a key stand-in on a keys-only model. The AV dial
    in the sample is one control (turn and press) that a keys-only layout would
-   replace with, say, two keys and a toggle. That is author work the framework
-   does not guess at. A later helper could build the stand-in from the dial's
+   replace with, say, two keys and a toggle, in the layout and reusing the
+   dial's behavior (see the requirement check below). That is author work the
+   framework does not guess at. A later helper could build the stand-in from the dial's
    own spec, but nothing shows the need yet.
 3. What a strip layer shows (the calendar timeline) has no home on a keys-only
    model; the author picks a key, a container or nothing.
 4. Sources, kept data and reactions do not depend on layout and run
    unchanged. A reaction that fires on a state still fires on a model with no
    dials.
+
+**Does the design keep the requirement? One place it does not yet.** Rule 2
+above says a keys-only layout replaces a dial with key stand-ins. Read against
+the requirement, that is a breach in today's code. The sample's AV dial
+(`examples/sample-deck/src/keys/av-dial.tsx`) creates its own mode state inside
+`avDial()`, and its turn and press logic is written inline. A stand-in key
+("volume up", "switch mode") would need that same state, which only the dial
+can reach. The author would have to edit the dial to share it, which is
+exactly the rework the requirement forbids, and the edit lands in the shared
+part, so it can't be done per model.
+
+The fix is a rule for controls, plus one thing to prove in core:
+
+- **Behavior lives outside the control that shows it.** State, sources and
+  actions are declared as named pieces (here: the mode state, `setVolume`,
+  `setBrightness`) that a dial, a key or a stand-in all use. A dial and the keys
+  that stand in for it are then two *presentations* of one behavior. Writing a
+  new model's stand-ins adds files to the layout and touches no existing
+  control.
+- **To prove:** UI state belongs to an owner (the deck, a container or a key's
+  factory, per `BRIEF.md`). Whether two different controls can share one state
+  owner today, so a dial and its stand-in keys read the same mode, is
+  *unverified*; if only the factory can own it, core needs a deck-level owner
+  or a shared factory. This is the part of the requirement most likely to
+  need core work, so stage 1 should include a spike on it.
+- **A check, not just a rule.** Add a test over the sample project that
+  mounts both the + XL layout and the 15-key layout from the same controls
+  with no edit between them. A project that passes can support a new model
+  by adding a layout.
+
+The same test also catches the other breaches already listed under "what makes
+this hard": hard-coded pixel coordinates, containers tied to grid width, and
+page names that differ per layout.
 
 **What an author does per model.** Write the layout: place the controls on
 that grid, choose the dial and strip layer if the model has them, and write
