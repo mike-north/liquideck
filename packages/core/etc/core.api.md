@@ -183,7 +183,7 @@ export interface DeckDescription {
 
 // @public
 export interface DeckSpec {
-    readonly device: typeof STREAM_DECK_PLUS_XL;
+    readonly device: DeviceType;
     readonly dials?: Partial<Record<DialNumber, Dial>>;
     readonly dueSources?: readonly KeptSource<unknown>[];
     readonly pages: readonly Page[];

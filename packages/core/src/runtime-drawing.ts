@@ -7,10 +7,12 @@ import { FRAME_MS, earliest } from "./clock.js";
 import { controlSpec, type Key, type KeySpec } from "./controls.js";
 import { isMoving, nextMotionStart, poseSignature } from "./draw/motion.js";
 import { styleFunctions, type StyleFunctions } from "./draw/style.js";
-import { keySvg, stripSliceSvg, svgDataUrl } from "./draw/svg.js";
+import { keyDocument, sliceDocument, svgDataUrl } from "./draw/svg.js";
 import { textsOf } from "./draw/texts.js";
 import type { Node } from "./draw/tree.js";
-import { DEVICE, type DeckSpec, type DialNumber } from "./layout.js";
+import type { DeviceFacts } from "./device.js";
+import { geometryOf, withGeometry, type Geometry } from "./draw/parts.js";
+import { type DeckSpec, type DialNumber } from "./layout.js";
 import type { DeckLayout } from "./runtime-layout.js";
 import { newDeps, type Deps, type Tracked } from "./runtime-view.js";
 import { sameValue } from "./same-value.js";
@@ -95,6 +97,10 @@ interface Rendered {
 export class DeckDrawing {
   /** The authored fields are read from the original spec at the point of use. */
   private readonly spec: Pick<DeckSpec, "pages" | "style" | "dials" | "strip">;
+  /** The device the deck was defined for. */
+  private readonly device: DeviceFacts;
+  /** Its drawing sizes. */
+  private readonly geometry: Geometry;
   /** Resolves container showings and finds what draws at each control. */
   private readonly layout: DrawingLayout;
   /** Reads the running deck's current state and clock. */
@@ -123,10 +129,17 @@ export class DeckDrawing {
    * @param layout - Container resolution and control lookups.
    * @param host - Live view access so reentrant deck callbacks can affect subsequent draws.
    */
-  constructor(spec: Pick<DeckSpec, "pages" | "style" | "dials" | "strip">, layout: DrawingLayout, host: DrawingView) {
+  constructor(spec: Pick<DeckSpec, "pages" | "style" | "dials" | "strip">, device: DeviceFacts, layout: DrawingLayout, host: DrawingView) {
+    this.device = device;
+    this.geometry = geometryOf(device);
     this.spec = spec;
     this.layout = layout;
     this.host = host;
+  }
+
+  /** Run a drawing with parts sized for the deck's device. */
+  private sized<T>(draw: () => T): T {
+    return withGeometry(this.geometry, draw);
   }
 
   /** Look up the style at the point of use. The authored spec may supply it through an accessor. */
@@ -140,7 +153,7 @@ export class DeckDrawing {
     if (style === undefined) return undefined;
     if (this.look !== undefined && this.host.fresh(this.look)) return this.look.value;
     const deps = newDeps();
-    const value = inPhase({ kind: "drawing", what: "the style's look" }, () => style.look(this.host.view(deps)));
+    const value = this.sized(() => inPhase({ kind: "drawing", what: "the style's look" }, () => style.look(this.host.view(deps))));
     if (this.look === undefined || !sameValue(this.look.value, value)) this.lookVersion += 1;
     this.look = { deps, beat: this.host.beat(), page: this.host.page(), value };
     return value;
@@ -153,7 +166,7 @@ export class DeckDrawing {
   private draw<It>(cached: Drawing | undefined, what: string, read: ((view: View) => It) | undefined, show: (it: It) => Node | null, role: (it: It) => string | undefined): Drawing {
     if (cached !== undefined && this.host.fresh(cached)) return cached;
     const deps = newDeps();
-    return inPhase({ kind: "drawing", what }, () => {
+    return this.sized(() => inPhase({ kind: "drawing", what }, () => {
       const it = read === undefined ? (undefined as It) : read(this.host.view(deps));
       const same = cached !== undefined && sameValue(cached.it, it);
       return {
@@ -165,7 +178,7 @@ export class DeckDrawing {
         role: same ? cached.role : role(it),
         styled: same ? cached.styled : undefined,
       };
-    });
+    }));
   }
 
   /** A drawing after the style, kept with the drawing for the look it was styled with. */
@@ -175,7 +188,7 @@ export class DeckDrawing {
     if (tree === null || style === undefined) return tree;
     const look = this.currentLook();
     if (drawing.styled?.lookVersion === this.lookVersion) return drawing.styled.tree;
-    const result = inPhase({ kind: "drawing", what: "the style" }, () => apply(style, tree, drawing.role, look));
+    const result = this.sized(() => inPhase({ kind: "drawing", what: "the style" }, () => apply(style, tree, drawing.role, look)));
     drawing.styled = { lookVersion: this.lookVersion, tree: result };
     return result;
   }
@@ -229,8 +242,8 @@ export class DeckDrawing {
    */
   drawEverything(): void {
     for (const page of this.spec.pages) {
-      for (let row = 0; row < DEVICE.keys.rows; row += 1) {
-        for (let column = 0; column < DEVICE.keys.columns; column += 1) this.keyTree(page.name, row, column);
+      for (let row = 0; row < this.device.keys.rows; row += 1) {
+        for (let column = 0; column < this.device.keys.columns; column += 1) this.keyTree(page.name, row, column);
       }
     }
     for (const number of DIALS) this.dialTree(number);
@@ -245,8 +258,8 @@ export class DeckDrawing {
   /** Every control in view, with the trees it is drawn from. */
   private controlsInView(): { readonly control: Control; readonly styled: Node | null; readonly layer: Node | null }[] {
     const controls: { readonly control: Control; readonly styled: Node | null; readonly layer: Node | null }[] = [];
-    for (let row = 0; row < DEVICE.keys.rows; row += 1) {
-      for (let column = 0; column < DEVICE.keys.columns; column += 1) {
+    for (let row = 0; row < this.device.keys.rows; row += 1) {
+      for (let column = 0; column < this.device.keys.columns; column += 1) {
         // A previous cell's drawing may have changed the page.
         controls.push({ control: { kind: "key", row, column }, styled: this.keyTree(this.host.page(), row, column), layer: null });
       }
@@ -281,7 +294,7 @@ export class DeckDrawing {
       if (last?.styled === styled && last.layer === layer && last.at === at && last.rest === rest) image = last.image;
       else {
         const moment = new Date(at ?? this.host.clock());
-        const svg = control.kind === "key" ? keySvg(styled, moment) : stripSliceSvg({ dial: styled, layer, slice: control.dial - 1, now: moment });
+        const svg = control.kind === "key" ? keyDocument(this.geometry, styled, moment) : sliceDocument(this.geometry, { dial: styled, layer, slice: control.dial - 1, now: moment });
         image = svgDataUrl(svg);
         this.rendered.set(id, { styled, layer, at, rest, image });
       }
