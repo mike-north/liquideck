@@ -1960,8 +1960,8 @@ class Running {
           if (finished || moved || piece?.cancelled !== undefined) entry.piece = undefined;
           // The piece's begin time divides a next moment its own settlement
           // derives that was reached when its runs settled, however the piece
-          // ended. One that another operation put in place is judged by the
-          // external comparison.
+          // ended. The external comparison applies to the first description;
+          // moments revealed by skips still belong to this settlement.
           //
           // Reachedness is judged on the piece's own timeline, which leaves
           // out every wait behind other work, so a short hold decides as no
@@ -2001,6 +2001,8 @@ class Running {
                 entry.skipped.add(at);
               }
               this.dueLog(this.duePiece(entry, at), `was not performed: ${skip}`);
+              // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- The logger can withdraw admission authority synchronously.
+              if (this.stopped || this.retired) return;
               // A restored moment that already ran or failed still ends the search.
               if (attempted) break;
               next = this.describeDue(entry, state);

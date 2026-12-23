@@ -768,3 +768,14 @@ that a release does nothing when another control sits at the place.
 
 These teaching changes apply to later runs; earlier instrument entries and
 study evidence remain unchanged.
+
+### Instrument change: 2026-12-23 — reminder lists after a skip
+
+The model’s [“One current moment”](../../deck-kit/skills/the-model/SKILL.md#one-current-moment)
+now teaches `due(data, wasSkipped)` for choosing the earliest eligible
+reminder. The deck checks again after a skip, leaving that reminder in kept
+data. The sweep example selects from the same eligible list at a late start.
+Reminders with one scheduled moment share a skip, and `exact(...)` can keep
+distinct times within a beat separate.
+
+This teaching change applies to later runs.

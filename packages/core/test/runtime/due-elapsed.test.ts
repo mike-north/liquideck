@@ -36,6 +36,8 @@ interface ReminderOptions {
   readonly consume?: "expect" | "body";
   /** Leave skipped items in the record while selecting later moments in this mount. */
   readonly passSkipped?: boolean;
+  /** Observe when the deck asks this fixture to describe its current moment. */
+  readonly onDescribe?: () => void;
   /** Select one `remind` per item reached at `now`, rather than only the earliest. */
   readonly sweep?: boolean;
   /** Put `remind`, `press` and `touch` in one exclusive group. */
@@ -52,6 +54,7 @@ function reminders(times: Partial<Record<Item, Date>>, options: ReminderOptions 
   const consume = options.consume ?? "expect";
   const source: KeptSource<Reminders> = defineKeptSource({ name: "reminders", shape: REMINDERS, initial: { a: times.a, b: times.b, c: times.c, z: times.z, note: 0 },
     due: (data, wasSkipped): DueWork | undefined => {
+      options.onDescribe?.();
       const presentItems = present(data);
       const items = options.passSkipped === true ? presentItems.filter(([, at]) => wasSkipped?.(at) !== true) : presentItems;
       const first = items[0];
@@ -135,6 +138,33 @@ describe("reminder lists after a skip", () => {
     running.advanceTo(s(5));
     expect(reminded(recording)).toEqual(["a", "z"]);
     running.stop();
+  });
+
+  it.each(["stop", "retire"] as const)("does not select or log another skip after the logger calls %s", async boundary => {
+    const firstSkip = skipped(s(2), SKIP_BEGAN);
+    const logs: string[] = [];
+    let ended = false;
+    let descriptionsAfterBoundary = 0;
+    const r = reminders({ a: s(1), b: s(2), c: s(3), z: s(5) }, {
+      passSkipped: true,
+      onDescribe() { if (ended) descriptionsAfterBoundary += 1; },
+    });
+    const recording = recordingWorld();
+    const running = mountDeck(deckOf([r.source]), { at: s(4), world: recording.world, log: line => {
+      logs.push(line);
+      if (line !== firstSkip) return;
+      if (boundary === "stop") running.stop();
+      else running.handover.retire();
+      ended = true;
+    } });
+    try {
+      await deliver();
+      runOf(recording, "remind", "a").work();
+      await deliver();
+      expect.soft(logs.filter(line => line.includes("was not performed"))).toEqual([firstSkip]);
+      expect(descriptionsAfterBoundary).toBe(0);
+      expect(reminded(recording)).toEqual(["a"]);
+    } finally { running.stop(); }
   });
 
   it("can run a stored skipped moment on a new mount of the same source", async () => {

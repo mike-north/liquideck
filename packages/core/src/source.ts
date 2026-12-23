@@ -351,10 +351,13 @@ export interface KeptSourceSpec<Shape extends DataShape> {
    * two holds belongs to neither. A skipped moment stays in the record, so a later
    * mount can attempt it once. After a skip, the deck asks `due` again and judges
    * the result against the same settled piece. For a list, use `wasSkipped` to
-   * select the earliest item that has not been skipped. Returning a skipped
-   * moment again ends that search. Derive a recurrence's next moment from the
-   * run's `now`. To perform every item already elapsed at admission, select
-   * all items reached at `now` in a single plan.
+   * find eligible items and select the earliest eligible moment. Returning a
+   * skipped moment again ends that search. Derive a recurrence's next moment
+   * from the run's `now`. To sweep at admission, select only eligible items
+   * reached at `now` in a single plan, with actions in a non-exclusive group.
+   * Batch items that share a scheduled moment into one plan. They are skipped
+   * together. To schedule distinct times within one beat separately, use
+   * matching {@link exact} values for `at` and the `wasSkipped` lookup.
    * Retiring or stopping discards
    * unstarted reached work, but future descriptions produce no missed-work
    * diagnostic; the next mount derives them from its loaded record.
@@ -371,9 +374,10 @@ export interface KeptSourceSpec<Shape extends DataShape> {
    * source, to break the source/action inference cycle.
    *
    * @param data - Current kept data, including expected changes.
-   * @param wasSkipped - Supplied by the deck. Reports whether this source's
-   * moment was skipped in this mount, using the same beat or exact time as
-   * {@link DueWork.at}. Moments that ran or failed do not count as skipped.
+   * @param wasSkipped - The deck passes this predicate as the second
+   * argument. It reports whether this source's moment was skipped in this
+   * mount, using the same beat or exact time as {@link DueWork.at}. Moments
+   * that ran or failed do not count as skipped.
    * @returns The current obligation, or no work.
    *
    * @example

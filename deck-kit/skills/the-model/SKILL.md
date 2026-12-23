@@ -805,24 +805,27 @@ The next-but-one moment is the moment after the held piece's next moment. For A,
 
 A new mount may attempt a skipped stored moment once. Derive recurrence from the admission's `now`: after a mount, an old-time next moment already due when its piece began is skipped, and the recurrence stops for that mount. For example, a 15-minute tick due at 18:30 mounted at 18:50 runs once; writing 18:45 from the old time skips it with `it was already due when the work before it began`. Writing 19:05 from the run's `now` instead schedules the next tick. A body that outlasts its period once is followed by one catching-up tick; one that always outlasts it runs twice and then stops for the mount.
 
-For a list of reminders, use `due(data, wasSkipped)` to choose the earliest
-item this mount has yet to skip. When the deck skips a moment, it asks `due`
-again and judges the next moment against the same piece and holds. The skipped
-item stays in kept data and can run on a new mount. A selector that keeps
-returning the skipped moment ends the search there.
+For a list of reminders, use `due(data, wasSkipped)` to filter `items` to
+`items.filter(({ at }) => !wasSkipped?.(at))`. Choose the earliest eligible
+moment, or return `undefined` when no item is eligible. After a skip, the deck
+asks `due` again and judges the next moment against the same piece and holds.
+The skipped item stays in kept data and can run on a new mount. Returning a
+skipped moment again ends the search.
 
-With `items` kept in time order, find `next` with
-`items.find(({ at }) => !wasSkipped?.(at))`. Return `undefined` when there is
-no such item. Otherwise describe `next.at` and have `perform` select
-`remind(next.id)`, whose action consumes that item.
+`wasSkipped(at)` uses the same scheduled beat or exact time as `DueWork.at`
+and reports skips under the elapsed and hold rules above. Reminders on the
+same scheduled beat or at the same exact time share a moment and are skipped
+together. Batch reminders that share a moment in one `perform` plan. For
+distinct times within one beat, use matching `exact(...)` values for `at`
+and `wasSkipped(at)` to schedule them separately.
 
-`wasSkipped(at)` uses the same scheduled beat or exact time as `DueWork.at`.
-The predicate only reports skips under the elapsed and hold rules above. To
-perform every reminder already elapsed at a mount or a late start, have
-`perform(now)` select every item reached at `now`, with its action in a
-non-exclusive group. In an exclusive group each later reminder would supersede
-the one before it. Use independent obligations for reminders that each have to
-run even when a preceding reminder catches up.
+To sweep reminders at a mount or a late start, have `perform(now)` select
+only the eligible items reached at `now`. Use the same filtered list that
+selected the moment so the sweep leaves skipped items in kept data. Put the
+actions in a non-exclusive group so each can consume its own item. See the
+[reminders example](../../examples/src/sources/reminders.ts). Use independent
+obligations for reminders that each have to run even when a preceding reminder
+catches up.
 
 #### Restart and push
 

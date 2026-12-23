@@ -751,8 +751,11 @@ in this mount. Each newly described moment is judged against the same settled
 piece and its holds. A description that returns any already-skipped moment
 ends the search, so an earliest-only selector that ignores skip history still
 waits at the same item. The predicate uses the source and scheduled millisecond
-(snapped unless exact), and only records elapsed-work skips of moments with no
-prior attempt. It does not transfer to a new mount or change the kept record.
+(snapped unless exact), so reminders sharing that moment are skipped together.
+A sweeping plan uses the same eligible items for selecting the moment and for
+selecting all reached items at admission. The predicate only reports elapsed-work
+skips of moments with no prior attempt. Skip history belongs to the mount and
+leaves the kept record intact.
 
 A piece is open only while its own runs are, not while saves or a waiting continuation remain. Its scope stays held through its own saves, except that cancellation ends the scope when its bodies are aborted, even if the take-back save is in flight. The own timeline judges reachedness: it starts at the begin and advances only while the piece is open, so it leaves out every wait for admission and any offset the begin inherited. Its settlement is the begin plus its open time.
 
@@ -766,19 +769,17 @@ its plan runs at 18:32:15. An earliest-only plan performs B, and C then runs
 late once, where a begin at the admission would have skipped C as already due.
 A sweeping plan performs B and C in one piece, as before. C never runs twice.
 
-This is the same rule for a list and for a recurrence. Only the derived
-moment's time relative to the begin decides, under the hold rule above.
-Whether another operation touched the source no longer decides it, which
-removes C2's exception; another operation can change an outcome only through
-a hold that ends at or after the held piece's next-but-one moment, and then it
-decides at most one late run and the skips after it. A moved
-or removed moment from an external change is still compared as in §4, and a
-distinct earlier unattempted moment introduced by another operation stays
+This is the same rule for a list and for a recurrence. The moment's time
+relative to the begin decides under the hold rule above. A touch that leaves
+the first selected moment unchanged affects this judgement only through a
+hold. This removes C2's exception. The external comparison applies to the
+first selected moment, including when an external edit moves or removes it.
+A distinct earlier unattempted moment that becomes the first selection stays
 eligible (“a distinct earlier unattempted moment is not lost to a high-water
-mark” in `due-dispatch.test.ts`). The two statements fit because they judge
-different moments. The begin-time rule judges only the moment the piece's
-own settlement derives. A moment that another operation itself puts in place
-is judged by the external comparison:
+mark” in `due-dispatch.test.ts`). If the first selection stays the same and
+is then skipped, any later moment exposed by that skip is judged against the
+same settled piece and its holds, even if an external edit added that later
+moment.
 
 - **A touch of another field.** Reminders A at 18:30 and B at 18:31. A's body
   is open from 18:30 to 18:32. At 18:31 an ordinary edit opens and writes the
@@ -793,6 +794,11 @@ is judged by the external comparison:
   attempted, is admitted at once (`:3018`). It runs late at 18:31 although
   18:25 is before A began. With no piece open, the same press after A
   settled at 18:30 also runs Z at once.
+- **A new moment behind an existing one.** A begins late at 18:33 and clears
+  its own marker. An edit adds C at 18:32 behind B at 18:31 while A is open.
+  B remains the first selected moment, so the comparison finds no move.
+  When A settles, B is skipped. C is then exposed and is also skipped
+  because it was due before A began.
 
 The test also applies whatever way the piece ended: worked, failed, superseded
 or cancelled, including by a cross-piece conflict. What matters is the record
