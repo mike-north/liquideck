@@ -717,7 +717,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     const refusal = firstRefusal?.id === status.id && firstRefusal.requestId === requestId ? firstRefusal : undefined;
     try {
       const request = parsePushRequest(await readJson<unknown>(join(options.folder, "request.json")));
-      if (request?.kind !== "current" || request.id !== status.id || request.requestId !== requestId) return;
+      if (request?.id !== status.id || request.requestId !== requestId) return;
       const path = join(options.folder, "response.json");
       const response = parsePushOutcome(await readJson<unknown>(path).catch(ignoreMalformedJson));
       if (response?.id === request.id && response.requestId === request.requestId) return;
@@ -1358,28 +1358,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     await reportProfileFault();
     const current = await readCurrent(options.folder);
     if (current === undefined) { await missing(); return; }
-    const requestPath = join(options.folder, "request.json");
-    const raw = await readJson<unknown>(requestPath);
-    // A published JSON null has always failed the scan where it first reads the record.
-    if (raw === null) throw new TypeError("Cannot read properties of null (reading 'id')");
-    const incoming = parsePushRequest(raw);
-    // A producer using an older build cannot understand this shell's response.
-    // Publish the protocol refusal in mount status, which older producers read.
-    if (incoming?.kind === "legacy") {
-      const legacyKey = `protocol:${incoming.id}:${incoming.at}`;
-      if (legacyKey !== observedRequest) {
-        const id = buildId(incoming.id);
-        const info = await readJson<unknown>(join(options.folder, id, "build.json"));
-        const protocol = snapshotFields(info, ["protocol"])?.protocol;
-        if (Number.isSafeInteger(protocol) && protocol !== PROTOCOL) {
-          observedRequest = legacyKey;
-          await announceRefusal(id, "This build uses another protocol; the deck needs a reinstall.");
-          // Continue selection even if our status publication produces no watch event.
-          enqueue();
-          return;
-        }
-      }
-    }
+    const incoming = parsePushRequest(await readJson<unknown>(join(options.folder, "request.json")));
     // Answer each push even before installed evidence arrives. A compatible
     // request remains pending for activation; an incompatible request is fully
     // handled here and must not overwrite a later successful current mount.
@@ -1391,10 +1370,8 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       if (waitingFor !== "push" || changed) waitingFor = "slots";
       observedCurrent = current;
       const request = incoming;
-      if (request?.kind !== "current") {
-        // Preserve the legacy producer's refusal while the selection waits for slots.
-        const legacyRefused = request?.kind === "legacy" && observedRequest === `protocol:${request.id}:${request.at}`;
-        if (changed && !legacyRefused) await refuse(current, NO_APPEARANCES);
+      if (request === undefined) {
+        if (changed) await refuse(current, NO_APPEARANCES);
       } else if (request.requestId !== observedRequest) {
         const requested = buildId(request.id as string);
         if (request.select && requested !== current) return;
@@ -1427,7 +1404,7 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
       selected = current;
       observedCurrent = current;
       const pending = incoming;
-      if (pending?.kind === "current" && pending.id === current && pending.requestId !== observedRequest) {
+      if (pending?.id === current && pending.requestId !== observedRequest) {
         selectionRequestId = pending.requestId;
       }
       answeringRequestId = selectionRequestId;
@@ -1438,11 +1415,9 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     let request = incoming;
     if (selected !== undefined) {
       const latest = await readJson<unknown>(join(options.folder, "request.json"));
-      // The scan checks request identity first when it rereads after activation.
-      if (latest === null) throw new TypeError("Cannot read properties of null (reading 'requestId')");
       request = parsePushRequest(latest);
     }
-    if (request?.kind === "current" && request.requestId !== observedRequest) {
+    if (request !== undefined && request.requestId !== observedRequest) {
       const requested = buildId(request.id as string);
       if (request.select && requested !== current) return;
       observedRequest = request.requestId;

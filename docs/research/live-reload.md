@@ -358,11 +358,10 @@ profileKey, at }` and describes the latest mount result. `request.json` is
 - **`push`**: `liquideck-plugin push <deck-module> [--out <dir>] [--timeout <s>]`,
   10 s by default. Builds the deck build, compares its key and protocol with
   `status.json`, publishes its exact request, and writes `current` when
-  compatible. The exact response matches both build ID and request ID. Only a
-  protocol 13 or later exact refusal can authorize fresh-install advice. While
-  waiting, `push` remembers a protocol 13+ refusal from `status.json` or
-  `refusal.json` only when both IDs match. If the deadline passes without an
-  exact refusal reply, that record gives exit 1 and log-and-retry advice.
+  compatible. The exact response matches both build ID and request ID. Only an
+  exact refusal can authorize fresh-install advice. While waiting, `push`
+  remembers a refusal from `status.json` or `refusal.json` only when both IDs
+  match. If the deadline passes without an exact refusal reply, that record gives exit 1 and log-and-retry advice.
   Mounted crashes lack the request ID, and success requires an exact running reply.
   Exits 0 running, 1 refused, 2 no shell answered, 3 another push holds the
   folder or its claim needs attention.
@@ -420,7 +419,6 @@ deep-link fallback (tickets 2 to 4).
 - `reclaims the claim of a terminated producer`: a later push takes ownership after the original producer is killed.
 - `treats a producer that cannot be signalled as alive`: `EPERM` retains the claim and reports busy.
 - `reclaims an empty claim left after its owner exits`: an empty claim does not prevent a later push.
-- `mounts the selected deck after a legacy refusal without watcher notifications`: after restart, the shell refuses the old request and rescans to mount the selected build without a watch event.
 - A UAT running the worker under `node --no-global-search-paths
 --enable-source-maps` with `PATH=/usr/bin:/bin:/usr/sbin:/sbin`, the app's flags
   and environment per finding 04.
@@ -508,19 +506,7 @@ and owned, including failed joins retained for shutdown. A leaked timer cannot
 extend the grace and is reclaimed by native worker termination. The replacement
 stays usable during this wait, and later pushes retain ownership of any unconfirmed native join.
 
-#### Hand-over on protocol 12
-
-The public `Handover` object sits behind the same protocol 12 messages.
-The wire comparison covers the shell at `ab2a7b76` and this change at
-`c957aa69`. Request kinds, named fields and reply payloads match. This
-comparison and the emulated tests are the basis for keeping protocol 12 here.
-A shell installed from `ab2a7b76` is
-expected to accept a compatible push and keep its profile without reinstalling.
-A push on that installed shell remains unverified, and earlier protocol 12
-revisions are outside the comparison. The producer test uses an advertised
-protocol 12 status and a matching reply after selection. The separate
-emulated-app label test checks changed pictures, the same slot and profile,
-and no added install, page request or error output. [Wire format at `ab2a7b76`](https://github.com/mike-north/liquideck/blob/ab2a7b767e244ff5fbcddcaf2f8de4d9b316e09e/packages/plugin/src/live/protocol.ts), [wire format at `c957aa69`](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/src/live/protocol.ts), [protocol 12 selection](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/request-outcome.test.ts#L144), [changed label push](https://github.com/mike-north/liquideck/blob/c957aa6946d094ad20188169002cbad0b8437a69/packages/plugin/test/live/shell.test.ts#L162).
+#### Hand-over evidence
 
 **Replug.** At four seconds on the test clock, the successor shows and has
 saved `pushed 2`. The outgoing worker's save of `1` is still held at its
@@ -554,7 +540,7 @@ activation. It expects a stale zero at 100 ms to leave the worker alive, then
 a fresh reply to report one execution and no save. The expected log records
 the old action's start and completion without an abort, while the successor
 shows `NEW0`. The live ordering remains unverified. No design decision for
-the protocol 12 hand-over waits on this observation. To verify it, observe a
+the hand-over waits on this observation. To verify it, observe a
 push with old input queued ahead of retirement and capture the fresh reply,
 the old action's settlement and the worker's exit in order.
 [Ordered run report](../../packages/plugin/test/live/settling.test.ts#L620).
@@ -584,35 +570,27 @@ emulated app and shell, and again after a same-data push. [Reaction continuity](
 
 The evidence is from emulated app tests and controlled shell replies. To
 verify the installed case, run the same four events on Stream Deck with an
-existing protocol 12 installation. Record slot identity and pictures, action
+existing installation. Record slot identity and pictures, action
 starts, completions and aborts, file contents before and after a held save,
 and timestamped shell logs. On push, also check that the existing profile
 survives without another install. Physical timing and full log parity across
 these events remain unverified.
 
-#### Protocol history
+#### Protocol agreement
 
-Protocol 13 adds structured install advice to exact replies and stamps refused
-push status with the request ID for the fallback in §4. Protocol 12 introduced
-the opaque request ID and selection intent. An installed protocol 12 shell
-refuses even a code-only protocol 13 push because the build and shell protocols
-must match. Its exact reply says a reinstall is needed, and the CLI prints
-that diagnostic with generic log-and-retry advice. A protocol 11 or older
-status-only refusal now times out with exit 2, where it previously gave exit 1.
+The build and the installed shell must speak the same protocol, so a shell
+refuses even a code-only push from a build on another protocol. Its exact
+reply says a reinstall is needed. Replacing a deck build cannot teach a fixed
+installed shell new messages, and there are no compatibility aliases for
+older protocols.
 
-Protocol 11 adds `pending` and `saving` flags to correlated `openRuns` replies,
-a `receipt` to `released`, and required `receipt`, `inherited` and `confirmed`
-metadata to `hold`.
+`openRuns` replies carry `pending` and `saving` flags, `released` carries a
+`receipt`, and `hold` requires `receipt`, `inherited` and `confirmed` metadata.
 `invalidateKeptReceipt` discards pre-confirmation file evidence, including
 predecessor receipts delivered later, without changing held data. `"unknown"`
-explicitly represents unconfirmed provenance. Untouched source receipts forward through unread or failed-read builds.
-The open-run wire and lifecycle agreement began with protocol 3. Protocol 4
-also requires the generated profile key returned in installed action settings.
-Earlier index-based shells
-as well as name-based shells require a reinstall; replacing a deck build cannot
-teach a fixed installed shell how to query or settle open runs. Both shell and
-push retain the established protocol-mismatch refusal, without compatibility
-aliases or a new authoring option.
+explicitly represents unconfirmed provenance. Untouched source receipts forward
+through unread or failed-read builds. Installed action settings must return the
+generated profile key.
 
 ### Build cleanup while retirement is pending
 
@@ -639,7 +617,7 @@ cannot acquire authority over the canonical path of a fresh same-hash build.
 Known obsolete accepted builds are eventually removed by successful cleanup;
 unrelated files, staging directories, producer-owned publications and unknown
 complete directories remain protected. These are private publication/storage
-rules within the existing protocol-3 design, with no new public API or authoring
+rules within the existing design, with no new public API or authoring
 concept.
 
 ## 5. What can be proved without hardware, and what can't

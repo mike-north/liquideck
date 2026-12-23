@@ -74,8 +74,8 @@ function secretsFolder(): string {
 
 /**
  * The file for an exact secret name. Lowercase hex represents each ASCII
- * byte without losing case. The `v1-` prefix keeps this namespace disjoint
- * from every legacy name, which contained only letters and digits.
+ * byte without losing case, so names that differ only in case stay distinct on
+ * a case-insensitive disk. The `v1-` prefix names the format.
  */
 function fileOf(name: string): string {
   if (!SECRET_NAME.test(name)) {
@@ -132,9 +132,7 @@ async function removeTemporary(file: string): Promise<void> {
  * `read` reads the file afresh on every call, so a secret stored while the
  * deck runs is used from the next refresh. It trims surrounding whitespace
  * and resolves `undefined` for an empty file or a name with no stored value.
- * The store only opens current-format entries. Legacy filenames cannot
- * establish which spelling was stored, so a name with only a legacy file
- * is missing. `read` reads bytes only from a regular file with exactly one
+ * `read` reads bytes only from a regular file with exactly one
  * link, and rejects an invalid name with a `RangeError`.
  * If a replacement unlinks the opened file before validation, `read` reopens
  * the current name once and validates that handle independently.
@@ -184,10 +182,10 @@ export const userSecrets: SecretStore = {
 };
 
 /**
- * Store a secret in the user's store, replacing the current file for its exact
- * name and leaving any legacy file alone. A symbolic link or a file with
- * multiple hard links blocks replacement. The file is readable by the user
- * only. Surrounding whitespace, such as the newline a pipe adds, is dropped.
+ * Store a secret in the user's store, replacing the file for its exact name.
+ * A symbolic link or a file with multiple hard links blocks replacement.
+ * The file is readable by the user only. Surrounding whitespace, such as the
+ * newline a pipe adds, is dropped.
  *
  * Only the `liquideck-secrets set` command stores, from a pipe, and the
  * package does not export this: deck code never stores, because a value

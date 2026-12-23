@@ -29,8 +29,7 @@ workspace scripts, and the remaining projects. Each test job builds its own
 checkout through Vitest setup and checks for temporary files left behind.
 The required `ci` check requires a success result from each of the four
 individual jobs. A failed, cancelled, skipped, or missing result fails it.
-The local gate also runs layout checks for the sample and acceptance decks
-and `check:sdk-only`.
+The local gate also runs layout checks for the sample and acceptance decks.
 The local pieces:
 
 | Script                              | What it checks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -290,17 +289,13 @@ changes the wait. The sample project's script is `pnpm run push:deck`.
   needs a reinstall. The old deck keeps
   running, its visible keys alert, and the command names the refusal and
   prints how to recover: uninstall, pack again and install fresh. A broken module or
-  refused mount also leaves the old deck running. Shells installed with
-  the former name-based page settings use a different protocol identity
-  and require a reinstall; there is no name-settings compatibility mode.
-  A name-based or invalid slot setting is refused by the new surface,
-  logged as needing reinstall, and receives no drawing or input routing.
+  refused mount also leaves the old deck running. A name-based
+  or invalid slot setting is refused by the surface, logged as needing
+  reinstall, and receives no drawing or input routing.
   An invalid reappearance revokes that slot's previous binding and pending blank.
-  Protocol 4 requires a fresh profile whose installed action settings attest
-  to the generated device, profile name and page count. Earlier fixed shells
-  cannot acquire these checks, open-run reporting or bounded settling by push.
-  A deck that cannot be built also exits 1: the command prints the error and
-  asks nothing of the shell.
+  The installed action settings must attest to the generated device, profile
+  name and page count. A deck that cannot be built also exits 1: the command
+  prints the error and asks nothing of the shell.
 - Exit **2**: no shell answered. It may not be installed, may be running
   from another project, or may not be running. A stale status file never
   counts as an answer.
@@ -310,11 +305,8 @@ its previous worker and the current mount status says running again. That
 recovery does not turn the refused attempt into success.
 
 Pushing a new worker leaves the installed shell in place. The updated worker
-retries direct image sends when it receives the rejection. The updated shell
-also retries SDK rejections for images it buffered and released after
-activation. Older shells log a rejection for an image released after
-activation. The key or slice can stay stale until another redraw sends an
-image for that slot.
+retries direct image sends when it receives the rejection. The shell also
+retries SDK rejections for images it buffered and released after activation.
 
 ### Held controls
 

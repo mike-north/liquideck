@@ -89,7 +89,7 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-/** The directory with both current and legacy entries for this test's home. */
+/** The directory with the entries for this test's home. */
 function storeFolder(): string {
   return join(home, ".config", "liquideck", "secrets");
 }
@@ -113,21 +113,6 @@ describe("the user's secret store", () => {
     await expect(userSecrets.read("apiToken")).resolves.toBe(SENTINEL);
     await expect(userSecrets.read("ApiToken")).resolves.toBe("other-sentinel");
     await expect(userSecrets.read("APITOKEN")).resolves.toBeUndefined();
-  });
-
-  it("treats legacy-only names as missing and leaves the old file intact when re-storing both spellings", async () => {
-    await mkdir(storeFolder(), { recursive: true });
-    const legacy = join(storeFolder(), "apiToken");
-    await writeFile(legacy, SENTINEL, { mode: 0o600 });
-
-    await expect(userSecrets.read("apiToken")).resolves.toBeUndefined();
-    await expect(userSecrets.read("ApiToken")).resolves.toBeUndefined();
-    await storeSecret("ApiToken", "other-sentinel");
-    await expect(userSecrets.read("ApiToken")).resolves.toBe("other-sentinel");
-    await expect(userSecrets.read("apiToken")).resolves.toBeUndefined();
-    await storeSecret("apiToken", "verified-sentinel");
-    await expect(userSecrets.read("apiToken")).resolves.toBe("verified-sentinel");
-    await expect(readFile(legacy, "utf8")).resolves.toBe(SENTINEL);
   });
 
   it("keeps both names unreadable after an attempted rotation of a hard-linked secret", async () => {

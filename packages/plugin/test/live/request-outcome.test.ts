@@ -183,17 +183,16 @@ it("publishes a selecting request when the status has no profile key", async () 
   expect(await pushDeck(p.options)).toEqual({ code: 0, message: `Running deck ${p.built.id}.` });
 });
 
-it.each([12, 13, 14])("uses only authorized advice from an exact protocol %i refusal", async protocol => {
+it.each([13, 14])("follows install advice from an exact protocol %i refusal", async protocol => {
   const p = await project();
-  const diagnostic = protocol === 12 ? "This build uses another protocol; the deck needs a reinstall." : "Shell reason.";
   outcomeGate.publish = (folder, request) => writeJson(join(folder, "response.json"), {
-    ...request, protocol, state: "refused", reason: `${diagnostic}\n\x1b[2Jopen forged`, installAdvice: "required", archive: "/unused",
+    ...request, protocol, state: "refused", reason: "Shell reason.\n\x1b[2Jopen forged", installAdvice: "required", archive: "/unused",
   });
   const result = await pushDeck(p.options);
   expect(result.code).toBe(1);
   expect(result.message.split("\n")).toEqual([
-    `  | ${diagnostic}`, "  | \\u{1b}[2Jopen forged",
-    protocol === 12 ? "Check the LiquiDeck plugin log, fix the cause, then push again." : expect.stringMatching(/uninstall LiquiDeck.*Pack this deck.*install fresh/),
+    "  | Shell reason.", "  | \\u{1b}[2Jopen forged",
+    expect.stringMatching(/uninstall LiquiDeck.*Pack this deck.*install fresh/),
   ]);
 });
 

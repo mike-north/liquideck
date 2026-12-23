@@ -23,12 +23,6 @@ import { hasCode } from "./error-code.js";
  */
 export const PROTOCOL = 13;
 
-/** First shell protocol whose exact refusal can authorize install recovery.
- *
- * @internal
- */
-export const STRUCTURED_REFUSAL_PROTOCOL = 13;
-
 /** Remove the old shell before pack selects a build that shell would roll back.
  *
  * @internal
@@ -95,45 +89,30 @@ export function parseShellConfig(raw: unknown): ShellConfig {
   return { folder, profileKey };
 }
 
-/** The push formats the shell can recognize before deciding whether to act on a build. */
-type ParsedPushRequest =
-  | {
-    readonly kind: "current";
-    /** The requested build, which the shell validates when it handles the attempt. */
-    readonly id: unknown;
-    /** The producer attempt's opaque identity. */
-    readonly requestId: string;
-    /** Whether the producer also selects the build. */
-    readonly select: boolean;
-    /** Publication metadata that does not govern current request handling. */
-    readonly at: unknown;
-  }
-  | {
-    readonly kind: "legacy";
-    /** The build to check for a protocol mismatch. */
-    readonly id: string;
-    /** The publication time distinguishes repeat legacy notifications for the same build. */
-    readonly at: string;
-  };
+/** One push attempt the shell can recognize before deciding whether to act on its build. */
+interface ParsedPushRequest {
+  /** The requested build, which the shell validates when it handles the attempt. */
+  readonly id: unknown;
+  /** The producer attempt's opaque identity. */
+  readonly requestId: string;
+  /** Whether the producer also selects the build. */
+  readonly select: boolean;
+}
 
-/** Recognize exact push attempts and older notifications that can only receive a protocol refusal.
- * Current attempts are classified by their request identity and selection flag.
+/** Recognize a push attempt by its request identity and selection flag.
  * The build id stays unvalidated until the shell can act on the request.
  *
  * @param raw - The decoded contents of `request.json`, or undefined before publication.
- * @returns A recognized request, or undefined when neither format matches.
+ * @returns A recognized request, or undefined when the record is not one.
  *
  * @internal
  */
 export function parsePushRequest(raw: unknown): ParsedPushRequest | undefined {
-  const fields = snapshotFields(raw, ["id", "requestId", "select", "at"]);
+  const fields = snapshotFields(raw, ["id", "requestId", "select"]);
   if (fields === undefined) return undefined;
-  const { id, requestId, select, at } = fields;
+  const { id, requestId, select } = fields;
   if (typeof requestId === "string" && requestId.length > 0 && typeof select === "boolean") {
-    return { kind: "current", id, requestId, select, at };
-  }
-  if (typeof requestId !== "string" && typeof id === "string" && typeof at === "string") {
-    return { kind: "legacy", id, at };
+    return { id, requestId, select };
   }
   return undefined;
 }
@@ -203,7 +182,7 @@ export interface PushRequest {
   readonly requestId: string;
   /** Whether this request also selects the build before the shell handles it. */
   readonly select: boolean;
-  /** Publication time for shells that predate request IDs. */
+  /** When the producer published this request. */
   readonly at: string;
 }
 
@@ -254,7 +233,7 @@ export function parsePushOutcome(raw: unknown, refusalRecord = false): PushOutco
   const { id, requestId, protocol, reason, installAdvice } = fields;
   const state = refusalRecord ? "refused" : fields.state;
   if (typeof id !== "string" || typeof protocol !== "number" || !Number.isSafeInteger(protocol)
-    || protocol < 12 || (state !== "running" && state !== "refused")) return undefined;
+    || (state !== "running" && state !== "refused")) return undefined;
   const outcome: PushOutcome = {
     id, protocol, state,
     ...(typeof requestId === "string" ? { requestId } : {}),
@@ -414,7 +393,6 @@ export async function readInstalledDifference(folder: string, candidate: Profile
 export function profileDifference(installed: ProfileKey, candidate: ProfileKey): string | undefined {
   if (installed.deviceType !== candidate.deviceType) return "this change targets another device";
   if (installed.name !== candidate.name) return "this change changes the profile name";
-  if (!isProfileKey(installed) || !isProfileKey(candidate)) return "this profile has no valid physical page count; reinstall the index-based profile";
   if (candidate.pageCount > installed.pageCount) return "this change adds profile pages";
   if (candidate.pageCount < installed.pageCount) return "this change removes profile pages";
   return undefined;

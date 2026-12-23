@@ -150,7 +150,7 @@ None of these are made on this branch.
    - **Fix:** in core, log a source's failure once, and again only when the reason changes or after the source has recovered. Then a real outage reads as one line instead of a flood. Test it in core's runtime tests: one line for repeated identical failures, a new line when the reason changes.
 
 ## Evidence
-Everything is in `experiments/08-device-checks/`.
+The evidence is in `experiments/08-device-checks/evidence/`. The plugin entries import files that no longer exist, so the builds no longer run, and the scripts were removed with them. All code named in this note is [at `d8b1c05`](https://github.com/mike-north/liquideck/tree/d8b1c05/experiments/08-device-checks).
 - **Code:** `build.ts`, `plugin-entry.ts`, `deck/devchecks.tsx`, `ramp.ts`, `analyze.ts`, `desync.ts`, `snap.sh`, `simulator-smoke.ts`.
 - **Event log:** `evidence/events.jsonl` (1,410 lines) is every logged event except the image sends. Each acceptance-deck warning that a stand-in source is unwired, or a secret isn't stored, is kept once per plugin start rather than on every retry; those repeats were 6,797 lines.
 - **Image sends:** the full log with sends (~280k lines, 16 MB) and the recordings (`evidence/video/*.mkv`, 4.1 GB) are kept locally, not committed. The per-run tables and analyses are committed.

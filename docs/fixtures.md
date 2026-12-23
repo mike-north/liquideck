@@ -663,18 +663,7 @@ opening tags, attribute-less tags, closing tags, `/>`, `return (` and
 `) : (`, so JSX is not penalised for its closing tags. The judge classes
 what is left as intent or plumbing.
 
-A run is scored as the scenario its `run.json` names. A run driven as one
-scenario but prepared under another, such as one prepared before its
-scenario existed, is relabelled before it is scored:
-
-```bash
-node scripts/evals/relabel.ts <run-dir> whole-deck --reason "prepared before the whole-deck scenario existed"
-```
-
-It moves the label only when every turn sent was the scenario's sentence of
-the same number (trailing whitespace aside) and the project was prepared
-from the scenario's fixture, and the record keeps its old label and the
-reason under `relabelled`. Only `run.json` changes.
+A run is scored as the scenario its `run.json` names.
 
 When no wanted key is found, no question can be observed, so `score.ts`
 does not dispatch the reader and leaves every question unscored with the

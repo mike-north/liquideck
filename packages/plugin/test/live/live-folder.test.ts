@@ -17,21 +17,17 @@ const roots: string[] = [];
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }); });
 const deckModule = fileURLToPath(new URL("../../../../fixtures/counter-only/src/deck.ts", import.meta.url));
 
-/** Stable publication fields shared by current and legacy producers. */
+/** Stable publication fields shared by the requests below. */
 const publication = { id: "a".repeat(64), at: "2026-12-03T12:00:00.000Z" };
 
 it.each([true, false])("parses a current push with select set to %s", select => {
   const request = { ...publication, requestId: "attempt", select };
-  expect(parsePushRequest(request)).toEqual({ kind: "current", ...request });
+  expect(parsePushRequest(request)).toEqual({ id: publication.id, requestId: "attempt", select });
 });
 
 it("recognizes the current envelope before build-id validation and without a publication time", () => {
   const request = { id: 42, requestId: "attempt", select: false };
-  expect(parsePushRequest(request)).toEqual({ kind: "current", ...request, at: undefined });
-});
-
-it.each([publication, { ...publication, requestId: null }])("parses a legacy push without a string request identity", raw => {
-  expect(parsePushRequest(raw)).toEqual({ kind: "legacy", ...publication });
+  expect(parsePushRequest(request)).toEqual(request);
 });
 
 it.each([
@@ -39,8 +35,8 @@ it.each([
   ["a null record", null],
   ["a primitive", "attempt"],
   ["an empty record", {}],
-  ["a legacy record without a build id", { at: publication.at }],
-  ["a legacy record without a string publication time", { id: publication.id, at: 42 }],
+  ["a record without a request identity", publication],
+  ["a non-string request identity", { ...publication, requestId: null, select: false }],
   ["an empty request identity", { ...publication, requestId: "", select: false }],
   ["a missing selection flag", { ...publication, requestId: "attempt" }],
   ["a non-boolean selection flag", { ...publication, requestId: "attempt", select: "false" }],
