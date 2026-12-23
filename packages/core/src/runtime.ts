@@ -793,7 +793,10 @@ interface Operation {
 /** Mount-local identity and validation memory for one explicitly registered source. */
 interface DueEntry {
   readonly source: KeptSource<unknown>;
+  /** Every moment whose admission, terminal refusal or skip prevents another attempt. */
   readonly attempted: Set<number>;
+  /** The attempted moments bypassed by the elapsed-work rules, for this mount's selector. */
+  readonly skipped: Set<number>;
   /** Diagnostic suppression follows data versions, not clock ticks or frame queries. */
   version: number;
   failure: string | undefined;
@@ -955,6 +958,11 @@ function dueWorkOf(given: unknown): { readonly at: number; readonly work: DueWor
   const at = snapToBeat(moment).getTime();
   if (!Number.isFinite(at)) throw new Error("its moment is an invalid Date");
   return { at, work: { at: moment, perform: now => Reflect.apply(perform, given, [now]) as Effects } };
+}
+
+/** Selection and external comparisons use the same mount-local skip history. */
+function readDue(entry: DueEntry, state: SourceState, value: unknown): DueEntry["description"] {
+  return dueWorkOf(state.kept?.internals.due?.(value, at => entry.skipped.has(snapToBeat(at).getTime())));
 }
 
 const runnings = new WeakMap<MountedDeck, Running>();
@@ -1577,7 +1585,7 @@ class Running {
       const definition = sourceInternals(source);
       if (definition.kind !== "kept" || definition.due === undefined) throw new TypeError(`${source.name} in dueSources must be a kept source with due work.`);
       dueNames.set(source.name, source);
-      this.dueEntries.set(source, { source, attempted: new Set(), version: -1, failure: undefined, description: undefined, piece: undefined, checked: false, dirtyExternal: false, externalMoment: undefined, holds: [] });
+      this.dueEntries.set(source, { source, attempted: new Set(), skipped: new Set(), version: -1, failure: undefined, description: undefined, piece: undefined, checked: false, dirtyExternal: false, externalMoment: undefined, holds: [] });
     }
 
     const undoNames = new Set<string>();
@@ -1612,7 +1620,7 @@ class Running {
         const state = this.sources.known(source);
         try {
           entry.externalMoment = state?.kept?.status === "loaded"
-            ? { at: dueWorkOf(state.kept.internals.due?.(state.value))?.at } : undefined;
+            ? { at: readDue(entry, state, state.value)?.at } : undefined;
         } catch { entry.externalMoment = undefined; }
       }
       entry.dirtyExternal = true;
@@ -1634,9 +1642,8 @@ class Running {
   private carryOwnProgress(piece: DuePiece, state: SourceState, value: unknown): void {
     const entry = piece.entry;
     if (state.source !== entry.source || !entry.dirtyExternal || entry.externalMoment === undefined) return;
-    const due = state.kept?.internals.due;
     try {
-      if (dueWorkOf(due?.(state.value))?.at === entry.externalMoment.at) entry.externalMoment = { at: dueWorkOf(due?.(value))?.at };
+      if (readDue(entry, state, state.value)?.at === entry.externalMoment.at) entry.externalMoment = { at: readDue(entry, state, value)?.at };
     } catch { /* A description that cannot be worked out leaves the comparison conservative. */ }
   }
 
@@ -1716,7 +1723,7 @@ class Running {
   /** Pure descriptions may heal on later data without marking any scheduling attempt. */
   private describeDue(entry: DueEntry, state: SourceState): DueEntry["description"] {
     try {
-      const description = dueWorkOf(state.kept?.internals.due?.(state.value));
+      const description = readDue(entry, state, state.value);
       entry.failure = undefined;
       return description;
     } catch (error) {
@@ -1937,7 +1944,7 @@ class Running {
           // external change with its actual starting moment, not that piece's
           // original identity. Unknown starting data waits conservatively.
           if (piece?.begun === true && entry.dirtyExternal && entry.externalMoment === undefined && !finished) continue;
-          const next = this.describeDue(entry, state);
+          let next = this.describeDue(entry, state);
           const moved = piece !== undefined && (piece.begun && entry.dirtyExternal ? entry.externalMoment?.at !== next?.at : next?.at !== piece.at);
           if (piece?.begun === true && !finished && !moved && piece.cancelled === undefined) {
             entry.dirtyExternal = false;
@@ -1969,20 +1976,34 @@ class Running {
           let before: { readonly own: number; readonly clock: number } | undefined;
           if (piece !== undefined && settledAt !== undefined && next !== undefined && !(entry.dirtyExternal && moved)) {
             before = { own: settledAt, clock: settledAt + piece.waited };
-            const hold = entry.holds.find(each => each.from < next.at && next.at <= each.until);
-            if (next.at === piece.at) this.dueLog(piece, "is still due after its actions settled; not repeated in this mount");
-            else if (next.at <= settledAt || hold !== undefined) {
-              const skip = next.at <= piece.begunAt ? "it was already due when the work before it began"
-                : hold?.replayed === true || (next.at <= settledAt && piece.catchingUp) ? "it elapsed while the work before it was catching up" : undefined;
-              if (skip !== undefined) {
-                entry.attempted.add(next.at);
-                this.dueLog(this.duePiece(entry, next.at), `was not performed: ${skip}`);
-              } else {
+            // A skipped moment leaves the predecessor and its holds in place.
+            // If the selector returns any skipped moment again, stop asking.
+            while (next !== undefined && !entry.skipped.has(next.at)) {
+              const at = next.at;
+              if (at === piece.at) {
+                this.dueLog(piece, "is still due after its actions settled; not repeated in this mount");
+                break;
+              }
+              const hold = entry.holds.find(each => each.from < at && at <= each.until);
+              if (at > settledAt && hold === undefined) break;
+              const skip = at <= piece.begunAt ? "it was already due when the work before it began"
+                : hold?.replayed === true || (at <= settledAt && piece.catchingUp) ? "it elapsed while the work before it was catching up" : undefined;
+              if (skip === undefined) {
                 // Running late uses up the hold's one late run, whether the
                 // piece's own timeline reached the moment or not.
-                catchingUp = next.at <= settledAt;
+                catchingUp = at <= settledAt;
                 if (hold !== undefined) hold.replayed = true;
+                break;
               }
+              const attempted = entry.attempted.has(at);
+              if (!attempted) {
+                entry.attempted.add(at);
+                entry.skipped.add(at);
+              }
+              this.dueLog(this.duePiece(entry, at), `was not performed: ${skip}`);
+              // A restored moment that already ran or failed still ends the search.
+              if (attempted) break;
+              next = this.describeDue(entry, state);
             }
           }
           if (next !== undefined && entry.attempted.has(next.at) && entry.description?.at !== next.at && !finished) {

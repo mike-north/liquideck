@@ -26,9 +26,10 @@ ordinary press path, and field take-back has its own documented limit (§5).
 It is not a guarantee that every downstream effect preserves every press. An overtaken acknowledgement can leave the undo owed for a later mount, and
 in this mount too: its moment stays attempted, although an ordinary write can still end or move the record before the next mount.
 
-Keep `due(data)` returning `{ at, perform(now) }`. Re-evaluate that pure callback
-at a fresh admission check; first admission or a terminal planning outcome
-consumes the attempt, while waiting does not.
+Keep `due(data, wasSkipped?)` returning `{ at, perform(now) }`. Re-evaluate that
+pure callback at a fresh admission check. First admission or a terminal
+planning outcome consumes the attempt, while waiting does not. A list can use
+`wasSkipped(at)` to select a later moment after an elapsed-work skip (§4).
 Use `now` to select what is still right to do late. Dispatch an admitted action
 in the same synchronous turn as applying its expected changes, without waiting
 for their saves. On restart, perform what the loaded data still owes, late and
@@ -743,6 +744,15 @@ committed test; sketch S7 agrees, and C3's §6 row first pins it.
 - A moment after the begin reached on the piece's own timeline at settlement runs late as **catching up**, subject to the hold rule below.
 - A moment reached on a catching-up piece's own timeline at settlement is skipped with `it elapsed while the work before it was catching up`, regardless of any hold.
 - A moment still future on the own timeline schedules normally, subject to the hold rule below. A skipped record remains for a later mount.
+
+After a skip, the runtime calls `due(data, wasSkipped)` again. A list can use
+the predicate to return its earliest item whose moment has yet to be skipped
+in this mount. Each newly described moment is judged against the same settled
+piece and its holds. A description that returns any already-skipped moment
+ends the search, so an earliest-only selector that ignores skip history still
+waits at the same item. The predicate uses the source and scheduled millisecond
+(snapped unless exact), and only records elapsed-work skips of moments with no
+prior attempt. It does not transfer to a new mount or change the kept record.
 
 A piece is open only while its own runs are, not while saves or a waiting continuation remain. Its scope stays held through its own saves, except that cancellation ends the scope when its bodies are aborted, even if the take-back save is in flight. The own timeline judges reachedness: it starts at the begin and advances only while the piece is open, so it leaves out every wait for admission and any offset the begin inherited. Its settlement is the begin plus its open time.
 
@@ -1621,6 +1631,9 @@ the next moment from the run's now rather than the old scheduled time; a body
 lasting beyond its period can still trigger the documented past-next bound.
 Explain that a skipped recurrence is eligible again on a new mount, not on later
 beats in the same mount.
+For a reminder list that should continue after a skip, teach the earliest
+selection with `wasSkipped(at)`. Test consecutive skips, a later reminder
+running in the same mount, and a new mount admitting a retained skipped item.
 
 The designer teaches that due-caused reactions retain ordinary supersession and
 need their own late-feedback guard. Exclusive has one meaning: a later admitted
@@ -1643,8 +1656,9 @@ period where public behaviour contradicts teaching deferred to another PR.
 
 **Implemented authoring API.** C1 implements the source-local `due(data)` returning
 `DueWork` and the deck's `dueSources` registration, as recorded in
-[core's API report](../../packages/core/etc/core.api.md). This covers the
-discovery and admission surface below. C2 implements the due-body write
+[core's API report](../../packages/core/etc/core.api.md). Issue #437 adds the
+optional `wasSkipped` predicate to that callback for mount-local selection.
+C2 implements the due-body write
 contract for the owning source and ordinary kept sources. Writes and expected
 changes to another listed due source were refused until C3, which admits them
 under the conservative conflict rule (§4).
@@ -1673,8 +1687,8 @@ export interface DueWork {
 }
 
 // Addition to KeptSourceSpec<Shape>:
-/** Pure obligation from kept data; undefined means none. */
-due?(data: DataOf<Shape>): DueWork | undefined;
+/** Pure obligation from kept data and, for lists, this mount's skip history. */
+due?(data: DataOf<Shape>, wasSkipped?: (at: Date) => boolean): DueWork | undefined;
 
 // Addition to DeckSpec:
 /** All this deck's kept sources with due; every entry loads at mount. */

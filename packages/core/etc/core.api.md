@@ -468,7 +468,7 @@ export interface KeptSource<Data> extends Source<Data> {
 
 // @public
 export interface KeptSourceSpec<Shape extends DataShape> {
-    due?(data: DataOf<Shape>): DueWork | undefined;
+    due?(data: DataOf<Shape>, wasSkipped?: (at: Date) => boolean): DueWork | undefined;
     readonly initial: DataOf<Shape>;
     readonly name: string;
     readonly shape: Shape;
