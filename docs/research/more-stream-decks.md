@@ -16,12 +16,15 @@ hardware). Facts marked *unverified* need a device or a profile export first.
   makes the later change larger. This is a refactor with no behavior change.
 - **Ship models by table entry, with a stated confidence for each.** Mike owns
   only a 15-key (early generation) and a + XL (late generation), which stand in
-  for the rest as far as section 7 says; a hardware run per model is not possible. A model is *hardware-verified* (those two) or *facts-only* (everything
+  for the rest as far as section 8 says; a hardware run per model is not possible. A model is *hardware-verified* (those two) or *facts-only* (everything
   else, built from Elgato's published facts and run on the emulated app). The
   first second model is the 15-key (device type 0): it has no dials and no
   strip, so it proves the "no touch strip" rule on real hardware.
-- **A deck stays written for one model.** `DeckSpec.device` already names it.
-  A deck that adapts to several grids is a separate, later question (section 6).
+- **A project is written once and laid out per model.** Keys, dials, sources,
+  actions and containers are model-independent; only the layout (which control
+  sits where, which dials, which strip) is per model. A project exports one
+  layout per model it supports (section 6). A model with no dials or strip
+  simply gets a layout without them.
 - **Support in tiers**, so the list of models is a table, not a promise:
   keys-only grids first, dial-and-strip models next, the odd shapes last or
   never.
@@ -91,10 +94,12 @@ model lacks are a mount error with a message naming the model (a `dials` entry
 on a 15-key deck), and in types where practical. No strip is a normal state:
 `strip` and `dials` are simply not allowed.
 
-**C. One deck adapts to any model.** Authors write layouts per grid or a
-flow layout. This is a new authoring concept with real expressive-power cost
-and no demonstrated need; no user project exists yet to show what adapting
-should mean (nobody has installed LiquiDeck). Park it.
+**C. One deck file that adapts itself to any model, at run time.** Authors
+write a flow layout and the runtime places things. This is a new authoring
+concept with real expressive-power cost: nothing shows what automatic placement
+should do with a dial control on a deck with no dials. Not proposed. Option B
+gets the reuse Mike wants (section 6) without it: the reusable part is the
+controls, the per-model part is a short layout.
 
 ## 5. Proposed shape of B
 
@@ -117,21 +122,102 @@ should mean (nobody has installed LiquiDeck). Park it.
 Public API changes (`DeviceType`, `DeckSpec`, a new exported constant per
 model) mean `etc/*.api.md` reports change and the API review runs.
 
-## 6. Where the line falls
+## 6. One project, several models
+
+Mike's constraint: something built with LiquiDeck should be useful across
+decks. The code already points that way. In `examples/sample-deck`, every key
+and dial is its own module under `src/keys/`, and `src/deck.ts` is, in its own
+words, "the only module that places controls." The proposal makes that
+separation the rule and lets a project have more than one layout.
+
+**The split.**
+
+| Reusable across models | Per model |
+|---|---|
+| Keys, containers, dials, strip layers | Which control sits at which row and column |
+| Sources, kept sources, actions, reactions, undo | Which pages exist and what is on them |
+| Styles | Which dials and whether a strip layer is used |
+
+**How a project serves several models.** The project exports one deck per
+model it supports, each made by `defineDeck` with its own `device`. The plugin
+installs the profile for the device the app reports and mounts the matching
+deck. Because a layout is just TypeScript, authors share work without a new
+framework concept: a function from device facts to a deck spec, called once
+per model. The core change is only to export `deviceFacts` and the device
+constants (already public) and let `defineDeck` accept any known device.
+
+```ts
+const layouts = [STREAM_DECK, STREAM_DECK_PLUS_XL].map((device) =>
+  defineDeck({ device, pages: pagesFor(deviceFacts(device)), ...dialsFor(device) }),
+);
+```
+
+How the plugin discovers more than one deck (a default array export, or a
+named export per model) is a detail for the implementation ticket.
+
+**Controls that need a dial or strip on a model without one.** Reusable
+controls come in two kinds. Keys and containers need only keys, so they work
+anywhere. A dial or strip layer needs hardware that a keys-only model lacks, so
+it cannot be "laid out" there. Rules:
+
+1. A layout for a keys-only model cannot list `dials` or `strip`.
+   `defineDeck` throws naming the model, rather than silently dropping them.
+   Dropping would let a deck ship with a control the user can never reach.
+2. A dial-only behavior needs a key stand-in on a keys-only model. The AV dial
+   in the sample is one control (turn and press) that a keys-only layout would
+   replace with, say, two keys and a toggle. That is author work the framework
+   does not guess at. A later helper could build the stand-in from the dial's
+   own spec, but nothing shows the need yet.
+3. What a strip layer shows (the calendar timeline) has no home on a keys-only
+   model; the author picks a key, a container or nothing.
+4. Sources, kept data and reactions do not depend on layout and run
+   unchanged. A reaction that fires on a state still fires on a model with no
+   dials.
+
+**What an author does per model.** Write the layout: place the controls on
+that grid, choose the dial and strip layer if the model has them, and write
+stand-ins for any dial-only control. They also run the deck's tests once per
+model; the test deck takes the model from the deck, so a shared control's own
+tests run once and layout tests run per model. A check that every declared
+model mounts (one `mountDeck` per layout) is a proposal for the testing
+package.
+
+**What in the current code makes this hard, plainly.**
+
+- Module constants: `KEY_SIZE`, `SLICE_SIZE`, `STRIP_SIZE` and `DEVICE` come
+  from the + XL, so no second model can exist until section 5 lands. This is
+  the first blocker.
+- Pictures: the built-in parts (`Ring`, `Icon`, `Words`, `Lines`) size
+  themselves from `KEY_SIZE`, so a control built from them scales with the
+  key. A control that hard-codes pixel coordinates in its JSX would not: on a
+  72 px key it overflows. Whether the existing examples do this is
+  *unverified*; a check on them is part of stage 1.
+- Containers: a container opens a row of keys relative to a placement. How it
+  behaves when the grid is narrower (a 5 × 3 grid against 9 × 4) is
+  *unverified*; it needs a test on the 15-key facts, and may need the
+  container to be told how many columns it has.
+- Page names: `showPage(name)` is by name, so every layout that uses a page
+  must name it the same. A smaller grid may need more pages, so names that
+  exist on one layout but not another are an error at mount, not a surprise
+  at a press.
+- Teaching: deck-kit says "six dials" and puts `STREAM_DECK_PLUS_XL` in
+  examples, so an agent following it writes a + XL-only deck by default.
+
+## 7. Where the line falls
 
 | Stage | Supports | Gate to enter |
 |---|---|---|
 | 0 (today) | + XL | |
 | 1 | Refactor to B with the + XL still the only model | no behavior change; existing tests pass; a test deck on a second fake model |
-| 2 | + 15-key (type 0), hardware-verified | one hardware run on Mike's 15-key (section 7, level 3) |
-| 3 | Mini, XL, +, as *facts-only* | facts entered and cross-checked from two sources (section 7, levels 1 and 2); emulated-app tests pass; labelled untested on hardware |
+| 2 | + 15-key (type 0), hardware-verified | one hardware run on Mike's 15-key (section 8, level 3) |
+| 3 | Mini, XL, +, as *facts-only* | facts entered and cross-checked from two sources (section 8, levels 1 and 2); emulated-app tests pass; labelled untested on hardware |
 | Later | Neo, Studio, per-grid adapting decks | each needs its own design: a new control or a new authoring idea |
 
 Stage 1 is the decision that costs the most to postpone. Stage 2 is the answer
 to "MVP versus general": the MVP is the code that can host more than one
 model, shipped with two verified.
 
-## 7. Supporting a model nobody here owns
+## 8. Supporting a model nobody here owns
 
 Mike has a 15-key and a + XL; a hardware run per model is not available. Three
 levels of evidence, each labelled in the facts table so nothing claims more
@@ -201,12 +287,12 @@ grid size at runtime, so a mismatch between the deck's declared device and
 what is plugged in can be a startup error, with no hardware needed to write
 it.
 
-## 8. Decisions for Mike
+## 9. Decisions for Mike
 
 1. Do stage 1 (refactor with no behavior change) now? Recommended yes.
 2. Is the 15-key the first second model? Recommended yes, since it is owned
    and exercises "no strip, no dials".
-3. Confirm decks stay per-model for now (option C parked).
-4. Accept the facts-only label (section 7) for models without a hardware run,
+3. Confirm the split in section 6: controls are shared, each project exports one layout per model, and no run-time auto-layout (option C parked). This replaces my earlier "one model per deck" recommendation.
+4. Accept the facts-only label (section 8) for models without a hardware run,
    with the emulated app plus Mike's two decks as the verification, instead of
    gating every model on hardware.
