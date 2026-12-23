@@ -15,8 +15,8 @@ hardware). Facts marked *unverified* need a device or a profile export first.
   while only one model exists, because every new feature that reads `DEVICE`
   makes the later change larger. This is a refactor with no behavior change.
 - **Ship models by table entry, with a stated confidence for each.** Mike owns
-  only a 15-key and a + XL, so a hardware run per model is not possible (section
-  7). A model is *hardware-verified* (those two) or *facts-only* (everything
+  only a 15-key (early generation) and a + XL (late generation), which stand in
+  for the rest as far as section 7 says; a hardware run per model is not possible. A model is *hardware-verified* (those two) or *facts-only* (everything
   else, built from Elgato's published facts and run on the emulated app). The
   first second model is the 15-key (device type 0): it has no dials and no
   strip, so it proves the "no touch strip" rule on real hardware.
@@ -153,6 +153,30 @@ than it has:
    If the emulator matches reality on a keys-only model and a dial-and-strip
    model, that is the best evidence available that its model of the app
    carries to the others. It is evidence, not proof.
+
+### What the two decks stand in for
+
+Mike's working assumption: models differ mainly in button count, so one
+early-generation deck (the 15-key) and one late-generation deck (the + XL)
+are enough. The research supports that for the keys-only family and for the
+two dial-and-strip models, and not beyond:
+
+| Model | Stood in for by | What the two decks do not cover |
+|---|---|---|
+| Original, MK.2, Scissor, 15-key Module | the 15-key (same type 0) | nothing material |
+| Mini, 6-key Module | the 15-key, by shape (keys only) | a 3 × 2 grid, much smaller than the 15-key's; 80 px keys; the Mini takes BMP and rotated images over HID, but the app does that, not a plugin (*unverified*) |
+| XL, 32-key Module | the 15-key for behavior, the + XL for grid size | 8 × 4 with no dials: a larger keys-only grid than the 15-key, and 96 px keys |
+| + | the + XL | four dials instead of six, a 4-slice strip, 120 px keys; a count change, so low risk |
+| Neo | neither | an infobar and two touch keys that are not keys, dials or a strip; 7.6 adds a `"Neo"` controller. Needs its own design |
+| Studio | neither | 16 × 2 keys, two dials at the sides, no strip, disputed key size. Needs its own design |
+| Pedal, Mobile, Galleon, Corsair, SCUF | neither | not key grids or unconfirmed; not planned |
+
+So "early and late generation" covers every model with keys, optional dials
+and a strip in one row. It does not cover the Neo and the Studio, where the
+difference is a new kind of control, not a button count; those stay out of the
+supported list until designed. It also does not settle key image size, which
+varies 72 to 144 px across supported models and is the one property of the
+keys-only family the two decks barely sample (72 px and the + XL's).
 
 What this cannot verify, and how to close each gap:
 
