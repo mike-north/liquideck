@@ -289,10 +289,14 @@ it.
 
 ## 9. Decisions for Mike
 
-1. Do stage 1 (refactor with no behavior change) now? Recommended yes.
-2. Is the 15-key the first second model? Recommended yes, since it is owned
-   and exercises "no strip, no dials".
-3. Confirm the split in section 6: controls are shared, each project exports one layout per model, and no run-time auto-layout (option C parked). This replaces my earlier "one model per deck" recommendation.
-4. Accept the facts-only label (section 8) for models without a hardware run,
-   with the emulated app plus Mike's two decks as the verification, instead of
-   gating every model on hardware.
+Settled by Mike on 2026-12-23 (spoken, recorded by the project thread):
+
+- The 15-key is the first second model.
+- Models without a hardware run carry the facts-only label (section 8).
+- Decks are not written for one model: controls are shared and each project
+  exports a layout per model (section 6).
+
+Open:
+
+1. Do stage 1 (the refactor with no behavior change) now? Recommended yes. No
+   work on it has started.
