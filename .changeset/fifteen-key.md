@@ -6,3 +6,5 @@
 ---
 
 Support single-model projects for the 15-key Stream Deck.
+
+A deck with an unresolved device type may declare keys only. Narrow the device to the + XL before adding dials or a strip; narrow device facts by `type` before reading a strip.

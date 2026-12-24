@@ -42,9 +42,7 @@ export type DeviceType = typeof STREAM_DECK | typeof STREAM_DECK_PLUS_XL;
  *
  * @public
  */
-export interface DeviceFacts {
-  /** The device type the Stream Deck app reports, which keys this lookup. */
-  readonly type: DeviceType;
+export interface CommonDeviceFacts {
   /** The model's marketing name, for a human reading a surface or a log. */
   readonly name: string;
   /**
@@ -66,19 +64,36 @@ export interface DeviceFacts {
   readonly keyImageSize: number;
   /** How many dials the device has. The app does not report this. */
   readonly dials: number;
-  /**
-   * The touch strip, as the slices a surface draws it in, or undefined when absent.
-   *
-   * The strip is one slice per dial, tiled left to right with no visible
-   * seams. Anything drawn past a slice's edge is silently discarded by the
-   * Stream Deck app, so a surface treats each slice as its own canvas.
-   */
-  readonly strip: {
-    readonly slices: number;
-    readonly sliceWidth: number;
-    readonly sliceHeight: number;
-  } | undefined;
 }
+
+/**
+ * The fixed facts for a device, correlated with its reported type.
+ *
+ * A missing strip is represented by `undefined`.
+ *
+ * @public
+ */
+export type DeviceFacts = CommonDeviceFacts & (
+  | {
+    /** The device type reported by the app. */
+    readonly type: typeof STREAM_DECK;
+    /** The 15-key model has no strip. */
+    readonly strip: undefined;
+  }
+  | {
+    /** The device type reported by the app. */
+    readonly type: typeof STREAM_DECK_PLUS_XL;
+    /** The strip's physical slices and their drawing dimensions. */
+    readonly strip: {
+      /** The number of slices, one per dial. */
+      readonly slices: number;
+      /** A slice's width in pixels. */
+      readonly sliceWidth: number;
+      /** A slice's height in pixels. */
+      readonly sliceHeight: number;
+    };
+  }
+);
 
 /**
  * The facts for every known device type.
@@ -87,7 +102,7 @@ export interface DeviceFacts {
  * Phase 1 hardware experiments (dials, strip slices, key image size, profile
  * model string).
  */
-const FACTS: Readonly<Record<DeviceType, DeviceFacts>> = {
+const FACTS: { readonly [T in DeviceType]: Extract<DeviceFacts, { readonly type: T }> } = {
   [STREAM_DECK]: {
     type: STREAM_DECK,
     name: "Stream Deck (15-key)",
@@ -115,6 +130,6 @@ const FACTS: Readonly<Record<DeviceType, DeviceFacts>> = {
  *
  * @public
  */
-export function deviceFacts(type: DeviceType): DeviceFacts {
+export function deviceFacts<T extends DeviceType>(type: T): Extract<DeviceFacts, { readonly type: T }> {
   return FACTS[type];
 }

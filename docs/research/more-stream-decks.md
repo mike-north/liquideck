@@ -102,14 +102,13 @@ controls, the per-model part is a short layout.
 ## 5. Proposed shape of B
 
 1. `DeviceFacts` gains the capability it needs to say "none": `dials: 0` and
-   `strip: undefined` for tier 1, with `keys`, `keyImageSize` per model.
+   `strip: undefined` for tier 1, with `keys` per model and a shared 144-pixel key canvas.
 2. `mountDeck` reads `spec.device`, looks up the facts, and passes them down
    instead of importing `DEVICE`. Drawing helpers take the facts (or a derived
    `Geometry`) instead of module constants.
 3. `DeckSpec` types dials and strip by device: allowed only when the facts
    have them. `defineDeck` keeps rejecting what the device lacks.
-4. The plugin manifest lists one profile per supported device type, and a
-   deck's pack includes the profile for its own device. `profileModel` strings
+4. Each pack lists and includes one profile for its declared device. `profileModel` strings
    are read from a profile the app exported for that model, never guessed:
    the research found the community strings disagree. Section 8 says when the
    field may be left out.
@@ -166,7 +165,7 @@ to choose a layout:
 | A thin entry file per model, each packed and installed as its own plugin | no runtime change | an author with two decks installs twice, and the two compete for one plugin identity, which needs solving |
 | One install holding every layout, chosen by the reported device type | one install, follows the device | discovery of several decks, one profile per model, slot keys that include the device |
 
-One device at a time is the proposed scope; two decks plugged in at once is out.
+When two decks are plugged in, one deck at a time is served; serving both at once remains out of scope.
 Either option needs tests for replug, restart with kept data, a push with
 pending work, and reinstall on a different model. Kept data is stored per
 installed project, so whether a new model inherits it is a storage decision to
@@ -243,13 +242,13 @@ package.
   Scaling on the 15-key still needs a physical-device check.
 - Containers: a container opens a row of keys relative to a placement. How it
   behaves when the grid is narrower (a 5 × 3 grid against 9 × 4) is
-  *unverified*; it needs a test on the 15-key facts, and may need the
-  container to be told how many columns it has.
+  tested at the right edge of the 5 × 3 grid, including refusal when its area
+  crosses the edge.
 - Page names: `showPage(name)` is by name. A shared key whose tap returns
   `showPage("details")` mounts on a layout with no such page and fails only
   when pressed, so each layout's tests must press the keys that navigate.
-- Teaching: deck-kit says "six dials" and puts `STREAM_DECK_PLUS_XL` in
-  examples, so an agent following it writes a + XL-only deck by default.
+- Teaching: setup asks which model the user owns, and the layout guide includes
+  a 15-key example with page keys.
 
 ## 7. Where the line falls
 
@@ -322,8 +321,9 @@ What this cannot verify, and how to close each gap:
 
 | Unverified for a facts-only model | Why | How to get it |
 |---|---|---|
-| Profile model string (`Device.Model`) | The app never reports it; community lists disagree | One profile export from an owner of that model, or a user report. Never guess it. Omitting the field is allowed only once a generated profile without it has been seen to import and activate, checked first on the 15-key |
+| Profile model string (`Device.Model`) | The app never reports it; community lists disagree | One profile export from an owner of that model, or a user report. Never guess it. The 15-key pack omits the field; import and activation still need a physical 15-key run |
 | Real key image size and how the app scales our picture | Sources disagree on some models | Compare a 15-key screenshot of the device against a drawn key; for others, ask an owner for a photo of a test key |
+| Native page navigation on the 15-key | The generated profile assigns all keys to LiquiDeck; there is no strip swipe | Check the real app's navigation alongside `showPage` keys during the 15-key run |
 | That our generated profile imports and activates | App-side behavior | Level 3 on the owned models; for others, an owner runs one command and reports |
 | Page switching and strip behavior on a + | Observed only on the + XL | An owner of that model runs the existing device checks (`findings/08-device-checks.md`) |
 | Timing and rendering quirks | Hardware-specific | Not obtainable without the device; accept and label |

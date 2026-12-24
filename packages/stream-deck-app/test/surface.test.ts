@@ -2160,5 +2160,25 @@ describe("the 15-key Stream Deck", () => {
     expect(() => defineDeck({ device: STREAM_DECK, pages: [], strip: stripLayer({ show: () => null }) })).toThrow(/Stream Deck.*no touch strip/);
     const deck = defineDeck({ device: STREAM_DECK, pages: [page("home", [at(0, 5, key({ show: () => null }))])] });
     expect(() => host(deck)).toThrow(/3 rows and 5 columns/);
+    const crossing = container({ area: { rows: 1, columns: 2 }, shows: () => "open", content: () => [] });
+    expect(() => host(defineDeck({ device: STREAM_DECK, pages: [page("home", [at(1, 4, crossing)])] }))).toThrow(/3 rows and 5 columns/);
   });
+});
+
+
+it("ignores invalid slots on a keys-only host without sending slice images", () => {
+  let listeners: AppListeners | undefined;
+  const deck = defineDeck({ device: STREAM_DECK, pages: [page("home", [])] });
+  const { app, time, hosted } = host(deck, { app: emulated => ({ ...emulated, listen(next) { listeners = next; emulated.listen(next); } }) });
+  const before = app.imageCommands.length;
+  if (listeners === undefined) throw new Error("missing listeners");
+  for (const appearance of [
+    { slot: "dial", kind: "dial" as const, coordinates: { row: 0, column: 0 } },
+    { slot: "off-key", kind: "key" as const, coordinates: { row: 2, column: 5 } },
+    { slot: "negative", kind: "key" as const, coordinates: { row: -1, column: 0 } },
+  ]) listeners.slotAppeared({ ...appearance, deviceId: "device", pageIndex: 0 });
+  time.advance(1000);
+  expect(app.imageCommands).toHaveLength(before);
+  expect(app.imageCommands.every(command => command.kind === "key")).toBe(true);
+  hosted.stop();
 });

@@ -62,7 +62,7 @@ export interface ReactionSpec<Item extends string | number> {
 /**
  * Work the deck starts when a derived item enters a state, such as turning on
  * desk lights when meeting mode begins. It performs effects as a press does and
- * belongs in {@link DeckSpec.reactions}. {@link reaction} describes its start
+ * belongs in `reactions` in {@link DeckSpec}. {@link reaction} describes its start
  * and failure rules.
  *
  * @public
@@ -106,7 +106,7 @@ export function reactionDefinition(value: Reaction): Definition {
 
 /**
  * Make what the deck does on entering a state, whatever page is showing.
- * List it once in {@link DeckSpec.reactions}. A different defined item
+ * List it once in `reactions` in {@link DeckSpec}. A different defined item
  * from `read` enters; `undefined` means none. Items use `===`, so
  * `NaN` enters on each later tracked read. Put a mode's entry effects here
  * once; its presses change the mode without repeating that work.
@@ -153,7 +153,7 @@ export function reactionDefinition(value: Reaction): Definition {
  * ```
  *
  * @param spec - How to read the item, its entry effects and its log name.
- * @returns The reaction, for {@link DeckSpec.reactions}.
+ * @returns The reaction, for `reactions` in {@link DeckSpec}.
  *
  * @public
  */

@@ -1,7 +1,49 @@
-import { STREAM_DECK, STREAM_DECK_PLUS_XL, defineDeck, stripLayer } from "../src/index.js";
+import { STREAM_DECK, STREAM_DECK_PLUS_XL, defineDeck, deviceFacts, page, stripLayer, type DeckSpec, type DeviceType } from "../src/index.js";
 
+const pages = [page("home", [])];
+const layer = stripLayer({ show: () => null });
 // @ts-expect-error The 15-key model has no dials.
-defineDeck({ device: STREAM_DECK, pages: [], dials: {} });
+defineDeck({ device: STREAM_DECK, pages, dials: {} });
 // @ts-expect-error The 15-key model has no touch strip.
-defineDeck({ device: STREAM_DECK, pages: [], strip: stripLayer({ show: () => null }) });
-defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [], dials: {}, strip: stripLayer({ show: () => null }) });
+defineDeck({ device: STREAM_DECK, pages, strip: layer });
+// @ts-expect-error A typed 15-key deck cannot carry dials.
+const invalid: DeckSpec = { device: STREAM_DECK, pages, dials: {} };
+// @ts-expect-error A fresh specification catches misspellings.
+defineDeck({ device: STREAM_DECK_PLUS_XL, pages, dial: {} });
+// @ts-expect-error A fresh specification catches misspelled styles.
+defineDeck({ device: STREAM_DECK_PLUS_XL, pages, stlye: {} });
+const typed: DeckSpec = { device: STREAM_DECK, pages };
+defineDeck(typed);
+// @ts-expect-error A typed 15-key specification cannot gain dials through a spread.
+defineDeck({ ...typed, dials: {} });
+const fifteen = { device: STREAM_DECK, pages } as const;
+defineDeck({ ...fifteen });
+// @ts-expect-error A literal-preserving spread cannot add dials.
+defineDeck({ ...fifteen, dials: {} });
+const wide: DeviceType = Math.random() > 0.5 ? STREAM_DECK : STREAM_DECK_PLUS_XL;
+const wideSpec = { device: wide, pages };
+defineDeck(wideSpec);
+defineDeck({ ...wideSpec });
+// @ts-expect-error A widened device is not known to have dials.
+defineDeck({ ...wideSpec, dials: {} });
+// @ts-expect-error A widened device is not known to have a strip.
+defineDeck({ ...wideSpec, strip: layer });
+const build = (device: DeviceType) => {
+  defineDeck({ device, pages });
+  // @ts-expect-error An unresolved device cannot have dials.
+  defineDeck({ device, pages, dials: {} });
+  // @ts-expect-error An unresolved device cannot have a strip.
+  defineDeck({ device, pages, strip: layer });
+  if (device === STREAM_DECK_PLUS_XL) defineDeck({ device, pages, dials: {}, strip: layer });
+};
+const correlated: DeckSpec = Math.random() > 0.5 ? { device: STREAM_DECK, pages } : { device: STREAM_DECK_PLUS_XL, pages, dials: {} };
+defineDeck(correlated);
+defineDeck({ ...correlated });
+defineDeck({ device: STREAM_DECK_PLUS_XL, pages, dials: {}, strip: layer, start: (now) => now.getHours() > 12 ? "home" : "home" });
+const width: number = deviceFacts(STREAM_DECK_PLUS_XL).strip.sliceWidth;
+const facts = deviceFacts(wide);
+const checkedNumbers: number[] = [];
+const checkedMissing: undefined[] = [];
+if (facts.type === STREAM_DECK_PLUS_XL) checkedNumbers.push(facts.strip.sliceWidth);
+if (facts.type === STREAM_DECK) checkedMissing.push(facts.strip);
+export { invalid, build, width, checkedNumbers, checkedMissing };

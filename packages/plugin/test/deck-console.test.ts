@@ -77,7 +77,7 @@ describe("an action's console output on the device (#70)", () => {
     vi.useRealTimers();
   });
 
-  it("hosts the packed 15-key project on the emulated app", async () => {
+  it("hosts a 15-key project on the emulated app", async () => {
     const app = emulateStreamDeckApp({ profile: profileLayout(describeDeck(fifteen)), collapseInstallWait: true });
     hosted = hostDeck(app, fifteen, { world: liveWorld({ secrets: store }), log: () => undefined });
     app.install();

@@ -333,7 +333,7 @@ export interface EmulatedStreamDeckApp extends StreamDeckApp {
   install(): void;
 
   /**
-   * The user swipes the strip.
+   * The user swipes the strip. A device without a strip cannot be swiped.
    *
    * @param direction - Which way: `"next"` is right to left, `"previous"` left
    * to right; both wrap.
@@ -729,6 +729,7 @@ function emulate(options: EmulatedAppSettings): { readonly app: EmulatedStreamDe
     },
 
     swipe(direction) {
+      if (device.strip === undefined) throw new Error(`${device.name} has no touch strip to swipe.`);
       if (shown === undefined) throw new Error("The device shows none of the profile's pages, so there is nothing of the deck's to swipe.");
       if (pages.length === 1) return;
       flip((shown + (direction === "next" ? 1 : pages.length - 1)) % pages.length);

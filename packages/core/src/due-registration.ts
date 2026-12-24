@@ -19,7 +19,7 @@ export function assertListedDue(listed: readonly KeptSource<unknown>[], source: 
  * {@link mountDeck}. A host that supplies data itself, such as
  * `@liquideck/testing`, calls this before installing initial or later data.
  * A kept source with `due` must be the same source object listed in the
- * deck's {@link DeckSpec.dueSources}; other sources need no registration.
+ * deck's `dueSources` in {@link DeckSpec}; other sources need no registration.
  * Checks membership only: does not load data, claim a source name or
  * validate the rest of the list.
  *

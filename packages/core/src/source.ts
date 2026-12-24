@@ -306,7 +306,7 @@ export interface KeptSourceSpec<Shape extends DataShape> {
   readonly initial: DataOf<Shape>;
   /**
    * Pure work owed by this data, or `undefined` for none. List this source
-   * in {@link DeckSpec.dueSources}, including when no control reads it.
+   * in `dueSources` in {@link DeckSpec}, including when no control reads it.
    * Loaded records may admit work late, after ordinary input and reactions.
    * An unsettled run or waiting press in a selected action's exclusive group,
    * or loading required data, delays admission without reserving input order.

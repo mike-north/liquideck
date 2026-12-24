@@ -21,8 +21,8 @@
  *   left to the next page and left to right to the previous, flipping as the
  *   drag crosses the width; a press that stays under it is a touch on the
  *   slice where it went down. A swipe is never a touch.
- * - **The page arrows**: the `‹` and `›` buttons, and the ← and → keys, swipe
- *   as the strip does. Every swipe wraps.
+ * - **The page arrows**: on a device with a strip, the `‹` and `›` buttons
+ *   and the ← and → keys swipe as the strip does. Every swipe wraps.
  *
  * There is no jumping to a page: the device cannot. A key that shows a page
  * still works, through the same page request the plugin sends. The page
@@ -420,7 +420,7 @@ export function mountDeckViewer(root: HTMLElement, deck: Deck, options: DeckView
     button.addEventListener("click", () => { swipe(direction); });
     return button;
   };
-  pages.append(arrow("previous", "‹", "Swipe to the previous page"));
+  if (device.strip !== undefined) pages.append(arrow("previous", "‹", "Swipe to the previous page"));
   for (const name of description.pages) {
     const label = doc.createElement("span");
     label.className = "liquideck-page";
@@ -429,7 +429,7 @@ export function mountDeckViewer(root: HTMLElement, deck: Deck, options: DeckView
     pages.append(label);
     pageLabels.set(name, label);
   }
-  pages.append(arrow("next", "›", "Swipe to the next page"));
+  if (device.strip !== undefined) pages.append(arrow("next", "›", "Swipe to the next page"));
 
   /**
    * Wire a key or knob: pressing it puts the control down, releasing brings
@@ -602,6 +602,7 @@ export function mountDeckViewer(root: HTMLElement, deck: Deck, options: DeckView
 
   /** The page arrows on the keyboard: ← and → swipe, unless a modifier makes them something else. */
   function arrows(event: KeyboardEvent): void {
+    if (device.strip === undefined) return;
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();

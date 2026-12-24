@@ -389,3 +389,28 @@ it("retains a compatible install request through its no-appearance refusal until
   expect((await pushDeck({ deckModule: p.deckModule, outDir: p.outDir, profileName: "Sentinel", timeoutMs: 10_000 })).code).toBe(0);
   expect((await readStatus(fresh.config.folder))?.state).toBe("running");
 }, 30_000);
+
+it("runs the 15-key packed profile's saved action settings through the SDK adapter and worker", async () => {
+  const p = await project();
+  const fixture = fileURLToPath(new URL("../model-15-deck.ts", import.meta.url));
+  await writeFile(p.deckModule, await readFile(fixture, "utf8"));
+  const packed = await p.pack("Fifteen");
+  const installed = await profile(packed);
+  expect(installed.pages).toHaveLength(2);
+  expect(installed.pages[0]).toHaveLength(15);
+  expect(new Set(installed.pages[0]?.map(placement => placement.where))).toEqual(new Set(Array.from({ length: 3 }, (_, row) => Array.from({ length: 5 }, (_unused, column) => `${String(column)},${String(row)}`)).flat()));
+  expect(installed.pages.flat().every(placement => placement.kind === "Keypad" && JSON.stringify(placement.settings["profileKey"]) === JSON.stringify({ deviceType: 0, pageCount: 2, name: "Fifteen" }))).toBe(true);
+  p.sdk.install(installed);
+  const started = await p.start(packed);
+  expect(started.config.profileKey.deviceType).toBe(0);
+  p.sdk.report();
+  await state(started.config.folder, "running");
+  await expect.poll(() => p.sdk.images.length, { timeout: 15_000 }).toBe(15);
+  const text = p.sdk.images.map(value => Buffer.from(value.split(",")[1] ?? "", "base64").toString("utf8"));
+  expect(text.some(value => value.includes('viewBox="0 0 144 144"') && value.includes('x="72"') && value.includes("home"))).toBe(true);
+  const index = installed.pages[0]?.findIndex(placement => placement.where === "4,2") ?? -1;
+  expect(index).toBeGreaterThanOrEqual(0);
+  p.sdk.tap(`slot-${String(index)}`);
+  await expect.poll(() => p.sdk.switchToProfile.mock.calls.length, { timeout: 15_000 }).toBeGreaterThan(0);
+  expect(p.sdk.alerts).toEqual([]);
+}, 45_000);

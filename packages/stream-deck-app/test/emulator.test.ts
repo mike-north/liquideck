@@ -15,7 +15,7 @@
  * @see https://docs.elgato.com/streamdeck/sdk/references/manifest
  * @see https://docs.elgato.com/streamdeck/sdk/guides/profiles
  */
-import { IMAGES_PER_SECOND, STREAM_DECK_PLUS_XL, at, defineDeck, describeDeck, dial, key, page, type Deck } from "@liquideck/core";
+import { IMAGES_PER_SECOND, STREAM_DECK, STREAM_DECK_PLUS_XL, at, defineDeck, describeDeck, dial, key, page, type Deck } from "@liquideck/core";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import { INSTALLED_MS, SWITCH_DELAY_MS, emulateStreamDeckApp, profileLayout, type AppListeners, type EmulatedAppOptions, type ViolationKind } from "../src/index.js";
@@ -590,4 +590,12 @@ it.each(["replug", "restartPlugin"] as const)("retains FIFO debt through %s whil
   for (let i = 0; i < 42; i += 1) await app.setKeyImage(slot, GOOD_IMAGE);
   // 84 images cost 155.556 ms. After 20 ms drains, images 79–84 still exceed 125 ms.
   expect(violations).toHaveLength(6);
+});
+
+
+it("refuses a physical swipe on a device without a strip", () => {
+  const deck = defineDeck({ device: STREAM_DECK, pages: [page("one", []), page("two", [])] });
+  const { app } = installed(deck);
+  expect(() => { app.swipe("next"); }).toThrow(/no touch strip/);
+  expect(app.shownPage()).toBe(0);
 });

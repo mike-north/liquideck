@@ -901,3 +901,30 @@ it("with no HOME in the worker's environment a deck that declares a secret fails
   });
   await until(() => { expect(image(free.app, free.app.slotAt({ kind: "key", row: 0, column: 0 }))).toContain("no secret"); });
 }, 30_000);
+
+it("runs the packed 15-key project on the emulated app through its worker", async () => {
+  const root = await mkdtemp(join(tmpdir(), "fifteen-shell-"));
+  cleanup.push(() => rm(root, { recursive: true, force: true }));
+  const deckModule = fileURLToPath(new URL("../model-15-deck.ts", import.meta.url));
+  const packed = await packDeck({ deckModule, outDir: join(root, "out"), profileName: "Fifteen" });
+  const options = JSON.parse(await readFile(join(packed.stageDir, "bin/live.json"), "utf8")) as { folder: string; profileKey: ProfileKey };
+  expect(options.profileKey).toEqual({ name: "Fifteen", deviceType: 0, pageCount: 2 });
+  const app = emulateStreamDeckApp({ profile: profileLayout(packed.deck), collapseInstallWait: true });
+  const shell = await startShell(app, { ...options, env: { HOME: root, PATH: "/usr/bin:/bin:/usr/sbin:/sbin" }, log: () => undefined });
+  cleanup.push(() => shell.stop());
+  app.install();
+  await until(() => { expect(app.imageCommands).toHaveLength(15); });
+  const slots = Array.from({ length: 3 }, (_, row) => Array.from({ length: 5 }, (_unused, column) => app.slotAt({ kind: "key", row, column }))).flat();
+  expect(new Set(slots).size).toBe(15);
+  expect(new Set(app.imageCommands.map(command => command.slot))).toEqual(new Set(slots));
+  expect(app.imageCommands.every(command => command.kind === "key")).toBe(true);
+  const first = image(app, app.slotAt({ kind: "key", row: 2, column: 4 }));
+  expect(first).toContain('viewBox="0 0 144 144"');
+  expect(first).toContain('x="72"');
+  expect(first).toContain("home");
+  app.tap({ row: 2, column: 4 });
+  await until(() => { expect(app.shownPage()).toBe(1); expect(image(app, app.slotAt({ kind: "key", row: 2, column: 4 }))).toContain("other"); });
+  app.tap({ row: 2, column: 4 });
+  await until(() => { expect(app.shownPage()).toBe(0); });
+  expect(app.imageCommands.every(command => command.kind === "key")).toBe(true);
+}, 45_000);

@@ -99,6 +99,18 @@ export type Color = `#${string}`;
 export function columns(row: number, column: number, keys: readonly (readonly Key[])[]): Placement;
 
 // @public
+export interface CommonDeviceFacts {
+    readonly dials: number;
+    readonly keyImageSize: number;
+    readonly keys: {
+        readonly columns: number;
+        readonly rows: number;
+    };
+    readonly name: string;
+    readonly profileModel?: string;
+}
+
+// @public
 export type Component<Props> = (props: Props) => Node | null;
 
 // @public
@@ -182,14 +194,22 @@ export interface DeckDescription {
 }
 
 // @public
-export interface DeckSpec {
+export type DeckSpec = DeckSpecCommon & ({
     readonly device: DeviceType;
+    readonly dials?: never;
+    readonly strip?: never;
+} | {
+    readonly device: typeof STREAM_DECK_PLUS_XL;
     readonly dials?: Partial<Record<DialNumber, Dial>>;
+    readonly strip?: StripLayer;
+});
+
+// @public
+export interface DeckSpecCommon {
     readonly dueSources?: readonly KeptSource<unknown>[];
     readonly pages: readonly Page[];
     readonly reactions?: readonly Reaction[];
     start?(now: Date): string;
-    readonly strip?: StripLayer;
     readonly style?: Style;
     readonly undos?: readonly Undo<unknown>[];
 }
@@ -201,10 +221,7 @@ export function defineActions<const Specs extends Readonly<Record<string, Action
 export function defineActions<const Secret extends string, const Specs extends Readonly<Record<string, ActionSpec<never, Secret>>>>(options: ActionGroupOptions<Secret>, actions: Specs): Actions<Specs>;
 
 // @public
-export function defineDeck<T extends DeckSpec>(spec: T & (T["device"] extends typeof STREAM_DECK ? {
-    readonly dials?: never;
-    readonly strip?: never;
-} : unknown)): Deck;
+export function defineDeck(spec: DeckSpec): Deck;
 
 // @public
 export function defineFeed<const Shape extends DataShape, const Secret extends string = never>(spec: FeedSpec<Shape, Secret>): Feed<DataOf<Shape>>;
@@ -234,25 +251,22 @@ export function defineUndo<const Shape extends DataShape, const Secret extends s
 export function describeDeck(deck: Deck): DeckDescription;
 
 // @public
-export interface DeviceFacts {
-    readonly dials: number;
-    readonly keyImageSize: number;
-    readonly keys: {
-        readonly columns: number;
-        readonly rows: number;
-    };
-    readonly name: string;
-    readonly profileModel?: string;
+export type DeviceFacts = CommonDeviceFacts & ({
+    readonly type: typeof STREAM_DECK;
+    readonly strip: undefined;
+} | {
+    readonly type: typeof STREAM_DECK_PLUS_XL;
     readonly strip: {
         readonly slices: number;
         readonly sliceWidth: number;
         readonly sliceHeight: number;
-    } | undefined;
-    readonly type: DeviceType;
-}
+    };
+});
 
 // @public
-export function deviceFacts(type: DeviceType): DeviceFacts;
+export function deviceFacts<T extends DeviceType>(type: T): Extract<DeviceFacts, {
+    readonly type: T;
+}>;
 
 // @public
 export type DeviceType = typeof STREAM_DECK | typeof STREAM_DECK_PLUS_XL;

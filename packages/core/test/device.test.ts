@@ -37,3 +37,22 @@ describe("deviceFacts", () => {
     expect(facts.strip).toEqual({ slices: 6, sliceWidth: 200, sliceHeight: 100 });
   });
 });
+
+it("snapshots capabilities and refuses strip drawing on a keys-only device", async () => {
+  const { at, defineDeck, key, liveWorld, mountDeck, noSecrets, page, stripLayer } = await import("../src/index.js");
+  const { Lines } = await import("../src/draw/index.js");
+  const { geometryOf } = await import("../src/draw/parts.js");
+  const { sliceDocument } = await import("../src/draw/svg.js");
+  const original = { device: STREAM_DECK as typeof STREAM_DECK, pages: [page("home", [])] };
+  const snapshotted = defineDeck(original);
+  Object.assign(original, { strip: stripLayer({ show: () => null }), dials: {} });
+  const running = mountDeck(snapshotted, { at: new Date("2026-01-01"), world: liveWorld({ secrets: noSecrets }), log: () => undefined });
+  expect(running.frame().changed.every(frame => frame.control.kind === "key")).toBe(true);
+  running.stop();
+  const geometry = geometryOf(deviceFacts(STREAM_DECK));
+  expect(geometry.slice).toBeUndefined();
+  expect(geometry.strip).toBeUndefined();
+  expect(() => sliceDocument(geometry, { dial: null, layer: null, slice: 0 })).toThrow(/no touch strip/);
+  const bad = defineDeck({ device: STREAM_DECK, pages: [page("home", [at(0, 0, key({ show: () => Lines({ lines: ["Label"] }) }))])] });
+  expect(() => mountDeck(bad, { at: new Date("2026-01-01"), world: liveWorld({ secrets: noSecrets }), log: () => undefined })).toThrow(/no touch strip/);
+});

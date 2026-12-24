@@ -1034,4 +1034,5 @@ The layer rule:
 A project targets one device: `STREAM_DECK` is the 15-key model (5 columns,
 3 rows, no dials or strip), and `STREAM_DECK_PLUS_XL` is the + XL. The
 15-key has not yet been checked on hardware. Both use the same 144 × 144
-key drawing canvas.
+key drawing canvas. A 15-key project needs keys that return `showPage(name)`
+to navigate its pages; it has no strip to swipe.

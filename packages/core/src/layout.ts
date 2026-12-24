@@ -9,7 +9,7 @@
  * {@link placementsOf} and {@link deckSpec}.
  */
 import type { Reaction } from "./reaction.js";
-import { STREAM_DECK, deviceFacts, type DeviceFacts, type DeviceType } from "./device.js";
+import { STREAM_DECK_PLUS_XL, deviceFacts, type DeviceFacts, type DeviceType } from "./device.js";
 import { makeDo } from "./actions.js";
 import type { Container, Dial, Key, StripLayer } from "./controls.js";
 import type { Style } from "./draw/style.js";
@@ -57,7 +57,7 @@ function placement(placed: readonly Placed[]): Placement {
 
 /**
  * One key or container at a row and column. The place, and a container's
- * whole area from it, must lie on the device's 9 × 4 key grid; `mountDeck`
+ * whole area from it, must lie on the selected device's key grid; `mountDeck`
  * throws otherwise.
  *
  * @param row - The row, from 0 at the top.
@@ -73,7 +73,7 @@ export function at(row: number, column: number, control: Key | Container): Place
 
 /**
  * Keys left to right from a row and column. Every key, the last included,
- * must lie on the device's 9 × 4 key grid; `mountDeck` throws otherwise.
+ * must lie on the selected device's key grid; `mountDeck` throws otherwise.
  *
  * @param row - The row, from 0 at the top.
  * @param column - The first key's column, from 0 at the left.
@@ -88,7 +88,7 @@ export function across(row: number, column: number, keys: readonly Key[]): Place
 
 /**
  * Columns of keys, each top to bottom, side by side from a row and column.
- * Every key must lie on the device's 9 × 4 key grid; `mountDeck` throws
+ * Every key must lie on the selected device's key grid; `mountDeck` throws
  * otherwise.
  *
  * @param row - The top row, from 0 at the top.
@@ -173,14 +173,7 @@ export type DialNumber = 1 | 2 | 3 | 4 | 5 | 6;
  *
  * @public
  */
-export interface DeckSpec {
-  /**
-   * The device the deck is laid out for, by the type the Stream Deck app
-   * reports: the one device a deck runs on. `defineDeck` reads it
-   * once, so it is fixed for the deck's lifetime, and throws a TypeError for
-   * a type LiquiDeck does not know.
-   */
-  readonly device: DeviceType;
+export interface DeckSpecCommon {
   /**
    * Its pages, in the order the device flips through them: at least one,
    * each with its own name. `mountDeck` throws when there is none or two
@@ -227,13 +220,34 @@ export interface DeckSpec {
    * @returns The name of the page to start on.
    */
   start?(now: Date): string;
-  /** The dials by number, 1 to 6, left to right; the same on every page. Left out, or a number left out, a dial does nothing and its slice is blank. Only allowed on a device with dials. */
-  readonly dials?: Partial<Record<DialNumber, Dial>>;
-  /** The layer over the whole strip. Left out, each slice is its dial's, and a tap on it is the dial's `tap`. Only allowed on a device with a strip. */
-  readonly strip?: StripLayer;
   /** How the deck restyles every finished tree. Left out, every tree is drawn as its control drew it. */
   readonly style?: Style;
 }
+
+/**
+ * A single-device deck specification. Dials and a strip require a device
+ * known to have them; a keys-only layout may use any supported device.
+ *
+ * @public
+ */
+export type DeckSpec = DeckSpecCommon & (
+  | {
+    /** The device to lay out keys for. */
+    readonly device: DeviceType;
+    /** Keys-only devices cannot have dials. */
+    readonly dials?: never;
+    /** Keys-only devices cannot have a strip. */
+    readonly strip?: never;
+  }
+  | {
+    /** The device with six dials and a strip. */
+    readonly device: typeof STREAM_DECK_PLUS_XL;
+    /** The dials by number, left to right, on every page. */
+    readonly dials?: Partial<Record<DialNumber, Dial>>;
+    /** The layer over the whole strip, shared across pages. */
+    readonly strip?: StripLayer;
+  }
+);
 
 /**
  * A deck, made by {@link defineDeck}, to mount on a surface.
@@ -294,14 +308,19 @@ export function deckSpec(deck: Deck): DeckSpec {
  *
  * @public
  */
-export function defineDeck<T extends DeckSpec>(spec: T & (T["device"] extends typeof STREAM_DECK ? { readonly dials?: never; readonly strip?: never } : unknown)): Deck {
+export function defineDeck(spec: DeckSpec): Deck {
   const made: Deck = Object.freeze({ kind: "deck" });
   const type = spec.device;
   const facts = deviceFacts(type) as DeviceFacts | undefined;
   if (facts === undefined) throw new TypeError(`LiquiDeck does not know the device type ${String(type)}.`);
   if (facts.dials === 0 && spec.dials !== undefined) throw new TypeError(`${facts.name} has no dials.`);
   if (facts.strip === undefined && spec.strip !== undefined) throw new TypeError(`${facts.name} has no touch strip.`);
-  decks.set(made, spec);
+  // A keys-only device keeps its validated absence even if the author later
+  // mutates the source object. Other properties retain their original accessors.
+  const saved: DeckSpec = facts.strip === undefined
+    ? Object.defineProperties(Object.create(spec) as DeckSpec, { device: { value: type }, dials: { value: undefined }, strip: { value: undefined } })
+    : spec;
+  decks.set(made, saved);
   devices.set(made, facts);
   return made;
 }

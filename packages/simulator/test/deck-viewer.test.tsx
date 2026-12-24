@@ -944,3 +944,13 @@ it("shows and operates a 15-key deck without a strip or dials", () => {
   expect(textOn(view.key(2, 4))).toBe("1");
   view.viewer.stop();
 });
+
+
+it("offers no swipe navigation for a keys-only device", () => {
+  const deck = defineDeck({ device: STREAM_DECK, pages: [page("one", []), page("two", [])] });
+  const view = installed(deck);
+  expect(view.root.all().some(element => element.dataset["swipe"] !== undefined)).toBe(false);
+  view.doc.press({ key: "ArrowRight" });
+  expect(view.devicePage()).toBe("one");
+  view.viewer.stop();
+});
