@@ -103,7 +103,7 @@ controls, the per-model part is a short layout.
 
 1. `DeviceFacts` gains the capability it needs to say "none": `dials: 0` and
    `strip: undefined` for tier 1, with `keys` per model and a shared 144-pixel key canvas.
-2. `mountDeck` reads `spec.device`, looks up the facts, and passes them down
+2. `defineDeck` reads `spec.device` and looks up the facts; mount passes them down
    instead of importing `DEVICE`. Drawing helpers take the facts (or a derived
    `Geometry`) instead of module constants.
 3. `DeckSpec` types dials and strip by device: allowed only when the facts
@@ -150,7 +150,7 @@ per model. The core change is only to export `deviceFacts` and the device
 constants (already public) and let `defineDeck` accept any known device.
 
 ```ts
-const layouts = [STREAM_DECK, STREAM_DECK_PLUS_XL].map((device) =>
+const layouts = ([STREAM_DECK, STREAM_DECK_PLUS_XL] as const).map((device) =>
   defineDeck({ device, pages: pagesFor(deviceFacts(device)), ...dialsFor(device) }),
 );
 ```
@@ -165,7 +165,7 @@ to choose a layout:
 | A thin entry file per model, each packed and installed as its own plugin | no runtime change | an author with two decks installs twice, and the two compete for one plugin identity, which needs solving |
 | One install holding every layout, chosen by the reported device type | one install, follows the device | discovery of several decks, one profile per model, slot keys that include the device |
 
-When two decks are plugged in, one deck at a time is served; serving both at once remains out of scope.
+One physical device at a time is supported. A second matching device can still send slots to the same running deck; selection between devices and serving both independently remain out of scope.
 Either option needs tests for replug, restart with kept data, a push with
 pending work, and reinstall on a different model. Kept data is stored per
 installed project, so whether a new model inherits it is a storage decision to

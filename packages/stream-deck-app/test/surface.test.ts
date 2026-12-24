@@ -2166,19 +2166,24 @@ describe("the 15-key Stream Deck", () => {
 });
 
 
-it("ignores invalid slots on a keys-only host without sending slice images", () => {
+it("ignores invalid slots on a keys-only host without changing pages or attempting images", () => {
   let listeners: AppListeners | undefined;
-  const deck = defineDeck({ device: STREAM_DECK, pages: [page("home", [])] });
-  const { app, time, hosted } = host(deck, { app: emulated => ({ ...emulated, listen(next) { listeners = next; emulated.listen(next); } }) });
-  const before = app.imageCommands.length;
+  const deck = defineDeck({ device: STREAM_DECK, pages: [page("home", []), page("other", [])] });
+  const attempts: string[] = [];
+  const { time, hosted } = host(deck, { app: emulated => ({ ...emulated,
+    listen(next) { listeners = next; emulated.listen(next); },
+    setKeyImage(slot, image) { attempts.push(`key ${slot}`); return emulated.setKeyImage(slot, image); },
+    setSliceImage(slot, image) { attempts.push(`slice ${slot}`); return emulated.setSliceImage(slot, image); },
+  }) });
+  const before = [...attempts];
   if (listeners === undefined) throw new Error("missing listeners");
   for (const appearance of [
     { slot: "dial", kind: "dial" as const, coordinates: { row: 0, column: 0 } },
     { slot: "off-key", kind: "key" as const, coordinates: { row: 2, column: 5 } },
     { slot: "negative", kind: "key" as const, coordinates: { row: -1, column: 0 } },
-  ]) listeners.slotAppeared({ ...appearance, deviceId: "device", pageIndex: 0 });
+  ]) listeners.slotAppeared({ ...appearance, deviceId: "device", pageIndex: 1 });
   time.advance(1000);
-  expect(app.imageCommands).toHaveLength(before);
-  expect(app.imageCommands.every(command => command.kind === "key")).toBe(true);
+  expect(hosted.deck.page).toBe("home");
+  expect(attempts).toEqual(before);
   hosted.stop();
 });

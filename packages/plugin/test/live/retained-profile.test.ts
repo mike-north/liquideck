@@ -68,7 +68,7 @@ function retainedSdk() {
   let shown = 0;
   const images: string[] = [];
   const alerts: string[] = [];
-  const switchToProfile = vi.fn(() => Promise.resolve());
+  const switchToProfile = vi.fn<(device: string, profile: string, page: number) => Promise<void>>(() => Promise.resolve());
   const sdk = {
     actions: {
       onWillAppear(listener: (event: WillAppearEvent) => void) { appear = listener; },
@@ -397,9 +397,16 @@ it("runs the 15-key packed profile's saved action settings through the SDK adapt
   const packed = await p.pack("Fifteen");
   const installed = await profile(packed);
   expect(installed.pages).toHaveLength(2);
-  expect(installed.pages[0]).toHaveLength(15);
-  expect(new Set(installed.pages[0]?.map(placement => placement.where))).toEqual(new Set(Array.from({ length: 3 }, (_, row) => Array.from({ length: 5 }, (_unused, column) => `${String(column)},${String(row)}`)).flat()));
-  expect(installed.pages.flat().every(placement => placement.kind === "Keypad" && JSON.stringify(placement.settings["profileKey"]) === JSON.stringify({ deviceType: 0, pageCount: 2, name: "Fifteen" }))).toBe(true);
+  const coordinates = new Set(Array.from({ length: 3 }, (_, row) => Array.from({ length: 5 }, (_unused, column) => `${String(column)},${String(row)}`)).flat());
+  for (const [pageIndex, placements] of installed.pages.entries()) {
+    expect(placements).toHaveLength(15);
+    expect(new Set(placements.map(placement => placement.where))).toEqual(coordinates);
+    for (const placement of placements) {
+      expect(placement.kind).toBe("Keypad");
+      expect(placement.settings["pageIndex"]).toBe(pageIndex);
+      expect(placement.settings["profileKey"]).toEqual({ deviceType: 0, pageCount: 2, name: "Fifteen" });
+    }
+  }
   p.sdk.install(installed);
   const started = await p.start(packed);
   expect(started.config.profileKey.deviceType).toBe(0);
@@ -411,6 +418,17 @@ it("runs the 15-key packed profile's saved action settings through the SDK adapt
   const index = installed.pages[0]?.findIndex(placement => placement.where === "4,2") ?? -1;
   expect(index).toBeGreaterThanOrEqual(0);
   p.sdk.tap(`slot-${String(index)}`);
-  await expect.poll(() => p.sdk.switchToProfile.mock.calls.length, { timeout: 15_000 }).toBeGreaterThan(0);
+  await expect.poll(() => p.sdk.switchToProfile.mock.calls.length, { timeout: 15_000 }).toBe(1);
+  expect(p.sdk.switchToProfile.mock.calls[0]?.[2]).toBe(1);
+  p.sdk.hide();
+  p.sdk.show(1);
+  const before = p.sdk.images.length;
+  p.sdk.report();
+  await expect.poll(() => p.sdk.images.slice(before).some(value => Buffer.from(value.split(",")[1] ?? "", "base64").toString("utf8").includes("other")), { timeout: 15_000 }).toBe(true);
+  const secondIndex = installed.pages[1]?.findIndex(placement => placement.where === "4,2") ?? -1;
+  expect(secondIndex).toBeGreaterThanOrEqual(0);
+  p.sdk.tap(`slot-${String(secondIndex)}`);
+  await expect.poll(() => p.sdk.switchToProfile.mock.calls.length, { timeout: 15_000 }).toBe(2);
+  expect(p.sdk.switchToProfile.mock.calls[1]?.[2]).toBe(0);
   expect(p.sdk.alerts).toEqual([]);
 }, 45_000);

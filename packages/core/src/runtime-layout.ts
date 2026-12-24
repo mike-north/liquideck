@@ -7,7 +7,7 @@ import { doFollowOn, doTarget, effectsOf, type ActionTarget } from "./actions.js
 import { controlSpec, type ContainerSpec, type Dial, type DialSpec, type Key, type Press, type PressEnd, type StripLayerSpec } from "./controls.js";
 import type { DeviceFacts } from "./device.js";
 import { geometryOf, withGeometry } from "./draw/parts.js";
-import { pagePlacements, placementsOf, type DeckSpec, type DialNumber } from "./layout.js";
+import { pagePlacements, placementsOf, type DeckSpec, type DeckControls, type DialNumber } from "./layout.js";
 import { newDeps, type Deps, type Tracked } from "./runtime-view.js";
 import { inPhase, type ContentScope, type StateDefinition } from "./state.js";
 import type { Do, View } from "./types.js";
@@ -92,6 +92,8 @@ const valueEffects = (press: Press<unknown> | PressEnd<unknown>): readonly Do[] 
 export class DeckLayout {
   /** The authored placements and value presses that mount can inspect. */
   private readonly spec: DeckSpec;
+  /** The controls permitted by the defined device. */
+  private readonly controls: DeckControls;
   /** The device the deck was defined for. */
   private readonly device: DeviceFacts;
   /** The live view and state used to resolve container showings. */
@@ -112,8 +114,9 @@ export class DeckLayout {
   private readonly actionsByName = new Map<string, ClaimedAction>();
 
   /** Place the controls before the runtime chooses its start page. */
-  constructor(spec: DeckSpec, device: DeviceFacts, host: LayoutHost) {
+  constructor(spec: DeckSpec, device: DeviceFacts, controls: DeckControls, host: LayoutHost) {
     this.spec = spec;
+    this.controls = controls;
     this.device = device;
     this.host = host;
     this.pageNames = this.checkPages();
@@ -274,11 +277,11 @@ export class DeckLayout {
         throw new Error(PRESS_REFUSAL(first, second, "its presses are functions, so they may change UI state"));
       }
     }
-    for (const [number, dialControl] of Object.entries(this.spec.dials ?? {})) {
+    for (const [number, dialControl] of Object.entries(this.controls.dials ?? {})) {
       const { spec } = controlSpec(dialControl);
       check([spec.press, spec.hold, spec.tap, spec.end], `Dial ${number}`);
     }
-    if (this.spec.strip !== undefined) check([controlSpec(this.spec.strip).spec.tap], "The strip layer");
+    if (this.controls.strip !== undefined) check([controlSpec(this.controls.strip).spec.tap], "The strip layer");
     const seen = new Map<string, ClaimedAction>();
     for (const { effects, who } of followOns) this.checkFollowOns(effects, who, seen);
   }
@@ -333,13 +336,13 @@ export class DeckLayout {
 
   /** Look up the authored dial at this number for drawing or input. */
   dialSpec(number: DialNumber): DialSpec<unknown> | undefined {
-    const placed: Dial | undefined = this.spec.dials?.[number];
+    const placed: Dial | undefined = this.controls.dials?.[number];
     return placed === undefined ? undefined : controlSpec(placed).spec;
   }
 
   /** Look up the authored layer for drawing or touch routing. */
   layerSpec(): StripLayerSpec<unknown> | undefined {
-    return this.spec.strip === undefined ? undefined : controlSpec(this.spec.strip).spec;
+    return this.controls.strip === undefined ? undefined : controlSpec(this.controls.strip).spec;
   }
 
   /** The key at a cell of a page: a showing container's, else the one placed there. Containers show only on the page showing. */

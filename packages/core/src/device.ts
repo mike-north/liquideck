@@ -67,33 +67,24 @@ export interface CommonDeviceFacts {
 }
 
 /**
- * The fixed facts for a device, correlated with its reported type.
- *
- * A missing strip is represented by `undefined`.
+ * The fixed facts for a device. A missing strip is represented by `undefined`.
+ * The result of {@link deviceFacts} narrows its strip by reported device type.
  *
  * @public
  */
-export type DeviceFacts = CommonDeviceFacts & (
-  | {
-    /** The device type reported by the app. */
-    readonly type: typeof STREAM_DECK;
-    /** The 15-key model has no strip. */
-    readonly strip: undefined;
-  }
-  | {
-    /** The device type reported by the app. */
-    readonly type: typeof STREAM_DECK_PLUS_XL;
-    /** The strip's physical slices and their drawing dimensions. */
-    readonly strip: {
-      /** The number of slices, one per dial. */
-      readonly slices: number;
-      /** A slice's width in pixels. */
-      readonly sliceWidth: number;
-      /** A slice's height in pixels. */
-      readonly sliceHeight: number;
-    };
-  }
-);
+export interface DeviceFacts extends CommonDeviceFacts {
+  /** The device type reported by the app. */
+  readonly type: DeviceType;
+  /** The strip's slices and their drawing dimensions, or undefined when absent. */
+  readonly strip: {
+    /** The number of slices, one per dial. */
+    readonly slices: number;
+    /** A slice's width in pixels. */
+    readonly sliceWidth: number;
+    /** A slice's height in pixels. */
+    readonly sliceHeight: number;
+  } | undefined;
+}
 
 /**
  * The facts for every known device type.
@@ -102,7 +93,7 @@ export type DeviceFacts = CommonDeviceFacts & (
  * Phase 1 hardware experiments (dials, strip slices, key image size, profile
  * model string).
  */
-const FACTS: { readonly [T in DeviceType]: Extract<DeviceFacts, { readonly type: T }> } = {
+const FACTS: Readonly<Record<DeviceType, DeviceFacts>> = {
   [STREAM_DECK]: {
     type: STREAM_DECK,
     name: "Stream Deck (15-key)",
@@ -130,6 +121,6 @@ const FACTS: { readonly [T in DeviceType]: Extract<DeviceFacts, { readonly type:
  *
  * @public
  */
-export function deviceFacts<T extends DeviceType>(type: T): Extract<DeviceFacts, { readonly type: T }> {
-  return FACTS[type];
+export function deviceFacts<T extends DeviceType>(type: T): DeviceFacts & (T extends typeof STREAM_DECK ? { readonly type: typeof STREAM_DECK; readonly strip: undefined } : { readonly type: typeof STREAM_DECK_PLUS_XL; readonly strip: NonNullable<DeviceFacts["strip"]> }) {
+  return FACTS[type] as DeviceFacts & (T extends typeof STREAM_DECK ? { readonly type: typeof STREAM_DECK; readonly strip: undefined } : { readonly type: typeof STREAM_DECK_PLUS_XL; readonly strip: NonNullable<DeviceFacts["strip"]> });
 }

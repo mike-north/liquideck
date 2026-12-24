@@ -194,15 +194,11 @@ export interface DeckDescription {
 }
 
 // @public
-export type DeckSpec = DeckSpecCommon & ({
+export interface DeckSpec extends DeckSpecCommon {
     readonly device: DeviceType;
-    readonly dials?: never;
-    readonly strip?: never;
-} | {
-    readonly device: typeof STREAM_DECK_PLUS_XL;
     readonly dials?: Partial<Record<DialNumber, Dial>>;
     readonly strip?: StripLayer;
-});
+}
 
 // @public
 export interface DeckSpecCommon {
@@ -221,7 +217,12 @@ export function defineActions<const Specs extends Readonly<Record<string, Action
 export function defineActions<const Secret extends string, const Specs extends Readonly<Record<string, ActionSpec<never, Secret>>>>(options: ActionGroupOptions<Secret>, actions: Specs): Actions<Specs>;
 
 // @public
-export function defineDeck(spec: DeckSpec): Deck;
+export function defineDeck<T extends DeviceType>(spec: DeckSpec & {
+    readonly device: T;
+} & (T extends typeof STREAM_DECK ? {
+    readonly dials?: never;
+    readonly strip?: never;
+} : unknown)): Deck;
 
 // @public
 export function defineFeed<const Shape extends DataShape, const Secret extends string = never>(spec: FeedSpec<Shape, Secret>): Feed<DataOf<Shape>>;
@@ -251,22 +252,23 @@ export function defineUndo<const Shape extends DataShape, const Secret extends s
 export function describeDeck(deck: Deck): DeckDescription;
 
 // @public
-export type DeviceFacts = CommonDeviceFacts & ({
-    readonly type: typeof STREAM_DECK;
-    readonly strip: undefined;
-} | {
-    readonly type: typeof STREAM_DECK_PLUS_XL;
+export interface DeviceFacts extends CommonDeviceFacts {
     readonly strip: {
         readonly slices: number;
         readonly sliceWidth: number;
         readonly sliceHeight: number;
-    };
-});
+    } | undefined;
+    readonly type: DeviceType;
+}
 
 // @public
-export function deviceFacts<T extends DeviceType>(type: T): Extract<DeviceFacts, {
-    readonly type: T;
-}>;
+export function deviceFacts<T extends DeviceType>(type: T): DeviceFacts & (T extends typeof STREAM_DECK ? {
+    readonly type: typeof STREAM_DECK;
+    readonly strip: undefined;
+} : {
+    readonly type: typeof STREAM_DECK_PLUS_XL;
+    readonly strip: NonNullable<DeviceFacts["strip"]>;
+});
 
 // @public
 export type DeviceType = typeof STREAM_DECK | typeof STREAM_DECK_PLUS_XL;

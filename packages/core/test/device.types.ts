@@ -1,4 +1,4 @@
-import { STREAM_DECK, STREAM_DECK_PLUS_XL, defineDeck, deviceFacts, page, stripLayer, type DeckSpec, type DeviceType } from "../src/index.js";
+import { STREAM_DECK, STREAM_DECK_PLUS_XL, defineDeck, deviceFacts, page, stripLayer, type DeckSpec, type DeviceFacts, type DeviceType } from "../src/index.js";
 
 const pages = [page("home", [])];
 const layer = stripLayer({ show: () => null });
@@ -6,7 +6,6 @@ const layer = stripLayer({ show: () => null });
 defineDeck({ device: STREAM_DECK, pages, dials: {} });
 // @ts-expect-error The 15-key model has no touch strip.
 defineDeck({ device: STREAM_DECK, pages, strip: layer });
-// @ts-expect-error A typed 15-key deck cannot carry dials.
 const invalid: DeckSpec = { device: STREAM_DECK, pages, dials: {} };
 // @ts-expect-error A fresh specification catches misspellings.
 defineDeck({ device: STREAM_DECK_PLUS_XL, pages, dial: {} });
@@ -14,7 +13,6 @@ defineDeck({ device: STREAM_DECK_PLUS_XL, pages, dial: {} });
 defineDeck({ device: STREAM_DECK_PLUS_XL, pages, stlye: {} });
 const typed: DeckSpec = { device: STREAM_DECK, pages };
 defineDeck(typed);
-// @ts-expect-error A typed 15-key specification cannot gain dials through a spread.
 defineDeck({ ...typed, dials: {} });
 const fifteen = { device: STREAM_DECK, pages } as const;
 defineDeck({ ...fifteen });
@@ -24,15 +22,11 @@ const wide: DeviceType = Math.random() > 0.5 ? STREAM_DECK : STREAM_DECK_PLUS_XL
 const wideSpec = { device: wide, pages };
 defineDeck(wideSpec);
 defineDeck({ ...wideSpec });
-// @ts-expect-error A widened device is not known to have dials.
 defineDeck({ ...wideSpec, dials: {} });
-// @ts-expect-error A widened device is not known to have a strip.
 defineDeck({ ...wideSpec, strip: layer });
 const build = (device: DeviceType) => {
   defineDeck({ device, pages });
-  // @ts-expect-error An unresolved device cannot have dials.
   defineDeck({ device, pages, dials: {} });
-  // @ts-expect-error An unresolved device cannot have a strip.
   defineDeck({ device, pages, strip: layer });
   if (device === STREAM_DECK_PLUS_XL) defineDeck({ device, pages, dials: {}, strip: layer });
 };
@@ -47,3 +41,20 @@ const checkedMissing: undefined[] = [];
 if (facts.type === STREAM_DECK_PLUS_XL) checkedNumbers.push(facts.strip.sliceWidth);
 if (facts.type === STREAM_DECK) checkedMissing.push(facts.strip);
 export { invalid, build, width, checkedNumbers, checkedMissing };
+
+interface LabeledDeck extends DeckSpec { readonly label: string }
+interface LabeledFacts extends DeviceFacts { readonly label: string }
+const xl: DeckSpec = { device: STREAM_DECK_PLUS_XL, pages, dials: {} };
+defineDeck(xl);
+const extendable = (deck: LabeledDeck, facts: LabeledFacts) => { defineDeck(deck); return `${deck.label}: ${facts.label}`; };
+const layouts = ([STREAM_DECK, STREAM_DECK_PLUS_XL] as const).map((device) =>
+  defineDeck({ device, pages: pagesFor(deviceFacts(device)), ...dialsFor(device) }),
+);
+function pagesFor(device: DeviceFacts) { return device.keys.columns > 0 ? pages : []; }
+function dialsFor(device: DeviceType) { return device === STREAM_DECK_PLUS_XL ? { dials: {} } : {}; }
+export { extendable, layouts };
+
+const reuse = (spec: DeckSpec) => {
+  if (spec.device === STREAM_DECK_PLUS_XL) defineDeck({ ...spec, dials: {} });
+};
+export { reuse };

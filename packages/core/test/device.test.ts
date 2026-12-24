@@ -6,6 +6,7 @@
  * written here by hand, not read back from the lookup.
  */
 import { describe, expect, it } from "vitest";
+import type { DeckSpec } from "../src/layout.js";
 
 import { STREAM_DECK, STREAM_DECK_PLUS_XL, deviceFacts } from "../src/device.js";
 
@@ -55,4 +56,38 @@ it("snapshots capabilities and refuses strip drawing on a keys-only device", asy
   expect(() => sliceDocument(geometry, { dial: null, layer: null, slice: 0 })).toThrow(/no touch strip/);
   const bad = defineDeck({ device: STREAM_DECK, pages: [page("home", [at(0, 0, key({ show: () => Lines({ lines: ["Label"] }) }))])] });
   expect(() => mountDeck(bad, { at: new Date("2026-01-01"), world: liveWorld({ secrets: noSecrets }), log: () => undefined })).toThrow(/no touch strip/);
+});
+
+it.each([STREAM_DECK, STREAM_DECK_PLUS_XL] as const)("keeps the authored class as receiver for device %i", async (device) => {
+  const { defineDeck, liveWorld, mountDeck, noSecrets, page } = await import("../src/index.js");
+  class Authored {
+    readonly device = device;
+    readonly #pages = [page("first", []), page("second", [])];
+    readonly #start = "second";
+    get pages() { return this.#pages; }
+    start() { return this.#start; }
+  }
+  const running = mountDeck(defineDeck(new Authored()), { at: new Date("2026-01-01"), world: liveWorld({ secrets: noSecrets }), log: () => undefined });
+  expect(running.page).toBe("second");
+  running.stop();
+});
+
+it.each([STREAM_DECK, STREAM_DECK_PLUS_XL] as const)("preserves own properties and this in a start method for device %i", async (device) => {
+  const { defineDeck, liveWorld, mountDeck, noSecrets, page } = await import("../src/index.js");
+  const spec = {
+    device,
+    pages: [page("first", []), page("second", [])],
+    start() { return Object.hasOwn(this, "pages") && Object.keys(this).includes("pages") && "pages" in { ...this } ? "second" : "first"; },
+  };
+  const running = mountDeck(defineDeck(spec), { at: new Date("2026-01-01"), world: liveWorld({ secrets: noSecrets }), log: () => undefined });
+  expect(running.page).toBe("second");
+  running.stop();
+});
+
+it("rejects unsupported controls on a widened specification at runtime", async () => {
+  const { defineDeck, page, stripLayer } = await import("../src/index.js");
+  const withDials: DeckSpec = { device: STREAM_DECK, pages: [page("home", [])], dials: {} };
+  const withStrip: DeckSpec = { device: STREAM_DECK, pages: [page("home", [])], strip: stripLayer({ show: () => null }) };
+  expect(() => defineDeck(withDials)).toThrow(/Stream Deck.*no dials/);
+  expect(() => defineDeck({ ...withStrip })).toThrow(/Stream Deck.*no touch strip/);
 });

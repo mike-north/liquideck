@@ -12,7 +12,7 @@ import { textsOf } from "./draw/texts.js";
 import type { Node } from "./draw/tree.js";
 import type { DeviceFacts } from "./device.js";
 import { geometryOf, withGeometry, type Geometry } from "./draw/parts.js";
-import { type DeckSpec, type DialNumber } from "./layout.js";
+import { type DeckSpec, type DeckControls, type DialNumber } from "./layout.js";
 import type { DeckLayout } from "./runtime-layout.js";
 import { newDeps, type Deps, type Tracked } from "./runtime-view.js";
 import { sameValue } from "./same-value.js";
@@ -96,7 +96,9 @@ interface Rendered {
 /** The pictures and surface output of one mount. */
 export class DeckDrawing {
   /** The authored fields are read from the original spec at the point of use. */
-  private readonly spec: Pick<DeckSpec, "pages" | "style" | "dials" | "strip">;
+  private readonly spec: Pick<DeckSpec, "pages" | "style">;
+  /** The controls permitted by the defined device. */
+  private readonly controls: DeckControls;
   /** The device the deck was defined for. */
   private readonly device: DeviceFacts;
   /** Its drawing sizes. */
@@ -129,10 +131,11 @@ export class DeckDrawing {
    * @param layout - Container resolution and control lookups.
    * @param host - Live view access so reentrant deck callbacks can affect subsequent draws.
    */
-  constructor(spec: Pick<DeckSpec, "pages" | "style" | "dials" | "strip">, device: DeviceFacts, layout: DrawingLayout, host: DrawingView) {
+  constructor(spec: Pick<DeckSpec, "pages" | "style">, device: DeviceFacts, controls: DeckControls, layout: DrawingLayout, host: DrawingView) {
     this.device = device;
     this.geometry = geometryOf(device);
     this.spec = spec;
+    this.controls = controls;
     this.layout = layout;
     this.host = host;
   }
@@ -252,7 +255,7 @@ export class DeckDrawing {
 
   /** Whether the deck draws on the strip at all: a dial placed, or a strip layer. */
   private hasStrip(): boolean {
-    return this.spec.strip !== undefined || DIALS.some((number) => this.spec.dials?.[number] !== undefined);
+    return this.controls.strip !== undefined || DIALS.some((number) => this.controls.dials?.[number] !== undefined);
   }
 
   /** Every control in view, with the trees it is drawn from. */

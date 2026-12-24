@@ -9,7 +9,7 @@
  * {@link placementsOf} and {@link deckSpec}.
  */
 import type { Reaction } from "./reaction.js";
-import { STREAM_DECK_PLUS_XL, deviceFacts, type DeviceFacts, type DeviceType } from "./device.js";
+import { STREAM_DECK, deviceFacts, type DeviceFacts, type DeviceType } from "./device.js";
 import { makeDo } from "./actions.js";
 import type { Container, Dial, Key, StripLayer } from "./controls.js";
 import type { Style } from "./draw/style.js";
@@ -104,7 +104,7 @@ export function columns(row: number, column: number, keys: readonly (readonly Ke
 
 /**
  * A page: what is placed on it. On the device it is a page of the profile,
- * so the swipe flips it.
+ * and a touch-strip swipe flips it on models with a strip.
  *
  * @public
  */
@@ -225,29 +225,20 @@ export interface DeckSpecCommon {
 }
 
 /**
- * A single-device deck specification. Dials and a strip require a device
- * known to have them; a keys-only layout may use any supported device.
+ * A single-device deck specification. A fresh 15-key literal rejects dials
+ * and strip in types. Widened or spread specifications may only be checked
+ * at runtime; `defineDeck` rejects unsupported controls there.
  *
  * @public
  */
-export type DeckSpec = DeckSpecCommon & (
-  | {
-    /** The device to lay out keys for. */
-    readonly device: DeviceType;
-    /** Keys-only devices cannot have dials. */
-    readonly dials?: never;
-    /** Keys-only devices cannot have a strip. */
-    readonly strip?: never;
-  }
-  | {
-    /** The device with six dials and a strip. */
-    readonly device: typeof STREAM_DECK_PLUS_XL;
-    /** The dials by number, left to right, on every page. */
-    readonly dials?: Partial<Record<DialNumber, Dial>>;
-    /** The layer over the whole strip, shared across pages. */
-    readonly strip?: StripLayer;
-  }
-);
+export interface DeckSpec extends DeckSpecCommon {
+  /** The device the deck is laid out for. */
+  readonly device: DeviceType;
+  /** The dials by number, on every page; only for a device with dials. */
+  readonly dials?: Partial<Record<DialNumber, Dial>>;
+  /** The layer over the whole strip; only for a device with a strip. */
+  readonly strip?: StripLayer;
+}
 
 /**
  * A deck, made by {@link defineDeck}, to mount on a surface.
@@ -263,6 +254,23 @@ const decks = new WeakMap<object, DeckSpec>();
 
 /** Each deck's device, read once when it was defined. */
 const devices = new WeakMap<object, DeviceFacts>();
+
+/** The device-approved controls, read without changing the authored spec's receiver. */
+export interface DeckControls {
+  /** The authored dials on a capable device; absent otherwise. */
+  readonly dials: DeckSpec["dials"];
+  /** The authored strip on a capable device; absent otherwise. */
+  readonly strip: DeckSpec["strip"];
+}
+
+const controls = new WeakMap<object, DeckControls>();
+
+/** Return the capability-checked controls for a defined deck. */
+export function deckControls(deck: Deck): DeckControls {
+  const found = controls.get(deck);
+  if (found === undefined) throw new TypeError("This deck was not made by defineDeck(...).");
+  return found;
+}
 
 /**
  * The facts of the device a deck was defined for. They are resolved by
@@ -308,19 +316,18 @@ export function deckSpec(deck: Deck): DeckSpec {
  *
  * @public
  */
-export function defineDeck(spec: DeckSpec): Deck {
+export function defineDeck<T extends DeviceType>(spec: DeckSpec & { readonly device: T } & (T extends typeof STREAM_DECK ? { readonly dials?: never; readonly strip?: never } : unknown)): Deck {
   const made: Deck = Object.freeze({ kind: "deck" });
   const type = spec.device;
   const facts = deviceFacts(type) as DeviceFacts | undefined;
   if (facts === undefined) throw new TypeError(`LiquiDeck does not know the device type ${String(type)}.`);
   if (facts.dials === 0 && spec.dials !== undefined) throw new TypeError(`${facts.name} has no dials.`);
   if (facts.strip === undefined && spec.strip !== undefined) throw new TypeError(`${facts.name} has no touch strip.`);
-  // A keys-only device keeps its validated absence even if the author later
-  // mutates the source object. Other properties retain their original accessors.
-  const saved: DeckSpec = facts.strip === undefined
-    ? Object.defineProperties(Object.create(spec) as DeckSpec, { device: { value: type }, dials: { value: undefined }, strip: { value: undefined } })
-    : spec;
-  decks.set(made, saved);
+  decks.set(made, spec);
+  controls.set(made, {
+    get dials() { return facts.dials === 0 ? undefined : spec.dials; },
+    get strip() { return facts.strip === undefined ? undefined : spec.strip; },
+  });
   devices.set(made, facts);
   return made;
 }
