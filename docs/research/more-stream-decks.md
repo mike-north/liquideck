@@ -106,8 +106,11 @@ controls, the per-model part is a short layout.
 2. `defineDeck` reads `spec.device` and looks up the facts; mount passes them down
    instead of importing `DEVICE`. Drawing helpers take the facts (or a derived
    `Geometry`) instead of module constants.
-3. `DeckSpec` types dials and strip by device: allowed only when the facts
-   have them. `defineDeck` keeps rejecting what the device lacks.
+3. Fresh literals passed to `defineDeck` reject dials and strip for a 15-key
+   device in types. A `DeckSpec`-annotated, widened or spread value may need
+   the runtime capability check. An inferred `deviceFacts` result narrows by
+   `type`; a value widened to `DeviceFacts`, including `describeDeck(deck).device`,
+   needs an explicit strip presence check.
 4. Each pack lists and includes one profile for its declared device. `profileModel` strings
    are read from a profile the app exported for that model, never guessed:
    the research found the community strings disagree. Section 8 says when the

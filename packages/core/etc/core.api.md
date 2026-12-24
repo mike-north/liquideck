@@ -219,10 +219,15 @@ export function defineActions<const Secret extends string, const Specs extends R
 // @public
 export function defineDeck<T extends DeviceType>(spec: DeckSpec & {
     readonly device: T;
-} & (T extends typeof STREAM_DECK ? {
-    readonly dials?: never;
-    readonly strip?: never;
-} : unknown)): Deck;
+    readonly dials?: {
+        readonly [STREAM_DECK]: never;
+        readonly [STREAM_DECK_PLUS_XL]: NonNullable<DeckSpec["dials"]>;
+    }[T];
+    readonly strip?: {
+        readonly [STREAM_DECK]: never;
+        readonly [STREAM_DECK_PLUS_XL]: NonNullable<DeckSpec["strip"]>;
+    }[T];
+}): Deck;
 
 // @public
 export function defineFeed<const Shape extends DataShape, const Secret extends string = never>(spec: FeedSpec<Shape, Secret>): Feed<DataOf<Shape>>;

@@ -93,25 +93,25 @@ export interface DeviceFacts extends CommonDeviceFacts {
  * Phase 1 hardware experiments (dials, strip slices, key image size, profile
  * model string).
  */
-const FACTS: Readonly<Record<DeviceType, DeviceFacts>> = {
-  [STREAM_DECK]: {
+const FACTS: Readonly<Record<DeviceType, DeviceFacts>> = Object.freeze({
+  [STREAM_DECK]: Object.freeze({
     type: STREAM_DECK,
     name: "Stream Deck (15-key)",
-    keys: { columns: 5, rows: 3 },
+    keys: Object.freeze({ columns: 5, rows: 3 }),
     keyImageSize: 144,
     dials: 0,
     strip: undefined,
-  },
-  [STREAM_DECK_PLUS_XL]: {
+  }),
+  [STREAM_DECK_PLUS_XL]: Object.freeze({
     type: STREAM_DECK_PLUS_XL,
     name: "Stream Deck + XL",
     profileModel: "20GBX9901",
-    keys: { columns: 9, rows: 4 },
+    keys: Object.freeze({ columns: 9, rows: 4 }),
     keyImageSize: 144,
     dials: 6,
-    strip: { slices: 6, sliceWidth: 200, sliceHeight: 100 },
-  },
-};
+    strip: Object.freeze({ slices: 6, sliceWidth: 200, sliceHeight: 100 }),
+  }),
+});
 
 /**
  * Look up the facts for a device type.

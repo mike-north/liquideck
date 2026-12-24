@@ -91,3 +91,28 @@ it("rejects unsupported controls on a widened specification at runtime", async (
   expect(() => defineDeck(withDials)).toThrow(/Stream Deck.*no dials/);
   expect(() => defineDeck({ ...withStrip })).toThrow(/Stream Deck.*no touch strip/);
 });
+
+it("keeps a defined deck keys-only when callers try to mutate device facts", async () => {
+  const { defineDeck, describeDeck, dial, liveWorld, mountDeck, noSecrets, page, stripLayer } = await import("../src/index.js");
+  const spec = { device: STREAM_DECK as typeof STREAM_DECK, pages: [page("home", [])] };
+  const deck = defineDeck(spec);
+  const options = { at: new Date("2026-01-01"), world: liveWorld({ secrets: noSecrets }), log: () => undefined };
+  const mounted = mountDeck(deck, options);
+  Object.assign(spec, { dials: { 1: dial({ show: () => null }) }, strip: stripLayer({ show: () => null }) });
+  const facts = deviceFacts(STREAM_DECK);
+  expect(Object.isFrozen(facts)).toBe(true);
+  expect(Object.isFrozen(facts.keys)).toBe(true);
+  expect(() => Object.assign(facts, { dials: 6, strip: { slices: 6, sliceWidth: 200, sliceHeight: 100 } })).toThrow(TypeError);
+  expect(() => Object.assign(facts.keys, { columns: 9 })).toThrow(TypeError);
+  const xl = deviceFacts(STREAM_DECK_PLUS_XL);
+  expect(Object.isFrozen(xl)).toBe(true);
+  expect(Object.isFrozen(xl.keys)).toBe(true);
+  expect(Object.isFrozen(xl.strip)).toBe(true);
+  expect(() => Object.assign(xl.strip, { sliceWidth: 1 })).toThrow(TypeError);
+  expect(describeDeck(deck)).toMatchObject({ dials: [], stripLayer: false });
+  expect(mounted.frame().changed.every(({ control }) => control.kind === "key")).toBe(true);
+  mounted.stop();
+  const remounted = mountDeck(deck, options);
+  expect(remounted.frame().changed.every(({ control }) => control.kind === "key")).toBe(true);
+  remounted.stop();
+});

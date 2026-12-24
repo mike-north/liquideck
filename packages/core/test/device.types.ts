@@ -1,4 +1,4 @@
-import { STREAM_DECK, STREAM_DECK_PLUS_XL, defineDeck, deviceFacts, page, stripLayer, type DeckSpec, type DeviceFacts, type DeviceType } from "../src/index.js";
+import { STREAM_DECK, STREAM_DECK_PLUS_XL, defineDeck, describeDeck, deviceFacts, page, stripLayer, type DeckSpec, type DeviceFacts, type DeviceType } from "../src/index.js";
 
 const pages = [page("home", [])];
 const layer = stripLayer({ show: () => null });
@@ -58,3 +58,25 @@ const reuse = (spec: DeckSpec) => {
   if (spec.device === STREAM_DECK_PLUS_XL) defineDeck({ ...spec, dials: {} });
 };
 export { reuse };
+
+/** A generic helper preserves the + XL's dial and strip capabilities. */
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- This checks a caller whose device is generic.
+function makeXL<T extends typeof STREAM_DECK_PLUS_XL>(device: T) {
+  return defineDeck({ device, pages, dials: {}, strip: layer });
+}
+const narrowedFacts = deviceFacts(wide);
+if (narrowedFacts.type === STREAM_DECK_PLUS_XL) checkedNumbers.push(narrowedFacts.strip.sliceWidth);
+const widenedFacts: DeviceFacts = deviceFacts(wide);
+if (widenedFacts.type === STREAM_DECK_PLUS_XL) {
+  // @ts-expect-error Widening to DeviceFacts loses the device/strip correlation.
+  checkedNumbers.push(widenedFacts.strip.sliceWidth);
+  if (widenedFacts.strip !== undefined) checkedNumbers.push(widenedFacts.strip.sliceWidth);
+}
+export { makeXL };
+
+const describedFacts = describeDeck(defineDeck({ device: STREAM_DECK_PLUS_XL, pages })).device;
+if (describedFacts.type === STREAM_DECK_PLUS_XL) {
+  // @ts-expect-error A description exposes the widened DeviceFacts interface.
+  checkedNumbers.push(describedFacts.strip.sliceWidth);
+  if (describedFacts.strip !== undefined) checkedNumbers.push(describedFacts.strip.sliceWidth);
+}

@@ -9,7 +9,7 @@
  * {@link placementsOf} and {@link deckSpec}.
  */
 import type { Reaction } from "./reaction.js";
-import { STREAM_DECK, deviceFacts, type DeviceFacts, type DeviceType } from "./device.js";
+import { STREAM_DECK, STREAM_DECK_PLUS_XL, deviceFacts, type DeviceFacts, type DeviceType } from "./device.js";
 import { makeDo } from "./actions.js";
 import type { Container, Dial, Key, StripLayer } from "./controls.js";
 import type { Style } from "./draw/style.js";
@@ -316,17 +316,23 @@ export function deckSpec(deck: Deck): DeckSpec {
  *
  * @public
  */
-export function defineDeck<T extends DeviceType>(spec: DeckSpec & { readonly device: T } & (T extends typeof STREAM_DECK ? { readonly dials?: never; readonly strip?: never } : unknown)): Deck {
+export function defineDeck<T extends DeviceType>(spec: DeckSpec & {
+  readonly device: T;
+  readonly dials?: { readonly [STREAM_DECK]: never; readonly [STREAM_DECK_PLUS_XL]: NonNullable<DeckSpec["dials"]> }[T];
+  readonly strip?: { readonly [STREAM_DECK]: never; readonly [STREAM_DECK_PLUS_XL]: NonNullable<DeckSpec["strip"]> }[T];
+}): Deck {
   const made: Deck = Object.freeze({ kind: "deck" });
   const type = spec.device;
   const facts = deviceFacts(type) as DeviceFacts | undefined;
   if (facts === undefined) throw new TypeError(`LiquiDeck does not know the device type ${String(type)}.`);
-  if (facts.dials === 0 && spec.dials !== undefined) throw new TypeError(`${facts.name} has no dials.`);
-  if (facts.strip === undefined && spec.strip !== undefined) throw new TypeError(`${facts.name} has no touch strip.`);
+  const hasDials = facts.dials > 0;
+  const hasStrip = facts.strip !== undefined;
+  if (!hasDials && spec.dials !== undefined) throw new TypeError(`${facts.name} has no dials.`);
+  if (!hasStrip && spec.strip !== undefined) throw new TypeError(`${facts.name} has no touch strip.`);
   decks.set(made, spec);
   controls.set(made, {
-    get dials() { return facts.dials === 0 ? undefined : spec.dials; },
-    get strip() { return facts.strip === undefined ? undefined : spec.strip; },
+    get dials() { return hasDials ? spec.dials : undefined; },
+    get strip() { return hasStrip ? spec.strip : undefined; },
   });
   devices.set(made, facts);
   return made;
