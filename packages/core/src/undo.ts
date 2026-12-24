@@ -60,7 +60,7 @@ export interface Undo<Data> {
 /**
  * Define the saved slot for an action with an undo. A press supplies the data
  * and deadline. The world must confirm a durable save before it runs the
- * start. List the returned slot in {@link DeckSpec.undos} so the deck loads
+ * start. List the returned slot in `undos` in {@link DeckSpec} so the deck loads
  * it on mount regardless of which controls are visible. While the deck
  * runs, it attempts an overdue undo on its clock, including after remount.
  * An explicit undo can ask to end the effect early.

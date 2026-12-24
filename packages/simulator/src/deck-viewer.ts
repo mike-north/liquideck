@@ -21,8 +21,8 @@
  *   left to the next page and left to right to the previous, flipping as the
  *   drag crosses the width; a press that stays under it is a touch on the
  *   slice where it went down. A swipe is never a touch.
- * - **The page arrows**: the `‹` and `›` buttons, and the ← and → keys, swipe
- *   as the strip does. Every swipe wraps.
+ * - **The page arrows**: on a device with a strip, the `‹` and `›` buttons
+ *   and the ← and → keys swipe as the strip does. Every swipe wraps.
  *
  * There is no jumping to a page: the device cannot. A key that shows a page
  * still works, through the same page request the plugin sends. The page
@@ -420,7 +420,7 @@ export function mountDeckViewer(root: HTMLElement, deck: Deck, options: DeckView
     button.addEventListener("click", () => { swipe(direction); });
     return button;
   };
-  pages.append(arrow("previous", "‹", "Swipe to the previous page"));
+  if (device.strip !== undefined) pages.append(arrow("previous", "‹", "Swipe to the previous page"));
   for (const name of description.pages) {
     const label = doc.createElement("span");
     label.className = "liquideck-page";
@@ -429,7 +429,7 @@ export function mountDeckViewer(root: HTMLElement, deck: Deck, options: DeckView
     pages.append(label);
     pageLabels.set(name, label);
   }
-  pages.append(arrow("next", "›", "Swipe to the next page"));
+  if (device.strip !== undefined) pages.append(arrow("next", "›", "Swipe to the next page"));
 
   /**
    * Wire a key or knob: pressing it puts the control down, releasing brings
@@ -474,13 +474,14 @@ export function mountDeckViewer(root: HTMLElement, deck: Deck, options: DeckView
   const strip = doc.createElement("div");
   strip.className = "liquideck-strip";
   let drag: StripDrag | undefined;
-  for (const dial of DIALS.slice(0, device.strip.slices)) {
+  const stripFacts = device.strip;
+  for (const dial of DIALS.slice(0, stripFacts?.slices ?? 0)) {
     const slice = doc.createElement("button");
     slice.type = "button";
     slice.className = "liquideck-slice";
     slice.dataset["slice"] = String(dial);
-    slice.style.width = `${String(device.strip.sliceWidth)}px`;
-    slice.style.height = `${String(device.strip.sliceHeight)}px`;
+    slice.style.width = `${String((stripFacts?.sliceWidth ?? 0))}px`;
+    slice.style.height = `${String((stripFacts?.sliceHeight ?? 0))}px`;
     slice.setAttribute("aria-label", `Strip slice ${String(dial)}`);
     slice.addEventListener("pointerdown", (event) => {
       slice.setPointerCapture(event.pointerId);
@@ -489,7 +490,7 @@ export function mountDeckViewer(root: HTMLElement, deck: Deck, options: DeckView
     slice.addEventListener("pointermove", (event) => {
       if (drag?.pointerId !== event.pointerId || drag.swiped) return;
       const across = (event.clientX - drag.startX) / scale;
-      if (Math.abs(across) < device.strip.sliceWidth) return;
+      if (Math.abs(across) < (stripFacts?.sliceWidth ?? 0)) return;
       drag.swiped = true;
       swipe(across < 0 ? "next" : "previous");
     });
@@ -573,7 +574,9 @@ export function mountDeckViewer(root: HTMLElement, deck: Deck, options: DeckView
     dials.append(holder);
   }
 
-  frame.append(banner, pages, keys, strip, dials);
+  frame.append(banner, pages, keys);
+  if (stripFacts !== undefined) frame.append(strip);
+  if (device.dials > 0) frame.append(dials);
 
   // The frame keeps its natural size and is scaled by a transform, which
   // moves no layout; the fit box around it takes the scaled size so the page
@@ -599,6 +602,7 @@ export function mountDeckViewer(root: HTMLElement, deck: Deck, options: DeckView
 
   /** The page arrows on the keyboard: ← and → swipe, unless a modifier makes them something else. */
   function arrows(event: KeyboardEvent): void {
+    if (device.strip === undefined) return;
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();

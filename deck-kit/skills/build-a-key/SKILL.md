@@ -409,6 +409,23 @@ column, keyColumns)` place controls, by row and column from 0.
   container over keys), a page name no page has, and the two refusals of
   `the-model`.
 
+Choose the device from the user's model. The 15-key Stream Deck uses
+`STREAM_DECK`, has 5 columns by 3 rows (columns 0–4, rows 0–2), and has
+no dials or strip. It has not yet been checked on hardware. Add `showPage`
+keys for navigation: it has no touch-strip swipe. For example:
+
+From [`test/model-15.test.ts`](../../examples/test/model-15.test.ts):
+
+```ts
+const go = (name: string) => key({ show: () => Words({ text: name }), tap: showPage(name) });
+const deck = defineDeck({ device: STREAM_DECK, pages: [
+  page("home", [at(2, 4, go("tasks"))]),
+  page("tasks", [at(2, 4, go("home"))]),
+] });
+```
+
+The + XL example below uses `STREAM_DECK_PLUS_XL`, a 9 × 4 grid, dials and a strip.
+
 From [`src/deck.ts`](../../examples/src/deck.ts):
 
 ```ts

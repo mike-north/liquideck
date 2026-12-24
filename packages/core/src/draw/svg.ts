@@ -200,6 +200,7 @@ export function stripSliceSvg(slice: StripSlice): string {
  */
 export function sliceDocument(geometry: Geometry, slice: StripSlice): string {
   const { dial, layer, now } = slice;
+  if (geometry.slice === undefined || geometry.strip === undefined) throw new Error("This device has no touch strip.");
   const below = dial === null ? "" : markup(dial, geometry.slice, now);
   const above = layer === null ? "" : `<g transform="translate(${num(-slice.slice * geometry.slice.width)} 0)">${markup(layer, geometry.strip, now)}</g>`;
   return documentOf(geometry.slice, below + above);

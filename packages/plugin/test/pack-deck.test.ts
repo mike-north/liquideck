@@ -210,3 +210,26 @@ describe("packDeck", () => {
     }
   });
 });
+
+
+it("packs a 15-key project with a 15-slot profile and no guessed model", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "liquideck-15-"));
+  try {
+    const deckModule = fileURLToPath(new URL("./model-15-deck.ts", import.meta.url));
+    const packed = await packDeck({ deckModule, outDir: dir, profileName: "Fifteen" });
+    const manifest = JSON.parse(await readFile(join(packed.stageDir, "manifest.json"), "utf8")) as { Profiles: { DeviceType: number }[] };
+    expect(manifest.Profiles[0]?.DeviceType).toBe(0);
+    const files = unzipSync(new Uint8Array(await readFile(join(packed.stageDir, `${packed.profilePath}.streamDeckProfile`))));
+    const packageFile = JSON.parse(strFromU8(files["package.json"] ?? new Uint8Array())) as Record<string, unknown>;
+    expect(packageFile).not.toHaveProperty("DeviceModel");
+    const rootPath = Object.keys(files).find(path => /^Profiles\/[^/]+\.sdProfile\/manifest\.json$/.test(path)) ?? "";
+    const root = JSON.parse(strFromU8(files[rootPath] ?? new Uint8Array())) as { Device: Record<string, unknown>; Pages: { Pages: string[] } };
+    expect(root.Device).not.toHaveProperty("Model");
+    const pagePath = `${rootPath.slice(0, -"manifest.json".length)}Profiles/${(root.Pages.Pages[0] ?? "").toUpperCase()}/manifest.json`;
+    const pageFile = JSON.parse(strFromU8(files[pagePath] ?? new Uint8Array())) as { Controllers: { Type: string; Actions: Record<string, unknown> | null }[] };
+    expect(Object.keys(pageFile.Controllers.find(c => c.Type === "Keypad")?.Actions ?? {})).toHaveLength(15);
+    expect(pageFile.Controllers.find(c => c.Type === "Encoder")?.Actions).toBeNull();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 60_000);

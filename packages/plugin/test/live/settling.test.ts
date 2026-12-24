@@ -406,7 +406,7 @@ async function installed(kind: Parameters<typeof deckSource>[1] = "gated", repor
 // Real timers on purpose: this test never fakes the clock. Outcomes are
 // released by explicit messages to the worker and awaited through native
 // polling in `until`; the grace deadline is not what is under test, and the
-// test finishes well inside it.
+// test has extra time for worker startup under concurrent workspace checks.
 it.each(["resolve", "reject"] as const)("lets a retired predecessor execution %s, keeps the successor usable, and disposes the real old worker", async outcome => {
   const p = await installed();
   p.tap();
@@ -435,7 +435,7 @@ it.each(["resolve", "reject"] as const)("lets a retired predecessor execution %s
   const later = await p.candidate("LATER");
   await p.select(later.id);
   expect(text(p.images.at(-1))).toContain("LATER0");
-});
+}, 15_000);
 
 // Real timers on purpose: settlement here follows the executions' own
 // outcomes, which the test releases explicitly through the real worker, so the

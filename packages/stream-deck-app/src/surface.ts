@@ -256,9 +256,9 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
   const drawsStrip = description.stripLayer || description.dials.length > 0;
   /** Newly visible owned slices must clear the app's cached image once, even with no logical control. */
   const blankSlices = new Set<string>();
-  const { sliceWidth, sliceHeight } = description.device.strip;
-  /** An empty physical slice has an opaque black picture, sized from the device rather than a key. */
-  const blankSliceImage = svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="${String(sliceWidth)}" height="${String(sliceHeight)}" viewBox="0 0 ${String(sliceWidth)} ${String(sliceHeight)}"><rect width="100%" height="100%" fill="#000000"/></svg>`);
+  /** An empty physical slice has an opaque black picture; keys-only devices have none. */
+  const strip = description.device.strip;
+  const blankSliceImage = strip === undefined ? undefined : svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="${String(strip.sliceWidth)}" height="${String(strip.sliceHeight)}" viewBox="0 0 ${String(strip.sliceWidth)} ${String(strip.sliceHeight)}"><rect width="100%" height="100%" fill="#000000"/></svg>`);
 
   /**
    * Request a frame for deck work, with its grid line when an animation moves.
@@ -359,9 +359,11 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
       sentImages += 1;
       sendImage(slot, image, control);
     }
-    for (const slot of blankSlices) {
-      sentImages += 1;
-      sendImage(slot, blankSliceImage);
+    if (blankSliceImage !== undefined) {
+      for (const slot of blankSlices) {
+        sentImages += 1;
+        sendImage(slot, blankSliceImage);
+      }
     }
     blankSlices.clear();
     // Blank physical slices cost the same queue capacity as the key pictures.
@@ -576,7 +578,11 @@ export function hostInspectableDeck(app: StreamDeckApp, deck: Deck, options: Hos
         return;
       }
       const control = controlOf(appearance);
-      if (control === undefined) return;
+      const coordinates = appearance.coordinates;
+      if (control === undefined || coordinates === undefined || !Number.isInteger(coordinates.row) || !Number.isInteger(coordinates.column)
+        || coordinates.row < 0 || coordinates.column < 0
+        || (control.kind === "key" && (coordinates.row >= description.device.keys.rows || coordinates.column >= description.device.keys.columns))
+        || (control.kind === "slice" && (description.device.strip === undefined || coordinates.row !== 0 || coordinates.column >= description.device.dials))) return;
       const id = controlId(control);
       const previous = slots.get(id);
       // A rendered control has one current slot. Physical blanks instead

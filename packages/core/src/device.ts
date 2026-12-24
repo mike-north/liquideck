@@ -11,6 +11,13 @@
  */
 
 /**
+ * The device type the Stream Deck app reports for the 15-key Stream Deck.
+ *
+ * @public
+ */
+export const STREAM_DECK = 0;
+
+/**
  * The device type the Stream Deck app reports for the Stream Deck + XL.
  *
  * @public
@@ -25,19 +32,17 @@ export const STREAM_DECK_PLUS_XL = 13;
  *
  * @public
  */
-export type DeviceType = typeof STREAM_DECK_PLUS_XL;
+export type DeviceType = typeof STREAM_DECK | typeof STREAM_DECK_PLUS_XL;
 
 /**
  * The fixed geometry of one Stream Deck model.
  *
- * All sizes are in device pixels. These are facts about the hardware, so they
- * never change at runtime; a surface reads them once to lay itself out.
+ * Key images use a 144-pixel drawing canvas; the app scales it to the hardware.
+ * Strip sizes are in pixels. These facts never change at runtime; a surface reads them once to lay itself out.
  *
  * @public
  */
-export interface DeviceFacts {
-  /** The device type the Stream Deck app reports, which keys this lookup. */
-  readonly type: DeviceType;
+export interface CommonDeviceFacts {
   /** The model's marketing name, for a human reading a surface or a log. */
   readonly name: string;
   /**
@@ -55,22 +60,30 @@ export interface DeviceFacts {
     readonly columns: number;
     readonly rows: number;
   };
-  /** The width and height of a key image, in pixels; keys are square. */
+  /** The width and height of the square key drawing canvas, in pixels. */
   readonly keyImageSize: number;
   /** How many dials the device has. The app does not report this. */
   readonly dials: number;
-  /**
-   * The touch strip, as the slices a surface draws it in.
-   *
-   * The strip is one slice per dial, tiled left to right with no visible
-   * seams. Anything drawn past a slice's edge is silently discarded by the
-   * Stream Deck app, so a surface treats each slice as its own canvas.
-   */
+}
+
+/**
+ * The fixed facts for a device. A missing strip is represented by `undefined`.
+ * The result of {@link deviceFacts} narrows its strip by reported device type.
+ *
+ * @public
+ */
+export interface DeviceFacts extends CommonDeviceFacts {
+  /** The device type reported by the app. */
+  readonly type: DeviceType;
+  /** The strip's slices and their drawing dimensions, or undefined when absent. */
   readonly strip: {
+    /** The number of slices, one per dial. */
     readonly slices: number;
+    /** A slice's width in pixels. */
     readonly sliceWidth: number;
+    /** A slice's height in pixels. */
     readonly sliceHeight: number;
-  };
+  } | undefined;
 }
 
 /**
@@ -80,17 +93,25 @@ export interface DeviceFacts {
  * Phase 1 hardware experiments (dials, strip slices, key image size, profile
  * model string).
  */
-const FACTS: Readonly<Record<DeviceType, DeviceFacts>> = {
-  [STREAM_DECK_PLUS_XL]: {
+const FACTS: Readonly<Record<DeviceType, DeviceFacts>> = Object.freeze({
+  [STREAM_DECK]: Object.freeze({
+    type: STREAM_DECK,
+    name: "Stream Deck (15-key)",
+    keys: Object.freeze({ columns: 5, rows: 3 }),
+    keyImageSize: 144,
+    dials: 0,
+    strip: undefined,
+  }),
+  [STREAM_DECK_PLUS_XL]: Object.freeze({
     type: STREAM_DECK_PLUS_XL,
     name: "Stream Deck + XL",
     profileModel: "20GBX9901",
-    keys: { columns: 9, rows: 4 },
+    keys: Object.freeze({ columns: 9, rows: 4 }),
     keyImageSize: 144,
     dials: 6,
-    strip: { slices: 6, sliceWidth: 200, sliceHeight: 100 },
-  },
-};
+    strip: Object.freeze({ slices: 6, sliceWidth: 200, sliceHeight: 100 }),
+  }),
+});
 
 /**
  * Look up the facts for a device type.
@@ -100,6 +121,6 @@ const FACTS: Readonly<Record<DeviceType, DeviceFacts>> = {
  *
  * @public
  */
-export function deviceFacts(type: DeviceType): DeviceFacts {
-  return FACTS[type];
+export function deviceFacts<T extends DeviceType>(type: T): DeviceFacts & (T extends typeof STREAM_DECK ? { readonly type: typeof STREAM_DECK; readonly strip: undefined } : { readonly type: typeof STREAM_DECK_PLUS_XL; readonly strip: NonNullable<DeviceFacts["strip"]> }) {
+  return FACTS[type] as DeviceFacts & (T extends typeof STREAM_DECK ? { readonly type: typeof STREAM_DECK; readonly strip: undefined } : { readonly type: typeof STREAM_DECK_PLUS_XL; readonly strip: NonNullable<DeviceFacts["strip"]> });
 }

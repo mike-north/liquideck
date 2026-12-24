@@ -72,7 +72,8 @@ export async function stagePlugin(outDir: string, build: number): Promise<Stage>
 
   // The slice is the same size on every deck with a strip, so the layout is
   // written once from the + XL's facts.
-  const { sliceWidth, sliceHeight } = deviceFacts(STREAM_DECK_PLUS_XL).strip;
+  const strip = deviceFacts(STREAM_DECK_PLUS_XL).strip;
+  const { sliceWidth, sliceHeight } = strip;
   await writeFile(join(dir, SLICE_LAYOUT_PATH), JSON.stringify(buildSliceLayout(sliceWidth, sliceHeight), null, 2));
   await writeFile(join(dir, `${IMAGES.plugin}.png`), pluginIconPng(288));
   await writeFile(join(dir, `${IMAGES.plugin}@2x.png`), pluginIconPng(576));

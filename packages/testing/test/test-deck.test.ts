@@ -11,7 +11,7 @@
  *
  * @see ../src/index.ts
  */
-import { HOLD_MS, STREAM_DECK_PLUS_XL, action, at, defineActions, defineDeck, defineFeed, defineKeptSource, defineSource, dial, key, page, showPage, state, stripLayer } from "@liquideck/core";
+import { HOLD_MS, STREAM_DECK, STREAM_DECK_PLUS_XL, action, at, defineActions, defineDeck, defineFeed, defineKeptSource, defineSource, dial, key, page, showPage, state, stripLayer } from "@liquideck/core";
 import type { Node, Reading, Stamped } from "@liquideck/core";
 import { describe, expect, it } from "vitest";
 
@@ -954,4 +954,13 @@ describe("moving to a source's next fetch", () => {
     expect(after).toBeInstanceOf(TypeError);
     expect((after as Error).message).toBe("unreadFeed is a feed, so it is connected rather than fetched; emit its events, or disconnect it.");
   });
+});
+
+
+it("runs a 15-key deck on the test surface", async () => {
+  const deck = defineDeck({ device: STREAM_DECK, pages: [page("home", [at(2, 4, counter())])] });
+  const live = await startDeck(deck, { at: AT });
+  expect(live.key(2, 4).texts).toEqual(["0"]);
+  await live.key(2, 4).tap();
+  expect(live.key(2, 4).texts).toEqual(["1"]);
 });

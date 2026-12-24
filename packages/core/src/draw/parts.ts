@@ -39,10 +39,10 @@ import { flattenChildren, type AnimateNode, type Child, type Children, type Colo
 export interface Geometry {
   /** The side of a key's box. */
   readonly key: number;
-  /** A strip slice's box. */
-  readonly slice: { readonly width: number; readonly height: number };
-  /** The whole strip's box: every slice side by side. */
-  readonly strip: { readonly width: number; readonly height: number };
+  /** A strip slice's box, or undefined when there is no strip. */
+  readonly slice: { readonly width: number; readonly height: number } | undefined;
+  /** The whole strip's box, or undefined when there is no strip. */
+  readonly strip: { readonly width: number; readonly height: number } | undefined;
 }
 
 /**
@@ -52,11 +52,11 @@ export interface Geometry {
  * @returns Its key, slice and strip boxes.
  */
 export function geometryOf(facts: DeviceFacts): Geometry {
-  const { sliceWidth, sliceHeight, slices } = facts.strip;
+  const strip = facts.strip;
   return Object.freeze({
     key: facts.keyImageSize,
-    slice: Object.freeze({ width: sliceWidth, height: sliceHeight }),
-    strip: Object.freeze({ width: sliceWidth * slices, height: sliceHeight }),
+    slice: strip === undefined ? undefined : Object.freeze({ width: strip.sliceWidth, height: strip.sliceHeight }),
+    strip: strip === undefined ? undefined : Object.freeze({ width: strip.sliceWidth * strip.slices, height: strip.sliceHeight }),
   });
 }
 
@@ -95,6 +95,7 @@ export function keySize(): number {
 
 /** A strip slice's box, in device pixels (the + XL's 200 × 100 outside a deck's drawing). */
 export function sliceSize(): { readonly width: number; readonly height: number } {
+  if (current.slice === undefined) throw new Error("This device has no touch strip; Lines requires a strip slice.");
   return current.slice;
 }
 

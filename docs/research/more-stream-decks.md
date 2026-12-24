@@ -1,10 +1,10 @@
 # More Stream Decks: where the MVP line falls
 
 **Design, begun 2026-12-23.** Mike's direction: LiquiDeck should support older
-Stream Decks, and must not require a touch strip. Today it supports one model.
+Stream Decks, and must not require a touch strip. It supports the + XL and the 15-key.
 This note says what varies between models, what in the code assumes one, and
 where to draw the line between "the + XL MVP" and "general support". It
-proposes; nothing here is built or approved. Facts about other models come from
+records the design and the remaining open questions. Facts about other models come from
 [the hardware research](elgato-hardware-and-prior-art.md) (desk research, no
 hardware). Facts marked *unverified* need a device or a profile export first.
 
@@ -12,18 +12,14 @@ hardware). Facts marked *unverified* need a device or a profile export first.
 
 - **Draw the line at the code, not at the model list.** Make the device a value
   the deck is mounted on, instead of a constant core imports. Do that now,
-  while only one model exists, because every new feature that reads `DEVICE`
+  before adding further models, because every new feature that reads `DEVICE`
   makes the later change larger. This is a refactor with no behavior change.
 - **Ship models by table entry, with a stated confidence for each.** Mike owns
   only a 15-key (early generation) and a + XL (late generation), which stand in
-  for the rest as far as section 8 says; a hardware run per model is not possible. A model is *hardware-verified* (those two) or *facts-only* (everything
-  else, built from Elgato's published facts and run on the emulated app). The
-  first second model is the 15-key (device type 0): it has no dials and no
-  strip, so it proves the "no touch strip" rule on real hardware.
+  for the rest as far as section 8 says; a hardware run per model is not possible. The + XL is *hardware-verified*; the 15-key is *facts-only*, built from published facts and tested on the emulated app. The 15-key (device type 0) has no dials or strip; it still needs a hardware run.
 - **A project is written once and laid out per model.** Keys, dials, sources,
   actions and containers are model-independent; only the layout (which control
-  sits where, which dials, which strip) is per model. A project exports one
-  layout per model it supports (section 6). A model with no dials or strip
+  sits where, which dials, which strip) is per model. Multiple layouts per project remain an open design question (section 6). A model with no dials or strip
   simply gets a layout without them.
 - **Support in tiers**, so the list of models is a table, not a promise:
   keys-only grids first, dial-and-strip models next, the odd shapes last or
@@ -44,7 +40,7 @@ From the research table (Elgato HID docs and two direct-HID libraries):
 | Studio | 10 | 16 × 2 | disputed | 2 (sides) | none | 3 |
 | Pedal, Mobile, Galleon, Corsair, SCUF | 3 to 12 | not a key grid, or unconfirmed | | | | not planned |
 
-Four things vary: the key grid, the key image size, the dial count, and
+Four things vary: the key grid, the native key image size, the dial count, and
 whether a strip exists. One fact helps: the + strip is 800 px for four dials
 and the + XL strip is 1200 px for six, so each slice is **200 × 100 on both**
 (computed from the research table; *unverified* on a +). Strip slicing code
@@ -106,14 +102,16 @@ controls, the per-model part is a short layout.
 ## 5. Proposed shape of B
 
 1. `DeviceFacts` gains the capability it needs to say "none": `dials: 0` and
-   `strip: undefined` for tier 1, with `keys`, `keyImageSize` per model.
-2. `mountDeck` reads `spec.device`, looks up the facts, and passes them down
+   `strip: undefined` for tier 1, with `keys` per model and a shared 144-pixel key canvas.
+2. `defineDeck` reads `spec.device` and looks up the facts; mount passes them down
    instead of importing `DEVICE`. Drawing helpers take the facts (or a derived
    `Geometry`) instead of module constants.
-3. `DeckSpec` types dials and strip by device: allowed only when the facts
-   have them. `defineDeck` keeps rejecting what the device lacks.
-4. The plugin manifest lists one profile per supported device type, and a
-   deck's pack includes the profile for its own device. `profileModel` strings
+3. Fresh literals passed to `defineDeck` reject dials and strip for a 15-key
+   device in types. A `DeckSpec`-annotated, widened or spread value may need
+   the runtime capability check. An inferred `deviceFacts` result narrows by
+   `type`; a value widened to `DeviceFacts`, including `describeDeck(deck).device`,
+   needs an explicit strip presence check.
+4. Each pack lists and includes one profile for its declared device. `profileModel` strings
    are read from a profile the app exported for that model, never guessed:
    the research found the community strings disagree. Section 8 says when the
    field may be left out.
@@ -147,16 +145,15 @@ that: if adding a model forces an edit in the controls, the design has failed.
 | Sources, kept sources, actions, reactions, undo | Which pages exist and what is on them |
 | Styles | Which dials and whether a strip layer is used |
 
-**How a project serves several models.** The project exports one deck per
-model it supports, each made by `defineDeck` with its own `device`. The plugin
-installs the profile for the device the app reports and mounts the matching
-deck. Because a layout is just TypeScript, authors share work without a new
+**How a project serves several models.** One proposed approach is for a project to export one deck per model, each made by
+`defineDeck` with its own `device`. Selection and installation of a matching
+layout are not implemented. Because a layout is just TypeScript, authors share work without a new
 framework concept: a function from device facts to a deck spec, called once
 per model. The core change is only to export `deviceFacts` and the device
 constants (already public) and let `defineDeck` accept any known device.
 
 ```ts
-const layouts = [STREAM_DECK, STREAM_DECK_PLUS_XL].map((device) =>
+const layouts = ([STREAM_DECK, STREAM_DECK_PLUS_XL] as const).map((device) =>
   defineDeck({ device, pages: pagesFor(deviceFacts(device)), ...dialsFor(device) }),
 );
 ```
@@ -171,7 +168,7 @@ to choose a layout:
 | A thin entry file per model, each packed and installed as its own plugin | no runtime change | an author with two decks installs twice, and the two compete for one plugin identity, which needs solving |
 | One install holding every layout, chosen by the reported device type | one install, follows the device | discovery of several decks, one profile per model, slot keys that include the device |
 
-One device at a time is the proposed scope; two decks plugged in at once is out.
+One physical device at a time is supported. A second matching device can still send slots to the same running deck; selection between devices and serving both independently remain out of scope.
 Either option needs tests for replug, restart with kept data, a push with
 pending work, and reinstall on a different model. Kept data is stored per
 installed project, so whether a new model inherits it is a storage decision to
@@ -225,9 +222,8 @@ The fix is a rule for controls, plus one thing to prove in core:
   with no edit between them. A project that passes can support a new model
   by adding a layout.
 
-The same test also catches the other breaches already listed under "what makes
-this hard": hard-coded pixel coordinates, containers tied to grid width, and
-page names that differ per layout.
+The same test can check containers on different grid widths and page names that
+differ per layout. Key coordinates use the shared 144-pixel canvas.
 
 **What an author does per model.** Write the layout: place the controls on
 that grid, choose the dial and strip layer if the model has them, and write
@@ -243,23 +239,19 @@ package.
   themselves from the mounted deck's device, so long as they are built inside
   `show` or a container's content. A tree built at module scope is sized for
   the + XL.
-- Custom coordinates: a control that computes positions from the + XL does not
-  adapt. The showcase deck's four-key picture
-  (`examples/showcase-deck/src/keys/wide.tsx`) reads
-  `deviceFacts(STREAM_DECK_PLUS_XL).keyImageSize` and uses fixed centres, so on
-  72 px keys it is wrong. Shared controls with their own coordinates need the
-  drawing sizes as an input, or a logical canvas that is scaled per device.
-  Which of the two is open, and it must be settled before stage 2 or such a
-  control would have to be edited per model, which the requirement forbids.
+- Custom coordinates: every model uses the same 144 × 144 key drawing canvas.
+  The Stream Deck app scales the picture to the physical key, so shared
+  controls, including the showcase deck's wide picture, keep their coordinates.
+  Scaling on the 15-key still needs a physical-device check.
 - Containers: a container opens a row of keys relative to a placement. How it
   behaves when the grid is narrower (a 5 × 3 grid against 9 × 4) is
-  *unverified*; it needs a test on the 15-key facts, and may need the
-  container to be told how many columns it has.
+  tested at the right edge of the 5 × 3 grid, including refusal when its area
+  crosses the edge.
 - Page names: `showPage(name)` is by name. A shared key whose tap returns
   `showPage("details")` mounts on a layout with no such page and fails only
   when pressed, so each layout's tests must press the keys that navigate.
-- Teaching: deck-kit says "six dials" and puts `STREAM_DECK_PLUS_XL` in
-  examples, so an agent following it writes a + XL-only deck by default.
+- Teaching: setup asks which model the user owns, and the layout guide includes
+  a 15-key example with page keys.
 
 ## 7. Where the line falls
 
@@ -267,7 +259,7 @@ package.
 |---|---|---|
 | 0 (today) | + XL | |
 | 1 (done) | Refactor to B with the + XL still the only model | no behavior change; existing tests pass; mounted decks on a made-up second device (`packages/core/test/draw/geometry.test.ts`) |
-| 2 | + 15-key (type 0), hardware-verified, with layout selection and custom coordinates settled (section 6) | one hardware run on Mike's 15-key (section 8, level 3) |
+| 2 | + 15-key (type 0), supported, with hardware verification and layout selection still open (section 6) | one hardware run on Mike's 15-key (section 8, level 3) |
 | 3 | Mini, XL, +, as *facts-only* | facts entered and cross-checked from two sources (section 8, levels 1 and 2); emulated-app tests pass; labelled untested on hardware |
 | Later | Neo, Studio, per-grid adapting decks | each needs its own design: a new control or a new authoring idea |
 
@@ -325,16 +317,16 @@ two dial-and-strip models, and not beyond:
 So "early and late generation" covers every model with keys, optional dials
 and a strip in one row. It does not cover the Neo and the Studio, where the
 difference is a new kind of control, not a button count; those stay out of the
-supported list until designed. It also does not settle key image size, which
-varies 72 to 144 px across supported models and is the one property of the
-keys-only family the two decks barely sample (72 px and the + XL's).
+supported list until designed. The native key size varies across models; every key picture uses the same
+144-pixel canvas, which the app scales to the hardware.
 
 What this cannot verify, and how to close each gap:
 
 | Unverified for a facts-only model | Why | How to get it |
 |---|---|---|
-| Profile model string (`Device.Model`) | The app never reports it; community lists disagree | One profile export from an owner of that model, or a user report. Never guess it. Omitting the field is allowed only once a generated profile without it has been seen to import and activate, checked first on the 15-key |
+| Profile model string (`Device.Model`) | The app never reports it; community lists disagree | One profile export from an owner of that model, or a user report. Never guess it. The 15-key pack omits the field; import and activation still need a physical 15-key run |
 | Real key image size and how the app scales our picture | Sources disagree on some models | Compare a 15-key screenshot of the device against a drawn key; for others, ask an owner for a photo of a test key |
+| Native page navigation on the 15-key | The generated profile assigns all keys to LiquiDeck; there is no strip swipe | Check the real app's navigation alongside `showPage` keys during the 15-key run |
 | That our generated profile imports and activates | App-side behavior | Level 3 on the owned models; for others, an owner runs one command and reports |
 | Page switching and strip behavior on a + | Observed only on the + XL | An owner of that model runs the existing device checks (`findings/08-device-checks.md`) |
 | Timing and rendering quirks | Hardware-specific | Not obtainable without the device; accept and label |
@@ -364,4 +356,4 @@ Settled by Mike on 2026-12-23 (spoken, recorded by the project thread):
 - Stage 1 goes ahead (Mike, 2026-12-23).
 
 Still open before stage 2: how a layout is selected and what happens to kept
-data across models, and how custom coordinates adapt (section 6).
+data across models, (section 6).

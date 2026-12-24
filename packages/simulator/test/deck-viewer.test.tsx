@@ -35,7 +35,7 @@ import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 
-import { BEAT_MS, Breathe, FRAME_MS, HOLD_MS, IMAGES_PER_SECOND, Lines, STREAM_DECK_PLUS_XL, Words, action, at, defineActions, defineDeck, defineFeed, defineKeptSource, defineSource, dial, key, liveWorld, page, reaction, showPage, state, type Deck, type Message, type SecretStore, type World } from "@liquideck/core";
+import { BEAT_MS, Breathe, FRAME_MS, HOLD_MS, IMAGES_PER_SECOND, Lines, STREAM_DECK, STREAM_DECK_PLUS_XL, Words, action, at, defineActions, defineDeck, defineFeed, defineKeptSource, defineSource, dial, key, liveWorld, page, reaction, showPage, state, type Deck, type Message, type SecretStore, type World } from "@liquideck/core";
 import type { EmulatedStreamDeckApp } from "@liquideck/stream-deck-app";
 
 import { mountDeckViewer } from "../src/deck-viewer.js";
@@ -930,4 +930,27 @@ it("paces the viewer's production default in monotonic milliseconds through a wa
     vi.advanceTimersByTime(1);
     expect(textOn(control)).toBe("1");
   } finally { viewer?.stop(); vi.restoreAllMocks(); vi.useRealTimers(); }
+});
+
+
+it("shows and operates a 15-key deck without a strip or dials", () => {
+  const deck = defineDeck({ device: STREAM_DECK, pages: [page("home", [at(2, 4, counterKey())])] });
+  const view = installed(deck);
+  expect(view.root.all().filter(element => element.dataset["row"] !== undefined)).toHaveLength(15);
+  expect(view.root.all().some(element => element.className === "liquideck-strip" || element.className === "liquideck-dials")).toBe(false);
+  expect(textOn(view.key(2, 4))).toBe("0");
+  view.press(view.key(2, 4));
+  view.time.advance(BEAT_MS);
+  expect(textOn(view.key(2, 4))).toBe("1");
+  view.viewer.stop();
+});
+
+
+it("offers no swipe navigation for a keys-only device", () => {
+  const deck = defineDeck({ device: STREAM_DECK, pages: [page("one", []), page("two", [])] });
+  const view = installed(deck);
+  expect(view.root.all().some(element => element.dataset["swipe"] !== undefined)).toBe(false);
+  view.doc.press({ key: "ArrowRight" });
+  expect(view.devicePage()).toBe("one");
+  view.viewer.stop();
 });
