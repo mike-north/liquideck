@@ -87,6 +87,7 @@ describe("keySvg", () => {
     ["a gradient over the block", { type: "text", x: 72, y: 60, fill: "url(#l)", children: [first, below] }],
     ["a line that begins with a space", { type: "text", x: 72, y: 60, children: [first, { ...below, children: [" c"] }] }],
     ["an inherited gradient", { type: "g", fill: "url(#l)", children: [{ type: "text", x: 72, y: 60, children: [first, below] }] }],
+    ["an inherited gradient past an undefined paint", { type: "g", fill: "url(#l)", children: [{ type: "text", x: 72, y: 60, fill: undefined, children: [first, below] } as unknown as Node] }],
     ["a clip path around it", { type: "clipPath", id: "c", children: [{ type: "text", x: 72, y: 60, children: [first, below] }] }],
   ])("draws a text holding %s as written", (_what, tree) => {
     const svg = keySvg(tree);

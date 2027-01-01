@@ -120,12 +120,15 @@ interface Surroundings {
 /** An element with nothing around it. */
 const PLAIN: Surroundings = { clipped: false, gradientFill: false, gradientStroke: false };
 
-/** A node's surroundings: its own paint, where it sets one, over what it inherits. */
+/** A node's surroundings: its own paint, where it writes one, over what it inherits. */
 function surroundingsIn(node: Node, around: Surroundings): Surroundings {
+  // A paint passed as undefined is not written, so the inherited one still applies.
+  const fill: string | undefined = "fill" in node ? node.fill : undefined;
+  const stroke: string | undefined = "stroke" in node ? node.stroke : undefined;
   return {
     clipped: around.clipped || node.type === "clipPath",
-    gradientFill: "fill" in node ? isBoxPaint(node.fill) : around.gradientFill,
-    gradientStroke: "stroke" in node ? isBoxPaint(node.stroke) : around.gradientStroke,
+    gradientFill: fill === undefined ? around.gradientFill : isBoxPaint(fill),
+    gradientStroke: stroke === undefined ? around.gradientStroke : isBoxPaint(stroke),
   };
 }
 
