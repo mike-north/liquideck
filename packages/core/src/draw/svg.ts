@@ -136,13 +136,12 @@ function isBoxPaint(paint: string | undefined): boolean {
  * tree keeps its `tspan`s, so what it reads as is unchanged.
  *
  * Only the flat shape the parts write is split: every child a line of plain
- * words with `x` and `dy`. Anything else is undefined and drawn as written,
- * as is a gradient-painted text, whose gradient spans the whole block. The
- * block's opacity goes on a `g` around the lines, so it still applies once.
+ * words with `x` and `dy`. Anything else is undefined and drawn as written.
+ * The block's opacity goes on a `g` around the lines, so it still applies once.
  */
 function positionedLines(text: Extract<Node, { type: "text" }>): Node | undefined {
   const { children = [], opacity, ...shared } = text;
-  if (children.length === 0 || isBoxPaint(shared.fill) || isBoxPaint(shared.stroke)) return undefined;
+  if (children.length === 0) return undefined;
   const lines: Node[] = [];
   let y = shared.y;
   for (const [index, span] of children.entries()) {
@@ -159,15 +158,18 @@ function positionedLines(text: Extract<Node, { type: "text" }>): Node | undefine
  * @param child - A node, or text inside `text` or `tspan`.
  * @param box - The box drawn into.
  * @param now - The moment animations are evaluated at.
+ * @param whole - Whether wrapped text here must stay one element: in a
+ * `clipPath`, which takes no `g`, or under a gradient it inherits.
  * @returns The SVG markup.
  */
-function markup(child: Child, box: Box, now: Date | undefined): string {
+function markup(child: Child, box: Box, now: Date | undefined, whole = false): string {
   if (typeof child === "string") return escapeXml(child);
-  if (child.type === "text") {
+  const keepWhole = whole || child.type === "clipPath" || ("fill" in child && isBoxPaint(child.fill)) || ("stroke" in child && isBoxPaint(child.stroke));
+  if (child.type === "text" && !keepWhole) {
     const lines = positionedLines(child);
     if (lines !== undefined) return markup(lines, box, now);
   }
-  const inner = (child.children ?? []).map((each) => markup(each, box, now)).join("");
+  const inner = (child.children ?? []).map((each) => markup(each, box, now, keepWhole)).join("");
   if (child.type === "animate") {
     return elementMarkup({ type: "g" }, poseOf(child, box, now), inner);
   }

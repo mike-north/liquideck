@@ -80,6 +80,8 @@ describe("keySvg", () => {
     ["an empty span", { type: "text", x: 72, y: 60, children: [first, { ...below, children: [""] }] }],
     ["two spans on one line", { type: "text", x: 72, y: 60, children: [first, { ...first, children: ["c"] }] }],
     ["a gradient over the block", { type: "text", x: 72, y: 60, fill: "url(#l)", children: [first, below] }],
+    ["an inherited gradient", { type: "g", fill: "url(#l)", children: [{ type: "text", x: 72, y: 60, children: [first, below] }] }],
+    ["a clip path around it", { type: "clipPath", id: "c", children: [{ type: "text", x: 72, y: 60, children: [first, below] }] }],
   ])("draws a text holding %s as written", (_what, tree) => {
     const svg = keySvg(tree);
     expect(svg.match(/<text /g)).toHaveLength(1);
