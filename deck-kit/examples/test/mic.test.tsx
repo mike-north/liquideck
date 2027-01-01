@@ -5,7 +5,7 @@
  * each release is decided from what the key showed at the down. When the key
  * leaves view while it is down, it mutes.
  */
-import { Icon, STREAM_DECK_PLUS_XL, at, defineDeck, page, reaction, showPage } from "@liquideck/core";
+import { Icon, Words, STREAM_DECK_PLUS_XL, at, defineDeck, page, reaction, showPage } from "@liquideck/core";
 import { serving, startDeck } from "@liquideck/testing";
 import { describe, expect, it } from "vitest";
 import { micKey } from "../src/keys/mic.js";
@@ -17,6 +17,14 @@ const deck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("call", [at(
 const startedWith = (live: boolean) => startDeck(deck, { at: "2026-11-02T10:40", data: [serving(mic, { live })] });
 
 describe("the mic key", () => {
+  it.each([true, false])("keeps the last mic state and stale status readable after failure (live: %s)", async (isLive) => {
+    const live = await startedWith(isLive);
+    await live.fail(mic, "unavailable");
+    await live.advanceToNextFetch(mic);
+    const status = isLive ? "live stale" : "muted stale";
+    expect(live.key(0, 0).shows).toEqual(<Words text={status} scroll />);
+    expect(live.key(0, 0).texts).toEqual([status]);
+  });
   it("goes live on a tap of a muted mic, and stays live", async () => {
     const live = await startedWith(false);
     await live.key(0, 0).tap();

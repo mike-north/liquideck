@@ -71,7 +71,7 @@ The controls:
   with the count inside and a label beneath. The look by state is a table
   and the key is written once. Zero sits dim and still; a count lights the
   ring; past due with a count breathes. When OmniFocus stops answering, the
-  last count stays and the label reads `past due (stale)`. A hold opens
+  last count stays and the label reads `past due` above `stale`. A hold opens
   OmniFocus on the ring's state; a tap does nothing.
 - `src/keys/cascade.tsx`: the task cascade. Its home key reads `4 tasks`
   (`4 tasks (stale)` when the list stops answering), and a tap on it lays

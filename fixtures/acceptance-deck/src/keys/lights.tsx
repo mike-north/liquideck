@@ -9,7 +9,7 @@
  * light's key says which secret to store (`store goveeApiKey`), so a
  * missing key is not mistaken for Govee not answering.
  */
-import { Icon, Lines, dial, key, step, type Do, type IconName, type View } from "@liquideck/core";
+import { Icon, Lines, Words, dial, key, step, type Do, type IconName, type View } from "@liquideck/core";
 import { PALETTE, hueOf, lightColor } from "./look.js";
 import { LIGHTS, govee, lightIn, setBrightness, setHue, setKelvin, setPower, type Light, type LightId } from "../sources/govee.js";
 import { roles } from "../roles.js";
@@ -40,13 +40,15 @@ export function lightKey(id: LightId) {
     },
     role: roles.light,
     show: ({ light, stale, missingSecret, driven }) => {
+      if (missingSecret !== undefined) return <Words text={`store ${missingSecret.name}`} scroll />;
+      if (stale) return <Words text={`${label} ${statusOf(light)} stale`} scroll />;
       const { icon, lit, says } = LOOKS[statusOf(light)];
       return (
         <Icon
           name={icon}
           color={lit && light ? lightColor(light) : PALETTE.grey}
           glow={lit && light ? light.brightness / 100 : 0}
-          label={missingSecret === undefined ? (says ?? (stale ? `${label} (stale)` : label)) : `store ${missingSecret.name}`}
+          label={says ?? label}
           mark={driven ? "◉" : undefined}
         />
       );

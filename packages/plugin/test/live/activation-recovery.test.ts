@@ -113,11 +113,11 @@ it.each(["failure", "missing"] as const)("retains native termination ownership a
   // A successor can progress while the retired predecessor's native result
   // is still outstanding. Its I/O must not erase that cleanup obligation.
   const counter = join(p.root, "src/keys/counter.tsx");
-  await writeFile(counter, (await readFile(counter, "utf8")).replace("String(taps)", '"SUCCESSOR"+String(taps)'));
+  await writeFile(counter, (await readFile(counter, "utf8")).replace("String(taps)", '"NEXT"+String(taps)'));
   expect((await command(p.root, ["push", p.module, "--out", p.out])).code).toBe(0);
-  expect(svg(p.images.at(-1)?.image)).toContain(">SUCCESSOR0<");
+  expect(svg(p.images.at(-1)?.image)).toContain(">NEXT0<");
   p.events.keyDown(p.slot.slot); p.events.keyUp(p.slot.slot);
-  await until(() => { expect(svg(p.images.at(-1)?.image)).toContain(">SUCCESSOR1<"); });
+  await until(() => { expect(svg(p.images.at(-1)?.image)).toContain(">NEXT1<"); });
   const successor = await readStatus(p.config.folder);
   expect(successor?.protocol).toBe(PROTOCOL);
   expect(successor?.id).not.toBe(p.oldId);
@@ -191,7 +191,7 @@ it("reconfirms a transient invalid profile before accepting a later hidden-profi
   expect(reconfirmed?.id).toBe(p.oldId);
   p.events.slotDisappeared(p.slot.slot);
   const counter = join(p.root, "src/keys/counter.tsx");
-  await writeFile(counter, (await readFile(counter, "utf8")).replace("String(taps)", '"RECONFIRMED"'));
+  await writeFile(counter, (await readFile(counter, "utf8")).replace("String(taps)", '"AGAIN"'));
   const result = await command(p.root, ["push", p.module, "--out", p.out]);
   const status = await readStatus(p.config.folder);
   expect(result.code, JSON.stringify({ result, status, logs: p.logs })).toBe(0);
@@ -199,7 +199,7 @@ it("reconfirms a transient invalid profile before accepting a later hidden-profi
   expect(status?.state).toBe("running");
   expect(status?.id).not.toBe(p.oldId);
   p.events.slotAppeared(p.slot);
-  await until(() => { expect(svg(p.images.at(-1)?.image)).toContain("RECONFIRMED"); });
+  await until(() => { expect(svg(p.images.at(-1)?.image)).toContain(">AGAIN<"); });
 }, 30_000);
 
 it.each([

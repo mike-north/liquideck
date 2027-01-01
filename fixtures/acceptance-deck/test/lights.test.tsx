@@ -6,7 +6,7 @@
  *
  * @see whole-deck-ask.md, "Govee lights" and "Dials"
  */
-import { Icon, Lines } from "@liquideck/core";
+import { Icon, Lines, Words } from "@liquideck/core";
 import { serving, startDeck } from "@liquideck/testing";
 import { govee, setPower } from "../src/sources/govee.js";
 import { GOVEE_NORMAL } from "./data.js";
@@ -39,11 +39,19 @@ describe("the Govee lights", () => {
   it("says which secret to store on a light's key while the Govee API key is missing, and toggles nothing", async () => {
     // As `StartDeckOptions.missingSecrets` shows it.
     const live = await startDeck(deck, { at: "2026-11-02T10:40", data: [serving(govee, GOVEE_NORMAL)], missingSecrets: ["goveeApiKey"] });
-    expect(live.key(3, 7).texts).toEqual(["◉", "store goveeApiKey"]);
-    expect(live.key(3, 7).shows).toEqual(<Icon name="bulb" color="#8e8e93" glow={0} label="store goveeApiKey" mark="◉" />);
+    expect(live.key(3, 7).texts).toEqual(["store goveeApiKey"]);
+    expect(live.key(3, 7).shows).toEqual(<Words text="store goveeApiKey" scroll />);
 
     await live.key(3, 7).tap();
     expect(live.fired).toEqual([]);
+  });
+
+  it("keeps a light's name, last state and stale status readable after failure", async () => {
+    const live = await startDeck(deck, { at: "2026-11-02T10:40", data: [serving(govee, GOVEE_NORMAL)] });
+    await live.fail(govee, "unavailable");
+    await live.advanceToNextFetch(govee);
+    expect(live.key(3, 7).texts).toEqual(["desk on stale"]);
+    expect(live.key(3, 7).shows).toEqual(<Words text="desk on stale" scroll />);
   });
 
   it("steps the desk bar's warmth on dial 3, and is back on brightness 10 s after the last touch", async () => {

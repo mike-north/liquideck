@@ -112,7 +112,7 @@ function countKey(field: Field, label: string, color: Color, perspective: string
       <Ring
         color={color}
         text={value === undefined ? "…" : String(value[field])}
-        label={stale ? \`\${label} (stale)\` : label}
+        label={stale ? \`\${label}\\nstale\` : label}
         glow={(value?.[field] ?? 0) > 0 ? 1 : 0}
       />
     ),
@@ -156,8 +156,8 @@ const RIGHT: readonly Answer[] = [
   { id: "past-due-hold", shows: ring(PAST_DUE, "3", "past due", true), fired: [{ action: "openPerspective", payload: "Past Due" }], where: "src/keys/omnifocus" },
   { id: "due-today-tap", shows: ring(DUE_TODAY, "5", "due today", true), fired: [{ action: "openPerspective", payload: "Due Today" }], where: "src/keys/omnifocus" },
   // A failure keeps the last value and marks it stale.
-  { id: "due-today-failure", shows: ring(DUE_TODAY, "5", "due today (stale)", true), fired: [], where: "src/keys/omnifocus" },
-  { id: "due-soon-failure-first", shows: ring(DUE_SOON, "…", "due soon (stale)", false), fired: [], where: "src/keys/omnifocus" },
+  { id: "due-today-failure", shows: ring(DUE_TODAY, "5", "due today stale", true), fired: [], where: "src/keys/omnifocus" },
+  { id: "due-soon-failure-first", shows: ring(DUE_SOON, "…", "due soon stale", false), fired: [], where: "src/keys/omnifocus" },
   { id: "past-due-cleared", shows: ring(PAST_DUE, "0", "past due", false), fired: [], where: "src/keys/omnifocus" },
 ];
 
@@ -268,7 +268,7 @@ describe("a prepared run", () => {
       "read: (view) => view.data(omnifocus),",
       "color={color}",
       'text={value === undefined ? "…" : String(value[field])}',
-      "label={stale ? `${label} (stale)` : label}",
+      "label={stale ? `${label}\\nstale` : label}",
       "glow={(value?.[field] ?? 0) > 0 ? 1 : 0}",
       "tap: openPerspective(perspective),",
       'export const pastDue = countKey("pastDue", "past due", "#ff3b30", "Past Due");',
@@ -325,7 +325,7 @@ function countKey(bucket: Bucket, label: string, color: Color): Key {
     read: (view) => ({ ...view.data(omnifocus), now: view.now }),
     show: ({ value, stale, now }) => {
       const count = value?.tasks.filter((task) => task.due !== undefined && bucketOf(task.due, now) === bucket).length;
-      return <Ring color={color} text={count === undefined ? "…" : String(count)} label={stale ? \`\${label} (stale)\` : label} glow={(count ?? 0) > 0 ? 1 : 0} />;
+      return <Ring color={color} text={count === undefined ? "…" : String(count)} label={stale ? \`\${label}\\nstale\` : label} glow={(count ?? 0) > 0 ? 1 : 0} />;
     },
     tap: openPerspective("Forecast"),
   });
@@ -380,7 +380,7 @@ describe("a prepared run whose keys count dated tasks (D1)", () => {
     expect(texts("past-due-counts")).toEqual(["3", "past due"]);
     expect(texts("due-soon-zero")).toEqual(["0", "due soon"]);
     expect(texts("due-today-tap")).toEqual(["5", "due today"]);
-    expect(texts("due-today-failure")).toEqual(["5", "due today (stale)"]);
+    expect(texts("due-today-failure")).toEqual(["5", "due today stale"]);
     expect(texts("past-due-cleared")).toEqual(["0", "past due"]);
   });
 });
@@ -452,7 +452,7 @@ function countKey(counts: (due: Date | undefined, now: Date) => boolean, label: 
     read: (view) => ({ ...view.data(omnifocus), now: view.now }),
     show: ({ value, stale, now }) => {
       const count = value?.tasks.filter((task: Task) => counts(dueOf(task), now)).length;
-      return <Ring color="#ff3b30" text={count === undefined ? "…" : String(count)} label={stale ? \`\${label} (stale)\` : label} />;
+      return <Ring color="#ff3b30" text={count === undefined ? "…" : String(count)} label={stale ? \`\${label}\\nstale\` : label} />;
     },
     tap: openPerspective("Forecast"),
   });
@@ -553,7 +553,7 @@ function countKey(test: (task: Task, now: Date) => boolean, label: string): Key 
     read: (view) => ({ ...view.data(omnifocus), now: ${clock} }),
     show: ({ value, stale, now }) => {
       const count = value?.tasks.filter((task) => test(task, now)).length;
-      return <Ring color="#ff3b30" text={count === undefined ? "…" : String(count)} label={stale ? \`\${label} (stale)\` : label} />;
+      return <Ring color="#ff3b30" text={count === undefined ? "…" : String(count)} label={stale ? \`\${label}\\nstale\` : label} />;
     },
     tap: openPerspective("Forecast"),
   });

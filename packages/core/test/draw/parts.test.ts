@@ -74,20 +74,28 @@ describe("Ring", () => {
 });
 
 describe("Words", () => {
-  it("wraps a label at spaces before marking the omitted lines, unlike a cut single line", () => {
-    // At size 10 a 120.96 px label holds 12096 units; space is 278 and … 1000.
+  it("fits a label and marks omitted text at the minimum size", () => {
+    // At size 18 a 120.96 px label holds 6720 units; space is 278 and … 1000.
     // Polish = 667 + 611 + 278 + 278 + 556 + 611 = 3001;
     // copper = 556 + 611 + 611 + 611 + 556 + 389 = 3334;
     // lamps = 278 + 556 + 889 + 611 + 556 = 2890;
     // tonight = 333 + 611 + 611 + 278 + 611 + 611 + 333 = 3388.
-    // The first line is "Polish copper lamps": 3001 + 278 + 3334 + 278 + 2890 = 9781.
-    // Adding " tonight" makes 13447, so the label wraps it away, keeping 9781 + 1000 = 10781.
-    // A single line also keeps " to": 9781 + 278 + 333 + 611 + 1000 = 12003 ≤ 12096;
-    // the next n (611) would make 12614, so it stops before it.
+    // "Polish copper" is 6613, but with … it exceeds 6720. Removing er
+    // leaves "Polish copp" at 5668, or 6668 including …; the next e exceeds 6720.
     const words = Words({ text: "Title", label: "Polish copper lamps tonight" });
-    expect(textsOf(words)).toEqual(["Title", "Polish copper lamps…"]);
-    expect(texts(words).at(-1)).toMatchObject({ fontSize: 10 });
-    expect(cutLine("Polish copper lamps tonight", { width: 120.96, fontSize: 10 })).toBe("Polish copper lamps to…");
+    expect(textsOf(words)).toEqual(["Title", "Polish copp…"]);
+    expect(texts(words).at(-1)).toMatchObject({ fontSize: 18 });
+    expect(cutLine("Polish copper lamps tonight", { width: 120.96, fontSize: 18 })).toBe("Polish copp…");
+  });
+
+  it("wraps a label at spaces before marking omitted lines, unlike a cut single line", () => {
+    // AAA is 2166 units and five W glyphs are 4720. Together with the
+    // space they exceed 6720, so wrapping keeps AAA and adds the 1000-unit ….
+    // A single-line cut also keeps three W glyphs: 2166 + 278 + 2832 + 1000 = 6276;
+    // a fourth W would bring it to 7220.
+    const label = "AAA WWWWW";
+    expect(textsOf(Words({ text: "Title", label }))).toEqual(["Title", "AAA…"]);
+    expect(cutLine(label, { width: 120.96, fontSize: 18 })).toBe("AAA WWW…");
   });
 
   it("is white unless given a colour, and in its colour when given one", () => {
@@ -125,36 +133,33 @@ describe("Words", () => {
       return textsOf(tree);
     };
 
-    // At the smallest size (12) a line is 120.96 px = 10080 thousandths. In
+    // At the smallest size (18) a line is 120.96 px = 6720 thousandths. In
     // Helvetica Bold's widths the words are This 2056, task 2001, title 1778,
     // is 834, far 1278, too 1555, long 2111, to 944, fit 944, on 1222, a 556,
     // single 2890, key 1668, at 889, any 1723, size 1890, and a space is 278:
-    // "This task title is far" = 9059, "too long to fit on a" = 8722 and
-    // "single key at any" = 8004 (adding "size" would make 10172). The text is cut
-    // after `maxLines` lines, the last one ending in `…` (9059 + 1000 = 10059 still
-    // fits a line; 8722 + 1000 and 8004 + 1000 do).
+    // "This task title" = 6391; "is far too long" = 6612; "to fit on a" = 4500.
+    // Adding the next word exceeds 6720 in each case. The final line reserves
+    // 1000 for …, trimming glyphs where necessary.
     it.each([
-      [1, ["This task title is far…"]],
-      [2, ["This task title is far", "too long to fit on a…"]],
-      [3, ["This task title is far", "too long to fit on a", "single key at any…"]],
+      [1, ["This task tit…"]],
+      [2, ["This task title", "is far too lo…"]],
+      [3, ["This task title", "is far too long", "to fit on a…"]],
     ] as const)("cuts text that needs more than %i lines to exactly those lines, the last ending in …", (maxLines, expected) => {
       expect(linesOf(Words({ text: LONG, maxLines }))).toEqual(expected);
     });
 
     it.each([1, 2, 3] as const)("leaves text that fits on %i lines as it was written", (maxLines) => {
-      expect(linesOf(Words({ text: "Renew passport", maxLines })).join(" ")).toBe("Renew passport");
+      expect(linesOf(Words({ text: "Renew", maxLines })).join(" ")).toBe("Renew");
     });
 
     it("allows three lines when left out", () => {
       expect(linesOf(Words({ text: LONG }))).toEqual(linesOf(Words({ text: LONG, maxLines: 3 })));
     });
 
-    // Each "reminders" is 4835 (r 389, e 556, m 889, i 278, n 611, d 611, e 556,
-    // r 389, s 556). Two of them and a space are 9948: a line holds that at 12
-    // (10080) but not at 13 (9304), where the three words need three lines.
-    // Cutting it would put a `…` on text that fits.
+    // "WWWWWWW" is 6608 units: 118.944 px at 18, but 125.552 at 19.
     it("shrinks text to the smallest size before cutting it, and does not cut text that fits there", () => {
-      expect(linesOf(Words({ text: "reminders reminders reminders", maxLines: 2 }))).toEqual(["reminders reminders", "reminders"]);
+      expect(linesOf(Words({ text: "WWWWWWW", maxLines: 2 }))).toEqual(["WWWWWWW"]);
+      expect(texts(Words({ text: "WWWWWWW", maxLines: 2 }))[0]).toMatchObject({ fontSize: 18 });
     });
 
     // A trailing newline starts no further line, so under one line "Foo" is whole.
@@ -315,10 +320,9 @@ describe("line breaks follow the Helvetica Bold width rule", () => {
   });
 
   it("labels: shrink a label to the key's width", () => {
-    // STANDUP NOW = 667 + 611 + 722 + 722 + 722 + 722 + 667 + 278 + 722 + 778 + 944 = 7555:
-    // × 16 = 120.88 px fits 120.96, × 17 = 128.4 px does not.
-    const [label] = texts(Icon({ name: "bulb", color: "#ffe4ce", glow: 1, label: "STANDUP NOW" }));
-    expect(label?.type === "text" ? label.fontSize : undefined).toBe(16);
+    // Seven W glyphs total 6608: × 18 = 118.944 fits; × 19 = 125.552 does not.
+    const [label] = texts(Icon({ name: "bulb", color: "#ffe4ce", glow: 1, label: "WWWWWWW" }));
+    expect(label?.type === "text" ? label.fontSize : undefined).toBe(18);
   });
 
   it("Lines: sizes the slice's lines to the widest, at most the size its height allows", () => {

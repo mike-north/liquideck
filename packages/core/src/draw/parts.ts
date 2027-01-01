@@ -119,13 +119,13 @@ const keyTextWidth = (): number => keySize() * 0.84;
 const HALO_RADIUS = 0.7;
 
 /** The ring's radius to the middle of its stroke, as a share of the key's side: larger beside a one-line label, smaller beside two. */
-const RING_RADIUS = { oneLine: 0.3, twoLines: 0.26 } as const;
+const RING_RADIUS = { oneLine: 0.3, twoLines: 0.24 } as const;
 
 /** The ring's stroke width, as a share of the key's side. */
 const RING_STROKE = 0.065;
 
 /** How far above the key's centre the ring's centre sits, as a share of the side, so a label of one or two lines fits beneath. */
-const RING_LIFT = { oneLine: 0.09, twoLines: 0.13 } as const;
+const RING_LIFT = { oneLine: 0.09, twoLines: 0.16 } as const;
 
 /**
  * How bright a ring is drawn at a glow of 0, as the opacity of the ring and
@@ -137,15 +137,25 @@ const RING_REST_OPACITY = 0.45;
 /** The opacity a breathing part falls to and rises from. */
 const BREATHE_LOW = 0.35;
 
+/**
+ * The smallest size a part draws text at on a key. Below it the Stream Deck's
+ * key pictures are unreadable at desk distance, so text is cut or scrolled
+ * instead of shrunk further.
+ */
+const KEY_TEXT_MIN = 18;
+
+/** The size a part's short, fixed text takes so it reads comfortably. */
+const KEY_TEXT_COMFORTABLE = 20;
+
 /** The font sizes `Words` may take, by its `size`. */
 const WORD_SIZES: Readonly<Record<"large" | "normal" | "small", { readonly max: number; readonly min: number }>> = {
-  large: { max: 56, min: 14 },
-  normal: { max: 32, min: 12 },
-  small: { max: 20, min: 10 },
+  large: { max: 56, min: KEY_TEXT_MIN },
+  normal: { max: 32, min: KEY_TEXT_MIN },
+  small: { max: KEY_TEXT_COMFORTABLE, min: KEY_TEXT_MIN },
 };
 
 /** The smallest moving text readable on a key, by the part's authored size. */
-const WORD_SCROLL_SIZES = { large: 32, normal: 20, small: 14 } as const;
+const WORD_SCROLL_SIZES = { large: 32, normal: 20, small: KEY_TEXT_MIN } as const;
 
 /** A slice's lines shrink no further for width before a long line scrolls. */
 const SLICE_SCROLL_SIZE = 20;
@@ -157,7 +167,7 @@ const SCROLL_DWELL_MS = 1500;
 const SCROLL_SPEED = 2.5;
 
 /** A label beneath a part: its largest and smallest font size. */
-const LABEL_SIZE = { max: 17, min: 10 } as const;
+const LABEL_SIZE = { max: KEY_TEXT_COMFORTABLE, min: KEY_TEXT_MIN } as const;
 
 /** The opacity of a strip slice's tint behind its lines. */
 const TINT_OPACITY = 0.4;
@@ -374,7 +384,7 @@ export function Ring(props: {
     opacity: round(RING_REST_OPACITY + (1 - RING_REST_OPACITY) * glow),
     children: [
       { type: "circle", cx: round(cx), cy: round(cy), r: round(radius), stroke: props.color, strokeWidth: round(stroke), fill: "none" },
-      ...textBlock(fitText(props.text, { width: innerWidth, height: innerWidth, maxLines: 1, maxSize: keySize() * 0.32, minSize: 10 }), cx, cy, WHITE),
+      ...textBlock(fitText(props.text, { width: innerWidth, height: innerWidth, maxLines: 1, maxSize: keySize() * 0.32, minSize: KEY_TEXT_MIN }), cx, cy, WHITE),
       ...labelBlock(props.label, labelCentre, labelLines),
     ],
   };
@@ -414,7 +424,7 @@ export function Icon(props: {
   const mark: readonly Node[] =
     props.mark === undefined || props.mark === ""
       ? []
-      : textBlock({ lines: [cutLine(props.mark, { width: keyTextWidth(), fontSize: 16 })], fontSize: 16 }, cx, keySize() * 0.1, WHITE);
+      : textBlock({ lines: [cutLine(props.mark, { width: keyTextWidth(), fontSize: KEY_TEXT_COMFORTABLE })], fontSize: KEY_TEXT_COMFORTABLE }, cx, keySize() * 0.1, WHITE);
   return {
     type: "g",
     children: [
@@ -447,8 +457,8 @@ export function Icon(props: {
  * font at 56, 32 or 20 device pixels
  * for `"large"`, `"normal"` and `"small"`, and is `"normal"` when left out.
  * `glow` is clamped to 0 through 1 and defaults to 0.
- * When `scroll` is absent or false, the minimum sizes are 14, 12 and 10
- * respectively, and `maxLines` limits the text to 1, 2 or 3 lines (default
+ * When `scroll` is absent or false, the minimum size is 18 device
+ * pixels for each, and `maxLines` limits the text to 1, 2 or 3 lines (default
  * 3). A `\n` begins a line that counts toward this limit; whitespace after
  * the final word adds none, so `"Foo\n"` occupies one line. Wrapping splits
  * authored lines at whitespace, including non-breaking and ideographic
@@ -471,7 +481,7 @@ export function Words(props: {
   readonly maxLines?: 1 | 2 | 3 | undefined;
   /**
    * Scroll `text` instead of cutting it: it takes one line, shrinking no
-   * smaller than 32, 20 or 14 device pixels for `"large"`, `"normal"` or
+   * smaller than 32, 20 or 18 device pixels for `"large"`, `"normal"` or
    * `"small"`. If it still does not fit, it slides from its start to its end
    * and back at 2.5 font sizes a second, with travel rounded up to the beat
    * and a 1.5-second dwell at each end. `docs/research/text-fit.md` §4.2

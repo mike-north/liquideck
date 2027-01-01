@@ -375,10 +375,10 @@ it("draws the missing-project message when the watched live folder is removed", 
   const p = await project();
   const slot = p.app.slotAt({ kind: "key", row: 0, column: 0 });
   await rm(p.options.folder, { recursive: true });
-  await until(() => { expect(image(p.app, slot).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).toContain("LiquiDeck can't find its deck at"); });
+  await until(() => { expect(image(p.app, slot).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).toContain("LiquiDeck can't find its deck."); });
   // Issue #608: the app ignores a tspan's position, so each line is a text of its own.
-  expect(image(p.app, slot)).toContain('<text x="4" y="18" ');
-  expect(image(p.app, slot)).toContain('<text x="4" y="30" ');
+  expect(image(p.app, slot)).toContain('<text x="4" y="30" fill="white" font-size="18"');
+  expect(image(p.app, slot)).toContain('<text x="4" y="54" fill="white" font-size="18"');
   expect(image(p.app, slot)).not.toContain("<tspan");
 }, 30_000);
 
@@ -439,7 +439,7 @@ it("shows the missing-project picture even when the folder was gone before start
   cleanup.push(() => shell.stop());
   app.install();
   await until(() => { expect(app.imageCommands.length).toBe(36); });
-  expect(image(app, app.slotAt({ kind: "key", row: 0, column: 0 })).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).toContain("LiquiDeck can't find its deck at");
+  expect(image(app, app.slotAt({ kind: "key", row: 0, column: 0 })).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).toContain("LiquiDeck can't find its deck. See the plugin log.");
 }, 30_000);
 
 
@@ -525,7 +525,7 @@ it.each(["removed while running", "absent at startup"] as const)("a missing live
   await until(() => {
     for (let row = 0; row < 4; row += 1) for (let column = 0; column < 9; column += 1) {
       expect(image(app, app.slotAt({ kind: "key", row, column })).replace(/<[^>]*>/g, " ").replace(/\s+/g, " "))
-        .toContain("LiquiDeck can't find its deck at");
+        .toContain("LiquiDeck can't find its deck. See the plugin log.");
     }
   });
   const priorStatus = await readStatus(parked);

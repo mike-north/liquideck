@@ -283,7 +283,7 @@ picture, evaluated against the deck clock (`motion.ts`). Nothing ticks.
 | Rest | 1.5 s at each end (`dwell`) | The start of the text is readable before it moves. The end is held long enough to finish reading. No images are sent while resting |
 | Period | `2 × travel + 2 × dwell`, travel rounded up to a whole beat | Scheduled moments snap to the beat (`clock.ts`), so each rest starts and ends on one |
 | Phase | From the clock's zero, as every periodic motion without a `start` | The parts are pure and cannot know when their text changed ([question 5](#8-open-questions)) |
-| Scroll size | `Words`: 32, 20 and 14 px for `large`, `normal` and `small`; `Lines`: 20 px | 032 chose 24 and 15 px on a key and 24 and 18 on a slice; a scrolling line smaller than about 14 px is hard to read on the move |
+| Scroll size | `Words`: 32, 20 and 18 px for `large`, `normal` and `small`; `Lines`: 20 px | Seen on a 15-key deck at 3 feet, key text below 18 px is unreadable and 20 px is comfortable |
 
 These numbers are first guesses. The device check judges them
 ([§6](#6-what-only-the-device-can-tell)).
@@ -467,7 +467,7 @@ implemented. Section 7.4 records the host timing contract and its rationale.
 ```ts
   /**
    * Scroll instead of cutting: the text takes one line, shrinks no smaller
-   * than its scroll size (32, 20 or 14 device pixels for `"large"`,
+   * than its scroll size (32, 20 or 18 device pixels for `"large"`,
    * `"normal"` and `"small"`), and when it still does not fit, slides from
    * its start to its end and back, resting 1.5 s at each end, at 2.5 font
    * sizes a second, on the deck clock. Text that fits stands still. The
@@ -729,7 +729,7 @@ implemented choice is not a claim of device validation.
    The prop is implemented, for the reasons in §4.1. A positioned
    marquee for a deck's own faces waits until a deck needs one, and until
    the device has shown that `clipPath` draws.
-3. **The scroll sizes, speed and rest:** 32, 20 and 14 px for `Words`, 20
+3. **The scroll sizes, speed and rest:** 32, 20 and 18 px for `Words`, 20
    for `Lines`; 2.5 font sizes a second; 1.5 s at each end.
    These are the implemented first guesses; tune them from the device
    check. They are not props: a deck that tunes its
