@@ -1038,8 +1038,9 @@ export async function startShell(app: StreamDeckApp, options: ShellOptions): Pro
     activeId = undefined;
     await retirement;
     const lines = ["LiquiDeck can't find", "its deck at", ...(options.folder.match(/.{1,24}/g) ?? [])];
-    const text = lines.map((line, index) => `<tspan x="4" y="${String(18 + index * 12)}">${line.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</tspan>`).join("");
-    const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144"><rect width="144" height="144" fill="black"/><text fill="white" font-size="9">${text}</text></svg>`).toString("base64");
+    // One text per line: the Stream Deck app ignores a tspan's position.
+    const text = lines.map((line, index) => `<text x="4" y="${String(18 + index * 12)}" fill="white" font-size="9">${line.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</text>`).join("");
+    const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144"><rect width="144" height="144" fill="black"/>${text}</svg>`).toString("base64");
     missingImage = `data:image/svg+xml;base64,${svg}`;
     for (const appearance of appearances.values()) if (appearance.kind === "key") await showMissing(appearance, missingImage);
     options.log(`LiquiDeck can't find its deck at ${options.folder}`);

@@ -38,6 +38,34 @@ describe("keySvg", () => {
     );
   });
 
+  // Issue #608: the Stream Deck app ignores a tspan's x and dy, so wrapped lines ran together on the device.
+  it("writes each positioned line of a wrapped text as a text element of its own", () => {
+    const tree: Node = {
+      type: "text", x: 72, y: 60, fontSize: 20, fill: "#ffffff",
+      children: [
+        { type: "tspan", x: 72, children: ["Design"] },
+        { type: "tspan", x: 72, dy: 24, children: ["review"] },
+      ],
+    };
+    const font = 'font-family="Helvetica, Arial, sans-serif"';
+    expect(keySvg(tree)).toBe(
+      `${SHELL_144}<text x="72" y="60" font-size="20" fill="#ffffff" ${font}>Design</text>` +
+        `<text x="72" y="84" font-size="20" fill="#ffffff" ${font}>review</text></svg>`,
+    );
+  });
+
+  it("draws wrapped Words with no tspan for the app to misplace", () => {
+    const svg = keySvg(Words({ text: "Design review" }));
+    expect(svg).toContain(">Design</text>");
+    expect(svg).toContain(">review</text>");
+    expect(svg).not.toContain("<tspan");
+  });
+
+  it("keeps a tspan that does not start a line inside its text", () => {
+    const svg = keySvg({ type: "text", x: 72, y: 80, children: ["a ", { type: "tspan", fill: "#ff453a", children: ["b"] }] });
+    expect(svg).toContain('>a <tspan fill="#ff453a">b</tspan></text>');
+  });
+
   it("keeps the gradient and clip tags in SVG's camel case", () => {
     const svg = keySvg({
       type: "g",

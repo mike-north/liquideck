@@ -107,6 +107,30 @@ function elementMarkup(element: { readonly type: string }, attributes: SvgAttrib
   return inner === "" ? `${opening}/>` : `${opening}>${inner}</${element.type}>`;
 }
 
+/** A `tspan`'s own attributes other than where it sits, which override its text's. */
+function paintOf(span: object): object {
+  return Object.fromEntries(Object.entries(span).filter(([name]) => !["type", "children", "x", "dy"].includes(name)));
+}
+
+/**
+ * A wrapped `text` as one `text` per line, for the renderer: the Stream Deck
+ * app ignores a `tspan`'s `x` and `dy`, which runs the lines together. The
+ * tree keeps its `tspan`s, so what it reads as is unchanged. Undefined when
+ * the text is not made wholly of positioned lines.
+ */
+function positionedLines(text: Extract<Node, { type: "text" }>): readonly Node[] | undefined {
+  const { children = [], ...shared } = text;
+  const lines: Node[] = [];
+  let y = shared.y;
+  for (const span of children) {
+    if (typeof span === "string" || span.type !== "tspan" || span.x === undefined) return undefined;
+    const { x, dy = 0, children: words = [] } = span;
+    y += dy;
+    lines.push({ ...shared, ...paintOf(span), x, y: Number(num(y)), children: words });
+  }
+  return lines.length === 0 ? undefined : lines;
+}
+
 /**
  * The SVG for a tree's nodes.
  *
@@ -117,6 +141,10 @@ function elementMarkup(element: { readonly type: string }, attributes: SvgAttrib
  */
 function markup(child: Child, box: Box, now: Date | undefined): string {
   if (typeof child === "string") return escapeXml(child);
+  if (child.type === "text") {
+    const lines = positionedLines(child);
+    if (lines !== undefined) return lines.map((line) => markup(line, box, now)).join("");
+  }
   const inner = (child.children ?? []).map((each) => markup(each, box, now)).join("");
   if (child.type === "animate") {
     return elementMarkup({ type: "g" }, poseOf(child, box, now), inner);
