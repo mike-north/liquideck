@@ -72,6 +72,11 @@ describe("keySvg", () => {
     expect(svg.match(/opacity=/g)).toHaveLength(1);
   });
 
+  it("splits a text whose own solid paint overrides an enclosing gradient", () => {
+    const svg = keySvg({ type: "g", fill: "url(#l)", children: [Words({ text: "Design review" })] });
+    expect(svg).not.toContain("<tspan");
+  });
+
   const first = { type: "tspan", x: 72, children: ["a"] } as const;
   const below = { type: "tspan", x: 72, dy: 24, children: ["c"] } as const;
   it.each<[string, Node]>([
@@ -80,6 +85,7 @@ describe("keySvg", () => {
     ["an empty span", { type: "text", x: 72, y: 60, children: [first, { ...below, children: [""] }] }],
     ["two spans on one line", { type: "text", x: 72, y: 60, children: [first, { ...first, children: ["c"] }] }],
     ["a gradient over the block", { type: "text", x: 72, y: 60, fill: "url(#l)", children: [first, below] }],
+    ["a line that begins with a space", { type: "text", x: 72, y: 60, children: [first, { ...below, children: [" c"] }] }],
     ["an inherited gradient", { type: "g", fill: "url(#l)", children: [{ type: "text", x: 72, y: 60, children: [first, below] }] }],
     ["a clip path around it", { type: "clipPath", id: "c", children: [{ type: "text", x: 72, y: 60, children: [first, below] }] }],
   ])("draws a text holding %s as written", (_what, tree) => {
@@ -122,7 +128,7 @@ describe("keySvg", () => {
     const tree: Node = {
       get type(): "g" {
         tagReads += 1;
-        if (tagReads === 6) {
+        if (tagReads === 7) {
           throw error;
         }
         return "g";

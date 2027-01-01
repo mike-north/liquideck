@@ -107,6 +107,28 @@ function elementMarkup(element: { readonly type: string }, attributes: SvgAttrib
   return inner === "" ? `${opening}/>` : `${opening}>${inner}</${element.type}>`;
 }
 
+/**
+ * Why wrapped text would have to stay one element: it is in a `clipPath`,
+ * which takes no `g`, or painted with a gradient, which spans the block.
+ */
+interface Surroundings {
+  readonly clipped: boolean;
+  readonly gradientFill: boolean;
+  readonly gradientStroke: boolean;
+}
+
+/** An element with nothing around it. */
+const PLAIN: Surroundings = { clipped: false, gradientFill: false, gradientStroke: false };
+
+/** A node's surroundings: its own paint, where it sets one, over what it inherits. */
+function surroundingsIn(node: Node, around: Surroundings): Surroundings {
+  return {
+    clipped: around.clipped || node.type === "clipPath",
+    gradientFill: "fill" in node ? isBoxPaint(node.fill) : around.gradientFill,
+    gradientStroke: "stroke" in node ? isBoxPaint(node.stroke) : around.gradientStroke,
+  };
+}
+
 /** What a line's `tspan` may carry and still be split out on its own. */
 const LINE_ATTRIBUTES: ReadonlySet<string> = new Set(["type", "x", "dy", "children"]);
 
@@ -121,7 +143,8 @@ function isLine(span: Child, index: number): span is Extract<Node, { type: "tspa
     (index === 0 || (span.dy ?? 0) > 0) &&
     Object.keys(span).every((name) => LINE_ATTRIBUTES.has(name)) &&
     words.every((each) => typeof each === "string") &&
-    words.join("") !== ""
+    // Space at a line's edge is interior to the block, and a text of its own would drop it.
+    /^[^ \t\n\r](?:[^]*[^ \t\n\r])?$/.test(words.join(""))
   );
 }
 
@@ -158,18 +181,17 @@ function positionedLines(text: Extract<Node, { type: "text" }>): Node | undefine
  * @param child - A node, or text inside `text` or `tspan`.
  * @param box - The box drawn into.
  * @param now - The moment animations are evaluated at.
- * @param whole - Whether wrapped text here must stay one element: in a
- * `clipPath`, which takes no `g`, or under a gradient it inherits.
+ * @param around - What the enclosing elements mean for splitting wrapped text.
  * @returns The SVG markup.
  */
-function markup(child: Child, box: Box, now: Date | undefined, whole = false): string {
+function markup(child: Child, box: Box, now: Date | undefined, around: Surroundings = PLAIN): string {
   if (typeof child === "string") return escapeXml(child);
-  const keepWhole = whole || child.type === "clipPath" || ("fill" in child && isBoxPaint(child.fill)) || ("stroke" in child && isBoxPaint(child.stroke));
-  if (child.type === "text" && !keepWhole) {
+  const within = surroundingsIn(child, around);
+  if (child.type === "text" && !within.clipped && !within.gradientFill && !within.gradientStroke) {
     const lines = positionedLines(child);
     if (lines !== undefined) return markup(lines, box, now);
   }
-  const inner = (child.children ?? []).map((each) => markup(each, box, now, keepWhole)).join("");
+  const inner = (child.children ?? []).map((each) => markup(each, box, now, within)).join("");
   if (child.type === "animate") {
     return elementMarkup({ type: "g" }, poseOf(child, box, now), inner);
   }
