@@ -7,7 +7,7 @@
  * Before the first count a ring shows `…`, dim. A count of zero sits dim
  * and still; a count lights the ring up; past due with a count breathes.
  * When OmniFocus stops answering, the last count stays inside the ring and
- * the label reads `past due (stale)`. A hold opens OmniFocus on the ring's
+ * the label reads `past due` above `stale`. A hold opens OmniFocus on the ring's
  * state; a tap does nothing.
  */
 import { Ring, key } from "@liquideck/core";
@@ -33,7 +33,7 @@ export function ring(due: Due): Key {
         <Ring
           color={color}
           text={count === undefined ? "…" : String(count)}
-          label={stale ? `${label} (stale)` : label}
+          label={stale ? `${label}\nstale` : label}
           glow={count ? 1 : 0}
           breathe={count ? breathe : undefined}
         />

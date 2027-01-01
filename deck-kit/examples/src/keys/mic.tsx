@@ -12,9 +12,9 @@ export const micKey = key({
   read: (view) => view.data(mic),
   show: ({ value, stale }) =>
     value?.live === true ? (
-      <Icon name="mic" color="#ff3b30" glow={1} label={stale ? "live (stale)" : "live"} />
+      <Icon name="mic" color="#ff3b30" glow={1} label={stale ? "stale" : "live"} />
     ) : (
-      <Icon name="mic-slash" color="#ffffff" glow={0} label={value === undefined ? (stale ? "unavailable" : "…") : stale ? "muted (stale)" : "muted"} />
+      <Icon name="mic-slash" color="#ffffff" glow={0} label={value === undefined ? (stale ? "unavailable" : "…") : stale ? "stale" : "muted"} />
     ),
   down: ({ value }) => (value?.live === true ? [] : goLive()),
   tap: ({ value }) => (value?.live === true ? mute() : []),

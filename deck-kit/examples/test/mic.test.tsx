@@ -17,6 +17,16 @@ const deck = defineDeck({ device: STREAM_DECK_PLUS_XL, pages: [page("call", [at(
 const startedWith = (live: boolean) => startDeck(deck, { at: "2026-11-02T10:40", data: [serving(mic, { live })] });
 
 describe("the mic key", () => {
+  it.each([
+    [true, <Icon name="mic" color="#ff3b30" glow={1} label="stale" />],
+    [false, <Icon name="mic-slash" color="#ffffff" glow={0} label="stale" />],
+  ])("keeps the last mic state's icon and colour, marked stale, after a failure (live: %s)", async (isLive, shown) => {
+    const live = await startedWith(isLive);
+    await live.fail(mic, "unavailable");
+    await live.advanceToNextFetch(mic);
+    expect(live.key(0, 0).shows).toEqual(shown);
+  });
+
   it("goes live on a tap of a muted mic, and stays live", async () => {
     const live = await startedWith(false);
     await live.key(0, 0).tap();

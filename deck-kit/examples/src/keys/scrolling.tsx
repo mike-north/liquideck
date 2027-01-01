@@ -2,15 +2,15 @@
 import { Lines, Words, dial, key } from "@liquideck/core";
 
 /**
- * A title on one key, with a fitted label beneath. Long titles scroll;
- * short ones stand still. The part owns its reading speed and the dwell at each end.
+ * A title and artist on one key. The complete line scrolls when needed;
+ * short lines stand still. The part owns its reading speed and dwell at each end.
  *
  * @param title - The complete title.
- * @param artist - The label beneath it.
+ * @param artist - The complete artist name.
  * @returns The key showing the title and label.
  */
 export function titleKey(title: string, artist: string) {
-  return key({ show: () => <Words text={title} label={artist} scroll /> });
+  return key({ show: () => <Words text={`${title} · ${artist}`} scroll /> });
 }
 
 /**

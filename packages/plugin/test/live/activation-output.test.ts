@@ -17,7 +17,7 @@ it.each([
   const oldImage = p.images.at(-1)?.image;
   const counter = join(p.root, "src/keys/counter.tsx");
   const original = await readFile(counter, "utf8");
-  await writeFile(counter, original.replace("String(taps)", '"FAILED-CANDIDATE"'));
+  await writeFile(counter, original.replace("String(taps)", '"FAIL"'));
   const worker = await preparedWorker(p);
   // Fault injection is independent of input ownership: before commitment,
   // SDK input belongs to the accepted predecessor. The file is released only
@@ -38,7 +38,7 @@ it.each([
   const held = barrier();
   cleanup.push(() => { held.release(); return Promise.resolve(); });
   p.onImage(image => {
-    if (!svg(image).includes("FAILED-CANDIDATE")) return Promise.resolve();
+    if (!svg(image).includes(">FAIL<")) return Promise.resolve();
     entered.release(); return held.ready;
   });
   const disposed: { readonly worker: Worker; readonly code: number }[] = [];
@@ -70,10 +70,10 @@ it.each([
   expect(p.images.at(-1)?.image).toBe(oldImage);
   p.events.keyDown(p.slot.slot); p.events.keyUp(p.slot.slot);
   await until(() => { expect(svg(p.images.at(-1)?.image)).toContain(">2<"); });
-  await writeFile(counter, original.replace("String(taps)", '"AFTER-FAILURE"+String(taps)'));
+  await writeFile(counter, original.replace("String(taps)", '"NEXT"+String(taps)'));
   expect((await command(p.root, ["push", p.module, "--out", p.out])).code).toBe(0);
   const accepted = await readStatus(p.config.folder);
-  expect(svg(p.images.at(-1)?.image)).toContain(">AFTER-FAILURE0<");
+  expect(svg(p.images.at(-1)?.image)).toContain(">NEXT0<");
   const before = [...p.images];
   if (settlement === "resolve") held.release();
   else held.fail(new Error("SENTINEL_LATE_SDK_REJECTION"));
@@ -85,8 +85,8 @@ it.each([
   expect(p.images).toEqual(before);
   if (settlement === "reject") expect(p.logs.some(line => line.includes("SENTINEL_LATE_SDK_REJECTION"))).toBe(true);
   p.events.keyDown(p.slot.slot); p.events.keyUp(p.slot.slot);
-  await until(() => { expect(svg(p.images.at(-1)?.image)).toContain(">AFTER-FAILURE1<"); });
-  expect(p.images.slice(before.length).every(output => svg(output.image).includes("AFTER-FAILURE"))).toBe(true);
+  await until(() => { expect(svg(p.images.at(-1)?.image)).toContain(">NEXT1<"); });
+  expect(p.images.slice(before.length).every(output => svg(output.image).includes("NEXT"))).toBe(true);
   expect((await readStatus(p.config.folder))?.id).toBe(accepted?.id);
 }, 30_000);
 
@@ -604,14 +604,14 @@ it("finishes refusal restoration with no current slots before the predecessor's 
   await until(() => { expect(svg(p.images.at(-1)?.image)).toContain(">1<"); });
   p.events.keyDown(p.slot.slot); p.events.keyUp(p.slot.slot);
   await until(() => { expect(svg(p.images.at(-1)?.image)).toContain(">2<"); });
-  await writeFile(counter, original.replace("String(n)", '"RECOVERED"+String(n)'));
+  await writeFile(counter, original.replace("String(n)", '"BACK"+String(n)'));
   expect((await command(p.root, ["push", p.module, "--out", p.out])).code).toBe(0);
-  expect(svg(p.images.at(-1)?.image)).toContain(">RECOVERED0<");
+  expect(svg(p.images.at(-1)?.image)).toContain(">BACK0<");
   const accepted = await readStatus(p.config.folder);
   const beforeInput = p.images.length;
   p.events.keyDown(p.slot.slot); p.events.keyUp(p.slot.slot);
-  await until(() => { expect(svg(p.images.at(-1)?.image)).toContain(">RECOVERED1<"); });
-  expect(p.images.slice(beforeInput).every(output => svg(output.image).includes("RECOVERED"))).toBe(true);
+  await until(() => { expect(svg(p.images.at(-1)?.image)).toContain(">BACK1<"); });
+  expect(p.images.slice(beforeInput).every(output => svg(output.image).includes("BACK"))).toBe(true);
   expect((await readStatus(p.config.folder))?.id).toBe(accepted?.id);
   await p.shell.stop();
 }, 30_000);

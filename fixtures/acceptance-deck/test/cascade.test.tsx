@@ -15,6 +15,14 @@ import { describe, expect, it } from "vitest";
 import deck from "../src/deck.js";
 
 describe("the OmniFocus cascade", () => {
+  it("keeps each count and stale status visible after the source fails", async () => {
+    const live = await startDeck(deck, { at: "2026-11-02T10:40", data: [serving(omnifocus, OMNIFOCUS_NORMAL)] });
+    await live.fail(omnifocus, "unavailable");
+    await live.advanceToNextFetch(omnifocus);
+    expect(live.key(0, 5).texts).toEqual(["3", "past due stale"]);
+    expect(live.key(0, 6).texts).toEqual(["5", "due today stale"]);
+    expect(live.key(0, 7).texts).toEqual(["2", "due soon stale"]);
+  });
   it("opens past due over the launchers, completes a task on Done, and gives the launchers back after 20 s", async () => {
     const live = await startDeck(deck, { at: "2026-11-02T10:40", data: [serving(omnifocus, OMNIFOCUS_NORMAL)] });
 

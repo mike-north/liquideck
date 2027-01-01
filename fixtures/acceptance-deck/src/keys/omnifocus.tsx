@@ -44,7 +44,7 @@ export function ring(list: RingList) {
         <Ring
           color={color}
           text={count === undefined ? "…" : String(count)}
-          label={stale ? `${label} (stale)` : label}
+          label={stale ? `${label}\nstale` : label}
           glow={count || open ? 1 : 0}
           breathe={count ? breathe : undefined}
         />

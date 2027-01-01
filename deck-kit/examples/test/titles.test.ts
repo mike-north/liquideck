@@ -5,7 +5,7 @@
  *
  * A key's first text is its title, drawn from one or two lines of the same
  * text element and read back as one string. A line is 120.96 px, so at the
- * smallest size (12) it holds 10080 thousandths of the font size in
+ * smallest size (18) it holds 6720 thousandths of the font size in
  * Helvetica Bold's glyph widths. The title that is cut ends where two such
  * lines end, so a title cut to one line would read differently.
  *
@@ -32,10 +32,9 @@ async function titleOf(title: string): Promise<string | undefined> {
 describe("a task's title on the cascade", () => {
   test("is cut with … after its second line when it needs a third", async () => {
     // Widths: Prepare 3724, the 1500, quarterly 4279, planning 4167, review 3113, for 1333, space 278.
-    // At 12 the lines are "Prepare the quarterly" (10059 ≤ 10080), "planning review for" (9169) and "the board".
-    // Two are allowed, and the second plus … is 10169 > 10080, so it is cut to
-    // "planning review fo" (8780) and …. At 13 a line holds only 9304, which needs at least three lines.
-    expect(await titleOf("Prepare the quarterly planning review for the board")).toBe("Prepare the quarterly planning review fo…");
+    // At 18, "Prepare the" is 5502 and "quarterly" is 4279; adding
+    // "planning" exceeds 6720, while quarterly plus … is 5279.
+    expect(await titleOf("Prepare the quarterly planning review for the board")).toBe("Prepare the quarterly…");
   });
 
   test("is shown whole when two lines hold it", async () => {

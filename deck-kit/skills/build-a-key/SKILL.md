@@ -313,9 +313,9 @@ export const micKey = key({
   read: (view) => view.data(mic),
   show: ({ value, stale }) =>
     value?.live === true ? (
-      <Icon name="mic" color="#ff3b30" glow={1} label={stale ? "live (stale)" : "live"} />
+      <Icon name="mic" color="#ff3b30" glow={1} label={stale ? "stale" : "live"} />
     ) : (
-      <Icon name="mic-slash" color="#ffffff" glow={0} label={value === undefined ? (stale ? "unavailable" : "…") : stale ? "muted (stale)" : "muted"} />
+      <Icon name="mic-slash" color="#ffffff" glow={0} label={value === undefined ? (stale ? "unavailable" : "…") : stale ? "stale" : "muted"} />
     ),
   down: ({ value }) => (value?.live === true ? [] : goLive()),
   tap: ({ value }) => (value?.live === true ? mute() : []),
@@ -647,7 +647,7 @@ const deck = defineDeck({
   device: STREAM_DECK_PLUS_XL,
   pages: [page("account", [at(0, 0, key({
     read: (view) => view.data(account),
-    show: ({ value, stale, missingSecret }) => <Ring color="#5e5ce6" glow={0} text={missingSecret ? "store" : value?.login ?? (stale ? "unavailable" : "…")} label={missingSecret?.name} />,
+    show: ({ value, stale, missingSecret }) => <Words text={missingSecret ? `store ${missingSecret.name}` : value === undefined ? (stale ? "unavailable" : "…") : `${value.login}${stale ? " stale" : ""}`} scroll />,
   }))])],
 });
 ```
@@ -657,15 +657,24 @@ From [`test/account.test.tsx`](../../examples/test/account.test.tsx):
 ```tsx
 it("distinguishes waiting from a first failure, then recovers when the account answers", async () => {
   const live = await startDeck(deck, { at: "2026-11-04T10:00" });
-  expect(live.key(0, 0).shows).toEqual(<Ring color="#5e5ce6" glow={0} text="…" />);
+  expect(live.key(0, 0).shows).toEqual(<Words text="…" scroll />);
 
   await live.fail(account, "Account is unavailable");
-  expect(live.key(0, 0).shows).toEqual(<Ring color="#5e5ce6" glow={0} text="unavailable" />);
+  expect(live.key(0, 0).shows).toEqual(<Words text="unavailable" scroll />);
+  expect(live.key(0, 0).texts).toEqual(["unavailable"]);
 
   await live.serve(account, { login: "sentinel" });
   // Serving alone does not fetch again: the deck sees the account at its next fetch.
   await live.advanceToNextFetch(account);
-  expect(live.key(0, 0).shows).toEqual(<Ring color="#5e5ce6" glow={0} text="sentinel" />);
+  expect(live.key(0, 0).shows).toEqual(<Words text="sentinel" scroll />);
+});
+
+it("keeps the last login and its stale status readable after a failure", async () => {
+  const live = await startDeck(deck, { at: "2026-11-04T10:00", data: [serving(account, { login: "sentinel" })] });
+  await live.fail(account, "Account is unavailable");
+  await live.advanceToNextFetch(account);
+  expect(live.key(0, 0).texts).toEqual(["sentinel stale"]);
+  expect(live.key(0, 0).shows).toEqual(<Words text="sentinel stale" scroll />);
 });
 ```
 
@@ -704,7 +713,7 @@ describe("the rings", () => {
     await live.fail(omnifocus, "OmniFocus is not running");
     // The deck sees the failure at its next fetch.
     await live.advanceToNextFetch(omnifocus);
-    expect(live.key(0, 2).shows).toEqual(<Ring color="#ffcc00" text="1" label="due soon (stale)" glow={1} />);
+    expect(live.key(0, 2).shows).toEqual(<Ring color="#ffcc00" text="1" label={"due soon\nstale"} glow={1} />);
   });
 
   test("opens Forecast on a hold", async ({ live }) => {

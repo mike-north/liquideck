@@ -56,7 +56,7 @@ describe("scrolling Words", () => {
   it.each([
     ["large", 32, -181.12, 7750],
     ["normal", 20, -67.84, 5750],
-    ["small", 14, -11.2, 3750],
+    ["small", 18, -48.96, 5250],
   ] as const)(
     "scrolls at the %s floor, preserving the complete text and the fitted label",
     (size, fontSize, end, period) => {
@@ -143,7 +143,7 @@ describe("scrolling Words", () => {
     const plain = Words({ text: TITLE, label });
     const scrolling = Words({ text: TITLE, label, scroll: true });
     expect(nodes(scrolling).filter((node) => node.type === "text").at(-1)).toEqual(nodes(plain).filter((node) => node.type === "text").at(-1));
-    expect(projectTree(scrolling).texts.at(-1)).toBe("Polish copper lamps…");
+    expect(projectTree(scrolling).texts.at(-1)).toBe("Polish copp…");
   });
 
   it("collapses scrolling whitespace before fitting and reports that one line", () => {

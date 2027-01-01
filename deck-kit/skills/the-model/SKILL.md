@@ -80,7 +80,7 @@ export function ring(list: keyof typeof RINGS) {
         <Ring
           color={color}
           text={count === undefined ? "…" : String(count)}
-          label={stale ? `${label} (stale)` : expected ? `${label} …` : label}
+          label={stale ? `${label}\nstale` : expected ? `${label} …` : label}
           glow={count || open ? 1 : 0}
           breathe={count ? breathe : undefined}
         />

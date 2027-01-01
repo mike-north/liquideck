@@ -4,7 +4,7 @@
  * A session key is a ring in its state's colour with the minutes it has
  * waited inside; allow and asks breathe. A tap jumps to the session; a hold
  * says "seen it", which stops the breathing at a glow of 0.3 until the
- * session's state changes. Stale: the last look, still, `(stale)` added.
+ * session's state changes. Stale: the last look, still, with `stale` under the name; the colour still says the state.
  */
 import { Ring, key, type Color, type View } from "@liquideck/core";
 import { PALETTE, waited } from "./look.js";
@@ -36,7 +36,7 @@ export function sessionKey(index: 0 | 1 | 2 | 3) {
     role: ({ session }) => (session && needsMe(session.state) ? roles.claudeNeedsMe : roles.claude),
     show: ({ sessions, session, stale, seen, now }) => {
       if (sessions === undefined) return waiting;
-      if (index === 3 && sessions.length > 4) return <Ring color={PALETTE.grey} text={`+${String(sessions.length - 3)}`} label="more" glow={1} />;
+      if (index === 3 && sessions.length > 4) return <Ring color={PALETTE.grey} text={`+${String(sessions.length - 3)}`} label={stale ? "more\nstale" : "more"} glow={1} />;
       if (session === undefined) return null;
       const { word, color, glow, breathe } = STATES[session.state];
       const isSeen = seen[session.id] === session.state;
@@ -44,7 +44,7 @@ export function sessionKey(index: 0 | 1 | 2 | 3) {
         <Ring
           color={color}
           text={session.state === "working" ? "…" : waited(session.since, now)}
-          label={`${session.name.slice(0, 10)}\n${word}${stale ? " (stale)" : ""}`}
+          label={`${session.name.slice(0, 10)}\n${stale ? "stale" : word}`}
           glow={isSeen ? 0.3 : glow}
           breathe={isSeen || stale ? undefined : breathe}
         />
@@ -60,7 +60,7 @@ export const allClaude = () => key({
   read: (view) => {
     const { value, stale } = view.data(claude);
     const needing = value?.sessions.filter((session) => needsMe(session.state));
-    return { needing, longest: needing?.toSorted((a, b) => a.since.getTime() - b.since.getTime())[0], mark: stale ? " (stale)" : "" };
+    return { needing, longest: needing?.toSorted((a, b) => a.since.getTime() - b.since.getTime())[0], mark: stale ? "\nstale" : "" };
   },
   role: roles.claude,
   show: ({ needing, mark }) => {

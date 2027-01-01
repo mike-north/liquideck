@@ -31,12 +31,12 @@ it("projects complete key and slice text immediately and retains the declared ke
   expect(live.key(0, 1).texts[0]).toMatch(/…$/u);
   expect(projectTree(live.key(0, 1).shows).moves).toBeUndefined();
   expect(live.key(0, 0).shows).toEqual(
-    <Words text={TITLE} label={ARTIST} scroll />,
+    <Words text={`${TITLE} · ${ARTIST}`} scroll />,
   );
   expect(live.dial(1).shows).toEqual(
     <Lines lines={[TITLE, ARTIST, "2:14 / 6:08"]} scroll />,
   );
-  expect(projectTree(live.key(0, 0).shows).texts).toEqual([TITLE, ARTIST]);
+  expect(projectTree(live.key(0, 0).shows).texts).toEqual([`${TITLE} · ${ARTIST}`]);
   expect(projectTree(live.key(0, 0).shows).moves).toBeDefined();
   expect(projectTree(live.dial(1).shows).texts).toEqual([
     TITLE, ARTIST, "2:14 / 6:08",
@@ -50,12 +50,12 @@ it("projects complete key and slice text immediately and retains the declared ke
 it("keeps a fitting title still on the key and the slice", async () => {
   const deck = defineDeck({
     device: STREAM_DECK_PLUS_XL,
-    pages: [page("music", [at(0, 0, titleKey("Tide", ARTIST))])],
+    pages: [page("music", [at(0, 0, titleKey("Tide", "Sam"))])],
     dials: { 1: trackDial(["Tide"]) },
   });
   const live = await startDeck(deck, { at: "2026-11-02T10:40" });
   expect(projectTree(live.key(0, 0).shows)).toMatchObject({
-    texts: ["Tide", ARTIST],
+    texts: ["Tide · Sam"],
     moves: undefined,
   });
   expect(projectTree(live.dial(1).shows)).toMatchObject({

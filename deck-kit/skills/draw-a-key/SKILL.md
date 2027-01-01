@@ -80,13 +80,13 @@ overflow its box.
 
 | Text                                            | Width (px) | Height (px)                     | Line limit                        |
 | ----------------------------------------------- | ---------- | ------------------------------- | --------------------------------- |
-| `Icon`'s mark                                   | 120.96     | 16 (fixed font size)            | 1; cut without shrinking          |
-| `Icon` or `Words` label                         | 120.96     | 17                              | 1                                 |
-| `Ring` label                                    | 120.96     | 17; 37.4 for two lines          | 1; up to 2 after `\n`             |
+| `Icon`'s mark                                   | 120.96     | 20 (fixed font size)            | 1; cut without shrinking          |
+| `Icon` or `Words` label                         | 120.96     | 20                              | 1                                 |
+| `Ring` label                                    | 120.96     | 20; 44 for two lines            | 1; up to 2 after `\n`             |
 | `Words` without a label                         | 120.96     | 120.96                          | `maxLines`, within the height     |
 | `Words` with a label                            | 120.96     | 95.04                           | `maxLines`, within the height     |
 | Inside a `Ring` with no label or one label line | 61.632     | 61.632                          | 1                                 |
-| Inside a `Ring` with two label lines            | 52.416     | 52.416                          | 1                                 |
+| Inside a `Ring` with two label lines            | 47.808     | 47.808                          | 1                                 |
 | Each line of `Lines`                            | 176        | 80 for the block; 64 with a bar | One per nonempty entry in `lines` |
 
 Multiline text's baselines are 1.2 font sizes apart. `Words` takes
@@ -94,10 +94,12 @@ Multiline text's baselines are 1.2 font sizes apart. `Words` takes
 chosen size can allow fewer. A `Ring` label asks for a second line with
 `\n`; whitespace after its last word, including a trailing `\n`, adds no line.
 
-A label's font size runs from 17 down to 10 px. `Words` uses 32 down to
-12 px normally, 56 down to 14 for `size="large"`, and 20 down to 10 for
-`size="small"`. `Ring` caps its inner text at 46.08 px (the largest chosen
-integer size is 46) and shrinks to 10. These parts wrap at spaces. If text
+No part draws key text below 18 px, which is about the smallest that reads
+at desk distance. A label's font size runs from 20 down to 18 px. `Words` uses
+32 down to 18 px normally, 56 down to 18 for `size="large"`, and 20 down to 18
+for `size="small"`. `Ring` caps its inner text at 46.08 px (the largest chosen
+integer size is 46) and shrinks to 18. Give text you draw yourself the same
+floor. These parts wrap at spaces. If text
 still needs more lines at the smallest size, they keep only the allowed
 lines. The last kept line loses glyphs from its end until it fits beside
 `…`; that removed suffix can span words. A word wider than a line is
@@ -131,7 +133,7 @@ layout does not fit the face, resolve the design with the user and report
 the framework limitation to the orchestrating agent.
 
 With `scroll`, `Words` takes one line and shrinks no smaller than 32, 20 or
-14 px for `size="large"`, `"normal"` or `"small"`; `maxLines` must be 1 or
+18 px for `size="large"`, `"normal"` or `"small"`; `maxLines` must be 1 or
 left out. `Lines` keeps one shared size, shrinking no smaller than 20 px for
 width, though the block's height can require a smaller size. Each line
 still too wide scrolls independently.
@@ -149,7 +151,7 @@ From [`src/keys/scrolling.tsx`](../../examples/src/keys/scrolling.tsx):
 
 ```tsx
 export function titleKey(title: string, artist: string) {
-  return key({ show: () => <Words text={title} label={artist} scroll /> });
+  return key({ show: () => <Words text={`${title} · ${artist}`} scroll /> });
 }
 ```
 
@@ -185,12 +187,12 @@ From [`test/scrolling.test.tsx`](../../examples/test/scrolling.test.tsx):
 
 ```tsx
   expect(live.key(0, 0).shows).toEqual(
-    <Words text={TITLE} label={ARTIST} scroll />,
+    <Words text={`${TITLE} · ${ARTIST}`} scroll />,
   );
   expect(live.dial(1).shows).toEqual(
     <Lines lines={[TITLE, ARTIST, "2:14 / 6:08"]} scroll />,
   );
-  expect(projectTree(live.key(0, 0).shows).texts).toEqual([TITLE, ARTIST]);
+  expect(projectTree(live.key(0, 0).shows).texts).toEqual([`${TITLE} · ${ARTIST}`]);
   expect(projectTree(live.key(0, 0).shows).moves).toBeDefined();
   expect(projectTree(live.dial(1).shows).texts).toEqual([
     TITLE, ARTIST, "2:14 / 6:08",
@@ -230,14 +232,13 @@ Bold advances; Arial Bold, the fallback, has the same advances glyph for
 glyph. Another size may overflow or cut short. The spacing-mark limit above
 also applies to `cutLine`. Never cut at a character count, because the glyphs
 have different widths. For example,
-`cutLine("Polish copper lamps tonight", { width: 100, fontSize: 16 })`
-is `"Polish cop…"`. A negative or non-finite width, or a zero, negative or
+`cutLine("Polish copper lamps tonight", { width: 100, fontSize: 18 })`
+is `"Polish co…"`. A negative or non-finite width, or a zero, negative or
 non-finite font size, throws `RangeError`.
 
-At width 120.96 and font size 10, a label showing
-`"Polish copper lamps tonight"` wraps away `"tonight"` and draws
-`"Polish copper lamps…"`. `cutLine` at that width and size instead keeps
-`"Polish copper lamps to…"`, since it has no word wrap. The meter below
+At width 120.96 and font size 18, a label showing
+`"Polish copper lamps tonight"` draws `"Polish copp…"` after wrapping and
+cutting the omitted text. The meter below
 leaves 12 px at each side of its 200 px slice:
 
 From [`src/keys/meter.tsx`](../../examples/src/keys/meter.tsx):

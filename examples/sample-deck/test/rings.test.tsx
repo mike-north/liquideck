@@ -45,8 +45,8 @@ describe("the OmniFocus rings", () => {
     const live = await started();
     await live.fail(omnifocus, "OmniFocus is not running");
     await live.advance(30_000);
-    expect(live.key(2, 0).shows).toEqual(<Ring color="#ff3b30" text="3" label="past due (stale)" glow={1} breathe={1200} />);
-    expect(live.key(2, 2).texts).toEqual(["7", "due soon (stale)"]);
+    expect(live.key(2, 0).shows).toEqual(<Ring color="#ff3b30" text="3" label={"past due\nstale"} glow={1} breathe={1200} />);
+    expect(live.key(2, 2).texts).toEqual(["7", "due soon stale"]);
   });
 
   it("opens OmniFocus on the ring's state on a hold, and does nothing on a tap", async () => {
