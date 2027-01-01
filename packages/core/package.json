@@ -1,6 +1,6 @@
 {
   "name": "@liquideck/core",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "LiquiDeck core: the model a deck is written in (data, UI state and the clock), its drawing, its JSX factory and the runtime every surface drives",
   "license": "MIT",
   "type": "module",
