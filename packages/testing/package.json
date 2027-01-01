@@ -1,6 +1,6 @@
 {
   "name": "@liquideck/testing",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "LiquiDeck testing: the test deck a user project proves its deck on, headless and on a fixed clock, and the check that keeps the project's modules in their places",
   "license": "MIT",
   "type": "module",
