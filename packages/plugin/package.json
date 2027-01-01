@@ -25,7 +25,7 @@
     "node": "^24.0.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && api-extractor run",
+    "build": "pnpm --filter @liquideck/plugin^... build && tsc -p tsconfig.build.json && api-extractor run",
     "check": "concurrently --success all --names lint,types,api-report --prefix \"[{name}]\" \"pnpm run check:lint\" \"pnpm run check:types\" \"pnpm run check:api-report\"",
     "check:lint": "eslint .",
     "check:types": "tsc -p tsconfig.json",
