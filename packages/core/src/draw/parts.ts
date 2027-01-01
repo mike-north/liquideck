@@ -339,12 +339,14 @@ function scrollingLines(
  * @param label - The label, if any.
  * @param cy - Where the label's block is centred, from the top.
  * @param maxLines - The most lines it may take.
+ * @param below - The height the label's block must start under, so it stays clear of what is above it.
  * @returns The label's `text` node, or nothing.
  */
-function labelBlock(label: string | undefined, cy: number, maxLines: number): readonly Node[] {
+function labelBlock(label: string | undefined, cy: number, maxLines: number, below = 0): readonly Node[] {
   if (label === undefined || label === "") return [];
   const fitted = fitText(label, { width: keyTextWidth(), height: LABEL_SIZE.max * (1 + (maxLines - 1) * LINE_HEIGHT), maxLines, maxSize: LABEL_SIZE.max, minSize: LABEL_SIZE.min });
-  return textBlock(fitted, keySize() / 2, cy, WHITE);
+  const height = fitted.fontSize * (1 + (fitted.lines.length - 1) * LINE_HEIGHT);
+  return textBlock(fitted, keySize() / 2, Math.max(cy, below + height / 2), WHITE);
 }
 
 /**
@@ -385,7 +387,7 @@ export function Ring(props: {
     children: [
       { type: "circle", cx: round(cx), cy: round(cy), r: round(radius), stroke: props.color, strokeWidth: round(stroke), fill: "none" },
       ...textBlock(fitText(props.text, { width: innerWidth, height: innerWidth, maxLines: 1, maxSize: keySize() * 0.32, minSize: KEY_TEXT_MIN }), cx, cy, WHITE),
-      ...labelBlock(props.label, labelCentre, labelLines),
+      ...labelBlock(props.label, labelCentre, labelLines, ringBottom),
     ],
   };
   const drawn: Node = { type: "g", children: [...halo(props.color, glow, cx, cy), ring] };

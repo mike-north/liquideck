@@ -4,9 +4,9 @@
  * A session key is a ring in its state's colour with the minutes it has
  * waited inside; allow and asks breathe. A tap jumps to the session; a hold
  * says "seen it", which stops the breathing at a glow of 0.3 until the
- * session's state changes. Stale: the name, wait and state scroll with the stale marker.
+ * session's state changes. Stale: the last look, still, with `stale` under the name; the colour still says the state.
  */
-import { Ring, Words, key, type Color, type View } from "@liquideck/core";
+import { Ring, key, type Color, type View } from "@liquideck/core";
 import { PALETTE, waited } from "./look.js";
 import { NEEDS_ME, claude, focusSession, frontGhostty, type ClaudeState } from "../sources/claude.js";
 import { roles } from "../roles.js";
@@ -40,14 +40,13 @@ export function sessionKey(index: 0 | 1 | 2 | 3) {
       if (session === undefined) return null;
       const { word, color, glow, breathe } = STATES[session.state];
       const isSeen = seen[session.id] === session.state;
-      if (stale) return <Words text={`${session.name} ${session.state === "working" ? "…" : waited(session.since, now)} ${word} stale`} color={color} scroll />;
       return (
         <Ring
           color={color}
           text={session.state === "working" ? "…" : waited(session.since, now)}
-          label={`${session.name.slice(0, 10)}\n${word}`}
+          label={`${session.name.slice(0, 10)}\n${stale ? "stale" : word}`}
           glow={isSeen ? 0.3 : glow}
-          breathe={isSeen ? undefined : breathe}
+          breathe={isSeen || stale ? undefined : breathe}
         />
       );
     },

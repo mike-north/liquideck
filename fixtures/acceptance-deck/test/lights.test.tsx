@@ -46,12 +46,12 @@ describe("the Govee lights", () => {
     expect(live.fired).toEqual([]);
   });
 
-  it("keeps a light's name, last state and stale status readable after failure", async () => {
+  it("keeps a light's last look, marked stale, after a failure", async () => {
     const live = await startDeck(deck, { at: "2026-11-02T10:40", data: [serving(govee, GOVEE_NORMAL)] });
     await live.fail(govee, "unavailable");
     await live.advanceToNextFetch(govee);
-    expect(live.key(3, 7).texts).toEqual(["desk on stale"]);
-    expect(live.key(3, 7).shows).toEqual(<Words text="desk on stale" scroll />);
+    // The desk light is what dial 3 drives, so its marker stays beside the stale one.
+    expect(live.key(3, 7).texts).toEqual(["◉ stale", "desk"]);
   });
 
   it("steps the desk bar's warmth on dial 3, and is back on brightness 10 s after the last touch", async () => {

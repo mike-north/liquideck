@@ -41,7 +41,6 @@ export function lightKey(id: LightId) {
     role: roles.light,
     show: ({ light, stale, missingSecret, driven }) => {
       if (missingSecret !== undefined) return <Words text={`store ${missingSecret.name}`} scroll />;
-      if (stale) return <Words text={`${label} ${statusOf(light)} stale`} scroll />;
       const { icon, lit, says } = LOOKS[statusOf(light)];
       return (
         <Icon
@@ -49,7 +48,7 @@ export function lightKey(id: LightId) {
           color={lit && light ? lightColor(light) : PALETTE.grey}
           glow={lit && light ? light.brightness / 100 : 0}
           label={says ?? label}
-          mark={driven ? "◉" : undefined}
+          mark={[driven ? "◉" : "", stale ? "stale" : ""].filter(Boolean).join(" ")}
         />
       );
     },

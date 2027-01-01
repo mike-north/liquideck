@@ -28,3 +28,20 @@ describe("the key text floor", () => {
     expect(Math.min(...sizes)).toBeGreaterThanOrEqual(18);
   });
 });
+
+describe("a ring's label", () => {
+  it.each(["desk", "xxx\nstale", "liquideck\nneeds you"])("starts below the ring: %j", (label) => {
+    const nodes: Node[] = [];
+    const walk = (node: Child): void => {
+      if (typeof node === "string") return;
+      nodes.push(node);
+      (node.children ?? []).forEach(walk);
+    };
+    walk(Ring({ color: "#fff", text: "3", label, glow: 1 }));
+    const ring = nodes.find((node) => node.type === "circle" && node.strokeWidth !== undefined);
+    const text = nodes.findLast((node) => node.type === "text");
+    if (ring?.type !== "circle" || text?.type !== "text") throw new Error("A ring with a label draws both.");
+    // A line's block starts half a font size above its centre, which sits 0.35 above its baseline.
+    expect(text.y - Number(text.fontSize) * 0.85).toBeGreaterThanOrEqual(ring.cy + ring.r + Number(ring.strokeWidth) / 2 - 0.01);
+  });
+});
