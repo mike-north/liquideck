@@ -66,6 +66,15 @@ describe("keySvg", () => {
     expect(svg).toContain('>a <tspan fill="#ff453a">b</tspan></text>');
   });
 
+  it.each([
+    ["a span with its own opacity", { type: "tspan", x: 72, opacity: 1, children: ["b"] }],
+    ["a span with a nested offset", { type: "tspan", x: 72, children: [{ type: "tspan", dy: 5, children: ["b"] }] }],
+  ] as const)("draws a text holding %s as written", (_what, span) => {
+    const svg = keySvg({ type: "text", x: 72, y: 60, opacity: 0, children: [span, { type: "tspan", x: 72, dy: 24, children: ["c"] }] });
+    expect(svg.match(/<text /g)).toHaveLength(1);
+    expect(svg).toContain('<tspan x="72" dy="24">c</tspan></text>');
+  });
+
   it("keeps the gradient and clip tags in SVG's camel case", () => {
     const svg = keySvg({
       type: "g",
@@ -100,7 +109,7 @@ describe("keySvg", () => {
     const tree: Node = {
       get type(): "g" {
         tagReads += 1;
-        if (tagReads === 5) {
+        if (tagReads === 6) {
           throw error;
         }
         return "g";

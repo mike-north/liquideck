@@ -107,26 +107,37 @@ function elementMarkup(element: { readonly type: string }, attributes: SvgAttrib
   return inner === "" ? `${opening}/>` : `${opening}>${inner}</${element.type}>`;
 }
 
-/** A `tspan`'s own attributes other than where it sits, which override its text's. */
-function paintOf(span: object): object {
-  return Object.fromEntries(Object.entries(span).filter(([name]) => !["type", "children", "x", "dy"].includes(name)));
+/** What a line's `tspan` may carry and still be split out on its own. */
+const LINE_ATTRIBUTES: ReadonlySet<string> = new Set(["type", "x", "dy", "fill", "children"]);
+
+/** Whether a `tspan` is one whole line: placed by `x`, holding only words. */
+function isLine(span: Extract<Node, { type: "tspan" }>): span is Extract<Node, { type: "tspan" }> & { readonly x: number } {
+  return (
+    span.x !== undefined &&
+    Object.keys(span).every((name) => LINE_ATTRIBUTES.has(name)) &&
+    (span.children ?? []).every((each) => typeof each === "string")
+  );
 }
 
 /**
  * A wrapped `text` as one `text` per line, for the renderer: the Stream Deck
  * app ignores a `tspan`'s `x` and `dy`, which runs the lines together. The
- * tree keeps its `tspan`s, so what it reads as is unchanged. Undefined when
- * the text is not made wholly of positioned lines.
+ * tree keeps its `tspan`s, so what it reads as is unchanged.
+ *
+ * Only the flat shape the parts write is split: every child a `tspan` of
+ * plain words with `x`, `dy` and at most a `fill` of its own. Anything else
+ * is undefined and drawn as written, since a nested offset or a span's own
+ * opacity would not survive the split.
  */
 function positionedLines(text: Extract<Node, { type: "text" }>): readonly Node[] | undefined {
   const { children = [], ...shared } = text;
   const lines: Node[] = [];
   let y = shared.y;
   for (const span of children) {
-    if (typeof span === "string" || span.type !== "tspan" || span.x === undefined) return undefined;
-    const { x, dy = 0, children: words = [] } = span;
+    if (typeof span === "string" || span.type !== "tspan" || !isLine(span)) return undefined;
+    const { x, dy = 0, fill = shared.fill, children: words = [] } = span;
     y += dy;
-    lines.push({ ...shared, ...paintOf(span), x, y: Number(num(y)), children: words });
+    lines.push({ ...shared, ...(fill === undefined ? {} : { fill }), x, y: Number(num(y)), children: words });
   }
   return lines.length === 0 ? undefined : lines;
 }
