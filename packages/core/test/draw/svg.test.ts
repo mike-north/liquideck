@@ -49,8 +49,8 @@ describe("keySvg", () => {
     };
     const font = 'font-family="Helvetica, Arial, sans-serif"';
     expect(keySvg(tree)).toBe(
-      `${SHELL_144}<text x="72" y="60" font-size="20" fill="#ffffff" ${font}>Design</text>` +
-        `<text x="72" y="84" font-size="20" fill="#ffffff" ${font}>review</text></svg>`,
+      `${SHELL_144}<g><text x="72" y="60" font-size="20" fill="#ffffff" ${font}>Design</text>` +
+        `<text x="72" y="84" font-size="20" fill="#ffffff" ${font}>review</text></g></svg>`,
     );
   });
 
@@ -66,13 +66,24 @@ describe("keySvg", () => {
     expect(svg).toContain('>a <tspan fill="#ff453a">b</tspan></text>');
   });
 
-  it.each([
-    ["a span with its own opacity", { type: "tspan", x: 72, opacity: 1, children: ["b"] }],
-    ["a span with a nested offset", { type: "tspan", x: 72, children: [{ type: "tspan", dy: 5, children: ["b"] }] }],
-  ] as const)("draws a text holding %s as written", (_what, span) => {
-    const svg = keySvg({ type: "text", x: 72, y: 60, opacity: 0, children: [span, { type: "tspan", x: 72, dy: 24, children: ["c"] }] });
+  it("applies a wrapped text's opacity once, around its lines", () => {
+    const svg = keySvg({ type: "text", x: 72, y: 60, opacity: 0.5, children: [{ type: "tspan", x: 72, children: ["a"] }, { type: "tspan", x: 72, dy: 24, children: ["b"] }] });
+    expect(svg).toContain('<g opacity="0.5"><text x="72" y="60"');
+    expect(svg.match(/opacity=/g)).toHaveLength(1);
+  });
+
+  const first = { type: "tspan", x: 72, children: ["a"] } as const;
+  const below = { type: "tspan", x: 72, dy: 24, children: ["c"] } as const;
+  it.each<[string, Node]>([
+    ["a span with its own opacity", { type: "text", x: 72, y: 60, children: [{ ...first, opacity: 1 }, below] }],
+    ["a span with a nested offset", { type: "text", x: 72, y: 60, children: [{ type: "tspan", x: 72, children: [{ type: "tspan", dy: 5, children: ["b"] }] }, below] }],
+    ["an empty span", { type: "text", x: 72, y: 60, children: [first, { ...below, children: [""] }] }],
+    ["two spans on one line", { type: "text", x: 72, y: 60, children: [first, { ...first, children: ["c"] }] }],
+    ["a gradient over the block", { type: "text", x: 72, y: 60, fill: "url(#l)", children: [first, below] }],
+  ])("draws a text holding %s as written", (_what, tree) => {
+    const svg = keySvg(tree);
     expect(svg.match(/<text /g)).toHaveLength(1);
-    expect(svg).toContain('<tspan x="72" dy="24">c</tspan></text>');
+    expect(svg).toContain("<tspan ");
   });
 
   it("keeps the gradient and clip tags in SVG's camel case", () => {

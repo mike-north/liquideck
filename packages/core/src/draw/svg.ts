@@ -108,15 +108,26 @@ function elementMarkup(element: { readonly type: string }, attributes: SvgAttrib
 }
 
 /** What a line's `tspan` may carry and still be split out on its own. */
-const LINE_ATTRIBUTES: ReadonlySet<string> = new Set(["type", "x", "dy", "fill", "children"]);
+const LINE_ATTRIBUTES: ReadonlySet<string> = new Set(["type", "x", "dy", "children"]);
 
-/** Whether a `tspan` is one whole line: placed by `x`, holding only words. */
-function isLine(span: Extract<Node, { type: "tspan" }>): span is Extract<Node, { type: "tspan" }> & { readonly x: number } {
+/**
+ * Whether a `tspan` is one whole line: placed by `x`, holding some words and,
+ * after the first, set below the line before it.
+ */
+function isLine(span: Child, index: number): span is Extract<Node, { type: "tspan" }> & { readonly x: number } {
+  if (typeof span === "string" || span.type !== "tspan" || span.x === undefined) return false;
+  const words = span.children ?? [];
   return (
-    span.x !== undefined &&
+    (index === 0 || (span.dy ?? 0) > 0) &&
     Object.keys(span).every((name) => LINE_ATTRIBUTES.has(name)) &&
-    (span.children ?? []).every((each) => typeof each === "string")
+    words.every((each) => typeof each === "string") &&
+    words.join("") !== ""
   );
+}
+
+/** Whether a paint is drawn across the box of what it paints, as a gradient is. */
+function isBoxPaint(paint: string | undefined): boolean {
+  return paint?.startsWith("url(") === true;
 }
 
 /**
@@ -124,22 +135,22 @@ function isLine(span: Extract<Node, { type: "tspan" }>): span is Extract<Node, {
  * app ignores a `tspan`'s `x` and `dy`, which runs the lines together. The
  * tree keeps its `tspan`s, so what it reads as is unchanged.
  *
- * Only the flat shape the parts write is split: every child a `tspan` of
- * plain words with `x`, `dy` and at most a `fill` of its own. Anything else
- * is undefined and drawn as written, since a nested offset or a span's own
- * opacity would not survive the split.
+ * Only the flat shape the parts write is split: every child a line of plain
+ * words with `x` and `dy`. Anything else is undefined and drawn as written,
+ * as is a gradient-painted text, whose gradient spans the whole block. The
+ * block's opacity goes on a `g` around the lines, so it still applies once.
  */
-function positionedLines(text: Extract<Node, { type: "text" }>): readonly Node[] | undefined {
-  const { children = [], ...shared } = text;
+function positionedLines(text: Extract<Node, { type: "text" }>): Node | undefined {
+  const { children = [], opacity, ...shared } = text;
+  if (children.length === 0 || isBoxPaint(shared.fill) || isBoxPaint(shared.stroke)) return undefined;
   const lines: Node[] = [];
   let y = shared.y;
-  for (const span of children) {
-    if (typeof span === "string" || span.type !== "tspan" || !isLine(span)) return undefined;
-    const { x, dy = 0, fill = shared.fill, children: words = [] } = span;
-    y += dy;
-    lines.push({ ...shared, ...(fill === undefined ? {} : { fill }), x, y: Number(num(y)), children: words });
+  for (const [index, span] of children.entries()) {
+    if (!isLine(span, index)) return undefined;
+    y += span.dy ?? 0;
+    lines.push({ ...shared, x: span.x, y: Number(num(y)), children: span.children ?? [] });
   }
-  return lines.length === 0 ? undefined : lines;
+  return { type: "g", ...(opacity === undefined ? {} : { opacity }), children: lines };
 }
 
 /**
@@ -154,7 +165,7 @@ function markup(child: Child, box: Box, now: Date | undefined): string {
   if (typeof child === "string") return escapeXml(child);
   if (child.type === "text") {
     const lines = positionedLines(child);
-    if (lines !== undefined) return lines.map((line) => markup(line, box, now)).join("");
+    if (lines !== undefined) return markup(lines, box, now);
   }
   const inner = (child.children ?? []).map((each) => markup(each, box, now)).join("");
   if (child.type === "animate") {
