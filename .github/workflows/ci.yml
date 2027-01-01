@@ -61,6 +61,12 @@ jobs:
         run: pnpm run check:attw
       - name: API Documenter
         run: pnpm run build:docs
+      # Reproduce the reported command with all package build outputs removed.
+      # The plugin's build script must prepare its workspace dependencies itself.
+      - name: Verify standalone plugin build from a clean workspace
+        run: |
+          pnpm clean
+          pnpm --filter @liquideck/plugin build
 
   # Separate job IDs give the required check an individual conclusion for each suite.
   test-core:
@@ -120,7 +126,7 @@ jobs:
         run: |
           if [ "$CHECKS_RESULT" != success ] || [ "$CORE_RESULT" != success ] ||
              [ "$WORKSPACE_RESULT" != success ] || [ "$REMAINING_RESULT" != success ]; then
-            printf 'Workspace checks: %s\nCore tests: %s\nWorkspace tests: %s\nRemaining tests: %s\n' \
+            printf 'Workspace checks: %s\\nCore tests: %s\\nWorkspace tests: %s\\nRemaining tests: %s\\n' \\
               "$CHECKS_RESULT" "$CORE_RESULT" "$WORKSPACE_RESULT" "$REMAINING_RESULT"
             exit 1
           fi
