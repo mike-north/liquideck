@@ -108,16 +108,93 @@ function elementMarkup(element: { readonly type: string }, attributes: SvgAttrib
 }
 
 /**
+ * Why wrapped text would have to stay one element: it is in a `clipPath`,
+ * which takes no `g`, or painted with a gradient, which spans the block.
+ */
+interface Surroundings {
+  readonly clipped: boolean;
+  readonly gradientFill: boolean;
+  readonly gradientStroke: boolean;
+}
+
+/** An element with nothing around it. */
+const PLAIN: Surroundings = { clipped: false, gradientFill: false, gradientStroke: false };
+
+/** A node's surroundings: its own paint, where it writes one, over what it inherits. */
+function surroundingsIn(node: Node, around: Surroundings): Surroundings {
+  // A paint passed as undefined is not written, so the inherited one still applies.
+  const fill: string | undefined = "fill" in node ? node.fill : undefined;
+  const stroke: string | undefined = "stroke" in node ? node.stroke : undefined;
+  return {
+    clipped: around.clipped || node.type === "clipPath",
+    gradientFill: fill === undefined ? around.gradientFill : isBoxPaint(fill),
+    gradientStroke: stroke === undefined ? around.gradientStroke : isBoxPaint(stroke),
+  };
+}
+
+/** What a line's `tspan` may carry and still be split out on its own. */
+const LINE_ATTRIBUTES: ReadonlySet<string> = new Set(["type", "x", "dy", "children"]);
+
+/**
+ * Whether a `tspan` is one whole line: placed by `x`, holding some words and,
+ * after the first, set below the line before it.
+ */
+function isLine(span: Child, index: number): span is Extract<Node, { type: "tspan" }> & { readonly x: number } {
+  if (typeof span === "string" || span.type !== "tspan" || span.x === undefined) return false;
+  const words = span.children ?? [];
+  return (
+    (index === 0 || (span.dy ?? 0) > 0) &&
+    Object.keys(span).every((name) => LINE_ATTRIBUTES.has(name)) &&
+    words.every((each) => typeof each === "string") &&
+    // Space at a line's edge is interior to the block, and a text of its own would drop it.
+    /^[^ \t\n\r](?:[^]*[^ \t\n\r])?$/.test(words.join(""))
+  );
+}
+
+/** Whether a paint is drawn across the box of what it paints, as a gradient is. */
+function isBoxPaint(paint: string | undefined): boolean {
+  return paint?.startsWith("url(") === true;
+}
+
+/**
+ * A wrapped `text` as one `text` per line, for the renderer: the Stream Deck
+ * app ignores a `tspan`'s `x` and `dy`, which runs the lines together. The
+ * tree keeps its `tspan`s, so what it reads as is unchanged.
+ *
+ * Only the flat shape the parts write is split: every child a line of plain
+ * words with `x` and `dy`. Anything else is undefined and drawn as written.
+ * The block's opacity goes on a `g` around the lines, so it still applies once.
+ */
+function positionedLines(text: Extract<Node, { type: "text" }>): Node | undefined {
+  const { children = [], opacity, ...shared } = text;
+  if (children.length === 0) return undefined;
+  const lines: Node[] = [];
+  let y = shared.y;
+  for (const [index, span] of children.entries()) {
+    if (!isLine(span, index)) return undefined;
+    y += span.dy ?? 0;
+    lines.push({ ...shared, x: span.x, y: Number(num(y)), children: span.children ?? [] });
+  }
+  return { type: "g", ...(opacity === undefined ? {} : { opacity }), children: lines };
+}
+
+/**
  * The SVG for a tree's nodes.
  *
  * @param child - A node, or text inside `text` or `tspan`.
  * @param box - The box drawn into.
  * @param now - The moment animations are evaluated at.
+ * @param around - What the enclosing elements mean for splitting wrapped text.
  * @returns The SVG markup.
  */
-function markup(child: Child, box: Box, now: Date | undefined): string {
+function markup(child: Child, box: Box, now: Date | undefined, around: Surroundings = PLAIN): string {
   if (typeof child === "string") return escapeXml(child);
-  const inner = (child.children ?? []).map((each) => markup(each, box, now)).join("");
+  const within = surroundingsIn(child, around);
+  if (child.type === "text" && !within.clipped && !within.gradientFill && !within.gradientStroke) {
+    const lines = positionedLines(child);
+    if (lines !== undefined) return markup(lines, box, now);
+  }
+  const inner = (child.children ?? []).map((each) => markup(each, box, now, within)).join("");
   if (child.type === "animate") {
     return elementMarkup({ type: "g" }, poseOf(child, box, now), inner);
   }

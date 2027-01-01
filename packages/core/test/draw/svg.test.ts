@@ -38,6 +38,63 @@ describe("keySvg", () => {
     );
   });
 
+  // Issue #608: the Stream Deck app ignores a tspan's x and dy, so wrapped lines ran together on the device.
+  it("writes each positioned line of a wrapped text as a text element of its own", () => {
+    const tree: Node = {
+      type: "text", x: 72, y: 60, fontSize: 20, fill: "#ffffff",
+      children: [
+        { type: "tspan", x: 72, children: ["Design"] },
+        { type: "tspan", x: 72, dy: 24, children: ["review"] },
+      ],
+    };
+    const font = 'font-family="Helvetica, Arial, sans-serif"';
+    expect(keySvg(tree)).toBe(
+      `${SHELL_144}<g><text x="72" y="60" font-size="20" fill="#ffffff" ${font}>Design</text>` +
+        `<text x="72" y="84" font-size="20" fill="#ffffff" ${font}>review</text></g></svg>`,
+    );
+  });
+
+  it("draws wrapped Words with no tspan for the app to misplace", () => {
+    const svg = keySvg(Words({ text: "Design review" }));
+    expect(svg).toContain(">Design</text>");
+    expect(svg).toContain(">review</text>");
+    expect(svg).not.toContain("<tspan");
+  });
+
+  it("keeps a tspan that does not start a line inside its text", () => {
+    const svg = keySvg({ type: "text", x: 72, y: 80, children: ["a ", { type: "tspan", fill: "#ff453a", children: ["b"] }] });
+    expect(svg).toContain('>a <tspan fill="#ff453a">b</tspan></text>');
+  });
+
+  it("applies a wrapped text's opacity once, around its lines", () => {
+    const svg = keySvg({ type: "text", x: 72, y: 60, opacity: 0.5, children: [{ type: "tspan", x: 72, children: ["a"] }, { type: "tspan", x: 72, dy: 24, children: ["b"] }] });
+    expect(svg).toContain('<g opacity="0.5"><text x="72" y="60"');
+    expect(svg.match(/opacity=/g)).toHaveLength(1);
+  });
+
+  it("splits a text whose own solid paint overrides an enclosing gradient", () => {
+    const svg = keySvg({ type: "g", fill: "url(#l)", children: [Words({ text: "Design review" })] });
+    expect(svg).not.toContain("<tspan");
+  });
+
+  const first = { type: "tspan", x: 72, children: ["a"] } as const;
+  const below = { type: "tspan", x: 72, dy: 24, children: ["c"] } as const;
+  it.each<[string, Node]>([
+    ["a span with its own opacity", { type: "text", x: 72, y: 60, children: [{ ...first, opacity: 1 }, below] }],
+    ["a span with a nested offset", { type: "text", x: 72, y: 60, children: [{ type: "tspan", x: 72, children: [{ type: "tspan", dy: 5, children: ["b"] }] }, below] }],
+    ["an empty span", { type: "text", x: 72, y: 60, children: [first, { ...below, children: [""] }] }],
+    ["two spans on one line", { type: "text", x: 72, y: 60, children: [first, { ...first, children: ["c"] }] }],
+    ["a gradient over the block", { type: "text", x: 72, y: 60, fill: "url(#l)", children: [first, below] }],
+    ["a line that begins with a space", { type: "text", x: 72, y: 60, children: [first, { ...below, children: [" c"] }] }],
+    ["an inherited gradient", { type: "g", fill: "url(#l)", children: [{ type: "text", x: 72, y: 60, children: [first, below] }] }],
+    ["an inherited gradient past an undefined paint", { type: "g", fill: "url(#l)", children: [{ type: "text", x: 72, y: 60, fill: undefined, children: [first, below] } as unknown as Node] }],
+    ["a clip path around it", { type: "clipPath", id: "c", children: [{ type: "text", x: 72, y: 60, children: [first, below] }] }],
+  ])("draws a text holding %s as written", (_what, tree) => {
+    const svg = keySvg(tree);
+    expect(svg.match(/<text /g)).toHaveLength(1);
+    expect(svg).toContain("<tspan ");
+  });
+
   it("keeps the gradient and clip tags in SVG's camel case", () => {
     const svg = keySvg({
       type: "g",
@@ -72,7 +129,7 @@ describe("keySvg", () => {
     const tree: Node = {
       get type(): "g" {
         tagReads += 1;
-        if (tagReads === 5) {
+        if (tagReads === 7) {
           throw error;
         }
         return "g";

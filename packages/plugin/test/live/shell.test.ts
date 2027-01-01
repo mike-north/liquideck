@@ -376,6 +376,10 @@ it("draws the missing-project message when the watched live folder is removed", 
   const slot = p.app.slotAt({ kind: "key", row: 0, column: 0 });
   await rm(p.options.folder, { recursive: true });
   await until(() => { expect(image(p.app, slot).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).toContain("LiquiDeck can't find its deck at"); });
+  // Issue #608: the app ignores a tspan's position, so each line is a text of its own.
+  expect(image(p.app, slot)).toContain('<text x="4" y="18" ');
+  expect(image(p.app, slot)).toContain('<text x="4" y="30" ');
+  expect(image(p.app, slot)).not.toContain("<tspan");
 }, 30_000);
 
 
