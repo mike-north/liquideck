@@ -312,12 +312,10 @@ From [`src/keys/mic.tsx`](../../examples/src/keys/mic.tsx):
 export const micKey = key({
   read: (view) => view.data(mic),
   show: ({ value, stale }) =>
-    stale && value !== undefined ? (
-      <Words text={value.live ? "live stale" : "muted stale"} scroll />
-    ) : value?.live === true ? (
-      <Icon name="mic" color="#ff3b30" glow={1} label="live" />
+    value?.live === true ? (
+      <Icon name="mic" color="#ff3b30" glow={1} label={stale ? "stale" : "live"} />
     ) : (
-      <Icon name="mic-slash" color="#ffffff" glow={0} label={value === undefined ? (stale ? "unavailable" : "…") : "muted"} />
+      <Icon name="mic-slash" color="#ffffff" glow={0} label={value === undefined ? (stale ? "unavailable" : "…") : stale ? "stale" : "muted"} />
     ),
   down: ({ value }) => (value?.live === true ? [] : goLive()),
   tap: ({ value }) => (value?.live === true ? mute() : []),

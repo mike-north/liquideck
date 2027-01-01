@@ -5,18 +5,16 @@
  * leaves it live, and a hold, talking only while held, mutes it. When the
  * pressed key leaves view, it mutes without waiting for a physical release.
  */
-import { Icon, Words, key } from "@liquideck/core";
+import { Icon, key } from "@liquideck/core";
 import { goLive, mic, mute } from "../sources/mic.js";
 
 export const micKey = key({
   read: (view) => view.data(mic),
   show: ({ value, stale }) =>
-    stale && value !== undefined ? (
-      <Words text={value.live ? "live stale" : "muted stale"} scroll />
-    ) : value?.live === true ? (
-      <Icon name="mic" color="#ff3b30" glow={1} label="live" />
+    value?.live === true ? (
+      <Icon name="mic" color="#ff3b30" glow={1} label={stale ? "stale" : "live"} />
     ) : (
-      <Icon name="mic-slash" color="#ffffff" glow={0} label={value === undefined ? (stale ? "unavailable" : "…") : "muted"} />
+      <Icon name="mic-slash" color="#ffffff" glow={0} label={value === undefined ? (stale ? "unavailable" : "…") : stale ? "stale" : "muted"} />
     ),
   down: ({ value }) => (value?.live === true ? [] : goLive()),
   tap: ({ value }) => (value?.live === true ? mute() : []),
